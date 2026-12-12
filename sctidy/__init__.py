@@ -9,7 +9,7 @@ heavy scientific dependencies load only when a name is first used. The
 
 from typing import TYPE_CHECKING
 
-__version__ = '0.5.3'
+__version__ = '0.6.0'
 
 # Single entry point for the documented mainline; every name resolves lazily.
 _LAZY_EXPORTS = {

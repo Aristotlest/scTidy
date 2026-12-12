@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+Modules move into subpackages with an import level each (for example `sctidy.sc_qc` is
+`sctidy.qc.metrics`; see [docs/MODULE_LAYERS.md](docs/MODULE_LAYERS.md)). The top-level `sctidy`
+names are unchanged, and the module paths of 0.5.3 still import, with a FutureWarning. Results
+change only through the fixes below to `filter_qc` defaults, `quick_cor_test(min_pct=...)` and
+`sctidy_object.expression`.
 
 ### Fixes
 
