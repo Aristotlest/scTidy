@@ -23,7 +23,7 @@ by default; `inplace=True` returns the same wrapper. Semantics (NA handling, `@v
 
 ## Native CellChat DB import and bounded selection
 
-`sc_cellchat.import_cellchat_db(*, species, metadata, tables=None, directory=None)`
+`communication.cellchat.import_cellchat_db(*, species, metadata, tables=None, directory=None)`
 imports explicit official native tables without downloads or R runtime analysis.
 `select_cellchat_resource(data, *, database, source, groupby, species, min_pct=0,
 log_fc_cutoff=0, p_value_cutoff=0.05, only_pos=True, variable_both=True, do_fast=False,
@@ -32,7 +32,11 @@ Wilcoxon branch on declared natural-log1p expression, with gene/LR evidence audi
 `infer_cellchat_native(data, *, selection, source, groupby, species, **kwargs)`
 bridges selected native LR/cofactor groups to the existing RNA score path while
 scaling by all DB signaling genes. Existing flattened estimator is unchanged.
-`sc_cellchat_plotting.plot_cellchat_communication_dotplot(communication_table, ...)`
+`flatten_cellchat_db(database, *, pathways=None, genes=None)` turns an imported database
+(optionally a few pathways, restricted to the measured genes) into the flattened `resource`
+table of `infer_cellchat_communication`, resolving complexes and cofactors the way
+`infer_cellchat_native` does.
+`communication.cellchat_plotting.plot_cellchat_communication_dotplot(communication_table, ...)`
 draws such a long table as source -> target x interaction dots (colour = probability,
 area = -log10(p) capped at `max_neg_log10_p`, p = 0 floored at the smallest double);
 rows with missing probability or p-value are dropped with a warning. It plots an

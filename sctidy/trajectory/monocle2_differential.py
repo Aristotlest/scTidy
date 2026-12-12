@@ -16,7 +16,8 @@ from scipy import sparse
 from scipy.special import xlogy
 from scipy.stats import chi2
 
-from sctidy.trajectory.monocle2_preprocessing import _ids, _integer, _number, _flag, select_monocle2_hvgs
+from sctidy.trajectory.monocle2_preprocessing import (_ids, _integer, _number, _flag, monocle2_dispersion_function,
+                                                      select_monocle2_hvgs)
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy._r.stats import p_adjust_bh
@@ -75,7 +76,7 @@ def run_monocle2_differential_gene_test(counts, metadata, *, cell_type_column='c
         Required keyword. Strictly positive barcode-indexed Series matching the cells.
     dispersion_function : required
         Required keyword. Callable mapping a gene's raw rounded mean to a scalar dispersion alpha
-        (> 0).
+        (> 0); ``monocle2_dispersion_function(prepared)`` gives the fitted Monocle 2 trend.
     gene_ids : default None
         Gene IDs for sparse ``counts``; not allowed with a DataFrame.
     cell_ids : default None
@@ -723,9 +724,7 @@ def select_monocle2_ordering_genes(prepared, *, cell_type_column='celltype',
     fit = prepared['dispersion_fit']
     if fit.get('status') != 'ok' or fit.get('coefficients') is None:
         raise ValueError('dispersion trend unavailable; automatic DE cannot proceed')
-    coef = fit['coefficients']
-    def trend(mean):
-        return coef['asymptDisp'] + coef['extraPois']/mean
+    trend = monocle2_dispersion_function(fit)
     loc = prepared['gene_ids'].get_indexer(candidates)
     if np.any(loc < 0):
         raise ValueError('HVG candidates absent from prepared counts')

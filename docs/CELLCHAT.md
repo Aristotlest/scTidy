@@ -61,6 +61,9 @@ not native CellChat DB cofactor IDs.** This is a custom flattened schema, not a
 native CellChat DB import format. Unknown columns, duplicate/invalid components,
 missing required identifiers and absent expression genes are errors, not silently
 filtered. `validate_resource(resource)` returns a normalized copy.
+`flatten_cellchat_db(database, pathways=..., genes=...)` builds this table from an
+imported native database: complexes become their subunits, cofactor IDs their member
+genes, and interactions with an unmeasured ligand or receptor gene are dropped.
 
 ## Computation and statistical boundaries
 

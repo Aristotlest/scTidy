@@ -308,6 +308,7 @@ def infer_cellchat_communication(data, *, source, groupby, species=DEFAULT_SPECI
 
 # Native DB APIs are separate from the historical caller-flattened estimator.
 from sctidy.communication._cellchat_native import (  # noqa: F401  (public re-export)
+    flatten_cellchat_db,
     import_cellchat_db,
     select_cellchat_resource,
 )
@@ -354,7 +355,7 @@ def infer_cellchat_native(data, *, selection, source, groupby, species=DEFAULT_S
     >>> from sctidy.communication.cellchat import infer_cellchat_native
     >>> cellchat_res = infer_cellchat_native(adata, selection=cellchat_selection, source='layer:lognorm', groupby='celltype', species='human', n_boot=100)
     """
-    from sctidy.communication._cellchat_native import _members, MODIFIERS
+    from sctidy.communication._cellchat_native import _flatten_interactions
     species = resolve_species(species, lambda: feature_names(data), caller="infer_cellchat_native")
     db = import_cellchat_db(species=species, metadata=selection['database']['metadata'],
                             tables=selection['database']['tables'])
@@ -375,23 +376,10 @@ def infer_cellchat_native(data, *, selection, source, groupby, species=DEFAULT_S
     if not chosen.index.is_unique or not chosen.index.isin(db['tables']['interaction'].index).all():
         raise ValueError('invalid selected native interaction IDs')
     pd.testing.assert_frame_equal(chosen, db['tables']['interaction'].loc[chosen.index])
-    complexes = _members(db['tables']['complex'])
-    cofactors = _members(db['tables']['cofactor'])
-    available = set(universe)
-    rows = []
-    for key, row in chosen.iterrows():
-        out = {'interaction_id': key, 'ligand': row.ligand, 'receptor': row.receptor,
-               'pathway_name': row.pathway_name}
-        for side in ('ligand', 'receptor'):
-            members = complexes.get(row[side], (row[side],))
-            if set(members) - available:
-                raise ValueError('absent complex subunits in selected interaction')
-            out[side + '_subunits'] = list(members) if row[side] in complexes else []
-        for col in MODIFIERS:
-            # Pinned computeExpr_coreceptor/agonist/antagonist intersect the
-            # native group's members with rownames(data.signaling).
-            out[col] = [g for g in cofactors.get(row[col], ()) if g in available]
-        rows.append(out)
+    # Cofactor members are intersected with rownames(data.signaling), as in the pinned source.
+    rows = _flatten_interactions(db['tables'], chosen, set(universe))
+    if len(rows) != len(chosen):
+        raise ValueError('absent complex subunits in selected interaction')
     cols = genes.get_indexer(universe)
     # Only the signaling axis is materialized; no all-source densification.
     bridge_budget = kwargs.get('memory_budget_mb', 512)

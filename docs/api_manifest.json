@@ -1869,11 +1869,13 @@
   "communication._cellchat_native": {
     "public": {
       "import_cellchat_db": "*, species=DEFAULT_SPECIES, metadata, tables=None, directory=None",
+      "flatten_cellchat_db": "database, *, pathways=None, genes=None",
       "select_cellchat_resource": "data, *, database, source, groupby, species=DEFAULT_SPECIES, min_pct=0, log_fc_cutoff=0, p_value_cutoff=0.05, only_pos=True, variable_both=True, do_fast=False, design='one-versus-rest', memory_budget_mb=512"
     },
     "private": [
       "_axis",
       "_members",
+      "_flatten_interactions",
       "_wilcoxon",
       "_logmeanexp"
     ],
@@ -1883,7 +1885,8 @@
       ],
       "communication.cellchat": [
         "_matrix",
-        "_real_scalar"
+        "_real_scalar",
+        "validate_resource"
       ],
       "core._species": [
         "DEFAULT_SPECIES",
@@ -1897,6 +1900,7 @@
     },
     "top_level_functions": {
       "import_cellchat_db": "import_cellchat_db(*, species=DEFAULT_SPECIES, metadata, tables=None, directory=None)",
+      "flatten_cellchat_db": "flatten_cellchat_db(database, *, pathways=None, genes=None)",
       "select_cellchat_resource": "select_cellchat_resource(data, *, database, source, groupby, species=DEFAULT_SPECIES, min_pct=0, log_fc_cutoff=0, p_value_cutoff=0.05, only_pos=True, variable_both=True, do_fast=False, design='one-versus-rest', memory_budget_mb=512)"
     }
   },
@@ -1991,8 +1995,8 @@
     ],
     "internal_from_imports": {
       "communication._cellchat_native": [
-        "MODIFIERS",
-        "_members",
+        "_flatten_interactions",
+        "flatten_cellchat_db",
         "import_cellchat_db",
         "select_cellchat_resource"
       ],
@@ -8613,6 +8617,7 @@
         "_ids",
         "_integer",
         "_number",
+        "monocle2_dispersion_function",
         "select_monocle2_hvgs"
       ]
     },
@@ -8930,6 +8935,7 @@
   "trajectory.monocle2_preprocessing": {
     "public": {
       "calculate_monocle2_n_centers": "n_cells",
+      "monocle2_dispersion_function": "prepared",
       "select_monocle2_hvgs": "feature_stats, *, mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, relax_if_fewer_than=None",
       "prepare_monocle2": "counts, metadata, *, ordering_genes, gene_ids=None, cell_ids=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudo_expression=1.0, scaling=True, max_memory_bytes=1024 ** 3"
     },
@@ -8942,7 +8948,8 @@
       "_moments",
       "_gamma_identity",
       "_parametric_fit",
-      "_fit_dispersions"
+      "_fit_dispersions",
+      "_dispersion_trend"
     ],
     "internal_from_imports": {
       "core._boundary": [
@@ -8954,6 +8961,7 @@
     },
     "top_level_functions": {
       "calculate_monocle2_n_centers": "calculate_monocle2_n_centers(n_cells)",
+      "monocle2_dispersion_function": "monocle2_dispersion_function(prepared)",
       "select_monocle2_hvgs": "select_monocle2_hvgs(feature_stats, *, mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, relax_if_fewer_than=None)",
       "prepare_monocle2": "prepare_monocle2(counts, metadata, *, ordering_genes, gene_ids=None, cell_ids=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudo_expression=1.0, scaling=True, max_memory_bytes=1024 ** 3)"
     }

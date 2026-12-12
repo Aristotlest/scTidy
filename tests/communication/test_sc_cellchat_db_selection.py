@@ -204,3 +204,27 @@ def test_scaling_uses_all_db_signaling_not_all_source():
     b.uns=deepcopy(a.uns)
     got=cc.infer_cellchat_native(b,selection=s,source='X',groupby='group',species='human',n_boot=1)
     np.testing.assert_allclose(baseline['interactions'].prob,got['interactions'].prob,rtol=RTOL,atol=ATOL)
+
+
+def test_flatten_matches_native_bridge():
+    # flatten_cellchat_db on the selected interactions gives the resource infer_cellchat_native scores.
+    a=expression(); s=select(a)
+    universe=set(s['signaling_genes'])
+    sub={'tables':{**s['database']['tables'],'interaction':s['selected_interactions']}}
+    flat=cc.flatten_cellchat_db(sub,genes=universe)
+    assert flat['interaction_id'].tolist()==s['selected_interactions'].index.tolist()
+    native=cc.infer_cellchat_native(a,selection=s,source='X',groupby='group',species='human',n_boot=2,population_size=False)
+    direct=cc.infer_cellchat_communication(_signaling(a,s),source='X',groupby='group',
+        species='human',resource=flat,n_boot=2,population_size=False)
+    np.testing.assert_allclose(direct['interactions'].prob.to_numpy(),native['interactions'].prob.to_numpy(),rtol=0,atol=0)
+    pathway=s['selected_interactions']['pathway_name'].iloc[0]
+    one=cc.flatten_cellchat_db(db(),pathways=[pathway],genes=a.var_names)
+    assert set(one['pathway_name'])=={pathway}
+    assert set(flat.loc[flat.pathway_name==pathway,'interaction_id'])<=set(one['interaction_id'])
+
+
+def _signaling(a,s):
+    genes=list(a.var_names[a.var_names.isin(s['signaling_genes'])])
+    out=ad.AnnData(X=a[:,genes].X.copy(),obs=a.obs.copy(),var=pd.DataFrame(index=genes))
+    out.uns['sctidy']={'sources':{'X':{'kind':'normalized'}}}
+    return out

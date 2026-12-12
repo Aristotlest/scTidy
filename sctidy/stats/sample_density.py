@@ -868,6 +868,7 @@ def run_pls(adata, *, source, response, features=None, n_comps=20, method='plsr'
             'features': used}
 
 
+@sctidy_io
 @single_threaded
 def project_cell_embeddings(query, reference, *, query_source, reference_source, loadings,
                             n_comps=None):

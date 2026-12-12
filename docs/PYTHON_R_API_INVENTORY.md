@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **221** modules and **734** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **221** modules and **736** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -737,6 +737,7 @@ Source: [communication/_cellchat_native.py](../sctidy/communication/_cellchat_na
 
 ```python
 import_cellchat_db(*, species=DEFAULT_SPECIES, metadata, tables=None, directory=None)
+flatten_cellchat_db(database, *, pathways=None, genes=None)
 select_cellchat_resource(data, *, database, source, groupby, species=DEFAULT_SPECIES, min_pct=0, log_fc_cutoff=0, p_value_cutoff=0.05, only_pos=True, variable_both=True, do_fast=False, design='one-versus-rest', memory_budget_mb=512)
 ```
 
@@ -2653,6 +2654,7 @@ Source: [trajectory/monocle2_preprocessing.py](../sctidy/trajectory/monocle2_pre
 
 ```python
 calculate_monocle2_n_centers(n_cells)
+monocle2_dispersion_function(prepared)
 select_monocle2_hvgs(feature_stats, *, mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, relax_if_fewer_than=None)
 prepare_monocle2(counts, metadata, *, ordering_genes, gene_ids=None, cell_ids=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudo_expression=1.0, scaling=True, max_memory_bytes=1024 ** 3)
 ```

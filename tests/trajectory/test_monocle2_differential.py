@@ -224,3 +224,20 @@ def test_constant_response_and_failed_only_bh_scope():
     from scipy.stats import false_discovery_control
     valid = a.p_value.notna()
     np.testing.assert_allclose(a.loc[valid, 'fdr'], false_discovery_control(a.loc[valid, 'p_value']))
+
+
+def test_dispersion_function_from_prepared_or_fit():
+    import pickle
+    from sctidy.trajectory.monocle2_preprocessing import monocle2_dispersion_function
+    p = prepared_fixture(12)
+    f = monocle2_dispersion_function(p)
+    g = monocle2_dispersion_function(p['dispersion_fit'])
+    mean = np.array([0.5, 1., 4.])
+    np.testing.assert_array_equal(f(mean), .2 + 1. / mean)
+    np.testing.assert_array_equal(g(mean), f(mean))
+    assert pickle.loads(pickle.dumps(f))(2.) == f(2.)
+    for bad in ({'status': 'unavailable', 'coefficients': None}, {'dispersion_fit': {'status': 'ok'}}):
+        with pytest.raises(ValueError, match='unavailable'):
+            monocle2_dispersion_function(bad)
+    with pytest.raises(TypeError):
+        monocle2_dispersion_function(None)

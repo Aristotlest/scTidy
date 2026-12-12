@@ -5,13 +5,17 @@ methods-CellDataSet.R and order_cells.R. No R runtime or differential test.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
+from functools import partial
+
 import numpy as np
 import pandas as pd
 from scipy import sparse
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 
-__all__ = ['prepare_monocle2', 'select_monocle2_hvgs', 'calculate_monocle2_n_centers']
+__all__ = ['prepare_monocle2', 'select_monocle2_hvgs', 'calculate_monocle2_n_centers',
+           'monocle2_dispersion_function']
 
 
 def _ids(values, name):
@@ -158,6 +162,43 @@ def _fit_dispersions(mean, dispersion, eligible, remove_outliers):
         diagnostic = {'status': 'unavailable', 'reason': str(exc), 'coefficients': None}
     diagnostic['remove_outliers'] = remove_outliers
     return fitted, used, outliers, cooks_all, diagnostic
+
+
+def _dispersion_trend(mean, asympt_disp, extra_pois):
+    return asympt_disp + extra_pois / mean
+
+
+def monocle2_dispersion_function(prepared):
+    """Monocle 2 parametric dispersion trend as a callable, for the differential tests.
+
+    The trend is ``asymptDisp + extraPois / mean`` with the coefficients that
+    ``prepare_monocle2`` fitted (monocle's ``dispersionFunction``). The returned callable is
+    what ``run_monocle2_differential_gene_test``, ``compare_monocle2_groups``,
+    ``compare_monocle2_states`` and the BEAM functions take as ``dispersion_function``.
+
+    Parameters
+    ----------
+    prepared : required
+        ``prepare_monocle2`` result, or its ``dispersion_fit`` dict. The fit status must be
+        ``'ok'``.
+
+    Returns
+    -------
+    Callable mapping a gene's raw rounded mean to its dispersion alpha (picklable).
+
+    Examples
+    --------
+    >>> from sctidy.trajectory.monocle2_preprocessing import monocle2_dispersion_function
+    >>> dispersion_function = monocle2_dispersion_function(prepared)
+    """
+    if not isinstance(prepared, Mapping):
+        raise TypeError('prepared must be a prepare_monocle2 result or its dispersion_fit dict')
+    fit = prepared.get('dispersion_fit', prepared)
+    if not isinstance(fit, Mapping) or fit.get('status') != 'ok' or fit.get('coefficients') is None:
+        raise ValueError('dispersion trend unavailable (dispersion_fit status is not ok)')
+    coef = fit['coefficients']
+    return partial(_dispersion_trend, asympt_disp=float(coef['asymptDisp']),
+                   extra_pois=float(coef['extraPois']))
 
 
 @sctidy_io

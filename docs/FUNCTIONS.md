@@ -10955,6 +10955,27 @@ from sctidy.trajectory.monocle2_preprocessing import select_monocle2_hvgs
 hvgs = select_monocle2_hvgs(prepared['feature_stats'], mean_expression_cutoff=0.1)
 ```
 
+#### `monocle2_dispersion_function`
+
+```python
+monocle2_dispersion_function(prepared)
+```
+
+Returns the Monocle 2 parametric dispersion trend `asymptDisp + extraPois / mean` fitted by `prepare_monocle2` (monocle's `dispersionFunction`) as a callable. It is the `dispersion_function` taken by `run_monocle2_differential_gene_test`, `compare_monocle2_groups`, `compare_monocle2_states` and the BEAM functions.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `prepared` | — | `prepare_monocle2` result, or its `dispersion_fit` dict. The fit status must be `'ok'`. |
+
+**Returns:** Callable mapping a gene's raw rounded mean to its dispersion alpha (picklable).
+
+**Example:**
+
+```python
+from sctidy.trajectory.monocle2_preprocessing import monocle2_dispersion_function
+dispersion_function = monocle2_dispersion_function(prepared)
+```
+
 #### `prepare_monocle2`
 
 ```python
@@ -11452,7 +11473,7 @@ Tests every gene for differences between categorical groups with a closed-form f
 | `metadata` | — | Cell metadata DataFrame with barcodes exactly matching the count columns. |
 | `cell_type_column` | `'celltype'` | Group column; values must be non-empty strings or an explicit pandas categorical, with no NA. |
 | `size_factors` | — | Required keyword. Strictly positive barcode-indexed Series matching the cells. |
-| `dispersion_function` | — | Required keyword. Callable mapping a gene's raw rounded mean to a scalar dispersion alpha (> 0). |
+| `dispersion_function` | — | Required keyword. Callable mapping a gene's raw rounded mean to a scalar dispersion alpha (> 0); `monocle2_dispersion_function(prepared)` gives the fitted Monocle 2 trend. |
 | `gene_ids` | `None` | Gene IDs for sparse `counts`; not allowed with a DataFrame. |
 | `cell_ids` | `None` | Cell IDs for sparse `counts`; not allowed with a DataFrame. |
 | `relative_expression` | `True` | If true, the response is `round(raw/size_factor)`; otherwise `round(raw)`. |

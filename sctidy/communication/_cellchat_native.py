@@ -110,6 +110,72 @@ def import_cellchat_db(*, species=DEFAULT_SPECIES, metadata, tables=None, direct
             'counts': {n: len(t[n]) for n in TABLES}}
 
 
+def _flatten_interactions(tables, interactions, genes):
+    """One resource row per native interaction; ``genes=None`` keeps every member."""
+    complexes, cofactors = _members(tables['complex']), _members(tables['cofactor'])
+    rows = []
+    for key, row in interactions.iterrows():
+        members = {side: complexes.get(row[side], (row[side],)) for side in ('ligand', 'receptor')}
+        if genes is not None and not all(set(m) <= genes for m in members.values()):
+            continue
+        out = {'interaction_id': key, 'ligand': row.ligand, 'receptor': row.receptor,
+               'pathway_name': row.pathway_name}
+        for side in ('ligand', 'receptor'):
+            out[side + '_subunits'] = list(members[side]) if row[side] in complexes else []
+        for col in MODIFIERS:
+            # Pinned computeExpr_coreceptor/agonist/antagonist intersect the native group's
+            # members with the measured genes.
+            out[col] = [g for g in cofactors.get(row[col], ()) if genes is None or g in genes]
+        rows.append(out)
+    return rows
+
+
+def flatten_cellchat_db(database, *, pathways=None, genes=None):
+    """Flatten a native CellChatDB into the ligand-receptor resource table.
+
+    Complexes become their subunit genes and cofactor groups their member genes, the same
+    resolution ``infer_cellchat_native`` applies to a native selection. The table is the
+    caller-curated ``resource`` of ``infer_cellchat_communication``.
+
+    Parameters
+    ----------
+    database : required
+        Dict returned by ``import_cellchat_db``.
+    pathways : default None
+        Pathway names (``pathway_name``) to keep; ``None`` keeps all.
+    genes : default None
+        Measured genes, for example ``adata.var_names``. Interactions with a ligand or receptor
+        gene (or complex subunit) outside them are dropped, and cofactor members are restricted
+        to them. ``None`` keeps every interaction and member.
+
+    Returns
+    -------
+    ``DataFrame`` checked by ``validate_resource``: one row per interaction with
+    ``interaction_id``, ``ligand``, ``receptor``, ``pathway_name``, the subunit lists and the
+    cofactor lists.
+
+    Examples
+    --------
+    >>> from sctidy.communication.cellchat import flatten_cellchat_db
+    >>> resource = flatten_cellchat_db(cellchat_db, pathways=['MIF', 'CD99'], genes=adata.var_names)
+    """
+    from sctidy.communication.cellchat import validate_resource
+    if not isinstance(database, Mapping) or 'tables' not in database:
+        raise TypeError('database must be the dict returned by import_cellchat_db')
+    tables = database['tables']
+    interactions = tables['interaction']
+    if pathways is not None:
+        wanted = [pathways] if isinstance(pathways, str) else list(pathways)
+        unknown = sorted(set(wanted) - set(interactions['pathway_name']))
+        if unknown:
+            raise ValueError(f'pathways absent from the database: {unknown}')
+        interactions = interactions.loc[interactions['pathway_name'].isin(wanted)]
+    rows = _flatten_interactions(tables, interactions, None if genes is None else set(genes))
+    if not rows:
+        raise ValueError('no interaction has all its ligand and receptor genes in genes')
+    return validate_resource(pd.DataFrame(rows))
+
+
 def _wilcoxon(x, y):
     # CellChat do.fast = FALSE: stats::wilcox.test(x, y) defaults (R 4.6: exact under ties when both n < 50).
     # Constant input: exact branch gives 1, asymptotic NaN (as in R 4.6).

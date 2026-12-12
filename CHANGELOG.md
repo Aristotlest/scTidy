@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `flatten_cellchat_db(database, pathways=None, genes=None)` in
+  `sctidy.communication.cellchat` turns an imported CellChatDB into the one-row-per-interaction
+  ligand-receptor table of `validate_resource` (complexes resolved to their subunits, cofactors
+  kept to the measured genes). `infer_cellchat_native` builds its rows with the same code.
+- `monocle2_dispersion_function(prepared)` in `sctidy.trajectory.monocle2_preprocessing`
+  returns the fitted Monocle 2 dispersion trend of `prepare_monocle2` as a picklable callable,
+  for the `dispersion_function=` arguments of the Monocle 2 functions.
+  `select_monocle2_ordering_genes` uses it instead of its own closure.
+
+### Fixes
+
+- `project_cell_embeddings` accepts `sctidy_object` inputs like the other functions of
+  `sctidy.stats.sample_density`; it raised `TypeError: expected native AnnData`.
+
 ## 0.6.0
 
 Modules move into subpackages with an import level each (for example `sctidy.sc_qc` is

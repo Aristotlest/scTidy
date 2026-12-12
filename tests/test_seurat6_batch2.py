@@ -214,6 +214,19 @@ def test_project_cell_embeddings_scaling():
                                     loadings=out['projection'].to_numpy())
 
 
+def test_project_cell_embeddings_accepts_sctidy_objects():
+    from sctidy.core.tidy_object import sctidy_object
+    a = _adata()
+    ref = a[:120]
+    out = ssd.run_pls(_scaled(ref), source='X', response='severity', n_comps=3)
+    native = ssd.project_cell_embeddings(a, ref, query_source='X', reference_source='X',
+                                         loadings=out['projection'])
+    wrapped = ssd.project_cell_embeddings(sctidy_object(a), sctidy_object(ref.copy()), query_source='X',
+                                          reference_source='X', loadings=out['projection'])
+    assert isinstance(wrapped, pd.DataFrame)
+    pd.testing.assert_frame_equal(wrapped, native)
+
+
 # ---------------------------------------------------------------------------
 # FindsmNN / FindmmNN
 # ---------------------------------------------------------------------------
