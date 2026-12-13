@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **221** modules and **736** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **222** modules and **738** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -443,6 +443,12 @@ p_adjust(p, method='BH', n=None)
 p_adjust_bh(p, n=None)
 r_wilcox_test_p(x, y, *, exact=None, correct=True)
 ```
+
+### `_utils/_leave_one_out.py`
+
+Source: [_utils/_leave_one_out.py](../sctidy/_utils/_leave_one_out.py); private module (internal implementation).
+
+No public top-level function definitions.
 
 ### `_utils/checks.py`
 
@@ -2420,7 +2426,8 @@ Source: [stats/sample_analysis.py](../sctidy/stats/sample_analysis.py); package 
 summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error')
 aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples=None, groups=None, min_cells=1, missing='error') -> Data
 check_sample_design(samples, *, condition, biological_unit, sample_column='sample_id', categorical_covariates=None, numeric_covariates=None, pair_column=None, reference=None)
-summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None)
+calibrate_unit_sensitivity(controls, *, scales, unit_columns=None)
+summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None, reference=None)
 ```
 
 ### `stats/sample_density.py`

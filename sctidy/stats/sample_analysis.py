@@ -398,9 +398,113 @@ def _unit_evidence(table, name, cutoff):
     return detail, events, record
 
 
+def _panel_scores(report, results, scales):
+    """Compare the two strongest distinct methods and fingerprint the tested panel."""
+    from collections.abc import Mapping
+    from hashlib import sha256
+    from numbers import Real
+
+    if not isinstance(scales, Mapping) or set(scales) != set(results) or any(
+            isinstance(v, (bool, np.bool_)) or not isinstance(v, Real)
+            or not np.isfinite(v) or v <= 0 for v in scales.values()):
+        raise ValueError('scales must give a finite positive scale for every analysis')
+    summary, detail, events = report['summary'], report['detail'], report['events']
+    comparable = summary.n_comparable_methods.ge(2).to_numpy()
+    if not comparable.any():
+        raise ValueError('the panel needs a unit with at least two comparable methods')
+    records = summary.attrs['audit']['inputs']
+    panel = {}
+    for name, result in results.items():
+        record = records[name]
+        table = result['leave_one_out'] if isinstance(result, Mapping) else result
+        targets = table[_DIAGNOSTIC_KEYS[record['function']]].drop_duplicates()
+        hashes = pd.util.hash_pandas_object(targets, index=False).to_numpy()
+        panel[name] = {key: record[key] for key in ('function', 'source', 'parameters',
+                                                   'unit_column', 'effect', 'sctidy_version')}
+        panel[name]['targets'] = sha256(np.sort(hashes).astype('<u8').tobytes()).hexdigest()
+    # Retain overlap and support counts without requiring identical donor labels across draws.
+    coverage = detail.pivot(index='omitted_unit', columns='analysis', values='n_comparable')
+    support = pd.util.hash_pandas_object(coverage.fillna(-1).astype('int64'), index=False)
+    signature = dict(analyses=panel, coverage=sha256(np.sort(support).astype('<u8').tobytes()).hexdigest())
+    methods = {name: record['function'] for name, record in records.items()}
+    codes, distinct = pd.factorize(pd.Series(methods))
+    scores = np.zeros((len(summary), len(distinct)))
+    units = pd.Index(summary.omitted_unit).get_indexer(events.omitted_unit)
+    columns = events.analysis.map(dict(zip(methods, codes))).to_numpy(dtype=int)
+    with np.errstate(over='ignore'):
+        magnitude = events.effect_change.abs().to_numpy() / events.analysis.map(scales).to_numpy(float)
+    if not np.isfinite(magnitude).all():
+        raise ValueError('scales produced a nonfinite event magnitude')
+    np.maximum.at(scores, (units, columns), magnitude)
+    joint = np.partition(scores, -2, axis=1)[:, -2]
+    joint[~comparable] = np.nan
+    return joint, signature
+
+
+def _reference_digest(maxima, metadata):
+    import json
+    from hashlib import sha256
+
+    digest = sha256(json.dumps(metadata, sort_keys=True, allow_nan=False).encode())
+    digest.update(np.asarray(maxima, dtype='<f8').tobytes())
+    return digest.hexdigest()
+
+
 @sctidy_io
 @single_threaded
-def summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None):
+def calibrate_unit_sensitivity(controls, *, scales, unit_columns=None):
+    """Build a reusable reference from independent control panels.
+
+    Parameters
+    ----------
+    controls : required
+        Nonempty iterable of independent control result mappings in the format accepted by
+        ``summarize_unit_sensitivity``. Match the joint distribution of all analyses under the
+        control scenario.
+    scales : required
+        Mapping of every analysis name to a positive finite change in its own units. Divide
+        absolute event changes by these prespecified scales.
+    unit_columns : default None
+        Optional mapping confirming a shared unit ID system within each control when column names
+        differ.
+
+    Returns
+    -------
+    DataFrame with one ``max_joint_change`` per control. For each unit take the largest scaled
+    event per distinct method, then the second largest across methods. Each control contributes its
+    maximum across comparable units. Keep the audit metadata intact.
+
+    Examples
+    --------
+    >>> from sctidy.stats.sample_analysis import calibrate_unit_sensitivity
+    >>> reference = calibrate_unit_sensitivity(control_runs, scales={'markers': 0.05, 'scores': 0.25})
+    """
+    from collections.abc import Iterable, Mapping
+
+    if not isinstance(controls, Iterable) or isinstance(controls, (str, Mapping, pd.DataFrame)):
+        raise ValueError('controls must be an iterable of independent result mappings')
+    maxima = []
+    panel = None
+    for results in controls:
+        report = _sensitivity_report(results, unit_columns, None)
+        scores, signature = _panel_scores(report, results, scales)
+        if panel is not None and signature != panel:
+            raise ValueError('control panel differs in analyses, targets, settings or unit coverage')
+        panel = signature
+        maxima.append(float(np.nanmax(scores)))
+    if not maxima:
+        raise ValueError('controls must contain at least one panel')
+    reference = pd.DataFrame({'max_joint_change': maxima})
+    audit = dict(schema_version=1, function='calibrate_unit_sensitivity', n_controls=len(maxima),
+                 scales={name: float(value) for name, value in scales.items()}, panel=deepcopy(panel))
+    audit['digest'] = _reference_digest(maxima, audit)
+    reference.attrs['audit'] = audit
+    return reference
+
+
+@sctidy_io
+@single_threaded
+def summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None, reference=None):
     """Summarize overlapping donor sensitivity across named scTidy analyses.
 
     Parameters
@@ -415,19 +519,53 @@ def summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=Non
     min_abs_change : default None
         Optional mapping of analysis names to finite nonnegative minimum absolute effect changes
         for counting reversals or losses, inclusive. Unspecified thresholds default to zero.
+    reference : default None
+        Optional intact output of ``calibrate_unit_sensitivity`` from independent controls. Omit
+        ``min_abs_change`` when using a reference.
 
     Returns
     -------
     A dict containing ``summary`` with coverage and distinct method counts per unit, ``detail``
-    with per-analysis support and flags, and ``events`` with zero-based source row positions.
-    ``multiple_methods`` is missing when fewer than two distinct functions have comparable results.
-    The summary carries a JSON-compatible audit record.
+    with per-analysis support and flags, and ``events`` with zero-based source row positions. A
+    reference adds ``joint_change`` and ``reference_tail`` to the summary. The tail counts control
+    maxima at least as large as the joint change, adding one to both count and denominator. These
+    values and ``multiple_methods`` are missing when fewer than two distinct functions have
+    comparable results. The summary carries a JSON-compatible audit record.
 
     Examples
     --------
     >>> from sctidy.stats.sample_analysis import summarize_unit_sensitivity
     >>> report = summarize_unit_sensitivity({'markers': marker_result, 'scores': score_result})
     """
+    if reference is not None and min_abs_change is not None:
+        raise ValueError('reference requires unfiltered events, omit min_abs_change')
+    report = _sensitivity_report(results, unit_columns, min_abs_change)
+    if reference is None:
+        return report
+    if (not isinstance(reference, pd.DataFrame) or reference.empty
+            or list(reference.columns) != ['max_joint_change']
+            or not isinstance(reference.attrs.get('audit'), dict)):
+        raise ValueError('reference must be the complete output of calibrate_unit_sensitivity')
+    audit = deepcopy(reference.attrs['audit'])
+    digest = audit.pop('digest', None)
+    maxima = reference.max_joint_change.to_numpy(dtype=float)
+    if (audit.get('function') != 'calibrate_unit_sensitivity' or audit.get('schema_version') != 1
+            or audit.get('n_controls') != len(reference) or not np.isfinite(maxima).all()
+            or digest != _reference_digest(maxima, audit)):
+        raise ValueError('reference values or metadata were changed')
+    joint, panel = _panel_scores(report, results, audit['scales'])
+    if panel != audit['panel']:
+        raise ValueError('reference panel differs in analyses, targets, settings or unit coverage')
+    # Rank against whole-panel maxima. Count ties in the upper tail.
+    count = len(maxima) - np.searchsorted(np.sort(maxima), joint, side='left')
+    summary = report['summary']
+    summary['joint_change'] = joint
+    summary['reference_tail'] = np.where(np.isnan(joint), np.nan, (count + 1) / (len(maxima) + 1))
+    summary.attrs['audit']['reference'] = dict(audit, digest=digest)
+    return report
+
+
+def _sensitivity_report(results, unit_columns, min_abs_change):
     from collections.abc import Mapping
     from numbers import Real
 

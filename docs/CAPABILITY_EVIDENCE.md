@@ -242,6 +242,75 @@ python -B -m pytest -q -p no:cacheprovider -n 4 --dist worksteal -rs --tb=short 
 python -B -m ruff check tests/ci_selection.py tests/stats/test_sensitivity_stress.py benchmarks/tidy_samples/sensitivity.py
 ```
 
+### Held-out control panels
+
+The [optional reference](SAMPLE_INFERENCE.md#compare-against-control-panels)
+uses the same two analysis scales as the earlier fixed thresholds.
+For seeds 137 and 859, each panel size has 199 calibration draws from
+`default_rng([seed, 1])` and 100 held-out pairs from `default_rng(seed)`.
+Both panel sizes use the same underlying draws within each stream. Each
+reference is reused for its 100 evaluation pairs. The control and
+perturbation in each pair share their original data. Neither enters
+calibration. All three policies use identical evaluation draws.
+
+The reference policy selects `reference_tail <= 0.05`. For these two
+methods, the joint change is the smaller of the two largest scaled
+reversals for that donor, one per method. A missing reversal contributes
+zero. The benchmark verifies every calibration maximum against explicit
+deletions and every held-out tail against direct counting. Both processes
+exited 0. Hit and control counts use the definitions above.
+
+| Targets per method | Policy | Hit / 200 | Miss / 200 | Sole hit / 200 | New hit / 200 | Other flags / 1,400 | Control flags / 1,600 | Controls with any flag / 200 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | default | 125 | 75 | 125 | 125 | 1 | 4 | 4 |
+| 1 | filtered | 124 | 76 | 124 | 124 | 0 | 0 | 0 |
+| 1 | reference | 125 | 75 | 125 | 125 | 1 | 4 | 4 |
+| 16 | default | 184 | 16 | 1 | 62 | 876 | 1001 | 200 |
+| 16 | filtered | 129 | 71 | 128 | 129 | 2 | 1 | 1 |
+| 16 | reference | 133 | 67 | 124 | 132 | 14 | 14 | 14 |
+
+With 16 targets per method, the reference reduced flagged control draws
+from 200 to 14 and increased sole hits from 1 to 124 relative to the
+default. The fixed thresholds gave 128 sole hits and one flagged control.
+The reference found four more planted donors than the fixed thresholds
+and flagged 12 more unperturbed donors in perturbed draws. With one
+target, the reference and default gave identical counts.
+
+The observed 14/200 control rate is 7% at the illustrative 0.05 cutoff.
+The two references account for 6 and 8 flagged draws respectively. These
+draws share calibration data within each seed. The observed rate need
+not equal the cutoff. This exercise assumes the same data-generating
+process for calibration and unperturbed evaluation. It cannot establish
+performance under a different design or justify automatic donor removal.
+
+The focused regression passed 185 tests and 73 subtests in 33.59 seconds
+with no failures or skips. The 68 warnings included 56 plotting dependency
+deprecations, seven limma zero-variance adjustments, one absent feature,
+two scaling warnings, one sparse edit and one unknown count provenance.
+The docstring check and Ruff passed. The Linux CPython 3.12 wheel passed
+the contents check (533 files, 310 Python modules). A separate import
+from the extracted wheel reproduced the three-method fixture's reference
+maximum of 2.5, joint change of 3.5 and tail of 0.5.
+
+Run from the checkout using the offline environment above. The build used
+a temporary copy of the tracked package and build inputs.
+
+```bash
+python -B -m benchmarks.tidy_samples.sensitivity --trials 100 --controls 199 --seed 137
+python -B -m benchmarks.tidy_samples.sensitivity --trials 100 --controls 199 --seed 859
+python -B -m pytest -q -p no:cacheprovider -rs --tb=short -n 4 --dist worksteal \
+  tests/stats/test_{sensitivity_stress,joint_sensitivity,unit_sensitivity,leave_one_out,sample_analysis,sample_differential_abundance,gsva_score_comparison}.py \
+  tests/annotation/test_task6_marker_annotation.py tests/test_ci_selection.py \
+  tests/test_{functions_doc_sync,api_parameter_names,api_mutation_style,common_api_semantics,module_layers}.py
+python -B scripts/docstring_sync.py --check
+python -B -m ruff check sctidy tests benchmarks/tidy_samples/sensitivity.py
+mkdir -p "$isolated/src" "$isolated/dist"
+git ls-files -z -- sctidy setup.py pyproject.toml README.md LICENSE NOTICE.md licenses | \
+  tar -cf - --null -T - | tar -xf - -C "$isolated/src"
+python -B -m pip wheel --no-index --no-build-isolation --no-deps -w "$isolated/dist" "$isolated/src"
+python -B scripts/check_wheel.py "$isolated"/dist/sctidy-*.whl
+```
+
 ## Million-cell checks and diagnostic records
 
 The [Linux benchmark](../benchmarks/tidy_samples/million.py) uses seed

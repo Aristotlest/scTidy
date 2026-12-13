@@ -9,6 +9,7 @@ import pytest
 from sctidy.annotation.markers import summarize_marker_consistency
 from sctidy.clustering.cluster_plots import summarize_cluster_transitions
 from sctidy.stats.gsva_analysis import compare_score_conditions
+from sctidy.stats.sample_analysis import calibrate_unit_sensitivity as calibrate
 from sctidy.stats.sample_analysis import summarize_unit_sensitivity as summarize
 
 
@@ -103,3 +104,77 @@ def test_invalid_or_partial_results_rejected():
             summarize({'x': d, 'y': bad})
     with pytest.raises(ValueError):
         summarize({'x': d})
+
+
+def test_panel_maxima_ties_reused_method_and_missing_unit():
+    marker, _ = cells()
+    # For c, the marker change is 5/12. Score changes of 2.5 and 5 are one method.
+    def panel(value):
+        return {'a': scores(values=(0., 0., value, -1.)),
+                'b': scores(values=(0., 0., value * 2, -2.)), 'm': marker}
+
+    scales = {'m': 1 / 12, 'a': 1., 'b': 1.}
+    ref = calibrate((panel(value) for value in [0., 2., 4.]), scales=scales)
+    np.testing.assert_allclose(ref.max_joint_change, [0., 3., 5.])
+    json.dumps(ref.attrs['audit'], allow_nan=False)
+    before = ref.copy(deep=True)
+    inputs = panel(4.)
+    inputs['m'] = marker['leave_one_out'].iloc[::-1]
+    report = summarize(dict(reversed(inputs.items())), reference=ref)
+    rows = report['summary'].set_index('omitted_unit')
+    assert rows.loc['c', 'joint_change'] == pytest.approx(5.)
+    assert rows.loc['c', 'reference_tail'] == .5  # Include one tie and the observed draw.
+    assert rows.loc['a', 'reference_tail'] == 1.
+    assert pd.isna(rows.loc['d', 'reference_tail'])
+    assert pd.isna(rows.loc['d', 'joint_change'])
+    assert rows.loc['c', 'n_flagged_methods'] == 2
+    pd.testing.assert_frame_equal(report['events'], summarize(dict(reversed(inputs.items())))['events'])
+    pd.testing.assert_frame_equal(before, ref)
+    audit = report['summary'].attrs['audit']['reference']
+    assert audit['n_controls'] == 3 and audit['scales'] == scales
+    json.dumps(audit, allow_nan=False)
+
+
+def test_panel_uses_second_largest_method_including_lost_proportions():
+    marker, transitions = cells()
+    inputs = {'m': marker, 's': scores(), 't': transitions}
+    scales = {'m': 5 / 24, 's': 1., 't': .01}
+    ref = calibrate([inputs], scales=scales)
+    # c has a marker score of 2, score contrast of 2.5 and larger cluster loss.
+    assert ref.max_joint_change.tolist() == [2.5]
+    other = dict(inputs, s=scores(values=(0., 0., 6., -1.)))
+    result = summarize(other, reference=ref)['summary'].set_index('omitted_unit')
+    assert result.loc['c', 'joint_change'] == 3.5
+    assert result.loc['c', 'reference_tail'] == .5
+
+
+def test_panel_reference_rejects_incompatible_controls_and_edited_maxima():
+    marker, _ = cells()
+    inputs = {'s': scores(), 'm': marker}
+    scales = {'s': 1., 'm': .1}
+    ref = calibrate([inputs], scales=scales)
+    score = inputs['s']['leave_one_out']
+    for other in [score.assign(pathway='different'), scores(ids='abde'),
+                  scores(values=(0., 0., np.nan, np.nan))]:
+        changed = dict(inputs, s=other)
+        with pytest.raises(ValueError, match='panel|comparable'):
+            calibrate([inputs, changed], scales=scales)
+        with pytest.raises(ValueError, match='panel|comparable'):
+            summarize(changed, reference=ref)
+    with pytest.raises(ValueError, match='min_abs_change'):
+        summarize(inputs, reference=ref, min_abs_change={'s': 1.})
+    for bad in [ref.iloc[:0], ref.assign(max_joint_change=0.), ref.assign(max_joint_change=np.nan),
+                pd.DataFrame(ref.to_dict()), 'not a reference']:
+        with pytest.raises(ValueError, match='reference'):
+            summarize(inputs, reference=bad)
+    with pytest.raises(ValueError, match='controls'):
+        calibrate([], scales=scales)
+    with pytest.raises(ValueError, match='comparable'):
+        calibrate([{'s': scores(), 'm': scores()}], scales=scales)
+
+
+@pytest.mark.parametrize('invalid', [None, {}, {'s': 1.}, {'s': 1., 'm': 0}, {'m': np.inf, 's': 1.},
+                                     {'s': True, 'm': 1.}, {'s': 1., 'm': 1., 'extra': 2.}])
+def test_panel_scales_are_positive_and_explicit(invalid):
+    with pytest.raises(ValueError, match='scales'):
+        calibrate([{'s': scores(), 'm': cells()[0]}], scales=invalid)

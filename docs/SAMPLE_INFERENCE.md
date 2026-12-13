@@ -155,6 +155,59 @@ before reviewing donor identities and report sensitivity to those choices.
 Inspect the two original targets and the available donor counts. A
 `multiple_methods` flag alone does not justify excluding a donor.
 
+## Compare against control panels
+
+Use this option when you can generate independent, unperturbed panels
+that reproduce your study design. Each panel is one complete run of all
+the analyses on the same set of donors within that run. Preserve the
+dependence between methods and targets. Fix the targets, scales and review
+threshold before looking at donor identities. Keep the observed data out
+of the controls. Repeating one control gives no additional information.
+
+```python
+from sctidy.stats.sample_analysis import calibrate_unit_sensitivity, summarize_unit_sensitivity
+
+# control_runs yields a fresh {"markers": ..., "scores": ...} for every control.
+ref = calibrate_unit_sensitivity(control_runs, scales={"markers": 0.05, "scores": 0.25})
+report = summarize_unit_sensitivity({"markers": marker_result, "scores": score_result},
+                                    reference=ref)
+review = report["summary"].query("reference_tail <= 0.05")
+```
+
+The scales in this example describe a five percentage point change in
+marker detection difference and a 0.25 unit change in score contrast.
+They are divisors. No raw events are removed. Supply either `reference`
+or `min_abs_change` for a given call. The original `multiple_methods`
+flag and the source positions in `events` remain available for review.
+
+1. For each donor, divide each absolute reversal or lost proportion by
+   its analysis scale. For each distinct method retain its largest value,
+   including all runs of that method. A comparable method with no event
+   contributes zero.
+2. `joint_change` is the second largest of these method values. At least
+   two methods must reach that magnitude. With fewer than two comparable
+   methods the joint change and tail are missing.
+3. Each control contributes the maximum joint change across its donors.
+   With `B` controls and `k` maxima at least as large as the observed
+   donor's joint change, `reference_tail = (1 + k) / (1 + B)`. Ties count.
+   At least 19 controls are needed to reach 0.05. With 199 controls the
+   smallest possible tail is 0.005.
+
+The function accepts a generator and retains one maximum per control.
+Keep the reference DataFrame and its audit attributes together. The
+checks cover analysis names, source functions, effects, recorded settings,
+target identities and the pattern of comparable target counts across
+analyses. Donor names may differ between panels. The checks cannot verify
+the sampling design, matching noise levels, the identities of unavailable
+targets, or independence of the controls.
+
+The rank interpretation requires the observed panel under the control
+scenario and the control panels to be exchangeable. It compares a donor
+with a whole-panel maximum. It provides no donor-specific probability
+of a data error or false discovery guarantee under mixed perturbations.
+Review the [held-out comparison](CAPABILITY_EVIDENCE.md#held-out-control-panels)
+for the sensitivity and the cost of each choice.
+
 ## Next steps (not implemented here)
 
 The next direction for the identified gaps is ORA / preranked GSEA → signature scoring candidates. Trajectories, SCENIC and cell communication each need their own suitable backend, inputs and validation boundaries. This module does not specify or implement those algorithms and does not imply that a general interface exists.

@@ -9,7 +9,7 @@ from scipy import sparse
 
 from sctidy.annotation.markers import summarize_marker_consistency
 from sctidy.stats.gsva_analysis import compare_score_conditions
-from sctidy.stats.sample_analysis import summarize_unit_sensitivity
+from sctidy.stats.sample_analysis import calibrate_unit_sensitivity, summarize_unit_sensitivity
 from sctidy.stats.sample_differential_abundance import run_sample_differential_abundance
 
 
@@ -131,23 +131,66 @@ def _run_panel(detection, scores, metadata):
     return inputs, want
 
 
-def simulate(trials, seed):
+def _draw(rng):
+    detection = (rng.random((8, 2, 32, 16)) < .5).astype(float)
+    detection[:, 0, :, 0] = rng.random((8, 32)) < .42
+    scores = rng.normal(0., .35, (16, 8))
+    scores[0, 4:] -= .25
+    return detection, scores
+
+
+def _changes(want):
+    # Independent calculation using explicit deletions. Ignore roundoff near exact zeros.
+    changes = {}
+    for name, values in want.items():
+        full, reduced = values[-1], np.array(values[:-1])
+        flipped = (np.sign(full) * np.sign(reduced) < 0)
+        flipped &= (np.abs(full) > 1e-13) & (np.abs(reduced) > 1e-13)
+        changes[name] = np.where(flipped, np.abs(full - reduced), 0.).max(axis=1)
+    return changes
+
+
+def _joint(changes, scales):
+    # Two distinct methods, so the smaller maximum sets the joint score.
+    return np.minimum(changes['marker'] / scales['marker'], changes['score'] / scales['score'])
+
+
+def _reference(n, controls, seed, meta, scales):
+    rng = np.random.default_rng([seed, 1])
+    maxima = []
+
+    def panels():
+        for _ in range(controls):
+            detection, scores = _draw(rng)
+            inputs, want = _run_panel(detection[..., :n], scores[:n], meta)
+            maxima.append(_joint(_changes(want), scales).max())
+            yield inputs
+
+    reference = calibrate_unit_sensitivity(panels(), scales=scales)
+    np.testing.assert_allclose(reference.max_joint_change, maxima, atol=1e-13)
+    return reference, np.asarray(maxima)
+
+
+def simulate(trials, seed, controls=0):
     """Compare donor flags with a known perturbation and with matched unmodified data."""
     if trials < 1:
         raise ValueError('trials must be positive')
     rng = np.random.default_rng(seed)
     meta = pd.DataFrame(dict(donor=[f'd{i}' for i in range(8)], arm=list('AAAABBBB')),
                         index=[f's{i}' for i in range(8)])
-    thresholds = {'default': {}, 'filtered': {'marker': .05, 'score': .25}}
+    if controls < 0:
+        raise ValueError('controls must be nonnegative')
+    scales = {'marker': .05, 'score': .25}
+    thresholds = {'default': {}, 'filtered': scales}
+    if controls:
+        thresholds['reference'] = {}
+        references = {n: _reference(n, controls, seed, meta, scales) for n in (1, 16)}
     counts = {(n, policy): dict(hits=0, sole_hits=0, newly_flagged_hits=0,
                                 other_flags=0, control_flags=0, control_runs_flagged=0)
               for n in (1, 16) for policy in thresholds}
     for _ in range(trials):
         # Reuse the same draw for both panel sizes and for the matched control.
-        detection = (rng.random((8, 2, 32, 16)) < .5).astype(float)
-        detection[:, 0, :, 0] = rng.random((8, 32)) < .42
-        scores = rng.normal(0., .35, (16, 8))
-        scores[0, 4:] -= .25
+        detection, scores = _draw(rng)
         donor = rng.integers(4, 8)
         matched = {}
         for planted in (False, True):
@@ -156,17 +199,22 @@ def simulate(trials, seed):
                 scores[0, donor] += 2.
             for n in (1, 16):
                 inputs, want = _run_panel(detection[..., :n], scores[:n], meta)
+                changes = _changes(want)
                 for policy, cutoffs in thresholds.items():
-                    report = summarize_unit_sensitivity(inputs, min_abs_change=cutoffs)
-                    flags = report['summary'].set_index('omitted_unit').loc[meta.donor, 'multiple_methods']
-                    # Marker values are rational multiples of 1/32 before averaging.
-                    # Ignore floating-point noise around exact zeros.
-                    expected = np.ones(8, dtype=bool)
-                    for name, values in want.items():
-                        full, reduced = values[-1], np.array(values[:-1])
-                        flipped = (np.sign(full) * np.sign(reduced) < 0)
-                        flipped &= (np.abs(full) > 1e-13) & (np.abs(reduced) > 1e-13)
-                        expected &= (flipped & (np.abs(full - reduced) >= cutoffs.get(name, 0.))).any(axis=1)
+                    if policy == 'reference':
+                        ref, maxima = references[n]
+                        report = summarize_unit_sensitivity(inputs, reference=ref)
+                        rows = report['summary'].set_index('omitted_unit').loc[meta.donor]
+                        joint = _joint(changes, scales)
+                        tails = (1 + (maxima[:, None] >= joint).sum(axis=0)) / (controls + 1)
+                        np.testing.assert_allclose(rows.joint_change, joint, atol=1e-13)
+                        np.testing.assert_array_equal(rows.reference_tail, tails)
+                        flags, expected = rows.reference_tail.le(.05), tails <= .05
+                    else:
+                        report = summarize_unit_sensitivity(inputs, min_abs_change=cutoffs)
+                        flags = report['summary'].set_index('omitted_unit').loc[meta.donor, 'multiple_methods']
+                        expected = np.logical_and.reduce([(v > 0) & (v >= cutoffs.get(k, 0.))
+                                                          for k, v in changes.items()])
                     np.testing.assert_array_equal(flags.to_numpy(dtype=bool), expected)
                     count = counts[n, policy]
                     if planted:
@@ -180,6 +228,7 @@ def simulate(trials, seed):
                         count['control_flags'] += int(flags.sum())
                         count['control_runs_flagged'] += int(flags.any())
     return [dict(targets_per_method=n, policy=policy, cutoffs=thresholds[policy],
+                 **(dict(n_controls=controls, scales=scales, tail_cutoff=.05) if policy == 'reference' else {}),
                  planted_donors=trials, other_donors=7*trials, control_donors=8*trials,
                  misses=trials-row['hits'], **row) for (n, policy), row in counts.items()]
 
@@ -188,11 +237,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--trials', type=int, default=100)
     parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--controls', type=int, default=0,
+                        help='independent calibration panels per target count, zero disables calibration')
     args = parser.parse_args()
-    if args.trials < 1 or args.seed < 0:
-        parser.error('trials must be positive and seed must be nonnegative')
+    if args.trials < 1 or args.seed < 0 or args.controls < 0:
+        parser.error('trials must be positive and seed and controls must be nonnegative')
     report = dict(seed=args.seed, trials=args.trials, imbalance=imbalance(),
-                  rare=rare_support(), design=design_support(), simulation=simulate(args.trials, args.seed))
+                  rare=rare_support(), design=design_support(),
+                  simulation=simulate(args.trials, args.seed, args.controls))
     print(json.dumps(report, indent=2, allow_nan=False))
 
 

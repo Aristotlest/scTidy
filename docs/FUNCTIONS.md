@@ -15831,10 +15831,33 @@ from sctidy.stats.sample_analysis import check_sample_design
 design_check = check_sample_design(sample_table, condition='condition', biological_unit='donor', reference='control')
 ```
 
+#### `calibrate_unit_sensitivity`
+
+```python
+calibrate_unit_sensitivity(controls, *, scales, unit_columns=None)
+```
+
+Build a reusable reference from independent control panels. Fix the design, targets and scales before examining the observed results.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `controls` | — | Nonempty iterable of independent control result mappings in the format accepted by `summarize_unit_sensitivity`. Match the joint distribution of all analyses under the control scenario. |
+| `scales` | — | Mapping of every analysis name to a positive finite change in its own units. Divide absolute event changes by these prespecified scales. |
+| `unit_columns` | `None` | Optional mapping confirming a shared unit ID system within each control when column names differ. |
+
+**Returns:** DataFrame with one `max_joint_change` per control. For each unit take the largest scaled event per distinct method, then the second largest across methods. Each control contributes its maximum across comparable units. Keep the audit metadata intact.
+
+**Example:**
+
+```python
+from sctidy.stats.sample_analysis import calibrate_unit_sensitivity
+reference = calibrate_unit_sensitivity(control_runs, scales={'markers': 0.05, 'scores': 0.25})
+```
+
 #### `summarize_unit_sensitivity`
 
 ```python
-summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None)
+summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None, reference=None)
 ```
 
 Compare direction reversals and lost cluster proportions by omitted unit across named analyses. Results are descriptive. Every analysis must use the same unit ID system.
@@ -15844,8 +15867,9 @@ Compare direction reversals and lost cluster proportions by omitted unit across 
 | `results` | — | Mapping of at least two analysis names to complete scTidy results from `leave_one_out=True` or their original deletion tables with audit metadata. |
 | `unit_columns` | `None` | Require matching unit column names by default. To confirm a shared ID system across different column names, map every analysis name to its recorded unit column. IDs are never renamed. |
 | `min_abs_change` | `None` | Optional mapping of analysis names to finite nonnegative minimum absolute effect changes for counting reversals or losses, inclusive. Unspecified thresholds default to zero. |
+| `reference` | `None` | Optional intact output of `calibrate_unit_sensitivity` from independent controls. Omit `min_abs_change` when using a reference. |
 
-**Returns:** A dict containing `summary` with coverage and distinct method counts per unit, `detail` with per-analysis support and flags, and `events` with zero-based source row positions. `multiple_methods` is missing when fewer than two distinct functions have comparable results. The summary carries a JSON-compatible audit record.
+**Returns:** A dict containing `summary` with coverage and distinct method counts per unit, `detail` with per-analysis support and flags, and `events` with zero-based source row positions. A reference adds `joint_change` and `reference_tail` to the summary. The tail counts control maxima at least as large as the joint change, adding one to both count and denominator. These values and `multiple_methods` are missing when fewer than two distinct functions have comparable results. The summary carries a JSON-compatible audit record.
 
 **Example:**
 

@@ -719,7 +719,14 @@ check_sample_design(samples, *, condition, biological_unit, sample_column='sampl
 dict: condition_summary/design_matrix/diagnostics/design_info; descriptive checks only.
 
 ```python
-summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None)
+calibrate_unit_sensitivity(controls, *, scales, unit_columns=None)
+```
+
+Returns one maximum per independent control panel for use as a
+[sensitivity reference](SAMPLE_INFERENCE.md#compare-against-control-panels).
+
+```python
+summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None, reference=None)
 ```
 
 Compares named leave-one-unit-out results on their union of unit IDs.

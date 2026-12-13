@@ -4,6 +4,10 @@
 
 ### Added
 
+- `calibrate_unit_sensitivity` builds a reference from independent control
+  panels. Passing it to `summarize_unit_sensitivity` adds a scaled joint
+  change and a rank against panel maxima while preserving the original
+  events. See [control panels](docs/SAMPLE_INFERENCE.md#compare-against-control-panels).
 - [Synthetic donor stress tests](docs/CAPABILITY_EVIDENCE.md#donor-stress-tests)
   cover unequal cell counts, rare populations, batch overlap and matched
   perturbations across marker and pathway panels.
