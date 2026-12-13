@@ -1,5 +1,13 @@
 # Spatial neighborhood statistics
 
+In `compare_spatial_neighborhoods`, set `leave_one_out=True` to add a
+[`leave_one_out` table](SAMPLE_INFERENCE.md#leave-one-unit-out). Each
+deletion removes one patient's libraries across both conditions. The
+patient design, covariates and HC3 fit are rebuilt on the same library
+effects. A missing patient effect can become estimable when that patient
+is omitted. The change and reversal flag then remain missing because the
+full estimate was unavailable. Library permutations are held fixed.
+
 This module provides two read-only functions whose results can be assigned independently. They do not modify AnnData, the global RNG or metadata, and do not save automatically.
 They accept native AnnData or sctidy_object. The tests use only synthetic data and cannot replace validation on research data.
 Complete linear example: [`examples/spatial_neighborhood_statistics.py`](../examples/spatial_neighborhood_statistics.py).

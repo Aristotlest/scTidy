@@ -101,6 +101,88 @@ the unpacked wheel directory ran both native Annoy indexes and the three
 diagnostic entry points on synthetic inputs, using edgeR QL for DE.
 Both the wheel check and the execution check exited 0.
 
+## Million-cell checks and diagnostic records
+
+The [Linux benchmark](../benchmarks/tidy_samples/million.py) uses seed
+42, one million synthetic cells, 40 donors, 16 coarse groups and 64 fine
+groups. Marker input has 1,024 features and eight stored values per cell
+in a float32 CSR matrix. It tests 16 marker pairs. The other two tasks
+use metadata, with a fixed two-dimensional embedding for the transitions.
+They do not read a dense expression matrix.
+
+| Task | Median seconds | Maximum process peak RSS (MiB) |
+| --- | ---: | ---: |
+| Sample composition | 0.3674 | 375.46 |
+| Marker consistency | 0.5128 | 508.95 |
+| Cluster transitions with sample support | 0.6869 | 428.95 |
+| Marker consistency with unit deletion | 0.5217 | 508.76 |
+| Cluster transitions with unit deletion | 0.6891 | 429.58 |
+
+Each row uses three sequential fresh processes. Elapsed time covers the
+public call. Linux peak RSS is read immediately after the call and includes
+imports and input creation. These figures apply to these workloads on
+this host. They exclude file loading, clustering, marker discovery and
+model fitting. All fifteen runs passed independent checks against counts
+in the generating arrays. For each task the SHA-256 digest of the original
+tables, including indices and column names in CSV form, matched the
+`a4251b4` baseline. The optional tables were checked against direct
+subtraction of unit counts for both edge directions and explicit deletion
+of each eligible unit for marker means.
+
+```bash
+export PATH=/home/ayh/.conda/envs/sctidy/bin:$PATH
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
+for args in composition markers transitions "markers --leave-one-out" "transitions --leave-one-out"
+do
+    for run in 1 2 3
+    do
+        python -B benchmarks/tidy_samples/million.py $args
+    done
+done
+```
+
+The [cross-module tests](../tests/stats/test_unit_sensitivity.py) compare
+score differences with independent calls on reduced score matrices and
+spatial coefficients with calls after removing all patient slices. They
+also check empty cluster denominators and missing paired scores.
+[Diagnostic records](SAMPLE_INFERENCE.md#export-a-diagnostic-record)
+capture the source, unit definition, settings, support, exclusions and
+interpretation limits for six analyses. A fixed score or annotation can
+itself depend on the original cohort. These checks do not remove that
+dependence.
+
+The following focused suites exited 0. The first passed 467 tests and 131
+subtests with 23 R comparisons skipped and 75 warnings. The second passed
+29 tests with 15 warnings. Warnings included dependency deprecations, plot
+and count provenance checks, sparse edits, zero variance adjustment, a
+DESeq2 local dispersion fit and a pandas assignment warning.
+
+```bash
+export SCTIDY_SKIP_R_ORACLES=1 SCTIDY_RUN_NETWORK_TESTS=0
+isolated=$(mktemp -d)
+export SCTIDY_VALIDATION_DIR="$isolated/no-external-data"
+export SCTIDY_R_SCRIPTS_DIR="$isolated/no-r-scripts"
+python -B -m pytest -q -p no:cacheprovider --tb=short -rs -n 4 --dist worksteal \
+  tests/stats/test_{leave_one_out,sample_analysis,sample_differential_abundance,differential_expression,paired_differential_expression,edger_ql_port,pseudobulk_design}.py \
+  tests/annotation/test_{task6_marker_annotation,marker_methods,seurat_marker_tests_niche_contract}.py \
+  tests/core/test_methods_text.py \
+  tests/test_{api_mutation_style,api_parameter_names,module_layers,functions_doc_sync,ci_selection,common_api_semantics,wheel_packaging}.py \
+  tests/stats/test_unit_sensitivity.py \
+  tests/stats/test_gsva_score_comparison.py \
+  tests/spatial/test_spatial_neighborhood_statistics.py \
+  tests/clustering/test_sc_cluster_visualization.py
+python -B -m pytest -q -p no:cacheprovider -rs --tb=short \
+  tests/core/test_analysis_history.py tests/core/test_sc_tidy_object.py
+python -B scripts/docstring_sync.py --check
+python -B -m ruff check sctidy tests benchmarks/tidy_samples/million.py
+```
+
+The last two checks and the isolated wheel build and check described
+above exited 0. A process outside the checkout loaded the unpacked wheel
+(310 Python modules, 533 files), exercised both Annoy extensions, ran
+all six diagnostic calls and round-tripped all six records through strict
+JSON. No study data or network calls were needed.
+
 ## Sample workflows
 
 Run [the benchmark](../benchmarks/tidy_samples/run.py) from the root of the

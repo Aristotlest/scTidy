@@ -4,6 +4,12 @@
 
 ### Added
 
+- `summarize_cluster_transitions`, `compare_score_conditions` and
+  `compare_spatial_neighborhoods` support `leave_one_out=True`. All six
+  deletion diagnostics carry an [exportable record](docs/SAMPLE_INFERENCE.md#export-a-diagnostic-record)
+  in `leave_one_out.attrs["audit"]`.
+- [Million-cell benchmark](benchmarks/tidy_samples/million.py) for sample
+  composition, marker consistency and fixed cluster intersections.
 - `leave_one_out=True` reports sensitivity to each biological unit in
   `run_sample_differential_abundance` and `run_pseudobulk_de`, including
   complete pairs. `summarize_marker_consistency` supports the same option

@@ -17,7 +17,7 @@ from sctidy.core.single_cell import _validate, _ids, get_expression
 from sctidy._utils.tidy_table import _metadata_columns as _columns, _copy_metadata
 from sctidy.stats.sample_analysis import check_sample_design
 from sctidy._utils.checks import _bool_flag, _column, _strings
-from sctidy._utils._leave_one_out import _RefitUnavailable, _unit_refits
+from sctidy._utils._leave_one_out import _audit, _RefitUnavailable, _unit_refits
 from sctidy.core._adata_utils import _counts
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
@@ -329,8 +329,18 @@ def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, refer
     if not leave_one_out:
         return result
     units = adata.obs[biological_unit].iloc[rows].to_numpy()
-    return _unit_refits(result, units, biological_unit, 'feature_id', 'log2_fold_change',
-                        lambda keep: fit(rows[keep]))
+    out = _unit_refits(result, units, biological_unit, 'feature_id', 'log2_fold_change',
+                       lambda keep: fit(rows[keep]))
+    _audit(out['leave_one_out'], 'run_pseudobulk_de', source=source,
+           parameters=dict(group=group, groupby=groupby, sample_column=sample_column,
+                           method=method, design=design_mode, condition=condition, reference=reference,
+                           contrast=contrast, min_count=min_count, min_samples=min_samples,
+                           alpha=alpha, robust=robust, categorical_covariates=cats,
+                           numeric_covariates=nums, max_values=max_values),
+           support=dict(n_samples=len(rows), n_features=len(result),
+                        n_filtered=int((~result.passed_filter).sum())),
+           limitation='Selected group only. Filtering and normalization are repeated per deletion.')
+    return out
 
 
 def _group_de(adata, rows, *, source, group, condition, biological_unit, reference, contrast,

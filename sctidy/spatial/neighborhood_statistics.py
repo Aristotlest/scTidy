@@ -6,6 +6,8 @@ import statsmodels.api as sm
 
 from sctidy.spatial.analysis import _graph, _bh_full
 from sctidy._utils.tidy_table import _library_rows, _rows_by_code
+from sctidy._utils.checks import _bool_flag
+from sctidy._utils._leave_one_out import _audit, _RefitUnavailable, _unit_refits
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -246,7 +248,7 @@ def compare_spatial_neighborhoods(library_statistics, *, libraries, patient_colu
                                   sample_column, condition_column, reference, contrast,
                                   design, library_replicates='error',
                                   categorical_covariates=None, numeric_covariates=None,
-                                  alpha=0.05):
+                                  alpha=0.05, leave_one_out=False):
     """Equal-library patient-condition aggregation followed by OLS HC3 t inference.
 
     ``libraries`` is an explicit one-row-per-library table, with literal ``library``
@@ -294,6 +296,8 @@ def compare_spatial_neighborhoods(library_statistics, *, libraries, patient_colu
         differences when ``design='paired'``.
     alpha : default 0.05
         Real in (0, 1) used for the confidence interval level.
+    leave_one_out : default False
+        Remove all libraries for each patient and refit the patient model on fixed library effects.
 
     Returns
     -------
@@ -301,13 +305,15 @@ def compare_spatial_neighborhoods(library_statistics, *, libraries, patient_colu
     ``patient_effects`` (``patient``, ``condition``, ``type_a``, ``type_b``, ``effect``,
     ``n_libraries``, ``status``) and ``inference`` (``type_a``, ``type_b``, ``coefficient``,
     ``standard_error``, ``ci_low``, ``ci_high``, ``p_value``, ``n_patients``,
-    ``n_model_observations``, ``residual_df``, ``status``, ``fdr``).
+    ``n_model_observations``, ``residual_df``, ``status``, ``fdr``). The optional ``leave_one_out``
+    table compares full and reduced coefficients by type pair and patient.
 
     Examples
     --------
     >>> from sctidy.spatial.neighborhood_statistics import compare_spatial_neighborhoods
     >>> nhood_cmp = compare_spatial_neighborhoods(nhood_enrichment, libraries=library_table, patient_column='patient', sample_column='sample', condition_column='condition', reference='control', contrast='treated', design='independent')
     """
+    leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
     if not isinstance(library_statistics, pd.DataFrame) or not isinstance(libraries, pd.DataFrame):
         raise TypeError('library_statistics and libraries must be DataFrames')
     s, meta = library_statistics.copy(deep=True), libraries.copy(deep=True)
@@ -359,37 +365,9 @@ def compare_spatial_neighborhoods(library_statistics, *, libraries, patient_colu
         raise ValueError('covariates must be constant within patient-condition')
     units = meta[[patient_column, condition_column] + cats + nums].drop_duplicates()
     units = units.sort_values([patient_column, condition_column]).reset_index(drop=True)
-    n_conditions = units.groupby(patient_column)[condition_column].nunique()
-    if design == 'independent':
-        if n_conditions.gt(1).any():
-            raise ValueError('repeated patients across conditions require paired design')
-        if any(units[condition_column].eq(x).sum() < 2 for x in [reference, contrast]):
-            raise ValueError('at least 2 independent patients per condition required')
-        columns = [np.ones(len(units)), units[condition_column].eq(contrast).to_numpy(float)]
-        for name in cats:
-            levels = sorted(pd.unique(units[name]))
-            columns.extend(units[name].eq(x).to_numpy(float) for x in levels[1:])
-        columns.extend(units[name].to_numpy(float) for name in nums)
-        x = np.column_stack(columns)
-        coefficient_index = 1
-    else:
-        if not n_conditions.eq(2).all():
-            raise ValueError('incomplete pairs; no subject dropping')
-        if len(n_conditions) < 2:
-            raise ValueError('at least 2 complete patients required')
-        ref = units[units[condition_column].eq(reference)].set_index(patient_column)
-        con = units[units[condition_column].eq(contrast)].set_index(patient_column).loc[ref.index]
-        x = np.column_stack([np.ones(len(ref))] + [(con[name] - ref[name]).to_numpy(float) for name in nums])
-        coefficient_index = 0
-    rank = int(np.linalg.matrix_rank(x))
-    df = len(x) - rank
-    if rank != x.shape[1]:
-        raise ValueError('rank deficient/confounded design')
-    if df <= 0:
-        raise ValueError('insufficient subjects: no residual df')
-    leverage = np.sum(x * np.linalg.pinv(x).T, axis=1)
-    if np.any(1 - leverage <= 1e-10):
-        raise ValueError('unit leverage: HC3 undefined')
+    settings = dict(patient_column=patient_column, condition_column=condition_column, design=design,
+                    reference=reference, contrast=contrast, cats=cats, nums=nums)
+    model = _patient_design(units, **settings)
     needed = ['library', 'type_a', 'type_b', 'observed_count', 'null_mean', 'usable_edge_total', 'edge_fraction_residual', 'status']
     if any(c not in s for c in needed) or s.empty or s[needed[:3]].isna().any().any():
         raise ValueError('invalid library statistics schema')
@@ -425,17 +403,87 @@ def compare_spatial_neighborhoods(library_statistics, *, libraries, patient_colu
                            effect=float(g.edge_fraction_residual.mean()) if valid else np.nan,
                            n_libraries=len(g), status='ok' if valid else 'undefined_library_effect'))
     patient = pd.DataFrame(p_rows)
+    # Each patient contributes one observation per pair. Keep this axis
+    # fixed for every deletion, including rows with undefined effects.
+    effects = patient.pivot(index=['patient', 'condition'], columns=['type_a', 'type_b'],
+                            values='effect').reindex(columns=pd.MultiIndex.from_tuples(pair_values))
+    if design == 'paired':
+        effects = effects.xs(contrast, level='condition') - effects.xs(reference, level='condition')
+    inference = _patient_fit(effects, model, alpha)
+    inference.attrs['analysis'] = dict(model='OLS HC3; two-sided t with residual df', design=design,
+        pairing='one contrast-reference difference per patient' if design == 'paired' else 'independent patients',
+        direction='contrast minus reference', reference=reference, contrast=contrast,
+        categorical_covariates=cats, numeric_covariates=nums, alpha=float(alpha),
+        aggregation='equal library mean within patient-condition; any undefined library makes patient effect undefined',
+        bh_family='all requested pairs, including undefined tests', family_size=len(pair_values),
+        covariate_interpretation='paired numeric differences, intercept at zero difference' if design == 'paired' else 'treatment coding (sorted category baseline)',
+        patient_column=patient_column, sample_column=sample_column, condition_column=condition_column)
+    out = {'library_effects': s, 'patient_effects': patient, 'inference': inference}
+    if leave_one_out:
+        def fit(keep):
+            reduced = _patient_design(units.loc[keep], **settings)
+            return _patient_fit(effects, reduced, alpha)
+
+        table = _unit_refits(inference, units[patient_column].to_numpy(), patient_column,
+                             ['type_a', 'type_b'], 'coefficient', fit)['leave_one_out']
+        upstream = library_statistics.attrs.get('analysis', {})
+        provenance = {k: upstream[k] for k in ('graph_key', 'annotation_column', 'seed', 'n_permutations',
+                                              'exchangeability_strata', 'missing') if k in upstream}
+        out['leave_one_out'] = _audit(
+            table, 'compare_spatial_neighborhoods', source='library_statistics',
+            parameters=dict(inference.attrs['analysis'], library_replicates=library_replicates,
+                            enrichment=provenance),
+            support=dict(n_libraries=len(meta), n_pairs=len(pair_values),
+                         undefined_patient_effects=int(patient.effect.isna().sum())),
+            limitation='Fixed library residuals. Graph construction and permutations are not repeated.')
+    return out
+
+
+def _patient_design(units, *, patient_column, condition_column, design, reference, contrast, cats, nums):
+    n_conditions = units.groupby(patient_column, observed=True)[condition_column].nunique()
+    if design == 'independent':
+        if n_conditions.gt(1).any():
+            raise ValueError('repeated patients across conditions require paired design')
+        if any(units[condition_column].eq(x).sum() < 2 for x in [reference, contrast]):
+            raise _RefitUnavailable('insufficient_units', 'at least 2 independent patients per condition required')
+        columns = [np.ones(len(units)), units[condition_column].eq(contrast).to_numpy(float)]
+        for name in cats:
+            levels = sorted(pd.unique(units[name]))
+            columns.extend(units[name].eq(x).to_numpy(float) for x in levels[1:])
+        columns.extend(units[name].to_numpy(float) for name in nums)
+        x = np.column_stack(columns)
+        coefficient_index = 1
+    else:
+        if not n_conditions.eq(2).all():
+            raise ValueError('incomplete pairs; no subject dropping')
+        if len(n_conditions) < 2:
+            raise _RefitUnavailable('insufficient_units', 'at least 2 complete patients required')
+        ref = units[units[condition_column].eq(reference)].set_index(patient_column)
+        con = units[units[condition_column].eq(contrast)].set_index(patient_column).loc[ref.index]
+        x = np.column_stack([np.ones(len(ref))] + [(con[name] - ref[name]).to_numpy(float) for name in nums])
+        coefficient_index = 0
+    rank = int(np.linalg.matrix_rank(x))
+    df = len(x) - rank
+    if rank != x.shape[1]:
+        raise _RefitUnavailable('rank_deficient', 'rank deficient/confounded design')
+    if df <= 0:
+        raise _RefitUnavailable('no_residual_df', 'insufficient subjects: no residual df')
+    leverage = np.sum(x * np.linalg.pinv(x).T, axis=1)
+    if np.any(1 - leverage <= 1e-10):
+        raise _RefitUnavailable('unit_leverage', 'unit leverage: HC3 undefined')
+    index = (pd.MultiIndex.from_frame(units[[patient_column, condition_column]])
+             if design == 'independent' else ref.index)
+    return x, index, coefficient_index, df
+
+
+def _patient_fit(effects, model, alpha):
+    x, index, coefficient_index, df = model
     inference = []
-    for ta, tb in pair_values:
-        g = patient[patient.type_a.eq(ta) & patient.type_b.eq(tb)]
-        if design == 'independent':
-            yy = g.set_index(['patient', 'condition']).effect.loc[pd.MultiIndex.from_frame(units[[patient_column, condition_column]])].to_numpy(float)
-        else:
-            wide = g.pivot(index='patient', columns='condition', values='effect').loc[ref.index]
-            yy = (wide[contrast] - wide[reference]).to_numpy(float)
+    for (ta, tb), column in effects.loc[index].items():
+        yy = column.to_numpy(float)
         row = dict(type_a=ta, type_b=tb, coefficient=np.nan, standard_error=np.nan,
                    ci_low=np.nan, ci_high=np.nan, p_value=np.nan,
-                   n_patients=len(n_conditions), n_model_observations=len(x), residual_df=df,
+                   n_patients=len(x), n_model_observations=len(x), residual_df=df,
                    status='undefined_patient_effect' if not np.isfinite(yy).all() else 'ok')
         if row['status'] == 'ok':
             fit = sm.OLS(yy, x).fit(cov_type='HC3', use_t=True)
@@ -453,12 +501,4 @@ def compare_spatial_neighborhoods(library_statistics, *, libraries, patient_colu
         inference.append(row)
     inference = pd.DataFrame(inference)
     inference['fdr'] = _bh_full(inference.p_value.to_numpy(float))
-    inference.attrs['analysis'] = dict(model='OLS HC3; two-sided t with residual df', design=design,
-        pairing='one contrast-reference difference per patient' if design == 'paired' else 'independent patients',
-        direction='contrast minus reference', reference=reference, contrast=contrast,
-        categorical_covariates=cats, numeric_covariates=nums, alpha=float(alpha),
-        aggregation='equal library mean within patient-condition; any undefined library makes patient effect undefined',
-        bh_family='all requested pairs, including undefined tests', family_size=len(pair_values),
-        covariate_interpretation='paired numeric differences, intercept at zero difference' if design == 'paired' else 'treatment coding (sorted category baseline)',
-        patient_column=patient_column, sample_column=sample_column, condition_column=condition_column)
-    return {'library_effects': s, 'patient_effects': patient, 'inference': inference}
+    return inference

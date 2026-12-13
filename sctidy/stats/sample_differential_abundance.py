@@ -6,7 +6,7 @@ from statsmodels.stats.multitest import multipletests
 
 from sctidy.stats.sample_analysis import _RESERVED, summarize_composition
 from sctidy._utils.checks import _bool_flag, _column, _strings
-from sctidy._utils._leave_one_out import _RefitUnavailable, _unit_refits
+from sctidy._utils._leave_one_out import _audit, _RefitUnavailable, _unit_refits
 from sctidy.core.single_cell import _input_table, _ids
 from sctidy._utils.tidy_table import _metadata_columns as _columns
 from sctidy.core._threads import single_threaded
@@ -164,8 +164,16 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
     result = _abundance_fit(frame, aligned, **settings)
     if not leave_one_out:
         return result
-    return _unit_refits(result, frame[biological_unit].to_numpy(), biological_unit,
-                        'group', 'coefficient', fit)
+    out = _unit_refits(result, frame[biological_unit].to_numpy(), biological_unit,
+                       'group', 'coefficient', fit)
+    _audit(out['leave_one_out'], 'run_sample_differential_abundance', source='obs',
+           parameters=dict(sample_column=sample_column, groupby=groupby, condition=condition,
+                           reference=reference, contrast=contrast, pair_column=pair_column,
+                           categorical_covariates=cats, numeric_covariates=nums, groups=chosen,
+                           alpha=alpha, denominator=denominator, missing=missing),
+           support=dict(n_samples=len(frame), n_groups=len(chosen)), exclusions=excluded,
+           limitation='Transformed proportions relative to the chosen denominator. HC3 uncertainty.')
+    return out
 
 
 def _abundance_fit(frame, aligned, *, chosen, condition, biological_unit, pair_column,

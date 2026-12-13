@@ -25,13 +25,18 @@ Set `leave_one_out=True` to check whether the direction or size of an
 effect depends on one unit. The option defaults to false. The two model
 functions return a dict containing the original DataFrame under `result`
 and a second table under `leave_one_out`. Marker consistency keeps its
-`detail` and `summary` tables and adds `leave_one_out`.
+`detail` and `summary` tables and adds `leave_one_out`. Score and spatial
+comparisons likewise add this key to their existing dicts. The transition
+summary places the original `ClusterTransitions` under `result`.
 
 | Function | Unit omitted | Effect compared |
 | --- | --- | --- |
 | `summarize_marker_consistency` | Each observed `sample_column` value. Supply donor IDs for donor-level summaries. | Equal-weight mean of eligible within-unit target minus background detection fractions per fixed cluster and gene. No marker discovery is repeated. |
 | `run_sample_differential_abundance` | Each `biological_unit` after empty-denominator exclusions | Condition coefficient on the arcsine square-root scale, with the original sample proportions and a rebuilt model. |
 | `run_pseudobulk_de` | Each `biological_unit` in the selected group | Log2 fold change after repeating the design, filtering, normalization and selected native DESeq2 or edgeR QL fit. |
+| [`summarize_cluster_transitions`](CLUSTREE_OVERLAY.md) | Each observed `sample_column` value | Outgoing and incoming proportions of the same intersection. The `measure` column identifies the denominator. These unsigned proportions have no reversal flag. |
+| [`compare_score_conditions`](GSVA.md) | Each `biological_unit` | Contrast minus reference difference on fixed scores, using complete pairs within a pathway when paired. |
+| [`compare_spatial_neighborhoods`](SPATIAL_NEIGHBORHOOD_STATISTICS.md) | All libraries for one `patient_column` value | Refit the patient coefficient on fixed library residual fractions. |
 
 Both models remove paired observations together. The cost can reach one
 additional fit per unit. The table has one row per omitted unit and marker
@@ -52,6 +57,8 @@ Check `full_status` and `status` before interpreting a comparison.
 | --- | --- |
 | `ok` | A finite effect is available. The p-value or adjusted p-value can still be missing. |
 | `no_eligible_units` | No unit meets the marker target and background cell thresholds. |
+| `empty_source`, `empty_target` | The cluster defining this proportion disappeared after deletion. |
+| `undefined_patient_effect` | A required patient-level spatial residual is missing. |
 | `insufficient_units`, `rank_deficient`, `no_residual_df` | Too few independent units or complete pairs, confounded columns or a saturated design. |
 | `unit_leverage` | A sample has leverage one and HC3 uncertainty is undefined. |
 | `constant_proportion`, `zero_residual_variance`, `unestimable_uncertainty` | The abundance model cannot evaluate this group. |
@@ -62,6 +69,35 @@ Invalid full designs and unexpected backend failures still raise errors.
 These overlapping subsets give a sensitivity diagnostic. They provide no
 extra independent replicates, pooled p-values or automatic rule for dropping
 donors. See the [synthetic reversal](CAPABILITY_EVIDENCE.md#donor-sensitivity).
+
+### Export a diagnostic record
+
+All six functions attach a JSON-compatible record to the comparison
+table. Inspect the original result before subsetting or joining it.
+
+```python
+import json
+from pathlib import Path
+from sctidy.clustering.cluster_plots import summarize_cluster_transitions
+
+out = summarize_cluster_transitions(adata, sample_column="donor", leave_one_out=True)
+changes = out["leave_one_out"]
+record = changes.attrs["audit"]
+print(record["support"], record["deletion_status"])
+Path("donor-audit.json").write_text(
+    json.dumps(record, indent=2, ensure_ascii=False, allow_nan=False), encoding="utf-8"
+)
+```
+
+The record contains the schema and package versions, function, input
+source or role, unit column, parameters, support, exclusions, status
+counts and interpretation limits. Status counts refer to comparison rows.
+For signed effects, compare `n_reversals` with `n_comparable`. Upstream
+spatial settings are included only when present on the input table.
+The record describes the original call. It cannot identify the input
+file or reconstruct missing preprocessing history. Exclusion lists may
+contain sample IDs. Check them before sharing. CSV drops table attributes.
+Export the JSON separately when durable provenance is needed.
 
 ## Next steps (not implemented here)
 

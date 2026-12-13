@@ -1985,7 +1985,7 @@ comparison = obj.summarize_state_expression(source='layer:counts', state_values=
 ##### `sctidy_object.summarize_cluster_transitions`
 
 ```python
-sctidy_object.summarize_cluster_transitions(*, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None)
+sctidy_object.summarize_cluster_transitions(*, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None, leave_one_out=False)
 ```
 
 Read-only native nodes/edges tables; see sc_cluster_visualization.
@@ -1998,8 +1998,9 @@ Delegates to `sctidy.clustering.cluster_plots.summarize_cluster_transitions`.
 | `reduction` | `'umap'` | Embedding in `obsm` (resolved like other scTidy reductions) used for node positions. |
 | `dims` | `(0, 1)` | Two distinct zero-based embedding dimensions; values must be finite. |
 | `sample_column` | `None` | Optional obs column of complete, nonblank string sample or donor IDs. |
+| `leave_one_out` | `False` | Require `sample_column` and subtract each unit from fixed intersections and their source and target sizes. |
 
-**Returns:** `ClusterTransitions` with `nodes` (`node_id`, `column`, `resolution`, `cluster`, `label`, `n_cells`, `x`, `y`) and `edges` (`source`, `target`, `n_shared`, `outgoing_proportion`, `incoming_proportion`). With `sample_column`, both tables include `n_samples`, `max_sample_fraction` and `top_sample` (missing for ties).
+**Returns:** `ClusterTransitions` with `nodes` (`node_id`, `column`, `resolution`, `cluster`, `label`, `n_cells`, `x`, `y`) and `edges` (`source`, `target`, `n_shared`, `outgoing_proportion`, `incoming_proportion`). With `sample_column`, both tables include `n_samples`, `max_sample_fraction` and `top_sample` (missing for ties). With `leave_one_out=True`, a dict holds this object under `result` and a `leave_one_out` table with both proportions per observed edge and omitted unit.
 
 **Example:**
 
@@ -10547,7 +10548,7 @@ transitions = ClusterTransitions(nodes=nodes, edges=edges)
 #### `summarize_cluster_transitions`
 
 ```python
-summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None)
+summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None, leave_one_out=False)
 ```
 
 Finds `obs` columns `<prefix><r>` whose suffix is a scTidy resolution token (e.g. `scanpy_leiden_res_0_8` -> 0.8), sorts them numerically, and returns one node per observed cluster (cell count and mean embedding position) and all same-cell edges between adjacent resolutions, unfiltered. At least two unique resolutions and no missing assignments are required. Read-only.
@@ -10559,8 +10560,9 @@ Finds `obs` columns `<prefix><r>` whose suffix is a scTidy resolution token (e.g
 | `reduction` | `'umap'` | Embedding in `obsm` (resolved like other scTidy reductions) used for node positions. |
 | `dims` | `(0, 1)` | Two distinct zero-based embedding dimensions; values must be finite. |
 | `sample_column` | `None` | Optional obs column of complete, nonblank string sample or donor IDs. |
+| `leave_one_out` | `False` | Require `sample_column` and subtract each unit from fixed intersections and their source and target sizes. |
 
-**Returns:** `ClusterTransitions` with `nodes` (`node_id`, `column`, `resolution`, `cluster`, `label`, `n_cells`, `x`, `y`) and `edges` (`source`, `target`, `n_shared`, `outgoing_proportion`, `incoming_proportion`). With `sample_column`, both tables include `n_samples`, `max_sample_fraction` and `top_sample` (missing for ties).
+**Returns:** `ClusterTransitions` with `nodes` (`node_id`, `column`, `resolution`, `cluster`, `label`, `n_cells`, `x`, `y`) and `edges` (`source`, `target`, `n_shared`, `outgoing_proportion`, `incoming_proportion`). With `sample_column`, both tables include `n_samples`, `max_sample_fraction` and `top_sample` (missing for ties). With `leave_one_out=True`, a dict holds this object under `result` and a `leave_one_out` table with both proportions per observed edge and omitted unit.
 
 **Example:**
 
@@ -15494,7 +15496,7 @@ nhood_enrichment = spatial_neighborhood_enrichment(spatial_nn, graph_key='spatia
 #### `compare_spatial_neighborhoods`
 
 ```python
-compare_spatial_neighborhoods(library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05)
+compare_spatial_neighborhoods(library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05, leave_one_out=False)
 ```
 
 Averages per-library `edge_fraction_residual` values with equal weight within each patient x condition, then fits an OLS model with HC3 standard errors and two-sided t inference per label pair (contrast minus reference), with Benjamini-Hochberg FDR over all pairs. Undefined library effects make the corresponding patient effect undefined; no subjects are dropped. Inputs are copied, not modified.
@@ -15513,8 +15515,9 @@ Averages per-library `edge_fraction_residual` values with equal weight within ea
 | `categorical_covariates` | `None` | Column name or list of categorical columns in `libraries` (constant within patient x condition; treatment coding with sorted baseline). Not supported with `design='paired'`. |
 | `numeric_covariates` | `None` | Column name or list of finite numeric columns in `libraries`; entered as paired differences when `design='paired'`. |
 | `alpha` | `0.05` | Real in (0, 1) used for the confidence interval level. |
+| `leave_one_out` | `False` | Remove all libraries for each patient and refit the patient model on fixed library effects. |
 
-**Returns:** dict with `library_effects` (library statistics merged with metadata roles), `patient_effects` (`patient`, `condition`, `type_a`, `type_b`, `effect`, `n_libraries`, `status`) and `inference` (`type_a`, `type_b`, `coefficient`, `standard_error`, `ci_low`, `ci_high`, `p_value`, `n_patients`, `n_model_observations`, `residual_df`, `status`, `fdr`).
+**Returns:** dict with `library_effects` (library statistics merged with metadata roles), `patient_effects` (`patient`, `condition`, `type_a`, `type_b`, `effect`, `n_libraries`, `status`) and `inference` (`type_a`, `type_b`, `coefficient`, `standard_error`, `ci_low`, `ci_high`, `p_value`, `n_patients`, `n_model_observations`, `residual_df`, `status`, `fdr`). The optional `leave_one_out` table compares full and reduced coefficients by type pair and patient.
 
 **Example:**
 
@@ -16998,7 +17001,7 @@ gsva_cmp = compare_gsva_groups(gsva_scores, sample_table, ['treated - control'],
 #### `compare_score_conditions`
 
 ```python
-compare_score_conditions(scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, memory_budget_mb=512)
+compare_score_conditions(scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, memory_budget_mb=512, leave_one_out=False)
 ```
 
 Compares signed, continuous pathways-by-samples scores between two conditions with the vendored limma port. The effect is contrast minus reference, in the original score units. Pathways are grouped by their pattern of missing values and fitted per group; one empirical Bayes step and BH adjustment are then applied across all testable pathways. No normalization, log transform or file output is performed.
@@ -17014,12 +17017,14 @@ Compares signed, continuous pathways-by-samples scores between two conditions wi
 | `design` | — | `'independent'` (unique units, `1 + effect`) or `'paired'` (one sample per unit and condition, `1 + C(subject) + effect`). |
 | `descriptive` | `False` | Bool; when True, only group means and effects are reported without inference. When False, at least two units per condition are required. |
 | `memory_budget_mb` | `512` | Positive finite limit; raises `MemoryError` if the estimated working memory exceeds it. |
+| `leave_one_out` | `False` | Compare mean differences on fixed scores after removing each unit. Keep complete pairs within each pathway. No additional limma tests are run. |
 
 **Returns:** dict with these keys:
 - `statistics`: per pathway, `effect`, `mean_reference`, `mean_contrast`, `df_residual`, `t`, `p_value`, `fdr` and `log_odds`.
 - `support`: `n_reference`, `n_contrast`, `n_pairs` and `eligible`.
 - `design`: the full design matrix.
 - `parameters`: the run settings, including the limma prior and the BH family size.
+- `leave_one_out` (optional) compares effects and remaining condition counts by pathway and omitted unit.
 
 **Example:**
 

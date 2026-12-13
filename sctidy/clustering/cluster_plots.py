@@ -10,7 +10,8 @@ from typing import NamedTuple
 import numbers
 import numpy as np
 import pandas as pd
-from sctidy._utils.checks import _column, _strings
+from sctidy._utils.checks import _bool_flag, _column, _strings
+from sctidy._utils._leave_one_out import _audit, _effect_changes
 from sctidy._utils.tidy_table import _rows_by_code
 from sctidy.core.single_cell import _validate
 from sctidy.core._api_utils import resolve_reduction, parse_resolution
@@ -114,17 +115,46 @@ def _partition(labels):
     return codes, raw
 
 
-def _sample_support(samples, rows):
+def _sample_support(samples, rows, counts_by_unit=None):
     codes, names = samples
     observed, counts = np.unique(codes[rows], return_counts=True)
+    if counts_by_unit is not None:
+        row = np.zeros(len(names), dtype=np.int64)
+        row[observed] = counts
+        counts_by_unit.append(row)
     maximum = counts.max()
     leaders = observed[counts == maximum]
     return len(observed), maximum / len(rows), names[leaders[0]] if len(leaders) == 1 else pd.NA
 
 
+def _edge_deletions(result, names, node_counts, edge_counts, sample_column):
+    """Hold partitions fixed and subtract each unit's contribution on the observed edge axis."""
+    nodes, edges = result
+    remaining = nodes.n_cells.to_numpy()[:, None] - np.asarray(node_counts)
+    shared = edges.n_shared.to_numpy()[:, None] - np.asarray(edge_counts)
+    blocks = []
+    for measure, endpoint in [('outgoing', 'source'), ('incoming', 'target')]:
+        denominator = remaining[edges[endpoint].to_numpy()].ravel()
+        values = np.divide(shared.ravel(), denominator,
+                           out=np.full(denominator.size, np.nan), where=denominator > 0)
+        block = edges[['source', 'target']].iloc[np.repeat(np.arange(len(edges)), len(names))].copy()
+        block['measure'] = measure
+        block['omitted_unit'] = np.tile(names, len(edges))
+        block['n_units_remaining'] = len(names) - 1
+        block['n_shared_remaining'] = shared.ravel()
+        block['denominator_remaining'] = denominator
+        block['full_effect'] = np.repeat(edges[measure + '_proportion'].to_numpy(), len(names))
+        block['full_status'] = 'ok'
+        block['effect_without_unit'] = values
+        block['status'] = np.where(denominator > 0, 'ok', 'empty_' + endpoint)
+        blocks.append(block)
+    return _effect_changes(pd.concat(blocks, ignore_index=True), sample_column,
+                           'transition_proportion', signed=False)
+
+
 @single_threaded
 def summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1),
-                                  sample_column=None):
+                                  sample_column=None, leave_one_out=False):
     """Return observed nodes and unfiltered same-cell edges between adjacent resolutions.
 
     Columns are ``<prefix><r>`` with the scTidy resolution token ``r``
@@ -149,20 +179,30 @@ def summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reductio
         Two distinct zero-based embedding dimensions; values must be finite.
     sample_column : default None
         Optional obs column of complete, nonblank string sample or donor IDs.
+    leave_one_out : default False
+        Require ``sample_column`` and subtract each unit from fixed intersections and their source
+        and target sizes.
 
     Returns
     -------
     ``ClusterTransitions`` with ``nodes`` (``node_id``, ``column``, ``resolution``, ``cluster``,
     ``label``, ``n_cells``, ``x``, ``y``) and ``edges`` (``source``, ``target``, ``n_shared``,
     ``outgoing_proportion``, ``incoming_proportion``). With ``sample_column``, both tables include
-    ``n_samples``, ``max_sample_fraction`` and ``top_sample`` (missing for ties).
+    ``n_samples``, ``max_sample_fraction`` and ``top_sample`` (missing for ties). With
+    ``leave_one_out=True``, a dict holds this object under ``result`` and a ``leave_one_out`` table
+    with both proportions per observed edge and omitted unit.
 
     Examples
     --------
     >>> from sctidy.clustering.cluster_plots import summarize_cluster_transitions
     >>> transitions = summarize_cluster_transitions(adata, prefix='seurat_leiden_igraph_res_', reduction='umap')
     """
+    leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
+    if leave_one_out and sample_column is None:
+        raise ValueError('leave_one_out requires sample_column')
     a, xy, columns = _input(data, prefix, reduction, dims)
+    node_counts = [] if leave_one_out else None
+    edge_counts = [] if leave_one_out else None
     samples = None
     support_columns = []
     if sample_column is not None:
@@ -181,7 +221,7 @@ def summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reductio
         for label, rows in zip(raw, _rows_by_code(codes, len(raw)), strict=True):
             # Scale before summation to avoid overflow for large finite coordinates.
             mean = (xy[rows] / len(rows)).sum(axis=0)
-            support = _sample_support(samples, rows) if samples is not None else ()
+            support = _sample_support(samples, rows, node_counts) if samples is not None else ()
             nodes.append((len(nodes), column, resolution, label, str(label), len(rows), *mean, *support))
         if previous is not None:
             pairs, inverse = _overlaps(previous, codes, len(raw), memberships=samples is not None)
@@ -189,7 +229,7 @@ def summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reductio
                 edge_rows = _rows_by_code(inverse, int(inverse.max()) + 1)
             for i, (source, target, count) in enumerate(pairs):
                 s, t = previous_offset + int(source), offset + int(target)
-                support = _sample_support(samples, edge_rows[i]) if samples is not None else ()
+                support = _sample_support(samples, edge_rows[i], edge_counts) if samples is not None else ()
                 edges.append((s, t, int(count), count / nodes[s][5], count / nodes[t][5], *support))
         previous, previous_offset = codes, offset
     node_table = pd.DataFrame(nodes, columns=['node_id', 'column', 'resolution', 'cluster',
@@ -198,4 +238,13 @@ def summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reductio
                                               'outgoing_proportion', 'incoming_proportion', *support_columns])
     if samples is not None:
         node_table.attrs['sample_column'] = edge_table.attrs['sample_column'] = sample_column
-    return ClusterTransitions(node_table, edge_table)
+    result = ClusterTransitions(node_table, edge_table)
+    if not leave_one_out:
+        return result
+    table = _edge_deletions(result, samples[1], node_counts, edge_counts, sample_column)
+    _audit(table, 'summarize_cluster_transitions', source='obs',
+           parameters=dict(prefix=prefix, reduction=reduction, dims=list(dims),
+                           partitions=[name for _, name in columns]),
+           support=dict(n_cells=a.n_obs, n_nodes=len(nodes), n_edges=len(edges)),
+           limitation='Fixed partitions and observed intersections. Clustering is not repeated.')
+    return {'result': result, 'leave_one_out': table}

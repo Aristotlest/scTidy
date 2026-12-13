@@ -1544,7 +1544,7 @@ class sctidy_object:
 
     @single_threaded
     def summarize_cluster_transitions(self, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1),
-                                      sample_column=None):
+                                      sample_column=None, leave_one_out=False):
         """Read-only native nodes/edges tables; see sc_cluster_visualization.
 
         Parameters
@@ -1559,6 +1559,9 @@ class sctidy_object:
             Two distinct zero-based embedding dimensions; values must be finite.
         sample_column : default None
             Optional obs column of complete, nonblank string sample or donor IDs.
+        leave_one_out : default False
+            Require ``sample_column`` and subtract each unit from fixed intersections and their
+            source and target sizes.
 
         Returns
         -------
@@ -1566,7 +1569,8 @@ class sctidy_object:
         ``cluster``, ``label``, ``n_cells``, ``x``, ``y``) and ``edges`` (``source``, ``target``,
         ``n_shared``, ``outgoing_proportion``, ``incoming_proportion``). With ``sample_column``,
         both tables include ``n_samples``, ``max_sample_fraction`` and ``top_sample`` (missing for
-        ties).
+        ties). With ``leave_one_out=True``, a dict holds this object under ``result`` and a
+        ``leave_one_out`` table with both proportions per observed edge and omitted unit.
 
         Examples
         --------
@@ -1574,7 +1578,7 @@ class sctidy_object:
         """
         from sctidy.clustering.cluster_plots import summarize_cluster_transitions
         return summarize_cluster_transitions(self, prefix=prefix, reduction=reduction, dims=dims,
-                                             sample_column=sample_column)
+                                             sample_column=sample_column, leave_one_out=leave_one_out)
 
     @single_threaded
     def plot_clustree_overlay(self, *, prefix='seurat_leiden_igraph_res_', reduction='umap',

@@ -814,6 +814,7 @@
     "public": {},
     "private": [
       "_RefitUnavailable",
+      "_audit",
       "_effect_changes",
       "_effect_status",
       "_unit_refits"
@@ -1473,6 +1474,7 @@
         "_RRandom"
       ],
       "_utils._leave_one_out": [
+        "_audit",
         "_effect_changes"
       ],
       "_utils.checks": [
@@ -1629,16 +1631,22 @@
           "edges": "pd.DataFrame"
         }
       },
-      "summarize_cluster_transitions": "data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None"
+      "summarize_cluster_transitions": "data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None, leave_one_out=False"
     },
     "private": [
       "_input",
       "_overlaps",
       "_partition",
-      "_sample_support"
+      "_sample_support",
+      "_edge_deletions"
     ],
     "internal_from_imports": {
+      "_utils._leave_one_out": [
+        "_audit",
+        "_effect_changes"
+      ],
       "_utils.checks": [
+        "_bool_flag",
         "_column",
         "_strings"
       ],
@@ -1660,7 +1668,7 @@
       ]
     },
     "top_level_functions": {
-      "summarize_cluster_transitions": "summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None)"
+      "summarize_cluster_transitions": "summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None, leave_one_out=False)"
     }
   },
   "clustering.clustree_plotting": {
@@ -3449,7 +3457,7 @@
           "set_default_source": "self, source, *, inplace=False",
           "summarize_celltype_state_expression": "self, *, source, group_1, group_2, cell_type_column, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000",
           "summarize_state_expression": "self, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000",
-          "summarize_cluster_transitions": "self, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None",
+          "summarize_cluster_transitions": "self, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None, leave_one_out=False",
           "plot_clustree_overlay": "self, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, **plot_options",
           "prepare_umap": "self, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None",
           "prepare_dotplot": "self, *, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None",
@@ -7056,14 +7064,24 @@
   "spatial.neighborhood_statistics": {
     "public": {
       "spatial_neighborhood_enrichment": "data, *, graph_key, library_column, annotation_column, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456",
-      "compare_spatial_neighborhoods": "library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05"
+      "compare_spatial_neighborhoods": "library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05, leave_one_out=False"
     },
     "private": [
       "_integer",
       "_names",
-      "_label_key"
+      "_label_key",
+      "_patient_design",
+      "_patient_fit"
     ],
     "internal_from_imports": {
+      "_utils._leave_one_out": [
+        "_RefitUnavailable",
+        "_audit",
+        "_unit_refits"
+      ],
+      "_utils.checks": [
+        "_bool_flag"
+      ],
       "_utils.tidy_table": [
         "_library_rows",
         "_rows_by_code"
@@ -7084,7 +7102,7 @@
     },
     "top_level_functions": {
       "spatial_neighborhood_enrichment": "spatial_neighborhood_enrichment(data, *, graph_key, library_column, annotation_column, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456)",
-      "compare_spatial_neighborhoods": "compare_spatial_neighborhoods(library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05)"
+      "compare_spatial_neighborhoods": "compare_spatial_neighborhoods(library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05, leave_one_out=False)"
     }
   },
   "spatial.niche": {
@@ -7577,6 +7595,7 @@
       ],
       "_utils._leave_one_out": [
         "_RefitUnavailable",
+        "_audit",
         "_unit_refits"
       ],
       "_utils.checks": [
@@ -7832,13 +7851,21 @@
     "public": {
       "run_gsva": "expression, *, gene_sets, kcdf='Gaussian', weight=1.0, mx_diff=True, abs_rnk=False, min_gene_set_size=15, max_gene_set_size=1000, random_seed=42, n_jobs=1, duplicate_genes='error'",
       "compare_gsva_groups": "gsva_scores, sample_metadata, comparisons, *, adjusted_p_value_cutoff=0.05, sample_column='sample_id', groupby='groups_', pathway_column=0",
-      "compare_score_conditions": "scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, memory_budget_mb=512"
+      "compare_score_conditions": "scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, memory_budget_mb=512, leave_one_out=False"
     },
     "private": [
       "_ExactIdGSVA",
-      "_score_design"
+      "_score_design",
+      "_score_deletions"
     ],
     "internal_from_imports": {
+      "_utils._leave_one_out": [
+        "_audit",
+        "_effect_changes"
+      ],
+      "_utils.checks": [
+        "_bool_flag"
+      ],
       "_utils.paths": [
         "SKIP_PACKAGE_FRAMES"
       ],
@@ -7860,7 +7887,7 @@
     "top_level_functions": {
       "run_gsva": "run_gsva(expression, *, gene_sets, kcdf='Gaussian', weight=1.0, mx_diff=True, abs_rnk=False, min_gene_set_size=15, max_gene_set_size=1000, random_seed=42, n_jobs=1, duplicate_genes='error')",
       "compare_gsva_groups": "compare_gsva_groups(gsva_scores, sample_metadata, comparisons, *, adjusted_p_value_cutoff=0.05, sample_column='sample_id', groupby='groups_', pathway_column=0)",
-      "compare_score_conditions": "compare_score_conditions(scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, memory_budget_mb=512)"
+      "compare_score_conditions": "compare_score_conditions(scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, memory_budget_mb=512, leave_one_out=False)"
     }
   },
   "stats.milo": {
@@ -8203,6 +8230,7 @@
     "internal_from_imports": {
       "_utils._leave_one_out": [
         "_RefitUnavailable",
+        "_audit",
         "_unit_refits"
       ],
       "_utils.checks": [

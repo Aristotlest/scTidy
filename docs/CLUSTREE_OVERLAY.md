@@ -3,10 +3,19 @@
 `sctidy.clustering.cluster_plots` reads AnnData or sctidy_object without changing any slot,
 registry, identity or graph. It never clusters or chooses a best resolution.
 Use `summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap',
-dims=(0, 1), sample_column=None)` to obtain `ClusterTransitions(nodes, edges)`, a native NamedTuple
+dims=(0, 1), sample_column=None, leave_one_out=False)` to obtain `ClusterTransitions(nodes, edges)`, a native NamedTuple
 of pandas DataFrames. `plot_clustree_overlay` returns a native plotnine ggplot;
 tables are independently accessible and the plot does not return a result wrapper.
 sctidy_object exposes `summarize_cluster_transitions` and `plot_clustree_overlay` thin methods.
+
+With `sample_column='donor', leave_one_out=True`, access the original
+object under `result` and the deletion table under `leave_one_out`.
+Each observed edge has two rows per donor. The outgoing denominator is
+the remaining source size and the incoming denominator is the remaining
+target size. A lost edge has proportion zero if its denominator survives.
+An empty denominator yields NA with `empty_source` or `empty_target`.
+These [diagnostics](SAMPLE_INFERENCE.md#leave-one-unit-out) hold the
+assignments fixed. They do not measure reclustering stability.
 
 `run_samples_clustering(route='scanpy')` produces `scanpy_leiden_res_0_2`; the overlay prefix
 includes `_res_`: `scanpy_leiden_res_` (Seurat route: `seurat_leiden_igraph_res_` under the `'sctidy'` workflow, `seurat_louvain_res_` under `'seurat_default'`). Only canonical resolution tokens

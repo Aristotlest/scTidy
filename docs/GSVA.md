@@ -18,6 +18,16 @@ Tests compare Gaussian and Poisson results to direct calls of the installed back
 
 ## Continuous score comparison
 
+The optional `leave_one_out=True` in `compare_score_conditions` adds a
+[`leave_one_out` table](SAMPLE_INFERENCE.md#leave-one-unit-out) to the result.
+It recomputes the contrast minus reference mean on the supplied scores
+after removing each unit. Paired comparisons retain both measurements
+or neither for each pathway. The table records remaining counts in both
+arms. Each arm requires two units for inference or one in descriptive
+mode. Unsupported comparisons are marked `insufficient_units`. Only the
+full analysis fits limma and estimates its shared prior. The working
+memory estimate includes the optional pathway-by-unit output.
+
 ```python
 from sctidy.stats.gsva_analysis import compare_score_conditions
 comparison = compare_score_conditions(

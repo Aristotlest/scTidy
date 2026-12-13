@@ -1,4 +1,6 @@
 """Whole-unit deletion against hand calculations and independent public reruns."""
+import json
+
 import anndata as ad
 import numpy as np
 import pandas as pd
@@ -50,6 +52,9 @@ def test_abundance_exclusions_and_invalid_reduced_design():
     cells = a[a.obs['sample'].isin(small.sample_id)].copy()
     out = abundance(cells, samples, groups=['T'], leave_one_out=True)
     d = out['leave_one_out'].set_index('omitted_unit')
+    report = json.loads(json.dumps(d.attrs['audit'], allow_nan=False))
+    assert report['support']['n_units'] == len(small)
+    assert {r['sample_id'] for r in report['exclusions']} == set(samples.sample_id) - set(small.sample_id)
     assert set(d.index) == set(small.donor)
     assert d.loc['d0', 'status'] == 'insufficient_units'
     assert pd.isna(d.loc['d0', 'effect_without_unit'])
@@ -72,6 +77,8 @@ def test_pseudobulk_recomputes_with_same_backend_and_whole_donors(api, method):
     pd.testing.assert_frame_equal(out['result'], api.run(pb, **opts))
     d = out['leave_one_out']
     assert d.attrs['effect'] == 'log2_fold_change'
+    report = json.loads(json.dumps(d.attrs['audit'], allow_nan=False))
+    assert report['source'] == 'layer:counts' and report['parameters']['method'] == method
     assert len(d) == pb.obs.donor.nunique() * pb.n_vars
     rows = d[d.omitted_unit.eq('d0')]
     expected = api.run(pb[pb.obs.donor.ne('d0')].copy(), **opts)
@@ -117,6 +124,8 @@ def test_marker_equal_unit_weight_reversal_and_ineligible_support(storage):
         pd.testing.assert_frame_equal(out[key], plain[key])
     d = out['leave_one_out']
     first = d[d.gene_id.eq('0')].set_index('omitted_unit')
+    report = json.loads(json.dumps(d.attrs['audit'], allow_nan=False))
+    assert report['support']['ineligible_unit_pairs'] == 2 and report['n_reversals'] == 1
     np.testing.assert_allclose(first.full_effect, 1/6)
     np.testing.assert_allclose(first.effect_without_unit, [-.25, .375, .375, 1/6])
     assert first.direction_reversed.tolist() == [True, False, False, False]

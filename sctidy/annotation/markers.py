@@ -19,7 +19,7 @@ from sctidy.core._adata_utils import _memory_only
 from sctidy.core.single_cell import _validate, _ids
 from sctidy.core._adata_utils import _log_matrix, _same_axis
 from sctidy._utils.checks import _bool_flag, _strings
-from sctidy._utils._leave_one_out import _effect_changes
+from sctidy._utils._leave_one_out import _audit, _effect_changes
 from sctidy.core._api_utils import check_renamed, check_retired_stat_columns
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
@@ -1747,7 +1747,13 @@ def summarize_marker_consistency(data, *, source, groupby, sample_column,
         comparison['effect_without_unit'] = (
             (by_marker.transform('sum') - values.fillna(0)) / remaining.where(remaining > 0))
         comparison['status'] = np.where(remaining > 0, 'ok', 'no_eligible_units')
-        result['leave_one_out'] = _effect_changes(comparison, sample_column, 'mean_pct_difference')
+        _effect_changes(comparison, sample_column, 'mean_pct_difference')
+        result['leave_one_out'] = _audit(
+            comparison, 'summarize_marker_consistency', source=source,
+            parameters=dict(groupby=groupby, min_cells=min_cells),
+            support=dict(n_cells=a.n_obs, n_marker_pairs=len(pairs),
+                         ineligible_unit_pairs=int((~detail.eligible).sum())),
+            limitation='Fixed markers and clusters. Equal weights across eligible units only.')
     return result
 
 

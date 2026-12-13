@@ -155,6 +155,8 @@ The methods of `sctidy_object` kept their R-style CamelCase names until 0.4.0 (`
 
 `leave_one_out=False` preserves the default results of `summarize_marker_consistency`, `run_sample_differential_abundance` and `run_pseudobulk_de`. Enabling it adds a `leave_one_out` table to the marker dict or wraps the original statistics table as `result` alongside `leave_one_out`. The [unit and effect definitions](SAMPLE_INFERENCE.md#leave-one-unit-out) differ by analysis.
 
+`compare_score_conditions` and `compare_spatial_neighborhoods` add `leave_one_out` to their existing dicts. With a sample column, `summarize_cluster_transitions` puts its original named tuple under `result` alongside the deletion table. All six tables carry a [JSON-compatible audit record](SAMPLE_INFERENCE.md#export-a-diagnostic-record).
+
 **sctidy_object facade.** Delegating methods now pass `self` (unwrapped/rewrapped by `accepts_sctidy_object`) instead of `self._adata` plus manual rewrapping; results are unchanged. `preprocess_monocle3_cds`, `align_monocle3_cds`, `reduce_monocle3_dimension`, `cluster_monocle3_cells`, `AddModuleScore`, `build_snn_graph`, `find_snn_clusters`, `CellCycleScoring`, `FindAllMarkers` and `FindTransferAnchors` now have explicit signatures (`**kwargs` removed); `calculate_gene_score_correlation` exposes `facet_column`. `set_idents`/`set_default_source` are the object's own methods, not delegations. `plot_clustree_overlay(**plot_options)` keeps keyword pass-through: it forwards downstream plot options.
 
 **Record keys unchanged.** Metadata keys already written to uns/attrs (such as `random_state`, `seed`, `use_rep`, `sample_key`, `group_key`, `seed_use`, `set_X`) are kept as they are, so that existing result structures do not change. Exception: `parameters['groupby']` for gene scoring and `attrs['groupby']` in violin results follow the parameter rename.
@@ -1689,7 +1691,7 @@ No top-level public (non-underscore) functions.
 | --- | --- |
 | `gsva_analysis.run_gsva` | `expression` [K], `*`, `gene_sets` [K], `kcdf` [K], `weight` [K], `mx_diff` [K], `abs_rnk` [K], `min_gene_set_size` [R], `max_gene_set_size` [R], `random_seed` [R], `n_jobs` [R], `duplicate_genes` [K] |
 | `gsva_analysis.compare_gsva_groups` | `gsva_scores` [K], `sample_metadata` [U], `comparisons` [K], `*`, `adjusted_p_value_cutoff` [K], `sample_column` [K], `groupby` [R], `pathway_column` [K] |
-| `gsva_analysis.compare_score_conditions` | `scores` [K], `*`, `sample_metadata` [K], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `design` [K], `descriptive` [K], `memory_budget_mb` [K] |
+| `gsva_analysis.compare_score_conditions` | `scores` [K], `*`, `sample_metadata` [K], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `design` [K], `descriptive` [K], `memory_budget_mb` [K], `leave_one_out` [K] |
 
 ### `annotation/marker_similarity.py`
 
@@ -2038,7 +2040,7 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sc_cluster_visualization.summarize_cluster_transitions` | `data` [K], `*`, `prefix` [K], `reduction` [R], `dims` [K], `sample_column` [K] |
+| `sc_cluster_visualization.summarize_cluster_transitions` | `data` [K], `*`, `prefix` [K], `reduction` [R], `dims` [K], `sample_column` [K], `leave_one_out` [K] |
 
 ### `clustering/scanpy_clustering.py`
 
@@ -2413,7 +2415,7 @@ No top-level public (non-underscore) functions.
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `spatial_neighborhood_statistics.spatial_neighborhood_enrichment` | `data` [K], `*`, `graph_key` [K], `library_column` [U], `annotation_column` [K], `n_permutations` [K], `random_seed` [R], `exchangeability_strata` [K], `type_pairs` [K], `missing` [K], `max_working_bytes` [K] |
-| `spatial_neighborhood_statistics.compare_spatial_neighborhoods` | `library_statistics` [K], `*`, `libraries` [K], `patient_column` [K], `sample_column` [K], `condition_column` [K], `reference` [K], `contrast` [K], `design` [K], `library_replicates` [K], `categorical_covariates` [K], `numeric_covariates` [K], `alpha` [K] |
+| `spatial_neighborhood_statistics.compare_spatial_neighborhoods` | `library_statistics` [K], `*`, `libraries` [K], `patient_column` [K], `sample_column` [K], `condition_column` [K], `reference` [K], `contrast` [K], `design` [K], `library_replicates` [K], `categorical_covariates` [K], `numeric_covariates` [K], `alpha` [K], `leave_one_out` [K] |
 
 ### `spatial/sct.py`
 

@@ -413,7 +413,7 @@ Defined in `gsva_analysis` as a port of R `compare_score_conditions`. It fits `~
 ### GSVA continuous score comparison
 
 ```python
-compare_score_conditions(scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, memory_budget_mb=512)
+compare_score_conditions(scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, memory_budget_mb=512, leave_one_out=False)
 ```
 
 Defined in `gsva_analysis`. Takes explicit signed continuous scores (pathways × samples), with independent biological replicates or a fixed effect for complete subject pairing, and estimates the contrast − reference difference on the original score scale. Uses `lm_fit → contrasts_fit → e_bayes` from the vendored limma port `sctidy._vendor.limma` (replacing inmoose). With an NA mask, fits on complete subsets are merged and a single shared prior is estimated once; mature BH is applied over the finite p-values of a single contrast family. All pathways are kept, and constants follow the actual statistics. With local NA (unequal residual df), the prior has been checked once against R limma 3.62.2 and agrees. A single dict contains `statistics/support/design/parameters`; no saving or database. The explicit descriptive mode keeps descriptive values with NA inference; by default a condition with a single sample is rejected. See [GSVA.md](GSVA.md).
@@ -1229,7 +1229,7 @@ The former `run_clustering` / `sctidy_object.run_clustering` became the private
 `sc_cluster_visualization` provides read-only `ClusterTransitions(nodes, edges)` (a native NamedTuple of pandas tables) and a native plotnine ggplot; it does not cluster, does not choose a resolution and does not change identity. Full parameters, table columns, the incoming denominator and differences from R are in [CLUSTREE_OVERLAY.md](CLUSTREE_OVERLAY.md).
 
 ```python
-summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None)
+summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None, leave_one_out=False)
 ```
 
 `sctidy_object.summarize_cluster_transitions` is a thin forward with the same parameters; pass `sample_column='donor'` to see observed donor counts, the largest donor share and a unique leading donor on each node and edge. For plotting use `prepare_clustree_overlay` followed by `plot_clustree_overlay`. The default scanpy-route columns `scanpy_leiden_res_<r>` correspond to overlay `prefix='scanpy_leiden_res_'`; the Seurat route uses `seurat_leiden_igraph_res_` under the `'sctidy'` workflow and `seurat_louvain_res_` under `'seurat_default'`. The plot keeps only `incoming_proportion > prop_filter`, and the denominator is the original target size. Adjacent partitions may split and merge; arrows do not represent trajectories.
@@ -1357,7 +1357,7 @@ Dense cells-by-genes input and explicit unique exact TF IDs; in-package Arboreto
 
 `spatial_neighborhood_statistics.spatial_neighborhood_enrichment(data, *, graph_key, library_column, annotation_column, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456)` returns one per-library/pair DataFrame: undirected counts, conditional random-labeling moments, residual fractions, plus-one enrichment/depletion tails and per-library/per-tail BH. The fixed-graph null does **not** preserve tissue label autocorrelation.
 
-`compare_spatial_neighborhoods(library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05)` returns named `library_effects`, `patient_effects`, `inference` tables. Explicit slice aggregation precedes independent-patient or complete-paired difference-score OLS HC3 t inference; no spot/edge pseudoreplication or random-effects claim. Exact null, missing/zero/absent semantics, family and metadata contracts: [SPATIAL_NEIGHBORHOOD_STATISTICS.md](SPATIAL_NEIGHBORHOOD_STATISTICS.md).
+`compare_spatial_neighborhoods(library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05, leave_one_out=False)` returns named `library_effects`, `patient_effects`, `inference` tables. Explicit slice aggregation precedes independent-patient or complete-paired difference-score OLS HC3 t inference; no spot/edge pseudoreplication or random-effects claim. Exact null, missing/zero/absent semantics, family and metadata contracts: [SPATIAL_NEIGHBORHOOD_STATISTICS.md](SPATIAL_NEIGHBORHOOD_STATISTICS.md). With `leave_one_out=True`, a fourth table compares patient-level coefficients after omitting all slices from each patient.
 
 ## Reference mapping validation (priority batch4)
 

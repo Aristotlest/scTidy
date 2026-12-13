@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 
 from sctidy.stats.overrepresentation import _gene_sets, _size_bounds
+from sctidy._utils.checks import _bool_flag
+from sctidy._utils._leave_one_out import _audit, _effect_changes
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import require_single_thread, single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -371,11 +373,49 @@ def _score_design(metadata, condition, biological_unit, reference, contrast, des
     return matrix, vector
 
 
+def _score_deletions(values, units, ref, alt, stats, support, unit_column, descriptive):
+    """Compare group means for both independent units and complete pairs."""
+    codes, names = pd.factorize(units, sort=False)
+    reduced = []
+    counts = []
+    for mask, column in [(ref, 'n_reference'), (alt, 'n_contrast')]:
+        # A unit contributes at most one score to this condition. For paired
+        # scores the incomplete pairs have already been masked on both sides.
+        contribution = np.full((len(values), len(names)), np.nan)
+        contribution[:, codes[mask]] = values[:, mask]
+        remaining = support[column].to_numpy()[:, None] - np.isfinite(contribution)
+        # Sum the two sides separately so removing an extreme observation
+        # does not cancel the whole contribution of the other units.
+        contribution[np.isnan(contribution)] = 0
+        without = np.zeros_like(contribution)
+        without[:, 1:] = np.cumsum(contribution[:, :-1], axis=1)
+        without[:, :-1] += np.cumsum(contribution[:, :0:-1], axis=1)[:, ::-1]
+        reduced.append(np.divide(without, remaining,
+                                 out=np.full_like(contribution, np.nan), where=remaining > 0))
+        counts.append(remaining)
+    minimum = 1 if descriptive else 2
+    nr, na = counts
+    eligible = (nr >= minimum) & (na >= minimum)
+    full_ok = (support.n_reference >= minimum) & (support.n_contrast >= minimum)
+    change = reduced[1] - reduced[0]
+    full = stats.effect.where(full_ok).to_numpy()
+    table = pd.DataFrame({
+        'pathway': np.repeat(stats.index.to_numpy(), len(names)),
+        'omitted_unit': np.tile(names, len(stats)), 'n_units_remaining': len(names) - 1,
+        'n_reference_remaining': nr.ravel(), 'n_contrast_remaining': na.ravel(),
+        'full_effect': np.repeat(full, len(names)),
+        'full_status': np.repeat(np.where(full_ok, 'ok', 'insufficient_units'), len(names)),
+        'effect_without_unit': np.where(eligible, change, np.nan).ravel(),
+        'status': np.where(eligible, 'ok', 'insufficient_units').ravel(),
+    })
+    return _effect_changes(table, unit_column, 'score_difference')
+
+
 @sctidy_io
 @single_threaded
 def compare_score_conditions(
     scores, *, sample_metadata, condition, biological_unit, reference, contrast,
-    design, descriptive=False, memory_budget_mb=512,
+    design, descriptive=False, memory_budget_mb=512, leave_one_out=False,
 ):
     """Compare signed continuous pathways-by-samples scores with the vendored limma port.
 
@@ -407,6 +447,9 @@ def compare_score_conditions(
         at least two units per condition are required.
     memory_budget_mb : default 512
         Positive finite limit; raises ``MemoryError`` if the estimated working memory exceeds it.
+    leave_one_out : default False
+        Compare mean differences on fixed scores after removing each unit. Keep complete pairs
+        within each pathway. No additional limma tests are run.
 
     Returns
     -------
@@ -414,13 +457,15 @@ def compare_score_conditions(
     ``mean_contrast``, ``df_residual``, ``t``, ``p_value``, ``fdr`` and ``log_odds``. -
     ``support``: ``n_reference``, ``n_contrast``, ``n_pairs`` and ``eligible``. - ``design``: the
     full design matrix. - ``parameters``: the run settings, including the limma prior and the BH
-    family size.
+    family size. - ``leave_one_out`` (optional) compares effects and remaining condition counts by
+    pathway and omitted unit.
 
     Examples
     --------
     >>> from sctidy.stats.gsva_analysis import compare_score_conditions
     >>> score_cmp = compare_score_conditions(pathway_scores, sample_metadata=sample_table, condition='condition', biological_unit='donor', reference='control', contrast='treated', design='independent')
     """
+    leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
     if not isinstance(scores, pd.DataFrame) or not isinstance(sample_metadata, pd.DataFrame):
         raise TypeError("scores and sample_metadata must be pandas DataFrames.")
     if scores.empty or not scores.index.is_unique or not scores.columns.is_unique:
@@ -457,6 +502,8 @@ def compare_score_conditions(
         raise ValueError("memory_budget_mb must be positive and finite.")
     # Bound dense copies and backend working arrays before materializing values.
     estimate = scores.size * 8 * 16 + scores.shape[1] ** 2 * 8 * 4
+    if leave_one_out:
+        estimate += len(scores) * metadata[biological_unit].nunique() * 320
     if estimate > memory_budget_mb * 1024**2:
         raise MemoryError("Score comparison working estimate exceeds memory_budget_mb.")
     for dtype in scores.dtypes:
@@ -480,6 +527,8 @@ def compare_score_conditions(
         if design == "paired":
             complete = metadata.loc[valid].groupby(biological_unit, observed=True).size()
             valid &= metadata[biological_unit].isin(complete.index[complete == 2]).to_numpy()
+            if leave_one_out:
+                row[~valid] = np.nan
         nr, na = int((valid & ref).sum()), int((valid & alt).sum())
         eligible = nr >= 2 and na >= 2
         support_rows.append((nr, na, nr if design == "paired" else np.nan, eligible))
@@ -524,7 +573,7 @@ def compare_score_conditions(
         if finite.any():
             stats.loc[finite, "fdr"] = multipletests(stats.loc[finite, "p_value"], method="fdr_bh")[1]
         prior = {"df_prior": np.asarray(fit["df_prior"]).copy(), "s2_prior": np.asarray(fit["s2_prior"]).copy()}
-    return {
+    result = {
         "statistics": stats,
         "support": support,
         "design": pd.DataFrame(np.asarray(full_design), index=scores.columns.copy(), columns=full_design.design_info.column_names),
@@ -533,3 +582,14 @@ def compare_score_conditions(
                        "memory_budget_mb": memory_budget_mb, "backend": "sctidy._vendor.limma", "prior": prior,
                        "bh_family_size": int(np.isfinite(stats["p_value"]).sum())},
     }
+    if leave_one_out:
+        table = _score_deletions(values, metadata[biological_unit], ref, alt, stats, support,
+                                 biological_unit, descriptive)
+        result['leave_one_out'] = _audit(
+            table, 'compare_score_conditions', source='scores',
+            parameters={k: v for k, v in result['parameters'].items() if k != 'prior'},
+            support=dict(n_samples=scores.shape[1], n_pathways=len(scores),
+                         n_ineligible_for_inference=int((~support.eligible).sum()),
+                         excluded_score_cells=int(np.isnan(values).sum())),
+            limitation='Fixed scores and within-pathway complete pairs. No new moderated tests.')
+    return result
