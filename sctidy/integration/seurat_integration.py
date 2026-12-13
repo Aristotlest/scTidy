@@ -14,7 +14,7 @@ import numbers
 import numpy as np
 import pandas as pd
 from scipy import sparse
-from scipy.spatial.distance import cdist
+from sctidy._utils._neighbors import _knn, _KNN_BLOCK
 
 from sctidy.core._api_utils import resolve_reduction
 from sctidy._r.hclust import r_hclust
@@ -35,7 +35,6 @@ __all__ = ['run_seurat_integration']
 SEURAT_VERSION = '6.0.1'
 _METHODS = {m: f'seurat_{SEURAT_VERSION}_log_normalize_{m}_integration_exact_v1'
             for m in ('cca', 'rpca')}
-_KNN_BLOCK = 2 ** 22          # distance entries per kNN block (memory bound only)
 
 
 def _top_dim_features(loadings, max_features=200):
@@ -68,24 +67,6 @@ def _top_dim_features(loadings, max_features=200):
     if not eligible:
         raise ValueError('no TopDimFeatures below max.features')
     return choices[int(np.argmax(eligible))]
-
-
-def _knn(data, query, k):
-    """Exact Euclidean kNN; ties broken by data row order (blockwise, same result
-    as a full stable argsort of every query row)."""
-    n = len(query)
-    indices = np.empty((n, k), dtype=np.intp)
-    distances = np.empty((n, k))
-    step = max(1, _KNN_BLOCK // max(1, len(data)))
-    for start in range(0, n, step):
-        block = cdist(query[start:start + step], data)
-        kth = np.partition(block, k - 1, axis=1)[:, k - 1]
-        for row in range(len(block)):
-            candidates = np.flatnonzero(block[row] <= kth[row])
-            order = candidates[np.argsort(block[row, candidates], kind='stable')][:k]
-            indices[start + row] = order
-            distances[start + row] = block[row, order]
-    return indices, distances
 
 
 def _l2norm(x):

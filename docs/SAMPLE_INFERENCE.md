@@ -196,10 +196,13 @@ flag and the source positions in `events` remain available for review.
 The function accepts a generator and retains one maximum per control.
 Keep the reference DataFrame and its audit attributes together. The
 checks cover analysis names, source functions, effects, recorded settings,
-target identities and the pattern of comparable target counts across
-analyses. Donor names may differ between panels. The checks cannot verify
-the sampling design, matching noise levels, the identities of unavailable
-targets, or independence of the controls.
+target identities, target-specific availability and recorded counts after
+deletion. Score comparisons, pseudobulk, abundance and spatial contrasts
+also check a digest of the condition and covariate rows grouped by unit.
+Donor names and input order can differ. Changing arm sizes or pair structure
+can change the reference distribution. Regenerate older deletion tables
+and references before using this check. Matching metadata cannot verify
+independence, how the subjects were sampled or whether the noise levels agree.
 
 The rank interpretation requires the observed panel under the control
 scenario and the control panels to be exchangeable. It compares a donor
@@ -207,6 +210,12 @@ with a whole-panel maximum. It provides no donor-specific probability
 of a data error or false discovery guarantee under mixed perturbations.
 Review the [held-out comparison](CAPABILITY_EVIDENCE.md#held-out-control-panels)
 for the sensitivity and the cost of each choice.
+
+Several influential donors can mask one another in single deletions.
+In a [two-donor simulation](CAPABILITY_EVIDENCE.md#sensitivity-to-the-control-distribution),
+only four of 200 perturbed donor appearances were flagged. A negative
+screen does not establish robustness to joint deletion. A positive
+screen calls for inspecting the underlying comparisons.
 
 ## Next steps (not implemented here)
 

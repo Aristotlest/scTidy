@@ -413,8 +413,8 @@ def fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None,
         if adata.n_obs * len(wanted) > max_values:
             raise ValueError('expression exceeds max_values before densification')
         expression = get_expression(adata, source=source, feature_ids=wanted)
-        values = expression.matrix
-        values = values.toarray() if sparse.issparse(values) else np.asarray(values)
+        from sctidy._utils._matrix import _dense_values
+        values = _dense_values(expression.matrix)
         for i, name in enumerate(expression.feature_ids):
             result[f'gene:{name}'] = values[:, i]
     if embeddings is not None:

@@ -9,7 +9,7 @@ import pandas as pd
 
 from sctidy.stats.overrepresentation import _gene_sets, _size_bounds
 from sctidy._utils.checks import _bool_flag
-from sctidy._utils._leave_one_out import _audit, _effect_changes
+from sctidy._utils._leave_one_out import _audit, _design_signature, _effect_changes
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import require_single_thread, single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -589,6 +589,7 @@ def compare_score_conditions(
             table, 'compare_score_conditions', source='scores',
             parameters={k: v for k, v in result['parameters'].items() if k != 'prior'},
             support=dict(n_samples=scores.shape[1], n_pathways=len(scores),
+                         design=_design_signature(metadata, biological_unit, condition),
                          n_ineligible_for_inference=int((~support.eligible).sum()),
                          excluded_score_cells=int(np.isnan(values).sum())),
             limitation='Fixed scores and within-pathway complete pairs. No new moderated tests.')

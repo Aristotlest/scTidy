@@ -18,6 +18,7 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy._kernels import glmgampoi_122 as _ggp
+from sctidy._utils._matrix import _block_rows, _dense_values
 from sctidy.core.single_cell import _source
 from sctidy.core._threads import single_threaded
 
@@ -91,7 +92,7 @@ def _labels(values, name, universe, universe_name):
 def _dense_rows(matrix, rows, cols):
     """Dense float features ``rows`` x cells ``cols`` from a cells x features matrix."""
     if sparse.issparse(matrix):
-        sub = sparse.csr_matrix(matrix)[cols][:, rows].toarray()
+        sub = _dense_values(matrix[:, rows][cols])
     else:
         sub = np.asarray(matrix)[np.ix_(cols, rows)]
     return np.array(sub, dtype=float).T
@@ -319,10 +320,14 @@ def run_trajectory_de(adata, *, trajectory_column, counts_source, data_source,
     top = cell_idx[traj > q2]
     data_rows = feat_all.get_indexer(de_features)
     all_cells = np.arange(adata.n_obs)
-    data_sub = _dense_rows(data, data_rows, all_cells)
-    if not np.isfinite(data_sub).all():
-        raise ValueError('data_source must be finite')
-    fc, pct1, pct2 = _fold_change(data_sub, top, bottom, pseudocount)
+    step = _block_rows(adata.n_obs, buffers=4)
+    summaries = []
+    for start in range(0, len(data_rows), step):
+        data_sub = _dense_rows(data, data_rows[start:start + step], all_cells)
+        if not np.isfinite(data_sub).all():
+            raise ValueError('data_source must be finite')
+        summaries.append(_fold_change(data_sub, top, bottom, pseudocount))
+    fc, pct1, pct2 = (np.concatenate(values) for values in zip(*summaries))
     fc_frame = pd.DataFrame({'avg_log2_fc': fc, 'pct_1': pct1, 'pct_2': pct2}, index=de_features)
     if log2_fc_cutoff != 0:
         sel = np.abs(fc) >= log2_fc_cutoff
@@ -339,8 +344,9 @@ def run_trajectory_de(adata, *, trajectory_column, counts_source, data_source,
     if design.shape[1] >= design.shape[0]:
         raise ValueError('The model matrix has at least as many columns as cells')
 
-    fit = _ggp.glm_gp(y[de_rows], design)
-    test = _ggp.test_de_contrast(fit, y[de_rows], coef_names.index('Traj'))
+    y = y[de_rows]
+    fit = _ggp.glm_gp(y, design)
+    test = _ggp.test_de_contrast(fit, y, coef_names.index('Traj'))
     result = pd.DataFrame(fit['Beta'], index=de_features, columns=[f'beta_{c}' for c in coef_names])
     result['name'] = de_features
     result['p_Traj'] = test['pval']

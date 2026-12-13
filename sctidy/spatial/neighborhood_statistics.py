@@ -7,7 +7,7 @@ import statsmodels.api as sm
 from sctidy.spatial.analysis import _graph, _bh_full
 from sctidy._utils.tidy_table import _library_rows, _rows_by_code
 from sctidy._utils.checks import _bool_flag
-from sctidy._utils._leave_one_out import _audit, _RefitUnavailable, _unit_refits
+from sctidy._utils._leave_one_out import _audit, _design_signature, _RefitUnavailable, _unit_refits
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -434,6 +434,7 @@ def compare_spatial_neighborhoods(library_statistics, *, libraries, patient_colu
             parameters=dict(inference.attrs['analysis'], library_replicates=library_replicates,
                             enrichment=provenance),
             support=dict(n_libraries=len(meta), n_pairs=len(pair_values),
+                         design=_design_signature(meta, patient_column, condition_column, cats + nums),
                          undefined_patient_effects=int(patient.effect.isna().sum())),
             limitation='Fixed library residuals. Graph construction and permutations are not repeated.')
     return out

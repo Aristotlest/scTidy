@@ -31,7 +31,7 @@ def expression_preflight(expression, stage, memory_budget_mb, *, edges=0,
     float64 validation and two boolean temporaries. GRN adds two predictor
     copies and a float32 estimator workspace. CTX adds three float64 expression
     workspaces and three three-column edge buffers; unmasked correlations add
-    two genes-by-genes float64 arrays. AUC adds three float64 expression and
+    two per-gene float64 vectors. AUC adds three float64 expression and
     three uint32 rank workspaces, plus four float64 cell-by-regulon arrays.
     Membership row count is a conservative upper bound on regulon count.
     These are conservative known-array allowances, not backend RSS bounds:
@@ -71,7 +71,7 @@ def expression_preflight(expression, stage, memory_budget_mb, *, edges=0,
     elif stage == 'ctx':
         arrays += [(expression.shape, 8, 3), ((edges, 3), 8, 3)]
         if not mask_dropouts:
-            arrays += [((genes, genes), 8, 2)]
+            arrays += [((genes, 1), 8, 2)]
     else:
         arrays += [(expression.shape, 8, 3), (expression.shape, 4, 3),
                    ((rows, regulons), 8, 4)]

@@ -486,8 +486,9 @@ library; returned `n` is the actual support size. Fewer than three supported
 observations, zero edges and constants give genuine NaN, whereas valid zero I
 is retained. Requested nonfinite expression values (including isolates) raise
 an error; one feature column is densified at a time, never the full expression
-matrix. `n_permutations=0` gives NaN p-values. Otherwise a seeded RNG actually
-permutes within each library/feature and reports the positive-autocorrelation
+matrix. `n_permutations=0` gives NaN p-values. Otherwise each feature replays
+the same seeded sequence of within-library permutations, so changing feature
+order preserves its p-value. The test reports the positive-autocorrelation
 right-tail empirical `(1 + count(perm_I >= I)) / (B + 1)`. BH is within library
 using the **full requested feature-family size**, including undefined tests;
 undefined tests retain NaN. Request order is retained. No Squidpy equivalence

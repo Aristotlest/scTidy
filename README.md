@@ -20,14 +20,15 @@ Seurat and Scanpy run as two parallel routes. Choose one per analysis with `set_
 | What you get | Why it matters |
 | --- | --- |
 | R methods without R | Seurat, Monocle, CellChat and other R workflows run natively in Python, each checked by tests against one pinned R release (R 4.6.2, Bioconductor 3.24, Seurat 6.0.1). |
-| One interface for every module | Every function takes an AnnData or its `sctidy_object` wrapper and returns a new object (the AnnData is `obj.adata`), so steps chain without conversion code; results stay in standard AnnData slots that Scanpy can read. |
+| Native data and explicit results | Object workflows chain on AnnData or its `sctidy_object` wrapper. Analysis functions can also take tables and return a DataFrame or a named collection of results. |
 | Written for R and Python users | Seurat-ordered workflows with one snake_case name per step, written as a method chain: `obj.find_all_markers(...)` is `find_all_markers(obj, ...)`. dplyr-style verbs on cell metadata chain the same way; a `>>>` pipe is available as an optional form. |
 | One sample or many, step by step or in one chain | The same calls handle one sample and many (a dict `{sample_id: object}`). Run the 13 steps one by one to inspect every result, or chain one method per stage ([quick start](#quick-start)). |
 | FASTQ to velocity in one pass | With STARsolo, spliced/unspliced counts are made during alignment and stored as layers of the object; velocity analysis never re-reads the BAM file. |
 | Maintained ports of older tools | Scrublet, arboreto and pySCENIC (no PyPI release since 2020–2022) run in-process on Python 3.12 without their old dependencies; Monocle 2 runs without R. All are checked against the original code. |
 | Clear method scope | The guides state what a method is for and what it is not evidence of (e.g. cell-level marker ranking vs replicate-level pseudobulk tests); inputs and platforms are named explicitly, never guessed from file names or `X`. |
-| Results that do not depend on the machine | Calls run single-threaded; the PBMC3k workflow gave bitwise-identical results across thread settings, hash seeds and numba caches ([benchmark](benchmarks/e2e/README.md#invariance)). |
-| A record of every call | `methods_text()` writes the Methods paragraph from the calls you actually made; the record is saved inside the h5ad file. |
+| Tested reproducibility | The [PBMC3k benchmark](benchmarks/e2e/README.md#invariance) gave bitwise-identical results across the thread settings, hash seeds and numba caches tested. |
+| Analysis history | Returned objects carry history into h5ad. Calls returning only tables appear in the bounded session log. Use `methods_text(session=True)` to include those calls. |
+| Donor sensitivity | [Compare deletions across analyses](docs/SAMPLE_INFERENCE.md#compare-deletions-across-analyses) with explicit support, unavailable estimates and source rows. Independent control panels can put joint changes in context. |
 
 ## Install
 
@@ -65,7 +66,7 @@ import sctidy as st
 The single-cell workflow is a chain of steps (load → doublets → QC → normalise
 → integrate → cluster → markers). Every call takes one object or a dict
 `{sample_id: object}`, so **one sample and many samples run through the same
-calls**. Every call is recorded, and scTidy writes the Methods paragraph for you.
+calls**. Successful outermost calls contribute to a session history from which scTidy can draft Methods text.
 
 ### Choose the route: `set_workflow`
 

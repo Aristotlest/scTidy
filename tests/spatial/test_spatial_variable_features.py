@@ -75,6 +75,15 @@ class MarkVariogramTests(unittest.TestCase):
         self.assertTrue(np.isfinite(out.r_metric.iloc[2]))
         self.assertTrue(np.isnan(self.a.X[0, 1]))
 
+    def test_constant_decimal_cannot_outrank_gradient(self):
+        for value in (.1, .2, .7):
+            self.a.X[:, 2] = value
+            with self.assertWarns(RuntimeWarning):
+                result = self.call(n_features=1)
+            self.assertEqual(result.status.iloc[2], 'constant')
+            self.assertTrue(pd.isna(result['rank'].iloc[2]))
+            self.assertEqual(result['rank'].iloc[0], 1)
+
     def test_population_variance_and_affine_marks(self):
         original = self.call().r_metric.to_numpy()
         self.a.X = self.a.X * -3 + 7

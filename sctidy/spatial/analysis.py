@@ -14,6 +14,7 @@ from sctidy.core.tidy_object import sctidy_object
 from sctidy.core.single_cell import _source, _ids
 from sctidy._utils.checks import _positive_int, _positive_real, _bool_flag as _bool
 from sctidy._utils.tidy_table import _copy_metadata, _library_rows
+from sctidy._utils._matrix import _dense_values
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.typing import Data
@@ -112,12 +113,15 @@ def build_spatial_neighbors(data: Data, *, coordinate_key, library_column, key_a
         if k is not None:
             # Query only O(n*k) candidates, never an n-by-n distance matrix.
             count = min(k + 1, len(ix))
-            for j in range(len(ix)):
-                _, neighbors = tree.query(coords[ix[j]], k=count, workers=1)
-                neighbors = np.atleast_1d(neighbors)
-                neighbors = neighbors[neighbors != j][:min(k, len(ix)-1)]
-                rows.extend([int(ix[j])] * len(neighbors))
-                cols.extend(ix[neighbors].tolist())
+            step = max(1, 262144 // count)
+            for start in range(0, len(ix), step):
+                block = ix[start:start + step]
+                _, neighbors = tree.query(coords[block], k=count, workers=1)
+                # With ties a point can be missing from its own neighbor list.
+                keep = neighbors != np.arange(start, start + len(block))[:, None]
+                keep[:, -1] &= ~keep[:, :-1].all(axis=1)
+                rows.extend(np.repeat(block, count - 1).tolist())
+                cols.extend(ix[neighbors[keep]].tolist())
         else:
             # A dense radius graph necessarily has O(n^2) output edges, not a
             # dense fallback. Enumerate one neighborhood at a time.
@@ -186,7 +190,7 @@ def spatial_autocorrelation(data, *, source, graph_key, library_column,
                             features, n_permutations, random_seed):
     """Global Moran I per library/feature, excluding isolates; no patient inference.
 
-    Positive-autocorrelation right-tail permutations use the actual seeded RNG.
+    Positive-autocorrelation right-tail tests share seeded permutations across features.
     BH uses the full requested feature family per library, including undefined
     tests in the family size. Feature IDs and request order are preserved.
 
@@ -224,7 +228,6 @@ def spatial_autocorrelation(data, *, source, graph_key, library_column,
     a = _native(data)
     b = _positive_int(n_permutations, 'n_permutations', minimum=0)
     random_seed = _positive_int(random_seed, 'random_seed', minimum=0)
-    rng = np.random.default_rng(random_seed)
     w, libs, levels = _graph(a, graph_key, library_column)
     x, var = _source(a, source)
     names = _ids(features, 'features')
@@ -250,15 +253,17 @@ def spatial_autocorrelation(data, *, source, graph_key, library_column,
         first = len(rows)
         for name, j in zip(names, var.index.get_indexer(names)):
             col = x[ix, j]
-            y = np.asarray(col.toarray() if sparse.issparse(col) else col, dtype=float).ravel()
+            y = np.asarray(_dense_values(col), dtype=float).ravel()
             z = y - y.mean() if n else y
             denom = float(z @ z)
             value, p = np.nan, np.nan
-            if n >= 3 and s0 > 0 and denom > 0:
+            if n >= 3 and s0 > 0 and denom > 0 and not np.all(y == y[0]):
                 def statistic(v):
                     return float(n / s0 * (v @ (local @ v)) / denom)
                 value = statistic(z)
                 if b:
+                    # Replay one common permutation stream without storing b x n indices.
+                    rng = np.random.default_rng(random_seed)
                     exceed = sum(statistic(rng.permutation(z)) >= value for _ in range(b))
                     p = (1 + exceed) / (b + 1)
             rows.append(dict(library=lib, feature_id=name, n_obs=n, S0=s0,

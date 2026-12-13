@@ -1017,11 +1017,10 @@ def _fetch_object(obj, variables, source, layer, max_values):
             raise ValueError(_no_source_message(adata, genes[0]))
         if adata.n_obs * len(genes) > max_values:
             raise ValueError('expression exceeds max_values before densification')
-        from scipy import sparse
+        from sctidy._utils._matrix import _dense_values
         from sctidy.core.single_cell import get_expression
         expression = get_expression(adata, source=source, feature_ids=genes, order='request')
-        matrix = expression.matrix
-        matrix = matrix.toarray() if sparse.issparse(matrix) else np.asarray(matrix)
+        matrix = _dense_values(expression.matrix)
         for i, gene in enumerate(expression.feature_ids):
             columns[gene] = pd.Series(matrix[:, i], index=adata.obs_names)
     obs = [name for name, kind, _ in plan if kind == 'obs']

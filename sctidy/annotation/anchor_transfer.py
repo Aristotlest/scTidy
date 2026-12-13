@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import warnings
 from scipy import sparse
-from scipy.spatial.distance import cdist
+from sctidy._utils._neighbors import _knn as _neighbors, _knn_workspace
 
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.annotation.label_prediction import _labels
@@ -55,13 +55,6 @@ def _column_sd_unit(ref_part, query_part):
     stacked = np.vstack([ref_part, query_part])
     stacked = _unit(stacked / stacked.std(axis=0, ddof=1))
     return stacked[:len(ref_part)], stacked[len(ref_part):]
-
-
-def _neighbors(data, query, k):
-    # Exact Euclidean search; canonical input order breaks distance ties.
-    distances = cdist(query, data)
-    indices = np.argsort(distances, axis=1, kind='stable')[:, :k]
-    return indices, np.take_along_axis(distances, indices, axis=1)
 
 
 def _unit(x):
@@ -185,9 +178,13 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
     ka = _integer(k_anchor, 'k_anchor', maximum=min(nr, nq)-1)
     ks = _integer(k_score, 'k_score', maximum=min(nr, nq)-1)
     budget = _integer(max_dense_bytes, 'max_dense_bytes')
-    # Includes selected dense matrices, SVD workspace, exact pairwise sorts,
-    # and the worst-case candidate-anchor table. Not a process RSS guarantee.
-    charge = 8 * (12*(nr+nq)*p + 8*min(nr,p)**2 + 6*(nr+nq)**2 + 8*nr*ka)
+    # Four compact neighbor lists share one bounded distance workspace.
+    k = max(ka, ks)
+    width = max(nr, nq)
+    charge = 8 * (12*(nr+nq)*p + 8*min(nr,p)**2 + _knn_workspace(width, width)
+                  + 4*(nr+nq)*(k+1) + 8*nr*ka)
+    if k_filter is not None and k_filter <= min(nr, nq):
+        charge += 8 * (2 * nr * k_filter + nr * ka)
     if reduction == 'rpca':
         charge += 8 * (8*min(nq, p)**2 + 4*(nr+nq)*d)
     elif reduction == 'cca':
@@ -269,7 +266,6 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
                 reference_in_query_pca=pd.DataFrame(ref_in_query, index=rids, columns=[f'PC_{i+1}' for i in range(d)]))
     if not np.isfinite(ref).all() or not np.isfinite(qry).all():
         raise ValueError('nonfinite PCA, CCA or projected embeddings')
-    k = max(ka, ks)
     aa, _ = _neighbors(self_ref, self_ref, k+1)
     bb, _ = _neighbors(self_query, self_query, k+1)
     ab, _ = _neighbors(ab_data, ab_query, k)
@@ -302,7 +298,11 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
                 norms = np.linalg.norm(z, axis=1, keepdims=True)
                 return np.divide(z, norms, out=np.zeros_like(z), where=norms != 0)
             neighbors, _ = _neighbors(normalized(y), normalized(x), k_filter)
-            keep = np.any(neighbors[pairs[:, 0]] == pairs[:, 1, None], axis=1)
+            keep = np.zeros(len(pairs), dtype=bool)
+            step = max(1, 262144 // k_filter)
+            for start in range(0, len(pairs), step):
+                block = pairs[start:start+step]
+                keep[start:start+step] = (neighbors[block[:, 0]] == block[:, 1, None]).any(axis=1)
             pairs = pairs[keep]
             if not len(pairs):
                 raise ValueError('no anchors remain after k_filter')
@@ -495,8 +495,6 @@ def run_seurat_label_transfer(reference, reference_label_column, query, *,
     return output if return_type == 'query' else {'query': output, 'predictions': table}
 
 
-
-
 def _weight_matrix(anchors, query_embedding, k_weight, sd_weight):
     # FindWeights searches UNIQUE query anchor cells, then expands duplicates,
     # truncating to k_weight ANCHORS (not k_weight unique query cells).
@@ -509,7 +507,8 @@ def _weight_matrix(anchors, query_embedding, k_weight, sd_weight):
         raise ValueError('zero kth-anchor distance; Seurat weighting is undefined')
     affinity = 1 - distances / distances[:,-1,None]
     rows, cols, values = [], [], []
-    groups = [np.flatnonzero(anchors.query_cell.to_numpy() == cell) for cell in cells]
+    from sctidy._utils.tidy_table import _rows_by_code
+    groups = _rows_by_code(cells.get_indexer(anchors.query_cell), len(cells))
     score = anchors.score.to_numpy()
     for col in range(len(query_embedding)):
         used = 0
@@ -603,7 +602,10 @@ def transfer_anchor_labels(anchor_set, reference_labels, *, k_weight=50, sd_weig
             not np.isfinite(anchors.score).all() or not anchors.score.between(0,1).all()):
         raise ValueError('invalid anchors or scores')
     budget = _integer(max_dense_bytes, 'max_dense_bytes')
-    charge = 8*(6*len(q)**2 + 4*len(q)*len(classes) + 6*len(anchors))
+    n_cells = anchors.query_cell.nunique()
+    k_weight = _integer(k_weight, 'k_weight', minimum=2, maximum=n_cells)
+    charge = 8*(_knn_workspace(n_cells, len(q)) + 6*len(q)*k_weight +
+                4*len(q)*len(classes) + 6*len(anchors) + 3*q.size)
     if charge > budget:
         raise ValueError(f'max_dense_bytes exceeded before weighting: required {charge}')
     embedding = q if not l2_norm else pd.DataFrame(_unit(q.to_numpy()),index=q.index,columns=q.columns)

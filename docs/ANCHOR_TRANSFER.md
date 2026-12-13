@@ -107,9 +107,10 @@ Feature/cell IDs and all chosen parameters remain available for audit.
 sctidy_object.find_transfer_anchors(reference, **parameters) uses self as query;
 transfer is a separate function because it needs no mutable query object.
 
-Exact distances currently use dense pairwise distance/sort workspaces. Explicit
-`max_dense_bytes` checks conservative algorithm-accounted allocations before
-materialization/weighting; this is not a process RSS or million-cell guarantee.
+Exact search evaluates distances in query blocks and retains only selected
+neighbors. It still takes quadratic time for a self-query. The CCA reduction
+also needs a dense cross-product. The `max_dense_bytes` check estimates
+allocations before materialization and weighting. Peak RSS can differ.
 Distance ties use canonical cell order, but RANN/Annoy tie order is not portable;
 no identical tied-anchor claim is made. Full SVD has sign/basis freedom; tests
 align signs only on fixtures with distinct singular values. No RNG is used by

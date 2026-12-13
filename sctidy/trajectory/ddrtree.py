@@ -78,15 +78,23 @@ def _tree(y):
 
 
 def _assign(z, y, sigma):
-    distances = _sqdist(z, y)
-    minimum = distances.min(axis=1)
-    # Overflow to -inf means a numerically zero assignment, not a failed solve.
-    with np.errstate(over='ignore'):
-        logits = -(distances - minimum[:, None]) / sigma
-    normalizer = logsumexp(logits, axis=1)
-    r = np.exp(logits - normalizer[:, None])
-    soft_cost = np.sum(minimum - sigma * normalizer)
-    return r, float(soft_cost)
+    from sctidy._utils._matrix import _block_rows
+    n, k = z.shape[1], y.shape[1]
+    r = np.empty((n, k))
+    costs = np.empty(n)
+    step = _block_rows(k, buffers=3)
+    for start in range(0, n, step):
+        rows = slice(start, start + step)
+        logits = _sqdist(z[:, rows], y)
+        minimum = logits.min(axis=1)
+        with np.errstate(over='ignore'):
+            logits -= minimum[:, None]
+            logits /= -sigma
+        normalizer = logsumexp(logits, axis=1)
+        logits -= normalizer[:, None]
+        np.exp(logits, out=r[rows])
+        costs[rows] = minimum - sigma * normalizer
+    return r, float(costs.sum())
 
 
 def _basis(c, dimensions):

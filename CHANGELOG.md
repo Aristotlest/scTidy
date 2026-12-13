@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Correctness and performance
+
+- Promote duplicate integer entries before dense conversion in expression
+  fetches, spatial summaries, chi-squared normalization and trajectory contrasts.
+- Exclude constant decimal features from Moran tests and spatial variability
+  ranks. Within a library, Moran tests use the same permutation sequence
+  for all features. Seeded tails can change from earlier versions.
+- Match control panels on recorded designs and target availability. Rebuild
+  calibration references from fresh deletion tables.
+- Share bounded exact neighbor search between label transfer and integration.
+  Block projection and trajectory workspaces, batch spatial queries and
+  compute unmasked regulon correlations only along requested edges.
+
 ### Added
 
 - `calibrate_unit_sensitivity` builds a reference from independent control

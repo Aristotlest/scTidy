@@ -140,10 +140,18 @@ def add_correlation(adjacencies, ex_mtx, rho_threshold=0.03, mask_dropouts=False
         ex_mtx = ex_mtx.sort_index(axis=1)
         rhos = masked_rho4pairs(ex_mtx.values, _create_idx_pairs(adjacencies, ex_mtx), 0.0)
     else:
-        genes = list(set(adjacencies["TF"]).union(set(adjacencies["target"])))
-        ex_mtx = ex_mtx[ex_mtx.columns[ex_mtx.columns.isin(genes)]]
-        corr_mtx = pd.DataFrame(index=ex_mtx.columns, columns=ex_mtx.columns, data=np.corrcoef(ex_mtx.values.T))
-        rhos = np.array([corr_mtx[s2][s1] for s1, s2 in zip(adjacencies.TF, adjacencies.target)])
+        # Center once per participating gene and compute only requested edges.
+        genes = pd.Index(pd.unique(np.concatenate([adjacencies.TF, adjacencies.target])))
+        matrix = ex_mtx.loc[:, genes].to_numpy(dtype=float, copy=True)
+        matrix -= matrix.mean(axis=0)
+        norm = np.sqrt(np.einsum('ij,ij->j', matrix, matrix))
+        with np.errstate(invalid='ignore', divide='ignore'):
+            matrix /= norm
+        left = genes.get_indexer(adjacencies.TF)
+        right = genes.get_indexer(adjacencies.target)
+        rhos = np.fromiter((matrix[:, i] @ matrix[:, j] for i, j in zip(left, right)),
+                           dtype=float, count=len(left))
+        np.clip(rhos, -1., 1., out=rhos)
     regulations = (rhos > rho_threshold).astype(int) - (rhos < -rho_threshold).astype(int)
     return pd.DataFrame(data={"TF": adjacencies["TF"].values, "target": adjacencies["target"].values,
                               "importance": adjacencies["importance"].values,

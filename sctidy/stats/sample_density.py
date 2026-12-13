@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
+from sctidy._utils._matrix import _block_rows, _dense_values
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.checks import _bool_flag as _flag
@@ -68,6 +69,7 @@ def normalize_chi_squared(counts):
     labels = None
     if isinstance(counts, pd.DataFrame):
         if not all(pd.api.types.is_numeric_dtype(t) and not pd.api.types.is_bool_dtype(t)
+                   and not pd.api.types.is_complex_dtype(t)
                    for t in counts.dtypes):
             raise TypeError('counts DataFrame columns must all be non-bool numeric')
         labels = (counts.index.copy(), counts.columns.copy())
@@ -75,7 +77,7 @@ def normalize_chi_squared(counts):
     elif sparse.issparse(counts):
         if counts.dtype.kind not in 'iuf':
             raise TypeError('counts must be real non-bool numeric')
-        values = counts.toarray().astype(np.float64, copy=True)
+        values = _dense_values(counts).astype(np.float64, copy=False)
     elif isinstance(counts, np.ndarray):
         if counts.dtype.kind not in 'iuf':
             raise TypeError('counts must be real non-bool numeric')
@@ -138,9 +140,7 @@ def _dense(matrix, rows=None, cols=None):
         sub = sub[rows]
     if cols is not None:
         sub = sub[:, cols]
-    if sparse.issparse(sub):
-        sub = sub.toarray()
-    sub = np.asarray(sub, dtype=np.float64)
+    sub = np.asarray(_dense_values(sub), dtype=np.float64)
     if not np.isfinite(sub).all():
         raise ValueError('expression values must be finite')
     return sub
@@ -918,16 +918,30 @@ def project_cell_embeddings(query, reference, *, query_source, reference_source,
     if absent:
         raise ValueError(f'loading features missing from the query: {", ".join(absent[:5])}')
     from sctidy.stats._scslide_core import _row_var, _scale_known
-    ref = _dense(_matrix(reference, reference_source), None, reference.var_names.get_indexer(features))
-    mean = ref.mean(axis=0)
-    sd = np.sqrt(_row_var(ref.T)) if ref.shape[0] > 1 else np.full(len(features), np.nan)
+    ref = _matrix(reference, reference_source)
+    cols = reference.var_names.get_indexer(features)
+    mean = np.empty(len(features))
+    sd = np.full(len(features), np.nan)
+    width = _block_rows(ref.shape[0], buffers=3)
+    for start in range(0, len(cols), width):
+        part = slice(start, start + width)
+        block = _dense(ref, None, cols[part])
+        mean[part] = block.mean(axis=0)
+        if ref.shape[0] > 1:
+            sd[part] = np.sqrt(_row_var(block.T))
     sd[~np.isfinite(sd) | (sd == 0)] = 1.0
     mean[~np.isfinite(mean)] = 1.0
-    qry = _dense(_matrix(query, query_source), None, query.var_names.get_indexer(features))
-    scaled = _scale_known(qry, mean, sd)
+    qry = _matrix(query, query_source)
+    cols = query.var_names.get_indexer(features)
     load = loadings.loc[features].iloc[:, :n_comps]
     load_values = load.to_numpy(dtype=np.float64)
-    return pd.DataFrame(scaled @ load_values, index=query.obs_names.copy(), columns=load.columns.copy())
+    projected = np.empty((qry.shape[0], len(load.columns)))
+    step = _block_rows(len(cols), buffers=3)
+    for start in range(0, len(projected), step):
+        part = slice(start, start + step)
+        scaled = _scale_known(_dense(qry, part, cols), mean, sd)
+        projected[part] = scaled @ load_values
+    return pd.DataFrame(projected, index=query.obs_names.copy(), columns=load.columns.copy())
 
 
 # ==========================================================================

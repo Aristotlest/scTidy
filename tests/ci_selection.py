@@ -34,6 +34,7 @@ fails when a test file is in neither list, so a new file needs an explicit choic
 Run locally with ``python -B -m pytest $(python tests/ci_selection.py)``.
 """
 CI_TEST_FILES = [
+    'tests/test_matrix_consistency.py',
     'tests/qc/test_ambient_rna_auto.py',
     'tests/qc/test_ambient_rna_cleanroom.py',
     'tests/core/test_analysis_history.py',

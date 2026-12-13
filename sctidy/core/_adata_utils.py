@@ -86,7 +86,8 @@ def _dense(a, source, features, obs_ids=None):
     entries = x.data if sparse.issparse(x) else x
     if not np.isfinite(entries).all():
         raise ValueError('selected expression contains nonfinite values')
-    x = x.toarray() if sparse.issparse(x) else x
+    from sctidy._utils._matrix import _dense_values
+    x = _dense_values(x)
     x = np.array(x, dtype=np.float64, copy=True)
     if not np.isfinite(x).all():
         raise ValueError('float64 expression contains nonfinite values')

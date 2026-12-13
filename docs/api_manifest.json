@@ -814,10 +814,29 @@
     "public": {},
     "private": [
       "_RefitUnavailable",
+      "_design_signature",
       "_audit",
       "_effect_changes",
       "_effect_status",
       "_unit_refits"
+    ],
+    "internal_from_imports": {},
+    "top_level_functions": {}
+  },
+  "_utils._matrix": {
+    "public": {},
+    "private": [
+      "_block_rows",
+      "_dense_values"
+    ],
+    "internal_from_imports": {},
+    "top_level_functions": {}
+  },
+  "_utils._neighbors": {
+    "public": {},
+    "private": [
+      "_knn_workspace",
+      "_knn"
     ],
     "internal_from_imports": {},
     "top_level_functions": {}
@@ -958,6 +977,29 @@
       "total_redacted": "total_redacted(records)"
     }
   },
+  "annotation._marker_heatmap": {
+    "public": {},
+    "private": [
+      "_heatmap_data"
+    ],
+    "internal_from_imports": {
+      "_utils._matrix": [
+        "_dense_values"
+      ],
+      "core._adata_utils": [
+        "_log_matrix",
+        "_same_axis",
+        "_selected_csr_columns"
+      ],
+      "core.single_cell": [
+        "_source"
+      ],
+      "pp.scanpy_workflow": [
+        "_seurat_scale"
+      ]
+    },
+    "top_level_functions": {}
+  },
   "annotation._scran_markers": {
     "public": {
       "group_stats_and_auc": "indptr, indices, data, codes, ncells, left, right"
@@ -1031,16 +1073,22 @@
       "_scale",
       "_pca",
       "_column_sd_unit",
-      "_neighbors",
       "_unit",
       "_weight_matrix"
     ],
     "internal_from_imports": {
+      "_utils._neighbors": [
+        "_knn",
+        "_knn_workspace"
+      ],
       "_utils.checks": [
         "_positive_int"
       ],
       "_utils.paths": [
         "SKIP_PACKAGE_FRAMES"
+      ],
+      "_utils.tidy_table": [
+        "_rows_by_code"
       ],
       "annotation.label_prediction": [
         "_labels",
@@ -1466,7 +1514,6 @@
       "_row_summary",
       "_keep_gene_names",
       "_long_score_markers",
-      "_heatmap_data",
       "_rank_c"
     ],
     "internal_from_imports": {
@@ -1490,14 +1537,16 @@
       "_utils.paths": [
         "SKIP_PACKAGE_FRAMES"
       ],
+      "annotation._marker_heatmap": [
+        "_heatmap_data"
+      ],
       "annotation._scran_markers": [
         "group_stats_and_auc"
       ],
       "core._adata_utils": [
         "_log_matrix",
         "_memory_only",
-        "_same_axis",
-        "_selected_csr_columns"
+        "_same_axis"
       ],
       "core._api_utils": [
         "check_renamed",
@@ -1514,7 +1563,6 @@
       ],
       "core.single_cell": [
         "_ids",
-        "_source",
         "_validate"
       ],
       "core.tidy_object": [
@@ -1522,9 +1570,6 @@
       ],
       "plotting.dotplot": [
         "prepare_dotplot"
-      ],
-      "pp.scanpy_workflow": [
-        "_seurat_scale"
       ]
     },
     "top_level_functions": {
@@ -2309,6 +2354,9 @@
       "_warn_downstream"
     ],
     "internal_from_imports": {
+      "_utils._matrix": [
+        "_dense_values"
+      ],
       "_utils.paths": [
         "SKIP_PACKAGE_FRAMES"
       ],
@@ -3312,6 +3360,9 @@
       "_csr_selected"
     ],
     "internal_from_imports": {
+      "_utils._matrix": [
+        "_dense_values"
+      ],
       "_utils.paths": [
         "PACKAGE_DIR"
       ],
@@ -4001,6 +4052,9 @@
       "_table_only"
     ],
     "internal_from_imports": {
+      "_utils._matrix": [
+        "_dense_values"
+      ],
       "_utils.tidy_table": [
         "_copy_metadata",
         "_duplicate_names"
@@ -4500,7 +4554,6 @@
     },
     "private": [
       "_top_dim_features",
-      "_knn",
       "_l2norm",
       "_scale",
       "_rowvar_is_zero",
@@ -4519,6 +4572,10 @@
     "internal_from_imports": {
       "_r.hclust": [
         "r_hclust"
+      ],
+      "_utils._neighbors": [
+        "_KNN_BLOCK",
+        "_knn"
       ],
       "_utils.checks": [
         "_bool_flag",
@@ -6949,6 +7006,9 @@
       "_bh_full"
     ],
     "internal_from_imports": {
+      "_utils._matrix": [
+        "_dense_values"
+      ],
       "_utils.checks": [
         "_bool_flag",
         "_positive_int",
@@ -7077,6 +7137,7 @@
       "_utils._leave_one_out": [
         "_RefitUnavailable",
         "_audit",
+        "_design_signature",
         "_unit_refits"
       ],
       "_utils.checks": [
@@ -7290,6 +7351,9 @@
       "_density"
     ],
     "internal_from_imports": {
+      "_utils._matrix": [
+        "_dense_values"
+      ],
       "_utils.checks": [
         "_positive_int",
         "_positive_real"
@@ -7460,6 +7524,17 @@
     },
     "top_level_functions": {}
   },
+  "stats._sensitivity": {
+    "public": {},
+    "private": [
+      "_unit_evidence",
+      "_panel_scores",
+      "_reference_digest",
+      "_sensitivity_report"
+    ],
+    "internal_from_imports": {},
+    "top_level_functions": {}
+  },
   "stats.bulk_deseq2": {
     "public": {
       "run_bulk_deseq2": "counts, samples=None, comparisons=None, *, condition, biological_unit, log2_fc_cutoff=np.log2(1.5), p_value_cutoff=0.05, p_value_column='fdr', label_log2_fc_up=None, label_log2_fc_down=None"
@@ -7596,6 +7671,7 @@
       "_utils._leave_one_out": [
         "_RefitUnavailable",
         "_audit",
+        "_design_signature",
         "_unit_refits"
       ],
       "_utils.checks": [
@@ -7861,6 +7937,7 @@
     "internal_from_imports": {
       "_utils._leave_one_out": [
         "_audit",
+        "_design_signature",
         "_effect_changes"
       ],
       "_utils.checks": [
@@ -8086,11 +8163,7 @@
     "private": [
       "_levels",
       "_factor_levels",
-      "_support",
-      "_unit_evidence",
-      "_panel_scores",
-      "_reference_digest",
-      "_sensitivity_report"
+      "_support"
     ],
     "internal_from_imports": {
       "_utils.checks": [
@@ -8120,6 +8193,11 @@
         "_input_table",
         "_table",
         "_validate"
+      ],
+      "stats._sensitivity": [
+        "_panel_scores",
+        "_reference_digest",
+        "_sensitivity_report"
       ]
     },
     "top_level_functions": {
@@ -8175,6 +8253,10 @@
       "_r.random": [
         "_RUnif",
         "_sample_prob"
+      ],
+      "_utils._matrix": [
+        "_block_rows",
+        "_dense_values"
       ],
       "_utils.checks": [
         "_bool_flag"
@@ -8239,6 +8321,7 @@
       "_utils._leave_one_out": [
         "_RefitUnavailable",
         "_audit",
+        "_design_signature",
         "_unit_refits"
       ],
       "_utils.checks": [
@@ -8458,6 +8541,9 @@
       "_update"
     ],
     "internal_from_imports": {
+      "_utils._matrix": [
+        "_block_rows"
+      ],
       "core._boundary": [
         "sctidy_io"
       ],
@@ -8484,6 +8570,10 @@
       "_real"
     ],
     "internal_from_imports": {
+      "_utils._matrix": [
+        "_block_rows",
+        "_dense_values"
+      ],
       "core._threads": [
         "single_threaded"
       ],

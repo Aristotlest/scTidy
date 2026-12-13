@@ -311,6 +311,79 @@ python -B -m pip wheel --no-index --no-build-isolation --no-deps -w "$isolated/d
 python -B scripts/check_wheel.py "$isolated"/dist/sctidy-*.whl
 ```
 
+### Sensitivity to the control distribution
+
+[Five synthetic scenarios](../benchmarks/tidy_samples/panel_stability.py)
+use seed 317 and three separate random streams for 199 calibration panels,
+100 held-out pairs and the identities of the perturbed donors. All scenarios
+use 16 targets per method, the scales above and the same 0.05 review
+threshold. The benchmark checks full and reduced effects by direct
+recalculation and checks every tail by counting the control maxima.
+
+| Change from the eight-donor simulation | Planted donors flagged | Exactly correct sets / 100 | Other donor flags | Controls with any flag / 100 |
+| --- | ---: | ---: | ---: | ---: |
+| None | 52/100 | 47 | 8 | 9 |
+| 16 donors split evenly | 18/100 | 18 | 4 | 3 |
+| Duplicate the first eight targets in both methods before perturbation | 59/100 | 55 | 6 | 9 |
+| Double score noise SD from 0.35 to 0.70 only during evaluation | 57/100 | 46 | 24 | 20 |
+| Perturb two treated donors in each draw | 4/200 | 1 | 5 | 9 |
+
+The denominator for exact recovery is the number of perturbed panels.
+An exact recovery includes every perturbed donor and no others. Under
+the two-donor change, the other perturbed donor can preserve the sign
+after either deletion. A lack of reversals cannot rule out joint influence.
+Higher evaluation noise increased the frequency of flagged controls even
+with identical labels, support and design. These matched scenarios share
+random streams and the calibration panels within each scenario are reused.
+They illustrate specific failure modes, without estimating population accuracy.
+
+```bash
+for scenario in baseline more_units correlated noise_shift two_units
+do
+  python -B -m benchmarks.tidy_samples.panel_stability "$scenario"
+done
+```
+
+### Bounded working memory
+
+[Workspace checks](../benchmarks/tidy_samples/workspaces.py) compare
+`a337006` with the blockwise implementation on Linux. Each row uses
+fresh Python processes, seed 42, one BLAS thread and synthetic data.
+Peak RSS includes imports, inputs and outputs. These are single runs
+on a shared host. Timing is illustrative and includes only the call.
+
+| Case | Previous peak MiB | Current peak MiB | Previous seconds | Current seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Exact 15-neighbor index, 4,096 points in 12 dimensions | 478.86 | 286.80 | 1.1387 | 0.2795 |
+| Project 100,000 cells onto five components | 566.24 | 296.22 | 0.4395 | 0.3491 |
+| Project 1,000,000 cells onto five components | 3328.56 | 439.28 | 2.4331 | 1.4077 |
+
+The neighbor indices and the two projected arrays each had identical
+SHA-256 digests across revisions. The index retained 491,520 bytes instead
+of 134,217,728. Four rows, including tied neighbors, were also checked
+against a full stable sort. The projection fixture has one nonzero entry
+per row over 128 features and an identity reference. All projected rows
+were checked against the analytical result. Peak memory depends on input
+density and dimensions. Exact neighbor search still needs quadratic time.
+
+The independent `million markers --leave-one-out` checks used 257.90 MiB
+at 100,000 cells and 508.79 MiB at 1,000,000 cells. Both passed the direct
+count checks described below.
+
+```bash
+base=$(mktemp -d)
+git archive a337006 sctidy | tar -xf - -C "$base"
+script="$PWD/benchmarks/tidy_samples/workspaces.py"
+for checkout in "$base" "$PWD"
+do
+  (cd "$checkout" && python -B "$script" neighbors --cells 4096)
+  (cd "$checkout" && python -B "$script" projection --cells 100000)
+  (cd "$checkout" && python -B "$script" projection --cells 1000000)
+done
+python -B -m benchmarks.tidy_samples.million markers --leave-one-out --cells 100000
+python -B -m benchmarks.tidy_samples.million markers --leave-one-out --cells 1000000
+```
+
 ## Million-cell checks and diagnostic records
 
 The [Linux benchmark](../benchmarks/tidy_samples/million.py) uses seed

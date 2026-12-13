@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **222** modules and **738** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **226** modules and **738** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -450,6 +450,18 @@ Source: [_utils/_leave_one_out.py](../sctidy/_utils/_leave_one_out.py); private 
 
 No public top-level function definitions.
 
+### `_utils/_matrix.py`
+
+Source: [_utils/_matrix.py](../sctidy/_utils/_matrix.py); private module (internal implementation).
+
+No public top-level function definitions.
+
+### `_utils/_neighbors.py`
+
+Source: [_utils/_neighbors.py](../sctidy/_utils/_neighbors.py); private module (internal implementation).
+
+No public top-level function definitions.
+
 ### `_utils/checks.py`
 
 Source: [_utils/checks.py](../sctidy/_utils/checks.py); private module (internal implementation).
@@ -524,6 +536,12 @@ redact_environ_log(path, *, secrets=None)
 redact_martian_logs(run_dir, sample_id)
 total_redacted(records)
 ```
+
+### `annotation/_marker_heatmap.py`
+
+Source: [annotation/_marker_heatmap.py](../sctidy/annotation/_marker_heatmap.py); private module (internal implementation).
+
+No public top-level function definitions.
 
 ### `annotation/_scran_markers.py`
 
@@ -2287,6 +2305,12 @@ No public top-level function definitions.
 ### `stats/_scslide_core.py`
 
 Source: [stats/_scslide_core.py](../sctidy/stats/_scslide_core.py); private module (internal implementation).
+
+No public top-level function definitions.
+
+### `stats/_sensitivity.py`
+
+Source: [stats/_sensitivity.py](../sctidy/stats/_sensitivity.py); private module (internal implementation).
 
 No public top-level function definitions.
 

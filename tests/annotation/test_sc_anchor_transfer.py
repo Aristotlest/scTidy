@@ -229,8 +229,8 @@ def test_input_boundaries():
 
 
 def test_exact_ties_and_zero_bandwidth():
-    from sctidy.annotation.anchor_transfer import _neighbors
-    ix,dist = _neighbors(np.array([[0.],[0.],[1.]]),np.array([[0.]]),3)
+    from sctidy._utils._neighbors import _knn
+    ix,dist = _knn(np.array([[0.],[0.],[1.]]),np.array([[0.]]),3)
     np.testing.assert_array_equal(ix,[[0,1,2]])
     anchors = pd.DataFrame(dict(query_cell=['a','b'],score=[1.,1.]))
     with pytest.raises(ValueError,match='zero kth'):

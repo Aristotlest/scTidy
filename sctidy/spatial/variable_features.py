@@ -15,6 +15,7 @@ from scipy.spatial import cKDTree
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core.single_cell import _source, _ids
 from sctidy._utils.checks import _positive_int, _positive_real
+from sctidy._utils._matrix import _dense_values
 from sctidy.core._threads import single_threaded
 
 __all__ = ['find_spatially_variable_features']
@@ -168,9 +169,11 @@ def find_spatially_variable_features(data, *, source, features, coordinate_key,
     rows = []
     for name, col in zip(names, var.index.get_indexer(names)):
         y = x[ix, col]
-        y = np.asarray(y.toarray() if sparse.issparse(y) else y, dtype=float).ravel()
+        y = np.asarray(_dense_values(y), dtype=float).ravel()
         metric, status = np.nan, 'nonfinite'
-        if np.isfinite(y).all():
+        if np.isfinite(y).all() and np.all(y == y[0]):
+            status = 'constant'
+        elif np.isfinite(y).all():
             with np.errstate(over='ignore', invalid='ignore'):
                 variance = np.mean((y - y.mean()) ** 2)
                 ff = np.tile(0.5 * (y[i] - y[j]) ** 2, 2)

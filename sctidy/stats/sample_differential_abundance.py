@@ -6,7 +6,7 @@ from statsmodels.stats.multitest import multipletests
 
 from sctidy.stats.sample_analysis import _RESERVED, summarize_composition
 from sctidy._utils.checks import _bool_flag, _column, _strings
-from sctidy._utils._leave_one_out import _audit, _RefitUnavailable, _unit_refits
+from sctidy._utils._leave_one_out import _audit, _design_signature, _RefitUnavailable, _unit_refits
 from sctidy.core.single_cell import _input_table, _ids
 from sctidy._utils.tidy_table import _metadata_columns as _columns
 from sctidy.core._threads import single_threaded
@@ -171,7 +171,9 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
                            reference=reference, contrast=contrast, pair_column=pair_column,
                            categorical_covariates=cats, numeric_covariates=nums, groups=chosen,
                            alpha=alpha, denominator=denominator, missing=missing),
-           support=dict(n_samples=len(frame), n_groups=len(chosen)), exclusions=excluded,
+           support=dict(n_samples=len(frame), n_groups=len(chosen),
+                        design=_design_signature(frame, biological_unit, condition, cats + nums)),
+           exclusions=excluded,
            limitation='Transformed proportions relative to the chosen denominator. HC3 uncertainty.')
     return out
 

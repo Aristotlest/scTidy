@@ -326,3 +326,32 @@ def test_methods_match_their_functions():
                 drift.append(f'{cls}.{method.name}: {sorted(set(mine.items()) ^ set(theirs.items()))}')
     assert not drift, drift
     assert seen == set(METHOD_SIGNATURE_EXCEPTIONS), 'stale exception entries'
+
+
+def test_direct_method_calls_forward_every_named_option():
+    from scripts import forwarder_sync
+    assert forwarder_sync.main() == 0
+
+
+def test_forwarder_patch_preserves_method_contract(tmp_path):
+    from scripts.forwarder_sync import generate
+    (tmp_path / 'sctidy').mkdir()
+    (tmp_path / 'sctidy' / 'example.py').write_text(
+        'def run(data, *, x, y, added=3): pass\n')
+    source = '''class Example:
+    @decorator
+    def run(self, *, x, y) -> 'Example':
+        """Preserve this."""
+        from sctidy.example import run
+        return run(self, x=y, y=x)
+
+    def custom(self):
+        return self.data
+'''
+    updated, checked = generate(source, 'Example', tmp_path)
+    assert checked == ['run']
+    assert "@decorator\n    def run(self, *, x, y, added=3) -> 'Example':" in updated
+    assert '"""Preserve this."""' in updated and 'return self.data' in updated
+    call = ast.parse(updated).body[0].body[0].body[-1].value
+    assert ast.unparse(call) == 'run(self, x=x, y=y, added=added)'
+    assert generate(updated, 'Example', tmp_path) == (updated, checked)

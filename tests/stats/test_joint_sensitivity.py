@@ -148,6 +148,34 @@ def test_panel_uses_second_largest_method_including_lost_proportions():
     assert result.loc['c', 'reference_tail'] == .5
 
 
+def test_reference_checks_arm_sizes_and_which_targets_are_missing():
+    marker, _ = cells()
+    def panel(arms, swap=False):
+        data = pd.DataFrame([[0., 0., 1., 4., -1., 1.], [0., 1., 2., 1., 2., 3.]],
+                            columns=list('stuvwx'), index=['p', 'q'])
+        data.iloc[int(swap), 0] = np.nan
+        meta = pd.DataFrame({'donor': list('abcdef'), 'arm': list(arms)}, index=data.columns)
+        score = compare_score_conditions(data, sample_metadata=meta, condition='arm',
+                                         biological_unit='donor', reference='A', contrast='B',
+                                         design='independent', descriptive=True, leave_one_out=True)
+        return {'s': score, 'm': marker}
+
+    ref = calibrate([panel('AAABBB')], scales={'m': .05, 's': .25})
+    for changed in [panel('AAAABB'), panel('AAABBB', swap=True)]:
+        with pytest.raises(ValueError, match='panel'):
+            summarize(changed, reference=ref)
+
+
+def test_design_signature_tracks_pairs_and_covariates_without_ids():
+    from sctidy._utils._leave_one_out import _design_signature
+    design = pd.DataFrame(dict(id=list('aabb'), arm=list('ABAB'), x=[1., 3., 2., 4.]))
+    def signature(frame):
+        return _design_signature(frame, 'id', 'arm', ['x'])
+    assert signature(design) == signature(design.assign(id=list('ccdd')).iloc[::-1])
+    assert signature(design) != signature(design.assign(id=list('abba')))
+    assert signature(design) != signature(design.assign(x=design.x + 1))
+
+
 def test_panel_reference_rejects_incompatible_controls_and_edited_maxima():
     marker, _ = cells()
     inputs = {'s': scores(), 'm': marker}

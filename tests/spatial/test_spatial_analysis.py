@@ -94,9 +94,9 @@ def test_actual_permutation_seed_and_full_family_bh():
     t = moran(a, n_permutations=39, random_seed=12)
     pd.testing.assert_frame_equal(t, moran(a, n_permutations=39, random_seed=12))
     assert not t.p_value.equals(moran(a, n_permutations=39, random_seed=13).p_value)
-    rng = np.random.default_rng(12)
     w = a.obsp['s_connectivities'][[0, 2, 3, 4]][:, [0, 2, 3, 4]]
     for name in ['zero_I', 'gradient']:
+        rng = np.random.default_rng(12)
         z = a[:, name].X.toarray().ravel()[[0, 2, 3, 4]]
         z = z - z.mean()
         stat = lambda v: 4 / 6 * (v @ (w @ v)) / (z @ z)
@@ -107,6 +107,19 @@ def test_actual_permutation_seed_and_full_family_bh():
     order = good[np.argsort(p[good])]
     expected = np.minimum(1, np.minimum.accumulate((p[order] * 3 / np.arange(1, 3))[::-1])[::-1])
     np.testing.assert_allclose(t[t.library.eq('a')].fdr.to_numpy()[order], expected)
+
+
+def test_permutation_order_and_non_binary_constants():
+    a = graph(k=1)
+    a.X = a.X.toarray()
+    a.X[:, 1] = .1
+    original = moran(a, n_permutations=99)
+    reverse = spatial_autocorrelation(
+        a, source='X', graph_key='s_connectivities', library_column='slide',
+        features=['gradient', 'constant', 'zero_I'], n_permutations=99, random_seed=11)
+    keys = ['library', 'feature_id']
+    pd.testing.assert_frame_equal(original.set_index(keys).sort_index(), reverse.set_index(keys).sort_index())
+    assert original.loc[original.feature_id.eq('constant'), 'morans_I'].isna().all()
 
 
 def test_neighborhood_exact_and_missing():

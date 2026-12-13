@@ -71,7 +71,20 @@ class MemoryTests(unittest.TestCase):
             expression_preflight(x, 'grn', 407 / 2**20)
         a = expression_preflight(x, 'ctx', 10)
         b = expression_preflight(x, 'ctx', 10, mask_dropouts=False)
-        self.assertEqual(b - a, 2 * 2 * 8 * 2)
+        self.assertEqual(b - a, 2 * 8 * 2)
+
+    def test_only_selected_correlations_match_full_matrix(self):
+        from sctidy.regulon._pyscenic_native import add_correlation
+        x = pd.DataFrame(np.random.default_rng(19).normal(size=(31, 11)))
+        x.columns = list('abcdefghijk')
+        x['k'] = 0.
+        edges = pd.DataFrame(dict(TF=list('adack'), target=list('efeca'), importance=1.))
+        with np.errstate(invalid='ignore'):
+            full = pd.DataFrame(np.corrcoef(x.values.T), index=x.columns, columns=x.columns)
+        expected = [full.loc[a, b] for a, b in zip(edges.TF, edges.target)]
+        with patch.object(np, 'corrcoef', side_effect=AssertionError('quadratic workspace')):
+            got = add_correlation(edges, x)
+        np.testing.assert_allclose(got.rho, expected, atol=1e-14)
 
     def test_sparse_never_densifies(self):
         for format in ('csr', 'csc', 'coo'):

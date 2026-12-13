@@ -8,6 +8,15 @@ The full fact list is in [PYTHON_R_API_INVENTORY.md](PYTHON_R_API_INVENTORY.md),
 The inventory describes the current state of the source. It does not claim that every module already follows the new conventions or has passed scientific equivalence validation.
 Per-parameter decisions are in [API_PARAMETER_DECISIONS.md](API_PARAMETER_DECISIONS.md). It lists all modules and top-level non-underscore functions from the root-directory source AST, without class methods, nested functions or imported symbols, and keeps the full current parameter names for every entry.
 
+## Delegating methods
+
+Run `python -B scripts/forwarder_sync.py` after editing a function signature.
+It checks simple same-name calls on `self` in both wrapper classes. On drift
+it exits 1 and prints a unified diff for review. It leaves files untouched.
+Review the proposed defaults and forwarding, then synchronize the parameter
+documentation using `scripts/docstring_sync.py`. Methods that adapt inputs,
+change the return value or deliberately restrict options remain manual.
+
 ## Naming and parameters
 
 | Item | Convention | Handling of existing APIs |

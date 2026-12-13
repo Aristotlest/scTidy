@@ -106,9 +106,10 @@ def design_support():
 
 
 def _run_panel(detection, scores, metadata):
-    # Eight donors, two populations per donor, 32 cells per population.
-    n = len(scores)
-    cells = _cells([32] * 8, [32] * 8, detection.reshape(-1, n))
+    # Two populations per donor, with the same number of cells per population.
+    n, units = scores.shape
+    sizes = [detection.shape[2]] * units
+    cells = _cells(sizes, sizes, detection.reshape(-1, n))
     marker = _markers(cells)
     score = compare_score_conditions(
         pd.DataFrame(scores, columns=metadata.index, index=[f'p{i}' for i in range(n)]),
@@ -117,16 +118,17 @@ def _run_panel(detection, scores, metadata):
     # Independent oracle from the generating arrays. Explicitly delete, then average.
     difference = detection[:, 0].mean(axis=1) - detection[:, 1].mean(axis=1)
     want = {'marker': [], 'score': []}
-    for i in range(9):
-        keep = np.arange(8) != i
+    treated = metadata.arm.eq('B').to_numpy()
+    for i in range(units + 1):
+        keep = np.arange(units) != i
         want['marker'].append(difference[keep].mean(axis=0))
-        want['score'].append(scores[:, 4:][:, keep[4:]].mean(axis=1)
-                             - scores[:, :4][:, keep[:4]].mean(axis=1))
+        want['score'].append(scores[:, keep & treated].mean(axis=1)
+                             - scores[:, keep & ~treated].mean(axis=1))
     inputs = dict(marker=marker, score=score)
     for name, result in inputs.items():
         table = result['leave_one_out']
         np.testing.assert_array_equal(table.omitted_unit, np.tile(metadata.donor, n))
-        np.testing.assert_allclose(table.full_effect, np.repeat(want[name][-1], 8), atol=1e-13)
+        np.testing.assert_allclose(table.full_effect, np.repeat(want[name][-1], units), atol=1e-13)
         np.testing.assert_allclose(table.effect_without_unit, np.array(want[name][:-1]).T.ravel(), atol=1e-13)
     return inputs, want
 

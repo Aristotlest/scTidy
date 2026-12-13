@@ -13,6 +13,17 @@ class _RefitUnavailable(ValueError):
         super().__init__(message)
 
 
+def _design_signature(frame, unit, condition, covariates=()):
+    """Order-independent multiset of within-unit designs, without donor labels."""
+    from hashlib import sha256
+
+    fields = [condition, *covariates]
+    values = pd.util.hash_pandas_object(frame[fields], index=False).to_numpy()
+    groups = frame.groupby(unit, observed=True, sort=False).indices
+    rows = sorted(tuple(sorted(map(int, values[pos]))) for pos in groups.values())
+    return sha256(json.dumps(rows).encode()).hexdigest()
+
+
 def _audit(table, function, *, source, parameters, support, limitation, exclusions=None):
     """Attach a detached, JSON-safe record. Never include matrices or fitted objects."""
     from sctidy import __version__
