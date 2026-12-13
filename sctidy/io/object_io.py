@@ -10,6 +10,7 @@ import pandas as pd
 from scipy import io, sparse
 from sctidy.core.tidy_object import sctidy_object
 from sctidy._utils.tidy_table import _copy_metadata, _duplicate_names
+from sctidy._utils._matrix import _dense_values
 from sctidy.core._threads import single_threaded
 from sctidy.core._species import DEFAULT_SPECIES
 # Public re-exports: column renaming applied by the readers (rename_columns=True).
@@ -1007,12 +1008,21 @@ def create_sc_object(counts, *, obs=None, var=None, obs_ids=None, feature_ids=No
                        'defaults': {'source': 'layer:counts'}, 'schema_version': '1.0'}
     return sctidy_object(a)
 
+def _bulk_ids(values, label):
+    ids = pd.Index(values)
+    if ids.hasnans or any(not str(value).strip() for value in ids):
+        raise ValueError(f'{label} IDs must be nonempty and nonmissing')
+    ids = ids.astype(str)
+    _duplicates(ids, label)
+    return ids
+
+
 def _create_bulk(values, *, obs, var, obs_ids, feature_ids, value_type):
     _check_value_type(value_type)
     if isinstance(values, pd.DataFrame):
         sample_ids, gene_ids = values.index, values.columns
         for given, actual, label in ((obs_ids, sample_ids, 'obs_ids'), (feature_ids, gene_ids, 'feature_ids')):
-            if given is not None and list(map(str, given)) != list(map(str, actual)):
+            if given is not None and not _bulk_ids(given, label).equals(actual.astype(str)):
                 raise ValueError(f'{label} must exactly match the DataFrame axis order')
         try:
             matrix = values.to_numpy(dtype=float)
@@ -1022,11 +1032,11 @@ def _create_bulk(values, *, obs, var, obs_ids, feature_ids, value_type):
         if obs_ids is None or feature_ids is None:
             raise ValueError('obs_ids (samples) and feature_ids (genes) are required for array input')
         sample_ids, gene_ids = obs_ids, feature_ids
-        matrix = values.toarray() if sparse.issparse(values) else np.asarray(values, dtype=float)
-    sample_ids = pd.Index(sample_ids).astype(str)
-    _duplicates(sample_ids, 'sample')
+        matrix = _dense_values(values) if sparse.issparse(values) else np.asarray(values, dtype=float)
+    sample_ids = _bulk_ids(sample_ids, 'sample')
+    gene_ids = _bulk_ids(gene_ids, 'gene')
     obs_frame = _sample_metadata(obs, sample_ids)
-    var_frame = None if var is None else _metadata(var, _validated_ids(pd.Index(gene_ids).astype(str), 'genes'), 'var')
+    var_frame = None if var is None else _metadata(var, gene_ids, 'var')
     return _bulk_object(matrix, sample_ids, gene_ids, value_type, obs=obs_frame, var=var_frame)
 
 
@@ -1049,16 +1059,30 @@ def _manifest(a, source_kind=None, fmt='h5ad'):
         src['X']={'kind':source_kind}; r['sources']=src; r.setdefault('defaults',{}).setdefault('source','X'); r.setdefault('schema_version','1.0'); r.setdefault('import',{})['format']=fmt; a.uns['sctidy']=r
     return sctidy_object(a)
 
-def _read_table(path):
-    sep='\t' if '.tsv' in str(path).lower() else ','
+def _matrix_table(path, sep, *, gene_column=None):
+    # Validate logical CSV records before pandas can infer an index from extra fields.
     with _open(path, 'rt') as stream:
-        header=next(csv.reader(stream, delimiter=sep), None)
-    if not header or len(header)!=len(set(header)):
-        raise ValueError('matrix table has duplicate or missing column headers')
+        rows = csv.reader(stream, delimiter=sep)
+        header = next(rows, None)
+        if not header or len(header) < 2:
+            raise ValueError('matrix table must include an ID column and at least one value column')
+        header[0] = header[0].removeprefix('\ufeff')
+        if any(not name.strip() for name in (header if gene_column is not None else header[1:])):
+            raise ValueError('matrix table has missing column headers')
+        dup = _duplicate_names(header)
+        if dup:
+            raise ValueError(f'duplicate column headers: {dup}')
+        for row in rows:
+            if row and len(row) != len(header):
+                raise ValueError(f'matrix table line {rows.line_num} has {len(row)} fields, expected {len(header)}')
     # pandas infers a numeric index even with dtype=str when index_col=0.
-    table = pd.read_csv(path, sep=sep, dtype=str, keep_default_na=False)
+    return pd.read_csv(path, sep=sep, dtype=str, keep_default_na=False), header[0]
+
+
+def _read_table(path, fmt):
+    table, id_name = _matrix_table(path, '\t' if fmt == 'tsv' else ',')
     table = table.set_index(table.columns[0])
-    table.index.name = header[0] or None
+    table.index.name = id_name or None
     if table.index.hasnans or any(not str(x).strip() for x in table.index): raise ValueError('matrix axis IDs must be nonempty')
     table=table.replace('',np.nan)
     if table.shape[1]<1: raise ValueError('matrix table must include an ID column and at least one value column')
@@ -1220,7 +1244,7 @@ def _read_single_cell(path, *, format='auto', object_name=None, assay=None, sour
         if orientation not in ('features_by_cells','cells_by_features'): raise ValueError('delimited matrix requires explicit orientation')
         if feature_file or barcode_file: raise ValueError('feature_file/barcode_file are not used for named delimited matrices')
         if matrix_file: raise ValueError('matrix_file requires a folder input')
-        table=_read_table(p); mat=table.to_numpy()
+        table=_read_table(p, fmt); mat=table.to_numpy()
         if orientation=='features_by_cells': mat=mat.T; obs=table.columns.astype(str); var=table.index.astype(str)
         else: obs=table.index.astype(str); var=table.columns.astype(str)
         a=ad.AnnData(sparse.csr_matrix(mat),obs=pd.DataFrame(index=obs),var=pd.DataFrame(index=var))
@@ -1663,20 +1687,19 @@ def _sample_metadata(samples, ids):
         sep = '\t' if '.tsv' in str(samples).lower() else ','
         frame = pd.read_csv(samples, sep=sep, dtype={0: str}, keep_default_na=False, na_values=[''])
         frame = frame.set_index(frame.columns[0])
-        frame.index = frame.index.astype(str)
     elif isinstance(samples, pd.DataFrame):
         frame = samples
     else:
         raise TypeError('samples must be a DataFrame indexed by sample ID or a CSV/TSV path')
-    _duplicates(frame.index, 'samples')
-    have, need = set(map(str, frame.index)), list(map(str, ids))
+    sample_index = _bulk_ids(frame.index, 'samples')
+    have, need = set(sample_index), list(map(str, ids))
     missing = [s for s in need if s not in have]
     extra = [s for s in map(str, frame.index) if s not in set(need)]
     if missing or extra:
         raise ValueError('sample IDs must match the matrix exactly; '
                          f'missing from samples: {missing}; not in the matrix: {extra}')
     frame = frame.copy()
-    frame.index = frame.index.astype(str)
+    frame.index = sample_index
     return _copy_metadata(frame.loc[need])
 
 
@@ -1726,14 +1749,7 @@ def _read_bulk(p, *, format, value_type, samples, orientation, gene_column):
     if orientation not in BULK_ORIENTATIONS:
         raise ValueError(f'bulk orientation must be one of {BULK_ORIENTATIONS}')
     sep = '\t' if fmt == 'tsv' else ','
-    with _open(p, 'rt') as stream:
-        header = next(csv.reader(stream, delimiter=sep), None)
-    if not header or len(header) < 2:
-        raise ValueError('bulk table needs an ID column and at least one value column')
-    dup = _duplicate_names(header)
-    if dup:
-        raise ValueError(f'duplicate column headers: {dup}')
-    table = pd.read_csv(p, sep=sep, dtype=str, keep_default_na=False)
+    table, _ = _matrix_table(p, sep, gene_column=gene_column)
     if gene_column is not None:
         if orientation != 'genes_by_samples':
             raise ValueError("gene_column applies only to orientation='genes_by_samples'")

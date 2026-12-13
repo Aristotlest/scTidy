@@ -40,6 +40,34 @@ def _functions(obj):
     return list(get_history(obj)['function'])
 
 
+@pytest.mark.parametrize('levels,ordered', [(['B', 'A'], False), (['A', 'B'], True), (['A', 'B', 'C'], False)])
+def test_native_categorical_metadata(levels, ordered):
+    a = _adata(n_obs=2)
+    a.obs['group'] = pd.Categorical(['A', 'B'])
+    obj = sctidy_object(a)
+    exposed = obj.adata
+    assert not _functions(obj)
+    exposed.obs['group'] = exposed.obs.group.cat.set_categories(levels, ordered=ordered)
+    assert _functions(obj) == ['untracked_modification']
+
+
+def test_legacy_categorical_baseline(tmp_path):
+    import json
+    a = _adata(n_obs=2)
+    a.obs['group'] = pd.Categorical(['A', 'B'])
+    old = _native.fingerprint(a)
+    old['v'] = 1
+    old['obs']['group'] = _native._adler(pd.util.hash_pandas_object(a.obs.group, index=False).to_numpy())
+    a.uns['sctidy'] = {_native.BASELINE: json.dumps(old)}
+    path = tmp_path / 'legacy.h5ad'
+    a.write_h5ad(path)
+    obj = sctidy_object(ad.read_h5ad(path))
+    exposed = obj.adata
+    assert not _functions(obj)
+    exposed.obs['group'] = exposed.obs.group.cat.as_ordered()
+    assert _functions(obj) == ['untracked_modification']
+
+
 def _address(array):
     return array.__array_interface__['data'][0]
 
@@ -183,6 +211,25 @@ def test_scanpy_copy_rewrapped_in_a_new_object_is_detected():
     obj = _lognorm()
     rewrapped = sctidy_object(sc.pp.scale(obj.adata, copy=True))
     assert _functions(rewrapped.set_idents('group'))[-2] == 'untracked_modification'
+
+
+@pytest.mark.parametrize('convert', [False, True])
+def test_h5ad_converted_columns_keep_history(tmp_path, convert):
+    a = _adata(n_obs=3)
+    a.obs['unit'] = np.array([2**53, 2**53 + 1, None], dtype=object)
+    a.obs['mixed'] = ['A', None, 'B']
+    a.obs['repeat'] = ['y', 'y', 'z']
+    obj = sctidy_object(a)
+    original = obj.adata.uns['sctidy'][_native.BASELINE]
+    path = tmp_path / 'converted.h5ad'
+    with pytest.warns(UserWarning, match='unit'):
+        obj.write_h5ad(path, convert_strings_to_categoricals=convert)
+    assert obj.adata.uns['sctidy'][_native.BASELINE] == original
+    assert not _functions(obj)
+    back = sctidy_object(ad.read_h5ad(path))
+    assert not _functions(back)
+    back.adata.obs['mixed'] = back.adata.obs.mixed.cat.as_ordered()
+    assert _functions(back) == ['untracked_modification']
 
 
 def test_h5ad_round_trip_keeps_the_baseline_without_false_changes(tmp_path):

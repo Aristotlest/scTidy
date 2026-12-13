@@ -527,6 +527,9 @@ def _updated_column(old, incoming, index):
         result.loc[incoming.index] = incoming
         return result
     if old is None:
+        if len(incoming) < len(index) and isinstance(incoming.dtype, np.dtype) and incoming.dtype.kind in 'iu':
+            # A missing row would upcast NumPy integers to float64 and round long IDs.
+            incoming = incoming.astype('UInt64' if incoming.dtype.kind == 'u' else 'Int64')
         return incoming.reindex(index)
     if isinstance(incoming.dtype, pd.CategoricalDtype):
         if len(incoming) == len(index):

@@ -520,6 +520,15 @@ class SingleCellTests(unittest.TestCase):
         result.obs.drop(columns='label', inplace=True)
         self.assert_unchanged(before)
 
+    def test_partial_integer_ids_are_exact(self):
+        for dtype, start in [('int64', 2**53), ('uint64', 2**63)]:
+            table = pd.DataFrame({'obs_id': self.a.obs_names[:2],
+                                  'unit': np.array([start, start + 1], dtype=dtype)})
+            out = st.set_metadata(self.a, table, allow_partial=True)
+            self.assertEqual(out.obs.unit.iloc[:2].tolist(), [start, start + 1])
+            self.assertTrue(out.obs.unit.iloc[2:].isna().all())
+            self.assertNotIn('unit', self.a.obs)
+
     def test_partial_update_na_zero_new_na(self):
         st.set_metadata(self.a, pd.DataFrame({'obs_id': ['c4', 'c2'], 'nullable': [None, 0],
                                              'new': ['yes', None]}),

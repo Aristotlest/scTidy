@@ -16,6 +16,15 @@ def _adata(matrix, genes=('A', 'B', 'C')):
                       var=pd.DataFrame(index=list(genes)))
 
 
+@pytest.mark.parametrize('store', [True, False])
+def test_ucell_duplicate_coordinates(store):
+    x = sparse.csr_matrix((np.array([150, 150, 100, 20], dtype=np.uint8),
+                           [0, 0, 1, 2], [0, 4]), shape=(1, 3))
+    out = add_ucell_score(ad.AnnData(x), signatures={'s': ['0']}, max_rank=3, store_ranks=store)
+    assert out.obs.s_UCell.iloc[0] == 1.0
+    assert x.data.tolist() == [150, 150, 100, 20]
+
+
 @needs_pyucell
 def test_ucell_matches_direct_backend_on_x_and_preserves_copy():
     import pyucell

@@ -3,6 +3,8 @@ from anndata import AnnData
 from scipy import sparse
 from scipy.stats import rankdata
 
+from sctidy._utils._matrix import _dense_values
+
 # CPU-only derived implementation; GPU helpers are intentionally omitted.
 
 
@@ -58,7 +60,7 @@ def _rankings_cpu(X, max_rank: int, ties_method: str):
     for j in range(n_cells):
         col = X[j, :]
         if sparse.issparse(col):
-            col = col.toarray().ravel()
+            col = _dense_values(col).ravel()
         else:
             col = np.array(col, dtype=float)    # own copy: nan_to_num below writes in place
 

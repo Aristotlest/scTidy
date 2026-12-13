@@ -12,7 +12,8 @@ validation directory (validation artifacts, not shipped or used at runtime).
 
 Retained closure: get_rankings, _rankings_cpu, compute_ucell_scores,
 compute_scores_from_ranks, _parse_sig, _prepare_sig_indices, _calculate_U,
-_score_chunk. The numerical CPU helpers are unchanged. CPU scoring keeps
+_score_chunk. Sparse ranking uses scTidy's bounded dense conversion to
+preserve duplicate integer counts. CPU scoring keeps
 upstream chunk assembly, float32 arithmetic, missing-gene rules, negative
 clipping, and joblib Parallel(backend="loky") worker behavior.
 

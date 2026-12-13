@@ -6,6 +6,29 @@ from scipy import io, sparse
 from sctidy.io.object_io import read_sc_object
 
 class TestObjectIO(unittest.TestCase):
+    def test_matrix_table_explicit_delimiters_and_width(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'table.txt'
+            p.write_text('\t"g\t1"\tg2\n001\t10\t15\n')
+            a = read_sc_object(p, format='tsv', orientation='cells_by_features').adata
+            self.assertEqual(list(a.obs_names), ['001'])
+            self.assertEqual(list(a.var_names), ['g\t1', 'g2'])
+            p = Path(d) / 'table.tsv.csv'
+            p.write_text('id,g1,g2\n001,10,15\n')
+            a = read_sc_object(p, format='csv', orientation='cells_by_features').adata
+            self.assertEqual(a.X.toarray().tolist(), [[10, 15]])
+
+    def test_matrix_table_invalid_fields(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'table.csv'
+            for opts in [dict(orientation='cells_by_features'), dict(platform='bulk', value_type='counts')]:
+                for text in ['id,g1,g2\nc1,10,15,20\nc2,40,45,50\n', 'id,g1,g2\nc1,10\n',
+                             'id,g1,\nc1,10,15\n', 'id,g1,  \nc1,10,15\n']:
+                    with self.subTest(opts=opts, text=text):
+                        p.write_text(text)
+                        with self.assertRaisesRegex(ValueError, 'fields|header'):
+                            read_sc_object(p, **opts)
+
     def test_h5ad_registry_and_source_kind(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'a.h5ad'; a=ad.AnnData(np.eye(2)); a.uns['sctidy']={'sources':{'X':{'kind':'counts'},'layer:z':{'kind':'counts'}}}; a.write_h5ad(p)

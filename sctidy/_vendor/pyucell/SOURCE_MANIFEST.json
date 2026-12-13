@@ -14,7 +14,7 @@
   "license_sha256": "14288b161a41fcb0cc4486ef067c7b9741ad2d30892693f2da9700be1def09a6",
   "changes": {
     "__init__.py": "Remove KNN export/import and importlib.metadata runtime external distribution lookup; retain three CPU entry points and literal pinned version.",
-    "ranks.py": "Remove _torch_utils import, _rankings_torch and GPU dispatch; reject non-CPU device. _rankings_cpu patched for R UCell parity (2026-11-21): the zero tie block receives its data.table::frankv(order=-1) rank via _zero_block_ranks and is retained when <= max_rank (upstream drops zeros unconditionally); columns with negative values are ranked densely. Dense columns are copied (np.array instead of np.asarray) so the in-place nan_to_num never writes into the caller's array (2026-12-11).",
+    "ranks.py": "Remove _torch_utils import, _rankings_torch and GPU dispatch; reject non-CPU device. _rankings_cpu patched for R UCell parity (2026-11-21): the zero tie block receives its data.table::frankv(order=-1) rank via _zero_block_ranks and is retained when <= max_rank (upstream drops zeros unconditionally); columns with negative values are ranked densely. Dense columns are copied (np.array instead of np.asarray) so the in-place nan_to_num never writes into the caller's array (2026-12-11). Sparse ranking uses scTidy's _dense_values to sum duplicate integer coordinates without narrow integer overflow.",
     "scoring.py": "Relative .ranks import, remove torch imports and _calculate_U_torch/_score_chunk_torch/_build_sig_index_tensors; reject non-CPU device; CPU chunk default 500; remove GPU branch and unindent unchanged CPU branch.",
     "omitted": "knn.py and _torch_utils.py are outside CPU ranking/scoring closure."
   }

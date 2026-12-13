@@ -167,6 +167,9 @@ def _clean_frame(frame, path, plan):
 
     new, note = flat(frame.index)
     if new is not None:
+        if len(new.unique()) < len(frame.index.unique()):
+            plan.errors.append(f'{path}.index: labels collide after conversion to str')
+            return frame
         frame_copy().index = new
         plan.notes.append(f'{path}.index: {note}')
     if isinstance(frame.columns, pd.MultiIndex) or not all(isinstance(c, str) for c in frame.columns):
@@ -213,6 +216,21 @@ def _clean_frame(frame, path, plan):
             plan.notes.append(f'{where}: {dtype} -> nullable boolean')
             continue
         if dtype == object and kinds == {'num'}:
+            present = [v for v, na in zip(raw, gone) if not na]
+            integers = [int(v) for v in present if isinstance(v, (int, np.integer))]
+            if len(integers) == len(present):
+                lo, hi = min(integers), max(integers)
+                target = 'UInt64' if hi > np.iinfo(np.int64).max else 'Int64'
+                bounds = np.iinfo(target.lower())
+                if lo < bounds.min or hi > bounds.max:
+                    plan.errors.append(f'{where}: integers cannot be represented losslessly in 64 bits')
+                    continue
+                frame_copy().isetitem(position, pd.array(values.to_numpy(), dtype=target))
+                plan.notes.append(f'{where}: object -> {target}')
+                continue
+            if any(abs(v) > 2**53 and (abs(v).bit_length() > 1023 or int(float(v)) != v) for v in integers):
+                plan.errors.append(f'{where}: mixed numeric values lose integer precision as float')
+                continue
             frame_copy().isetitem(position, np.array([np.nan if na else float(v) for v, na in zip(raw, gone)]))
             plan.notes.append(f'{where}: object -> float (missing -> NaN)')
             continue
@@ -326,6 +344,12 @@ def _plan_adata(adata, label, plan, writable):
         new = _clean_frame(frame, f'{label}.{attr}' if label else attr, plan)
         if new is not frame:
             plan.swaps.append((adata, attr, new))
+    if adata.raw is not None:
+        frame = adata.raw.var
+        new = _clean_frame(frame, f'{label}.raw.var' if label else 'raw.var', plan)
+        if new is not frame:
+            # Raw.var is read-only. Swap its backing table for the write only.
+            plan.swaps.append((adata.raw, '_var', new))
 
 
 def plan_h5ad(adata, label=''):
@@ -361,7 +385,7 @@ def write_atomic(adata, filename, plan, **kwargs):
     from pathlib import Path
     import pandas as pd
 
-    convert = kwargs.setdefault('convert_strings_to_categoricals', False)
+    convert = kwargs.pop('convert_strings_to_categoricals', False)
 
     def write(path):
         with plan.applied():
@@ -374,9 +398,17 @@ def write_atomic(adata, filename, plan, **kwargs):
                 if adata.raw is not None:
                     out._raw = copy(adata.raw)
                     out._raw._var = pd.DataFrame(adata.raw.var, copy=False)
+                out.strings_to_categoricals()
+                if out.raw is not None:
+                    out.strings_to_categoricals(out.raw.var)
+            if convert or plan.swaps:
+                # The file's baseline must describe the converted metadata.
+                from sctidy.core import _native
+                out._uns = dict(adata.uns)
+                _native.refresh(out)
             if adata.isbacked:
                 out.file = copy(adata.file)
-            out.write_h5ad(path, **kwargs)
+            out.write_h5ad(path, convert_strings_to_categoricals=False, **kwargs)
 
     dest = Path(filename)
     if adata.isbacked:                  # the target may be the backing file: write in place

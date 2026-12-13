@@ -105,6 +105,23 @@ def test_read_bulk_validation(tmp_path):
         read_sc_object(path, value_type='counts', orientation='features_by_cells')
 
 
+def test_bulk_duplicate_coordinates():
+    from scipy import sparse
+    x = sparse.csr_matrix((np.array([150, 150], dtype=np.uint8), [0, 0], [0, 2]), shape=(1, 1))
+    a = create_sc_object(x, data_type='bulk', value_type='counts', obs_ids=['s'], feature_ids=['g']).adata
+    assert a.X[0, 0] == a.layers['counts'][0, 0] == 300
+    assert x.data.tolist() == [150, 150]
+
+
+@pytest.mark.parametrize('bad', [None, pd.NA, np.nan, '  '])
+@pytest.mark.parametrize('axis', ['obs_ids', 'feature_ids'])
+def test_bulk_missing_axis_ids(bad, axis):
+    ids = dict(obs_ids=['s'], feature_ids=['g'])
+    ids[axis] = [bad]
+    with pytest.raises(ValueError, match='IDs'):
+        create_sc_object(np.ones((1, 1)), data_type='bulk', value_type='counts', **ids)
+
+
 def test_create_bulk_object_and_single_cell_value_type():
     counts = counts_table(20)
     obj = create_sc_object(counts.T, obs=sample_table(), data_type='bulk', value_type='counts')

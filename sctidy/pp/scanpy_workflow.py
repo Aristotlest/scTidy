@@ -365,12 +365,22 @@ _LOESS_R_WARNINGS = ('pseudoinverse used at', 'neighborhood radius', 'reciprocal
 
 
 @contextlib.contextmanager
-def _loess_warns_like_r():
+def _loess_warns_like_r(batches=()):
     """Inside the block, scikit-misc loess fits warn instead of raising on R's warning messages."""
     import skmisc.loess as module
     original = module.loess
+    levels = iter(batches)
 
     class loess(original):
+        def __init__(self, x, y, *args, **kwargs):
+            batch = next(levels, None)
+            # Scanpy passes only genes with positive variance. Native LOESS
+            # can segfault on empty input before it can raise a Python error.
+            if len(x) == 0:
+                where = '' if batch is None else f' in batch {batch!r}'
+                raise ValueError(f'No genes with positive variance{where} for Seurat HVG selection')
+            super().__init__(x, y, *args, **kwargs)
+
         def fit(self):
             try:
                 return super().fit()
@@ -399,7 +409,7 @@ def _seurat_consensus_hvg(sc, temp, batch_key, n_top, n_bins, span):
     for level in levels:
         part = temp[(batches == level).to_numpy()].copy()
         part.obs = pd.DataFrame(index=part.obs_names)
-        with _loess_warns_like_r():
+        with _loess_warns_like_r([level]):
             sc.pp.highly_variable_genes(part, flavor='seurat_v3', n_top_genes=n_top, n_bins=n_bins,
                                         span=span, subset=False, inplace=True)
         v = part.var['variances_norm'].to_numpy(dtype=np.float64)
@@ -922,7 +932,9 @@ def select_highly_variable(data: Data, *, source, route=None, n_top_genes, batch
         matrix = matrix[:, np.flatnonzero(kept)]
     temp = ad.AnnData(matrix, obs=obs, var=pd.DataFrame(index=data.var_names[kept]))
     sc = _require_backend('scanpy')
-    with _loess_warns_like_r():
+    # Scanpy fits one LOESS per batch in np.unique order.
+    batches = np.unique(obs[batch_column].to_numpy()) if batch_column is not None else ()
+    with _loess_warns_like_r(batches):
         sc.pp.highly_variable_genes(temp, flavor=scanpy_flavor, n_top_genes=n_top_genes,
                                    batch_key=batch_column, n_bins=n_bins, span=span,
                                    subset=False, inplace=True)

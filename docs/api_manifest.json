@@ -1337,6 +1337,9 @@
       "_mapping_dense"
     ],
     "internal_from_imports": {
+      "_utils._matrix": [
+        "_dense_values"
+      ],
       "_utils.checks": [
         "_positive_int"
       ],
@@ -2620,6 +2623,7 @@
       "_baseline_text",
       "_set_baseline",
       "_parse",
+      "_upgrade_categories",
       "_detect",
       "_keyed_changes",
       "_diff",
@@ -4716,10 +4720,12 @@
       "_read_10x_matrix",
       "_vendor_matrix",
       "_read_10x_sample",
+      "_bulk_ids",
       "_create_bulk",
       "_open",
       "_check_counts",
       "_manifest",
+      "_matrix_table",
       "_read_table",
       "_read_metadata",
       "_rds_cache_key",
@@ -4738,6 +4744,9 @@
       "_read_bulk"
     ],
     "internal_from_imports": {
+      "_utils._matrix": [
+        "_dense_values"
+      ],
       "_utils.paths": [
         "SKIP_PACKAGE_FRAMES"
       ],

@@ -14,6 +14,7 @@ from sctidy.core._adata_utils import _copy_uns
 from sctidy.core.tidy_object import sctidy_object, _record, _mapping
 from sctidy.core.single_cell import _ids, _validate, set_metadata
 from sctidy._utils.tidy_table import _metadata_columns as _columns
+from sctidy._utils._matrix import _dense_values
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._adata_utils import _source_axis as _source, _dense
@@ -356,7 +357,7 @@ def _mapping_expression(value, source, genes, expression_scale):
 
 
 def _mapping_dense(matrix):
-    return (matrix.toarray().astype(np.float64, copy=False) if sparse.issparse(matrix)
+    return (_dense_values(matrix).astype(np.float64, copy=False) if sparse.issparse(matrix)
             else np.array(matrix, dtype=np.float64, copy=True))
 
 

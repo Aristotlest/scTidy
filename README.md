@@ -214,6 +214,12 @@ the samples. With one sample, cell names stay the barcodes and Harmony is
 skipped with a warning (`X_pca_harmony` is then a copy of `X_pca`, so the next
 call is unchanged).
 
+Each sample must contain the requested expression layer. Integration omits
+other layers missing from any sample and issues a warning. Shared gene names
+must have consistent nonblank `gene_ids`. Resolve conflicting annotations
+before merging. Seurat variable feature selection requires at least one
+gene with positive variance in each batch.
+
 **Large datasets.** ScaleData writes a dense cells x 2,000 matrix, as in
 Seurat (about 1.5 GB for 37,000 cells). `run_samples_integration` stops with an
 error when this needs more than `max_dense_bytes` (20 GB by default, enough for
@@ -231,6 +237,9 @@ filtered = st.read_h5ad_dict("out/filtered")   # {sample_id: sctidy_object}
 Single-object and dictionary saves preserve plain string columns by default.
 Pass `convert_strings_to_categoricals=True` for AnnData's automatic conversion
 on disk. The original metadata stays unchanged.
+Metadata checks also cover `raw.var`. Integer IDs with missing entries use
+nullable integers when possible. Saving stops if conversion would merge
+distinct index labels or lose integer precision.
 
 With `overwrite=True`, replacement files get new names. The manifest switches
 only after the complete batch is written. Use `read_h5ad_dict` to follow the

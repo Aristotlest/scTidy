@@ -141,6 +141,40 @@ def test_converted_metadata_must_not_merge_labels(tmp_path):
     assert obj.obs.unit.nunique() == 4
 
 
+@pytest.mark.parametrize('start', [2**53, 2**63])
+def test_h5ad_preserves_object_integer_ids(tmp_path, start):
+    obj = _obj()
+    obj.obs['unit'] = np.array([start, start + 1, None, start], dtype=object)
+    path = tmp_path / 'ids.h5ad'
+    with pytest.warns(UserWarning, match='unit'):
+        obj.write_h5ad(path)
+    ids = ad.read_h5ad(path).obs.unit
+    assert ids.iloc[:2].tolist() == [start, start + 1] and pd.isna(ids.iloc[2])
+    assert obj.obs.unit.dtype == object
+
+
+@pytest.mark.parametrize('index', [pd.Index([1, '1']), pd.MultiIndex.from_tuples([('a|b', 'c'), ('a', 'b|c')])])
+def test_h5ad_index_collisions(tmp_path, index):
+    obj = _obj()
+    obj.uns['labels'] = pd.DataFrame({'x': [1, 2]}, index=index)
+    path = tmp_path / 'collision.h5ad'
+    with pytest.raises(TypeError, match='index.*collide'):
+        obj.write_h5ad(path)
+    assert not path.exists()
+
+
+def test_h5ad_raw_missing_strings(tmp_path):
+    a = _adata()
+    a.raw = a.copy()
+    a.raw.var['symbol'] = ['A', None, 'C']
+    original = a.raw.var
+    with pytest.warns(UserWarning, match='raw.var'):
+        sctidy_object(a).write_h5ad(tmp_path / 'raw.h5ad')
+    back = ad.read_h5ad(tmp_path / 'raw.h5ad')
+    assert pd.isna(back.raw.var.symbol.iloc[1])
+    assert a.raw.var is original and original.symbol.dtype == object
+
+
 def test_failed_write_keeps_the_previous_file(tmp_path, monkeypatch):
     obj = _obj()
     target = tmp_path / 'o.h5ad'

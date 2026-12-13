@@ -315,6 +315,51 @@ def test_integration_rejects_missing_batches_and_bad_input():
         run_samples_integration({'x': b, 'y': c}, source='layer:counts')
 
 
+def test_integration_missing_layer_and_constant_batch_in_subprocess():
+    import subprocess
+    import sys
+    # A regression here can crash the interpreter inside native LOESS.
+    code = """
+import anndata as ad
+import numpy as np
+import pytest
+from sctidy.workflows.samples_workflow import run_samples_integration
+from sctidy.pp.scanpy_workflow import select_highly_variable
+rng = np.random.default_rng(45)
+a = ad.AnnData(rng.poisson(rng.uniform(1, 12, 96), size=(80, 96)))
+a.layers['counts'] = a.X.copy()
+a.obs['pct_mt'] = rng.uniform(size=80)
+b = a.copy()
+del b.layers['counts']
+for route in ['seurat', 'scanpy']:
+    with pytest.raises(ValueError, match='B.*counts'):
+        run_samples_integration({'A': a, 'B': b}, source='layer:counts', route=route, variable_feature_count=30)
+b.layers['counts'] = np.ones(b.shape)
+with pytest.raises(ValueError, match='variable|variance'):
+    select_highly_variable(b, source='layer:counts', n_top_genes=30, route='seurat')
+with pytest.raises(ValueError, match='variable|variance'):
+    run_samples_integration({'A': a, 'B': b}, source='layer:counts', variable_feature_count=30)
+"""
+    run = subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stderr
+
+
+def test_mapping_merge_conflicting_ids_and_partial_layers():
+    from sctidy.workflows.samples_workflow import _merge_samples
+    a = _adata(('A',))
+    b = _adata(('B',))
+    del b.layers['counts']
+    a.var['gene_ids'] = a.var_names
+    b.var['gene_ids'] = b.var_names
+    b.var.iloc[0, 0] = 'other'
+    with pytest.raises(ValueError, match='gene_ids.*MT-CO1'):
+        _merge_samples({'A': a, 'B': b}, 'sample_id')
+    b.var.iloc[0, 0] = None
+    merged = _merge_samples({'A': a, 'B': b}, 'sample_id')
+    assert 'counts' not in merged.layers and 'counts' in a.layers
+    assert merged.var.gene_ids.iloc[0] == 'MT-CO1'
+
+
 def test_mapping_merge_takes_the_union_of_genes_like_seurat():
     from scipy import sparse
     from sctidy.workflows.samples_workflow import _merge_samples

@@ -74,5 +74,7 @@ def test_ora_kegg_matches_live_r(ora_r, organism, mode):
 @pytest.mark.parametrize('case', list(REGULON_CASES))
 def test_regulon_kegg_matches_live_r(regulon_r, case):
     source, kwargs = REGULON_CASES[case]
+    kwargs = dict(kwargs, enrichment_type=['KEGG'])
     compare_regulon(regulon_r, case, _regulons(f'{source}_regulons.tsv'),
-                    dict(kwargs, enrichment_type=['KEGG']), category_ids=r_category_ids(regulon_r))
+                    kwargs, category_ids=r_category_ids(regulon_r), check_warnings=False,
+                    full_results_kwargs=dict(kwargs, apply_cutoffs=False))

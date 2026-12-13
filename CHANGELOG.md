@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 ### Correctness and performance
 
@@ -71,6 +71,19 @@
 
 - `project_cell_embeddings` accepts `sctidy_object` inputs like the other functions of
   `sctidy.stats.sample_density`; it raised `TypeError: expected native AnnData`.
+- Sparse-to-dense conversion in UCell ranking, reference mapping and bulk object
+  creation sums duplicate integer coordinates without narrow integer overflow.
+- H5AD saves check `raw.var`, store integer columns with missing values as nullable
+  integers, and stop when string conversion would merge index labels or lose integer
+  precision. Saved files carry the history baseline of the converted metadata.
+- The history fingerprint records category sets and order (baseline version 2);
+  version 1 baselines are upgraded without losing pending edits.
+- Bulk input to `create_sc_object` and the delimited matrix readers reject empty or missing IDs
+  and rows whose field count differs from the header.
+- `run_samples_integration` stops when a sample lacks the requested layer, omits other
+  layers missing from any sample with a warning, and rejects conflicting `gene_ids`
+  for shared gene names. Seurat variable feature selection reports a batch without
+  genes of positive variance instead of crashing in LOESS.
 
 ## 0.6.0
 

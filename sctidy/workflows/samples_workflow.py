@@ -122,7 +122,7 @@ def _unique_spatial_libraries(names, parts):
               + ' renamed; an earlier sample uses the same library ID.')
 
 
-def _merge_samples(samples, batch_column):
+def _merge_samples(samples, batch_column, *, source=None):
     """Concatenate a {sample_id: AnnData} mapping like Seurat merge(add.cell.ids=names)."""
     from sctidy.core.tidy_object import sctidy_object
     if not samples:
@@ -140,6 +140,8 @@ def _merge_samples(samples, batch_column):
             raise ValueError('backed input unsupported; call .to_memory() explicitly')
         if value.n_obs == 0:
             raise ValueError(f'sample {name!r} has no cells')
+        if isinstance(source, str) and source.startswith('layer:') and source[6:] not in value.layers:
+            raise ValueError(f'sample {name!r} is missing the requested source {source!r}')
         part = _private_copy(value)
         if batch_column in part.obs:
             old = pd.unique(part.obs[batch_column].astype(str))
@@ -164,11 +166,29 @@ def _merge_samples(samples, batch_column):
     if len(parts) == 1:
         merged = parts[0]
     else:
+        # An absent layer is unknown for the whole sample. Only missing genes
+        # within shared layers have the zero-count meaning of a Seurat merge.
+        shared = set.intersection(*(set(part.layers) for part in parts))
+        omitted = set()
+        for part in parts:
+            for key in set(part.layers) - shared:
+                omitted.add(key)
+                del part.layers[key]
+        if omitted:
+            _warn(f'Omitting layers missing from some samples: {sorted(omitted)}')
+        var = pd.concat([_copy_metadata(p.var) for p in parts], axis=0)
+        first = var[~var.index.duplicated(keep='first')].reindex(features)
+        if 'gene_ids' in var:
+            ids = var['gene_ids'].dropna()
+            ids = ids[ids.astype(str).str.strip().ne('')]
+            distinct = ids.groupby(level=0, sort=False).nunique()
+            conflicts = distinct.index[distinct > 1]
+            if len(conflicts):
+                raise ValueError(f'conflicting gene_ids for shared var_names: {conflicts[:10].tolist()}')
+            first['gene_ids'] = ids[~ids.index.duplicated()].reindex(features)
         merged = ad.concat(parts, axis=0, join='outer', merge='same', fill_value=0)
         merged = merged[:, features].copy()
-        # feature metadata from the first sample that holds each feature
-        var = pd.concat([_copy_metadata(p.var) for p in parts], axis=0)
-        merged.var = var[~var.index.duplicated(keep='first')].reindex(features)
+        merged.var = first
         # concat drops uns; keep each sample's scTidy records (import, QC, ambient RNA, ...).
         records = {name: _copy_uns(part.uns['sctidy']) for name, part in zip(names, parts)
                    if isinstance(part.uns.get('sctidy'), Mapping) and part.uns['sctidy']}
@@ -535,7 +555,7 @@ def run_samples_integration(data, *, source, route=None, batch_column='sample_id
         if inplace:
             raise ValueError('inplace=True is not available for mapping input')
         wrapped, adata = False, None
-        candidate = _merge_samples(data, batch_column)
+        candidate = _merge_samples(data, batch_column, source=source)
     else:
         wrapped = isinstance(data, sctidy_object)
         adata = data.adata if wrapped else data

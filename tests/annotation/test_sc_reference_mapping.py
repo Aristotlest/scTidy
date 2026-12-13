@@ -33,6 +33,17 @@ def predict(q, m, **kwargs):
                       k=kwargs.pop('k', 1), **kwargs)
 
 
+def test_mapping_duplicate_coordinates():
+    x = sparse.csr_matrix((np.array([150, 150, 100, 120, 120, 120, 60, 90], dtype=np.uint8),
+                           [0, 0, 1, 0, 1, 0, 0, 1], [0, 3, 5, 6, 8]), shape=(4, 2))
+    a = ad.AnnData(x)
+    a.obs['label'] = list('AABB')
+    model = fit(a, label_column='label', source='X', genes=['0', '1'],
+                expression_scale='log_normalized', n_components=1)
+    np.testing.assert_allclose(model['mean'], [150., 77.5])
+    assert x.nnz == 8
+
+
 def test_independent_hand_oracle_zero_tie_thresholds():
     m = model()
     q = obj(np.array([[0., 0.], [5., 0.], [9., 0.], [30., 0.]]))

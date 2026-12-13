@@ -117,11 +117,14 @@ def check_categories(ids, python, r, known):
             assert ref == ('NA', 'NA'), term
 
 
-def compare_to_r(fixture, case, regulons, kwargs, category_ids=None):
+def compare_to_r(fixture, case, regulons, kwargs, category_ids=None, *, check_warnings=True,
+                 full_results_kwargs=None):
     """Shared R-parity rules (also used by the online KEGG oracle).
 
     ``category_ids``: map numbers in R's KEGG category table; when given, KEGG labels are
     compared by ``check_categories`` instead of exactly.
+    ``full_results_kwargs``: optional second call for matching R's unfiltered ``@result`` slot,
+    while the primary call still checks the cutoff-filtered annotation and summary outputs.
     """
     def _read(name):
         return pd.read_csv(fixture / name, sep='\t', float_precision='round_trip',
@@ -130,8 +133,9 @@ def compare_to_r(fixture, case, regulons, kwargs, category_ids=None):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         got = annotate(regulons, **kwargs)
-    ref_warnings = (fixture / f'{case}_warnings.txt').read_text().splitlines()
-    assert [str(w.message) for w in caught] == ref_warnings
+    if check_warnings:
+        ref_warnings = (fixture / f'{case}_warnings.txt').read_text().splitlines()
+        assert [str(w.message) for w in caught] == ref_warnings
     # Compare under the R wrapper / clusterProfiler column names.
     annotation, ref = got['regulon_annotation'].rename(columns=SUMMARY_R_NAMES), _read(f'{case}_annotation.tsv')
     assert list(annotation.columns) == list(ref.columns)
@@ -147,8 +151,14 @@ def compare_to_r(fixture, case, regulons, kwargs, category_ids=None):
     for col in summary.columns.drop(['n_targets']):
         assert [None if v is None else v for v in summary[col]] == \
                [None if v != v else v for v in ref_summary[col]], col
-    # full_results: every enrichResult@result row, in R order
-    full, ref_full = got['full_results'], _read(f'{case}_full.tsv')
+    # full_results: every enrichResult@result row, in R order. The live R wrapper returns
+    # @result unfiltered even when its annotation/summary use the default cutoffs.
+    full = got['full_results']
+    if full_results_kwargs is not None:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            full = annotate(regulons, **full_results_kwargs)['full_results']
+    ref_full = _read(f'{case}_full.tsv')
     assert list(full) == kwargs['enrichment_type']
     keys = list(dict.fromkeys(zip(ref_full['enrichment_type'], ref_full['regulon'])))
     assert keys == [(e, r) for e in full for r in full[e]]

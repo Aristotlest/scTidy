@@ -188,9 +188,14 @@ def expose(adata, release=True):
         vars(adata)[_EXPOSED] = True
     if adata.is_view or adata.isbacked:
         return                       # writing uns would turn a view into a copy; backed X is on disk
-    if history._enabled and _baseline_text(adata) is None:
+    if history._enabled:
         try:
-            _set_baseline(adata, _dumps(fingerprint(adata)))
+            text = _baseline_text(adata)
+            if text is None:
+                _set_baseline(adata, _dumps(fingerprint(adata)))
+            elif (old := _parse(text)) is not None and old['v'] == 1:
+                _upgrade_categories(old, fingerprint(adata))
+                _set_baseline(adata, _dumps(old))
         except Exception as exc:
             history._last_error = exc
 
@@ -269,9 +274,12 @@ def _value_sum(value):
 def _series_hash(series):
     try:
         hashed = pd.util.hash_pandas_object(series, index=False).to_numpy()
-        return _adler(np.ascontiguousarray(hashed))
+        digest = _adler(np.ascontiguousarray(hashed))
     except (TypeError, ValueError):
-        return zlib.adler32(repr(series.tolist()).encode())
+        digest = zlib.adler32(repr(series.tolist()).encode())
+    if isinstance(series.dtype, pd.CategoricalDtype):
+        return [digest, _index_hash(series.cat.categories), bool(series.cat.ordered)]
+    return digest
 
 
 def _frame_hash(frame):
@@ -314,7 +322,7 @@ def _uns_hash(value):
 def fingerprint(adata):
     """Data fingerprint of ``adata`` (JSON-compatible dict)."""
     out = {
-        'v': 1,
+        'v': 2,
         'shape': [int(adata.n_obs), int(adata.n_vars)],
         'obs_names': _index_hash(adata.obs_names),
         'var_names': _index_hash(adata.var_names),
@@ -415,7 +423,19 @@ def _parse(text):
         value = json.loads(text)
     except (TypeError, ValueError):
         return None
-    return value if isinstance(value, dict) and value.get('v') == 1 else None
+    return value if isinstance(value, dict) and value.get('v') in (1, 2) else None
+
+
+def _upgrade_categories(old, new):
+    """Add category state to a v1 baseline without losing pending value edits."""
+    pairs = [(old['obs'], new['obs']), (old['var'], new['var'])]
+    if old.get('raw') and new.get('raw'):
+        pairs.append((old['raw']['var'], new['raw']['var']))
+    for before, after in pairs:
+        for key, digest in after.items():
+            if isinstance(digest, list) and key in before:
+                before[key] = [before[key], *digest[1:]]
+    old['v'] = 2
 
 
 def _detect(adata):
@@ -430,6 +450,8 @@ def _detect(adata):
     if new_text == text:
         return None, None
     old = _parse(text)
+    if old is not None and old['v'] == 1:
+        _upgrade_categories(old, new)
     entry = _untracked_entry(adata, old, json.loads(new_text))
     return entry, new_text
 
