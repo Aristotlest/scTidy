@@ -8079,12 +8079,14 @@
     "public": {
       "summarize_composition": "adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error'",
       "aggregate_pseudobulk": "adata: Data, *, sample_column, groupby, source, samples=None, groups=None, min_cells=1, missing='error'",
-      "check_sample_design": "samples, *, condition, biological_unit, sample_column='sample_id', categorical_covariates=None, numeric_covariates=None, pair_column=None, reference=None"
+      "check_sample_design": "samples, *, condition, biological_unit, sample_column='sample_id', categorical_covariates=None, numeric_covariates=None, pair_column=None, reference=None",
+      "summarize_unit_sensitivity": "results, *, unit_columns=None, min_abs_change=None"
     },
     "private": [
       "_levels",
       "_factor_levels",
-      "_support"
+      "_support",
+      "_unit_evidence"
     ],
     "internal_from_imports": {
       "_utils.checks": [
@@ -8119,7 +8121,8 @@
     "top_level_functions": {
       "summarize_composition": "summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error')",
       "aggregate_pseudobulk": "aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples=None, groups=None, min_cells=1, missing='error') -> Data",
-      "check_sample_design": "check_sample_design(samples, *, condition, biological_unit, sample_column='sample_id', categorical_covariates=None, numeric_covariates=None, pair_column=None, reference=None)"
+      "check_sample_design": "check_sample_design(samples, *, condition, biological_unit, sample_column='sample_id', categorical_covariates=None, numeric_covariates=None, pair_column=None, reference=None)",
+      "summarize_unit_sensitivity": "summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None)"
     }
   },
   "stats.sample_density": {

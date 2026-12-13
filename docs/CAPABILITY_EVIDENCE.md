@@ -101,6 +101,50 @@ the unpacked wheel directory ran both native Annoy indexes and the three
 diagnostic entry points on synthetic inputs, using edgeR QL for DE.
 Both the wheel check and the execution check exited 0.
 
+## Cross-analysis donor sensitivity
+
+The [synthetic test](../tests/stats/test_joint_sensitivity.py) constructs
+one donor, `c`, whose deletion reverses a marker mean from 1/6 to -0.25
+and a pathway contrast from 1.5 to -1. The same deletion removes an
+outgoing cluster proportion while its source survives. The incoming
+denominator disappears and the comparison is unavailable. The report
+flags three distinct functions. Donor `d` appears only in the pathway
+comparison, so its cross-method flag is missing. Repeated calls to one
+function count once toward the number of distinct methods.
+
+The [summary](SAMPLE_INFERENCE.md#compare-deletions-across-analyses)
+does not combine effect sizes or p-values. Shared sensitivity can reflect
+shared data and processing. A larger target family creates more chances
+for a reversal, so inspect the comparison counts and original effects.
+
+The focused run below exited 0 with 171 passes, 64 subtests, no skips
+and 57 warnings from plotting dependencies and the count provenance
+check. The nine new tests are included in these counts.
+
+```bash
+export PATH=/home/ayh/.conda/envs/sctidy/bin:$PATH
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
+export SCTIDY_SKIP_R_ORACLES=1 SCTIDY_RUN_NETWORK_TESTS=0
+isolated=$(mktemp -d)
+export SCTIDY_VALIDATION_DIR="$isolated/no-external-data"
+export SCTIDY_R_SCRIPTS_DIR="$isolated/no-r-scripts"
+python -B -m pytest -q -p no:cacheprovider --tb=short -rs -n 4 --dist worksteal \
+  tests/stats/test_joint_sensitivity.py \
+  tests/stats/test_unit_sensitivity.py \
+  tests/stats/test_leave_one_out.py \
+  tests/stats/test_sample_analysis.py \
+  tests/test_{api_mutation_style,api_parameter_names,module_layers,functions_doc_sync,ci_selection,common_api_semantics,wheel_packaging}.py \
+  tests/core/test_analysis_history.py
+python -B scripts/docstring_sync.py --check
+python -B -m ruff check sctidy tests
+```
+
+Docstring synchronization, Ruff and the isolated wheel build and check
+described above exited 0. Outside the checkout the unpacked Linux wheel
+ran all six diagnostics, then combined them for six synthetic donors
+and 36 unit-by-analysis records. The audit with all six inputs survived
+a strict JSON round trip.
+
 ## Million-cell checks and diagnostic records
 
 The [Linux benchmark](../benchmarks/tidy_samples/million.py) uses seed

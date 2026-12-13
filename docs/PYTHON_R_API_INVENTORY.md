@@ -2420,6 +2420,7 @@ Source: [stats/sample_analysis.py](../sctidy/stats/sample_analysis.py); package 
 summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error')
 aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples=None, groups=None, min_cells=1, missing='error') -> Data
 check_sample_design(samples, *, condition, biological_unit, sample_column='sample_id', categorical_covariates=None, numeric_covariates=None, pair_column=None, reference=None)
+summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None)
 ```
 
 ### `stats/sample_density.py`

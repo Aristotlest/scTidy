@@ -4,6 +4,10 @@
 
 ### Added
 
+- `summarize_unit_sensitivity` identifies units with direction reversals
+  or lost cluster proportions in multiple analyses. It distinguishes
+  unavailable comparisons from missing units and counts distinct
+  source functions. See [the example](docs/SAMPLE_INFERENCE.md#compare-deletions-across-analyses).
 - `summarize_cluster_transitions`, `compare_score_conditions` and
   `compare_spatial_neighborhoods` support `leave_one_out=True`. All six
   deletion diagnostics carry an [exportable record](docs/SAMPLE_INFERENCE.md#export-a-diagnostic-record)

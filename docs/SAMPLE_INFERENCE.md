@@ -99,6 +99,54 @@ file or reconstruct missing preprocessing history. Exclusion lists may
 contain sample IDs. Check them before sharing. CSV drops table attributes.
 Export the JSON separately when durable provenance is needed.
 
+## Compare deletions across analyses
+
+Use `summarize_unit_sensitivity` when several analyses share donor IDs.
+Each input is the full result of one of the six calls above with
+`leave_one_out=True`, or its complete `leave_one_out` DataFrame.
+Keep the audit metadata intact. Align IDs before running the analyses.
+Matching labels alone cannot establish that two cohorts share donors.
+
+```python
+from sctidy.stats.sample_analysis import summarize_unit_sensitivity
+
+runs = {"markers": marker_result, "scores": score_result, "spatial": spatial_result}
+report = summarize_unit_sensitivity(
+    runs, unit_columns={"markers": "donor", "scores": "donor", "spatial": "patient"}
+)
+shared = report["summary"].query("n_flagged_methods >= 2")
+for hit in report["events"].itertuples():
+    original = runs[hit.analysis]["leave_one_out"].iloc[hit.row_position]
+    print(hit.analysis, hit.omitted_unit, hit.event, original.to_dict())
+```
+
+The default requires identical unit column names. The explicit mapping
+above confirms the original column names for one shared ID system. It
+does not translate identifiers. Text and numeric IDs cannot be mixed.
+Keep the original row order when looking up events.
+
+- `summary` covers the union of units, in first-seen order. A method is
+  a distinct scTidy source function. Two runs of one function, even with
+  different backends, count as two analyses and one method. A missing
+  `multiple_methods` flag means fewer than two methods had comparable effects.
+- `detail` has one row per unit and analysis. `absent` means that the unit
+  was outside that analysis. `unavailable` means that no target had two
+  finite estimates. Otherwise check `n_comparable`, `n_unavailable` and
+  `n_flagged` together. A finite effect can lack a valid standard error.
+- `events` records signed reversals and losses of a positive cluster
+  proportion to exactly zero. Each edge direction has its own denominator.
+  Losing both proportions may produce two rows. A vanished denominator
+  gives an unavailable comparison.
+
+Set `min_abs_change={"scores": 0.2}` to require an absolute change of at
+least 0.2 score units for a score reversal. This example leaves the other
+analyses at zero. Choose thresholds in each analysis's own units. Large
+changes without a reversal or loss appear in `max_abs_change` only.
+The summary audit records all thresholds and source records. No new
+p-value is computed. More targets give more chances to observe a reversal,
+and analyses may share preprocessing, measurements and biological samples.
+Inspect the events before drawing conclusions about any donor.
+
 ## Next steps (not implemented here)
 
 The next direction for the identified gaps is ORA / preranked GSEA → signature scoring candidates. Trajectories, SCENIC and cell communication each need their own suitable backend, inputs and validation boundaries. This module does not specify or implement those algorithms and does not imply that a general interface exists.

@@ -718,6 +718,14 @@ check_sample_design(samples, *, condition, biological_unit, sample_column='sampl
 
 dict: condition_summary/design_matrix/diagnostics/design_info; descriptive checks only.
 
+```python
+summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None)
+```
+
+Compares named leave-one-unit-out results on their union of unit IDs.
+Returns `summary`, `detail` and `events` tables. See the
+[cross-analysis example](SAMPLE_INFERENCE.md#compare-deletions-across-analyses).
+
 ### `scanpy_workflow`
 
 ```python

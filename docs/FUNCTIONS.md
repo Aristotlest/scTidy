@@ -15831,6 +15831,29 @@ from sctidy.stats.sample_analysis import check_sample_design
 design_check = check_sample_design(sample_table, condition='condition', biological_unit='donor', reference='control')
 ```
 
+#### `summarize_unit_sensitivity`
+
+```python
+summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None)
+```
+
+Compare direction reversals and lost cluster proportions by omitted unit across named analyses. Results are descriptive. Every analysis must use the same unit ID system.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `results` | — | Mapping of at least two analysis names to complete scTidy results from `leave_one_out=True` or their original deletion tables with audit metadata. |
+| `unit_columns` | `None` | Require matching unit column names by default. To confirm a shared ID system across different column names, map every analysis name to its recorded unit column. IDs are never renamed. |
+| `min_abs_change` | `None` | Optional mapping of analysis names to finite nonnegative minimum absolute effect changes for counting reversals or losses, inclusive. Unspecified thresholds default to zero. |
+
+**Returns:** A dict containing `summary` with coverage and distinct method counts per unit, `detail` with per-analysis support and flags, and `events` with zero-based source row positions. `multiple_methods` is missing when fewer than two distinct functions have comparable results. The summary carries a JSON-compatible audit record.
+
+**Example:**
+
+```python
+from sctidy.stats.sample_analysis import summarize_unit_sensitivity
+report = summarize_unit_sensitivity({'markers': marker_result, 'scores': score_result})
+```
+
 ### `sctidy.qc.sample_split`
 
 Splitting an object into independent per-sample objects and R-style cell renaming helpers. Inherited integrated embeddings and graphs are kept with full-parent context and are never reversed.

@@ -1954,6 +1954,7 @@ No top-level public (non-underscore) functions.
 | `sample_analysis.summarize_composition` | `adata` [K], `*`, `sample_column` [R], `groupby` [U], `samples` [U], `groups` [K], `denominator` [K], `missing` [K] |
 | `sample_analysis.aggregate_pseudobulk` | `adata` [K], `*`, `sample_column` [R], `groupby` [U], `source` [B], `samples` [U], `groups` [K], `min_cells` [K], `missing` [K] |
 | `sample_analysis.check_sample_design` | `samples` [U], `*`, `condition` [K], `biological_unit` [K], `sample_column` [R], `categorical_covariates` [K], `numeric_covariates` [K], `pair_column` [R], `reference` [K] |
+| `sample_analysis.summarize_unit_sensitivity` | `results` [K], `*`, `unit_columns` [K], `min_abs_change` [K] |
 
 ### `stats/sample_differential_abundance.py`
 
