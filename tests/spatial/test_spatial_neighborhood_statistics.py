@@ -53,6 +53,24 @@ def test_hand_counts_and_direct_loop_tails(edges, expected):
     assert result.attrs['analysis']['family_size'] == 3
 
 
+def test_dense_and_sparse_requests_match_with_strata_missing_and_unobserved_pairs():
+    labels = ['A', 'B', None, 'C', 'D', 'A', 'C', 'B', 'A', 'B', 'C', 'D'] * 2
+    a = fixture(labels, [(i, i + 1) for i in range(len(labels) - 1)])
+    a.obs['block'] = np.arange(len(labels)) % 7
+    pairs = [('D', 'B'), ('A', 'A'), ('C', 'B')]
+    sparse_result = run(a, type_pairs=pairs, exchangeability_strata='block')
+    full = run(a, exchangeability_strata='block')
+    columns = ['observed_count', 'null_mean', 'null_sd', 'enrichment_p_value',
+               'depletion_p_value', 'status', 'usable_edge_total']
+    expected = full.set_index(['type_a', 'type_b']).loc[[tuple(sorted(p)) for p in pairs], columns]
+    pd.testing.assert_frame_equal(sparse_result[columns], expected.reset_index(drop=True), check_exact=True)
+    # Request order and explicit absent labels must not affect any raw counts.
+    extended = run(a, type_pairs=pairs + [('E', 'D'), ('B', 'A'), ('C', 'A'),
+                                          ('D', 'C'), ('D', 'D')], exchangeability_strata='block')
+    pd.testing.assert_frame_equal(extended.iloc[:3][columns], sparse_result[columns], check_exact=True)
+    assert extended.iloc[3].status == 'absent_type'
+
+
 def test_exhaustive_triangle_constant_counts():
     a = fixture((0, 0, 1), ((0, 1), (0, 2), (1, 2)))
     oracle = []

@@ -14,6 +14,7 @@ from scipy import sparse
 from sctidy.core.single_cell import subset
 from sctidy.core.tidy_object import sctidy_object
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
+from sctidy._utils.tidy_table import _rows_by_code
 from sctidy.core._threads import single_threaded
 
 
@@ -56,13 +57,11 @@ def _valid_labels(series, name):
 
 
 def _groups(series):
-    values = series.tolist()
-    result = []
-    for value in values:
-        if not any(type(value) is type(old) and value == old for old in result):
-            result.append(value)
-    return [(g, np.flatnonzero(np.array([
-        type(value) is type(g) and value == g for value in values], dtype=bool))) for g in result]
+    # Numeric equality alone would merge integer and float labels.
+    groups = {}
+    for row, value in enumerate(series.tolist()):
+        groups.setdefault((type(value), value), []).append(row)
+    return [(label, np.asarray(rows, dtype=np.intp)) for (_, label), rows in groups.items()]
 
 
 def _allocate(sizes, target, protect_one=True):
@@ -116,8 +115,8 @@ def _r_levels(series, name):
             raise ValueError(f"rng='r' requires {name} labels to be all strings or all numbers")
         levels = sorted(set(values))
     codes = {level: i for i, level in enumerate(levels)}
-    positions = np.array([codes[v] for v in series.tolist()])
-    return [(level, np.flatnonzero(positions == i)) for i, level in enumerate(levels)]
+    positions = np.array([codes[v] for v in series.tolist()], dtype=np.intp)
+    return list(zip(levels, _rows_by_code(positions, len(levels)), strict=True))
 
 
 def _r_sample_rows(rng, groups, alloc, selected):
@@ -267,8 +266,9 @@ def downsample_cells(data, *, groupby, target_cells=None, fraction=None,
         quotas = min(int(target_cells), min(len(ix) for _, ix in sample_groups))
         for _, sample_indices in sample_groups:
             local = group.iloc[sample_indices]
-            alloc = _allocate([len(ix) for _, ix in _groups(local)], quotas)
-            for (_, group_indices), n in zip(_groups(local), alloc):
+            local_groups = _groups(local)
+            alloc = _allocate([len(ix) for _, ix in local_groups], quotas)
+            for (_, group_indices), n in zip(local_groups, alloc):
                 selected.extend(rng_numpy.choice(sample_indices[group_indices], size=n, replace=False).tolist())
     else:
         selected = []

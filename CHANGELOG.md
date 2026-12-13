@@ -13,6 +13,16 @@
   for the `dispersion_function=` arguments of the Monocle 2 functions.
   `select_monocle2_ordering_genes` uses it instead of its own closure.
 
+### Changed
+
+- Remove `format='pandas'` from calls to `fetch_data`, `summarize_composition`
+  and `sctidy_object.summarize_composition`. These functions always return tables.
+- Sample composition, pseudobulk and differential abundance reuse sample and
+  group information. Analysis history records denominator and filtering choices.
+- Grouped expression summaries, cell sampling and spatial permutations reuse
+  row positions or edge counts. The [performance record](docs/CAPABILITY_EVIDENCE.md)
+  gives synthetic benchmarks, output checks and measurement limits.
+
 ### Fixes
 
 - `project_cell_embeddings` accepts `sctidy_object` inputs like the other functions of

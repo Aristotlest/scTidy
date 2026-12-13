@@ -175,8 +175,15 @@ def _same_matrix(x, y):
         return False
     if sparse.issparse(x) and sparse.issparse(y):
         return (sparse.csr_matrix(x) != sparse.csr_matrix(y)).nnz == 0
-    return np.array_equal(x.toarray() if sparse.issparse(x) else np.asarray(x),
-                          y.toarray() if sparse.issparse(y) else np.asarray(y))
+    if not sparse.issparse(x) and not sparse.issparse(y):
+        return np.array_equal(x, y)
+    # Compare mixed storage in row blocks, bounded to 8 MiB of dense
+    # conversion per block (or one row for very wide inputs).
+    matrix, dense = (x, y) if sparse.issparse(x) else (y, x)
+    matrix = matrix.tocsr()
+    step = max(1, (8 << 20) // max(1, matrix.shape[1] * matrix.dtype.itemsize))
+    return all(np.array_equal(matrix[i:i + step].toarray(), dense[i:i + step])
+               for i in range(0, matrix.shape[0], step))
 
 
 def _as_input_type(corrected, original, round_to_int):

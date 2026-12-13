@@ -5,11 +5,31 @@ are the tidy verbs in ``sctidy.core.verbs``, which accept DataFrames directly. T
 helpers here detach pandas buffers and object cells where practical; pandas
 deep copies do not recursively isolate arbitrary nested/custom Python objects.
 """
+from collections import Counter
 import copy
 
 import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_complex_dtype, is_numeric_dtype
+
+
+def _duplicate_names(names):
+    """Return each duplicated name once, in sorted order for diagnostics."""
+    return sorted(name for name, count in Counter(names).items() if count > 1)
+
+
+def _rows_by_code(codes, n_groups):
+    """Stable row positions for validated integer codes in [0, n_groups)."""
+    if n_groups <= 4:
+        return [np.flatnonzero(codes == i) for i in range(n_groups)]
+    sizes = np.bincount(codes, minlength=n_groups)
+    return np.split(np.argsort(codes, kind='stable'), np.cumsum(sizes)[:-1])
+
+
+def _library_rows(labels):
+    """Index complete library labels in first-observed order."""
+    codes, levels = pd.factorize(labels, sort=False)
+    return dict(zip(levels, _rows_by_code(codes, len(levels)), strict=True))
 
 
 def _metadata_columns(frame):

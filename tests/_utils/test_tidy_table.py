@@ -8,6 +8,22 @@ import numpy as np
 import pandas as pd
 
 from sctidy.core import verbs
+from sctidy._utils.tidy_table import _duplicate_names, _library_rows, _rows_by_code
+
+
+def test_row_groups_match_independent_masks_including_unused_levels():
+    rng = np.random.default_rng(4)
+    for n_groups in (1, 4, 5, 100):
+        codes = rng.integers(n_groups, size=80, dtype=np.int32)
+        groups = _rows_by_code(codes, n_groups)
+        assert len(groups) == n_groups
+        for i, rows in enumerate(groups):
+            np.testing.assert_array_equal(rows, np.flatnonzero(codes == i))
+    assert _rows_by_code(np.array([], dtype=int), 0) == []
+    groups = _library_rows(np.array(['s4', 's2', 's4', 's0', 's1', 's3'], dtype=object))
+    assert list(groups) == ['s4', 's2', 's0', 's1', 's3']
+    np.testing.assert_array_equal(groups['s4'], [0, 2])
+    assert _duplicate_names(['z', 'b', 'a', 'z', 'b', 'z']) == ['b', 'z']
 
 
 class TidyTableTests(unittest.TestCase):

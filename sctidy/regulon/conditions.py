@@ -92,11 +92,13 @@ def _sample_grid(a, g, s, levs, design_ids, min_cells):
     """Mean AUC per design sample x group x regulon over each regulon's observed cells."""
     n_reg = a.shape[1]
     means, rows = {}, []
+    positions = pd.DataFrame({'sample': s, 'group': g}).groupby(['sample', 'group'], sort=False).indices
     for sid in design_ids:
         for group in levs:
-            sub = a[(s == sid) & (g == group)]
-            n_cells = len(sub)
+            indices = positions.get((sid, group), ())
+            n_cells = len(indices)
             if n_cells:
+                sub = a[indices]
                 observed = ~np.isnan(sub)
                 n_valid = observed.sum(axis=0)
                 filled = np.where(observed, sub, 0.)

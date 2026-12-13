@@ -30,7 +30,7 @@ from sctidy.core._adata_utils import _dense, _source_axis as _source
 from sctidy._utils.checks import _bool_flag as _bool
 from sctidy.core._adata_utils import _target
 from sctidy.core.single_cell import _ids, _writable
-from sctidy._utils.tidy_table import _metadata_columns as _columns
+from sctidy._utils.tidy_table import _metadata_columns as _columns, _rows_by_code
 
 __all__ = ['run_fastmnn']
 BATCHELOR_VERSION = core.BATCHELOR_VERSION
@@ -260,7 +260,7 @@ def run_fastmnn(data, *, batch_column, source=None, reduction=None, features=Non
     lookup = {level: i for i, level in enumerate(levels)}
     codes = np.array([lookup[v] for v in series.tolist()], dtype=np.intp)
     nb = len(levels)
-    cells = [np.flatnonzero(codes == b) for b in range(nb)]
+    cells = _rows_by_code(codes, nb)
     sizes = np.array([len(c) for c in cells])
     if sizes.min() < 2:
         raise ValueError('every batch needs at least two cells (per-batch variances for lost.var)')

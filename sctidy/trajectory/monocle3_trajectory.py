@@ -18,6 +18,7 @@ from sctidy.trajectory._monocle3_core import (
     _project2mst,
 )
 from sctidy.core._threads import single_threaded
+from sctidy._utils.tidy_table import _rows_by_code
 from sctidy.core._boundary import sctidy_io
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
 from typing import Any
@@ -146,12 +147,13 @@ def _learn_graph(embedding, *, partitions=None, clusters=None, n_centers=None,
     codes, levels = pd.factorize(parts, sort=False)
     graphs, centers, records, node_parts = [], [], {}, []
     offset = 0
-    for code in range(len(levels)):
-        mask = codes == code; points = x[mask]; n = len(points)
+    for code, rows in enumerate(_rows_by_code(codes, len(levels))):
+        points = x[rows]
+        n = len(rows)
         # R multi_component_RGE: min(ncol - 1, ncenter); the default cal_ncenter value is
         # replaced by ncol - 1 when it reaches ncol.
         k = max(1, min(n - 1, int(n_centers) if n_centers is not None else
-                       round(clust.iloc[np.flatnonzero(mask)].nunique() * 15 * np.log10(max(n, 2)))))
+                       round(clust.iloc[rows].nunique() * 15 * np.log10(max(n, 2)))))
         # Duplicate coordinates may produce fewer occupied kmeans groups. Only
         # occupied medoids become nodes; no artificial jitter in the fitted data.
         if k == 1:
@@ -161,8 +163,8 @@ def _learn_graph(embedding, *, partitions=None, clusters=None, n_centers=None,
         # R: k = min(nn.k, n - 1) neighbours including self, self column dropped -> k - 1 averaged.
         nn = search_nn_matrix(points, points, min(nn_k, n - 1)) if n > 2 else None
         rho = np.exp(-nn['nn.dists'][:, 1:].mean(axis=1)) if nn is not None else np.ones(n)
-        initial = np.asarray([points[np.flatnonzero(labels == j)[np.argmax(rho[labels == j])]]
-                              for j in np.unique(labels)])
+        initial = np.asarray([points[group[np.argmax(rho[group])]]
+                              for group in _rows_by_code(labels, k) if len(group)])
         fit = fit_monocle3_simpleppt(points, initial, max_iter=max_iter,
                                     tolerance=tolerance, gamma=gamma, sigma=sigma)
         y = fit['centers']; original = fit['adjacency']; adjacency = original.copy()

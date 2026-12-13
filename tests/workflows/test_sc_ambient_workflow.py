@@ -178,6 +178,24 @@ def test_dict_method_signature_matches_function():
         {k: (p.kind, p.default) for k, p in base.items()}
 
 
+def test_mixed_matrix_comparison_checks_last_block_without_full_expansion(monkeypatch):
+    from sctidy.workflows.ambient_workflow import _same_matrix
+    dense = np.zeros((1025, 1024), dtype=np.float64)
+    dense[-1, -1] = 2
+    matrix = sparse.csr_matrix(dense)
+    original = sparse.csr_matrix.toarray
+
+    def bounded(block, *args, **kwargs):
+        assert block.shape[0] < dense.shape[0]
+        return original(block, *args, **kwargs)
+
+    monkeypatch.setattr(sparse.csr_matrix, 'toarray', bounded)
+    assert _same_matrix(matrix, dense)
+    assert _same_matrix(dense, matrix.tocsc())
+    dense[-1, -1] = 1
+    assert not _same_matrix(matrix, dense)
+
+
 def test_counts_are_replaced_consistently_and_inputs_untouched(runs, corrected):
     root, _ = runs
     samples, out = corrected

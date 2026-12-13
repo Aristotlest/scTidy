@@ -1774,7 +1774,7 @@ def _heatmap_data(a, *, source, scaled_source, features, groupby, facet_column):
     facet = None
     if facet_column is not None:
         facet = a.obs[facet_column]
-        facet_levels = ([c for c in facet.cat.categories if c in set(facet.astype(object))]
+        facet_levels = (facet.cat.remove_unused_categories().cat.categories.tolist()
                         if isinstance(facet.dtype, pd.CategoricalDtype)
                         else list(pd.unique(facet.astype(str))))
         facet = pd.Categorical(facet.astype(object).astype(str) if not isinstance(
@@ -2012,7 +2012,7 @@ def find_all_cluster_markers(data, *, source, groupby, logfc_threshold=0.1, min_
                 (joined['eligible_samples'] > 0)
                 & (joined['direction_consistency'] >= min_positive_sample_fraction)].reset_index(drop=True)
 
-    features = [g for g in pd.unique(plot_markers['gene_id'].astype(str)) if g in set(a.var_names)]
+    features = [g for g in pd.unique(plot_markers['gene_id'].astype(str)) if g in a.var_names]
     if not features:
         raise ValueError('no marker genes remain after feature matching')
     dot_plot = _make_plot_data(

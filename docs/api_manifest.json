@@ -904,6 +904,9 @@
   "_utils.tidy_table": {
     "public": {},
     "private": [
+      "_duplicate_names",
+      "_rows_by_code",
+      "_library_rows",
       "_metadata_columns",
       "_copy_metadata",
       "_table_ids",
@@ -2772,7 +2775,9 @@
     ],
     "internal_from_imports": {
       "_utils.tidy_table": [
-        "_copy_metadata"
+        "_copy_metadata",
+        "_duplicate_names",
+        "_rows_by_code"
       ],
       "core._boundary": [
         "PASSTHROUGH_CODES"
@@ -3958,7 +3963,8 @@
     ],
     "internal_from_imports": {
       "_utils.tidy_table": [
-        "_copy_metadata"
+        "_copy_metadata",
+        "_duplicate_names"
       ],
       "core._api_utils": [
         "reduction_names"
@@ -4374,7 +4380,8 @@
         "_mapping"
       ],
       "_utils.tidy_table": [
-        "_metadata_columns"
+        "_metadata_columns",
+        "_rows_by_code"
       ],
       "core._adata_utils": [
         "_copy_uns",
@@ -4638,7 +4645,8 @@
         "SKIP_PACKAGE_FRAMES"
       ],
       "_utils.tidy_table": [
-        "_copy_metadata"
+        "_copy_metadata",
+        "_duplicate_names"
       ],
       "core._api_utils": [
         "data_type_of"
@@ -5202,7 +5210,9 @@
         "SKIP_PACKAGE_FRAMES"
       ],
       "_utils.tidy_table": [
-        "_copy_metadata"
+        "_copy_metadata",
+        "_library_rows",
+        "_rows_by_code"
       ],
       "_utils.typing": [
         "Data"
@@ -5794,7 +5804,8 @@
         "_is_source_name"
       ],
       "_utils.tidy_table": [
-        "_copy_metadata"
+        "_copy_metadata",
+        "_library_rows"
       ],
       "core._adata_utils": [
         "_counts",
@@ -6149,6 +6160,9 @@
     "internal_from_imports": {
       "_utils.paths": [
         "SKIP_PACKAGE_FRAMES"
+      ],
+      "_utils.tidy_table": [
+        "_duplicate_names"
       ],
       "_utils.typing": [
         "Data"
@@ -6902,7 +6916,8 @@
         "_positive_real"
       ],
       "_utils.tidy_table": [
-        "_copy_metadata"
+        "_copy_metadata",
+        "_library_rows"
       ],
       "_utils.typing": [
         "Data"
@@ -7018,6 +7033,10 @@
       "_label_key"
     ],
     "internal_from_imports": {
+      "_utils.tidy_table": [
+        "_library_rows",
+        "_rows_by_code"
+      ],
       "core._adata_utils": [
         "_native_adata"
       ],
@@ -8435,6 +8454,9 @@
       "_utils.paths": [
         "SKIP_PACKAGE_FRAMES"
       ],
+      "_utils.tidy_table": [
+        "_rows_by_code"
+      ],
       "core._threads": [
         "single_threaded"
       ],
@@ -9390,6 +9412,9 @@
       "_obs_labels"
     ],
     "internal_from_imports": {
+      "_utils.tidy_table": [
+        "_rows_by_code"
+      ],
       "core._adata_utils": [
         "_candidate"
       ],

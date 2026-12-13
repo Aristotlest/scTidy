@@ -48,6 +48,7 @@ CI_TEST_FILES = [
     'tests/plotting/test_bulk_plotting.py',
     'tests/qc/test_cell_retention_samples.py',
     'tests/communication/test_cellchat_dotplot.py',
+    'tests/communication/test_cellchat_flatten.py',
     'tests/trajectory/test_cellrank_analysis.py',
     'tests/test_check_helper_contract.py',
     'tests/test_ci_selection.py',

@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from scipy import io, sparse
 from sctidy.core.tidy_object import sctidy_object
-from sctidy._utils.tidy_table import _copy_metadata
+from sctidy._utils.tidy_table import _copy_metadata, _duplicate_names
 from sctidy.core._threads import single_threaded
 from sctidy.core._species import DEFAULT_SPECIES
 # Public re-exports: column renaming applied by the readers (rename_columns=True).
@@ -391,7 +391,7 @@ def _samples_from_prefixed(root, link_directory, matrix, keep):
     prefixes = [re.sub(r'[._-]?matrix\.mtx(\.gz)?$', '', f) for f in matrix_files]
     if not prefixes or not all(prefixes):
         return {}, []
-    duplicated = sorted({p for p in prefixes if prefixes.count(p) > 1})
+    duplicated = _duplicate_names(prefixes)
     if duplicated:
         raise ValueError('duplicated matrix prefixes (both .mtx and .mtx.gz?): ' + ', '.join(duplicated))
     # Sample ID = prefix without its raw/filtered token, so both kinds share one ID.
@@ -1720,7 +1720,7 @@ def _read_bulk(p, *, format, value_type, samples, orientation, gene_column):
         header = next(csv.reader(stream, delimiter=sep), None)
     if not header or len(header) < 2:
         raise ValueError('bulk table needs an ID column and at least one value column')
-    dup = sorted({h for h in header if header.count(h) > 1})
+    dup = _duplicate_names(header)
     if dup:
         raise ValueError(f'duplicate column headers: {dup}')
     table = pd.read_csv(p, sep=sep, dtype=str, keep_default_na=False)

@@ -17,6 +17,16 @@ from sctidy.trajectory.inputs import downsample_cells, build_trajectory_input, p
 from sctidy.core.pipeline import exec_pipeline
 
 
+def test_group_rows_keep_numeric_types_and_unused_r_levels():
+    from sctidy.trajectory.inputs import _groups, _r_levels
+    values = pd.Series([1, 1.0, '1', 1, '1', 1.0], dtype=object)
+    groups = _groups(values)
+    assert [type(key) for key, rows in groups] == [int, float, str]
+    assert [rows.tolist() for key, rows in groups] == [[0, 3], [1, 5], [2, 4]]
+    cat = pd.Series(pd.Categorical(['z', 'b', 'z'], categories=list('abcde') + ['z']))
+    assert [rows.tolist() for key, rows in _r_levels(cat, 'group')] == [[], [1], [], [], [], [0, 2]]
+
+
 def fixture(groups=None):
     groups = groups if groups is not None else ['a'] * 6 + ['b'] * 3 + ['rare']
     n = len(groups)

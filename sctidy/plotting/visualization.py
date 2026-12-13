@@ -243,15 +243,17 @@ def summarize_expression(adata, *, source, features, groupby, groups=None,
             warnings.warn(f'excluding {n_missing_samples} cells with missing sample labels',
                           UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
     matrix, wanted = _expression(adata, source, features)
-    group_masks = [(labels.eq(group).fillna(False).to_numpy(dtype=bool)) for group in levels]
+    # Keep one position per included cell instead of a full-length mask per
+    # combination. Only the single-axis summary reports unused groups.
     if sample_labels is None:
-        blocks = [(group, None, mask) for group, mask in zip(levels, group_masks)]
+        positions = labels.groupby(labels, sort=False).indices
+        empty = np.empty(0, dtype=np.intp)
+        blocks = [(group, None, positions.get(group, empty)) for group in levels]
     else:
-        sample_masks = {sample: sample_labels.eq(sample).fillna(False).to_numpy(dtype=bool)
-                        for sample in sample_levels}
-        blocks = [(group, sample, mask & sample_masks[sample])
-                  for group, mask in zip(levels, group_masks)
-                  for sample in sample_levels if (mask & sample_masks[sample]).any()]
+        positions = labels.groupby([labels, sample_labels], sort=False).indices
+        selected = set(levels)
+        blocks = [(group, sample, indices) for (group, sample), indices in positions.items()
+                  if group in selected]
     names = ('mean', 'pct_expressing') if statistics is None else statistics
     # Only a per-feature n_obs vector, never an n_obs × all_features dense array.
     rows = []
@@ -263,9 +265,9 @@ def summarize_expression(adata, *, source, features, groupby, groups=None,
             if observed.size and (np.any(observed < 0) or
                                   not np.array_equal(observed, np.floor(observed))):
                 counts_warning = True
-        for group, sample, mask in blocks:
-            n_cells = int(mask.sum())
-            valid = values[mask]
+        for group, sample, indices in blocks:
+            n_cells = len(indices)
+            valid = values[indices]
             valid = valid[~np.isnan(valid)]
             n_valid = len(valid)
             non_zero = valid[valid != 0] if nonzero_only else valid

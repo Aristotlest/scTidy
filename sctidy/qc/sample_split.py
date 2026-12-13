@@ -13,6 +13,7 @@ from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.typing import Data
+from sctidy._utils.tidy_table import _duplicate_names
 
 
 def _detach_split(child, source, positions):
@@ -482,7 +483,7 @@ def subtract_cells_from_samples(samples, subsets, *, sample_column='sample_id', 
             raise ValueError(f'sample {i} must have exactly one nonmissing {sample_column!r} value; '
                              f'found: {", ".join(map(str, values))}')
         ids.append(str(values[0]))
-    duplicated = sorted({x for x in ids if ids.count(x) > 1})
+    duplicated = _duplicate_names(ids)
     if duplicated:
         raise ValueError('duplicated sample IDs in samples: ' + ', '.join(duplicated))
     subset_cells = list(dict.fromkeys(str(c) for s in subset_list for c in s.obs_names))

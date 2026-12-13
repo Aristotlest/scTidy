@@ -59,7 +59,12 @@ Before copying the graph and allocating the pair/permutation workspace, the work
 `128*n_obs + 96*graph.nnz + 128*n_pairs <= max_working_bytes`; the pair term is also checked before all pairs are generated.
 This is a conservative estimate of the numeric workspace, not a hard RSS limit (it does not include Python objects, the input or the output metadata overhead).
 Only one permutation vector is kept at a time, with online Welford moments/tail counts, and there are no B×cells, B×pairs
-or cells×cells dense buffers. The output is necessarily libraries×pairs, and the running cost is about O(B*(cells + edges*pairs)).
+or cells×cells dense buffers. The output is necessarily libraries×pairs.
+When the full set of unordered pairs fits within twice the requested family size,
+each permutation counts the edges once using triangular integer indices. This
+costs about O(B * (cells + edges + pairs)) per library. Smaller requests use
+direct comparisons with O(B * (cells + edges * pairs)) work, avoiding an
+allocation proportional to the square of the number of possible labels.
 High-cost runs are not authorized automatically; for large analyses the caller must control B, the pairs and the graph size.
 
 ## From library residuals to patient inference

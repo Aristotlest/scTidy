@@ -47,12 +47,14 @@ def measure(name, call):
         times.append((perf_counter() - start) * 1000)
         del result
     row = dict(case=name, median_ms=round(median(times), 3), sha256=checksum)
-    if name == 'aggregate_pseudobulk':
+    if name in ('aggregate_pseudobulk', 'summarize_expression'):
         gc.collect()
         tracemalloc.start()
         result = call()
         row['peak_mib'] = round(tracemalloc.get_traced_memory()[1] / 2**20, 2)
         tracemalloc.stop()
+        if digest(result) != checksum:
+            raise AssertionError(f'{name} differed between warmup and memory measurement')
     print(json.dumps(row), flush=True)
 
 

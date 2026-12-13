@@ -32,7 +32,7 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy.core.single_cell import _detach_target_metadata, _shared_copy, get_expression
-from sctidy._utils.tidy_table import _copy_metadata
+from sctidy._utils.tidy_table import _copy_metadata, _library_rows, _rows_by_code
 from sctidy.core._species import DEFAULT_SPECIES, check_species, resolve_species
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
@@ -128,8 +128,7 @@ def _splits(adata, split_column):
     if labels.isna().any():
         raise ValueError('split_column contains missing values')
     values = labels.astype(str).to_numpy()
-    order = list(dict.fromkeys(values))           # first appearance, like merge order
-    return [(label, np.flatnonzero(values == label)) for label in order]
+    return list(_library_rows(values).items())
 
 
 def _gene_means(matrix, columns):
@@ -160,6 +159,7 @@ def _score_block(matrix, feature_ids, modules, pool_idx, n_bins, n_ctrl, rng):
     sorted_pool = pool_idx[order]
     noise = np.array([rng.norm_rand() for _ in range(sorted_pool.size)]) / 1e30
     bins = _cut_number(means[order] + noise, n_bins)
+    by_bin = _rows_by_code(bins - 1, n_bins)
     position = {int(col): k for k, col in enumerate(sorted_pool)}
     scores, controls = {}, {}
     for name, genes in modules.items():
@@ -168,7 +168,7 @@ def _score_block(matrix, feature_ids, modules, pool_idx, n_bins, n_ctrl, rng):
         for g, col in zip(genes, cols):
             if col not in position:
                 raise ValueError(f'module gene {g!r} is not in the control pool')
-            members = np.flatnonzero(bins == bins[position[col]])
+            members = by_bin[bins[position[col]] - 1]
             if members.size < 2:
                 # R sample() on a length-1 vector samples 1:value instead; not reproduced.
                 raise ValueError(f'expression bin of {g!r} has fewer than two genes')

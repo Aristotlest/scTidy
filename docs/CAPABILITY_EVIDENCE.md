@@ -1,8 +1,8 @@
 # scTidy capability and performance record
 
-This is an engineering record for the pre-release sample workflows. All new
-measurements use synthetic inputs. The comparison is against scTidy revision
-`37f8ed6`. It does not establish superiority over another toolkit.
+This record tracks pre-release scTidy changes on synthetic inputs. The sample
+workflows compare `37f8ed6` with `8c8b2a7`. The grouped workflows use
+`8c8b2a7` as their baseline. The timings compare revisions of scTidy only.
 
 ## What can be checked
 
@@ -13,8 +13,10 @@ measurements use synthetic inputs. The comparison is against scTidy revision
 | One sample-by-group definition for composition and pseudobulk | [Sample tests](../tests/stats/test_sample_analysis.py) distinguish an empty denominator, a measured zero and an excluded profile. Selecting groups leaves denominators unchanged. The full support table survives an h5ad round trip. | A sample label alone establishes no independent biological replication. |
 | Sample-level inference | [Abundance tests](../tests/stats/test_sample_differential_abundance.py) compare the regression to statsmodels, including pairs, covariates, exclusions and the declared testing family. | The fitted model uses an arcsine square-root transform and HC3 uncertainty. This is a specific model with design assumptions. |
 | Auditable analysis history | [History tests](../tests/core/test_methods_text.py) distinguish count aggregation, design construction, composition and abundance regression. They check effective settings such as the denominator and minimum cell count. | Table-only calls can appear in the session log. The object history alone cannot reconstruct every external edit. |
+| Library-level spatial inference | [Neighborhood tests](../tests/spatial/test_spatial_neighborhood_statistics.py) compare direct edge counting with indexed counting under stratified permutations. Missing labels stay fixed. | Changing the requested pairs changes the multiple-testing family. Raw counts and unadjusted tail probabilities can be compared across requests. |
+| Expression summaries with sample support | `summarize_expression` reports cell counts, valid measurements and missing values alongside each statistic. It stores row positions once per observed combination. | A group-only summary retains unused categories. A sample-by-group summary reports observed combinations only. |
 
-## Reproduction
+## Sample workflows
 
 Run [the benchmark](../benchmarks/tidy_samples/run.py) from the root of the
 checkout being measured with the pinned Python 3.12 environment. Use the
@@ -70,7 +72,7 @@ and reads validated int64 CSR buffers without copying them. The result owns
 its counts. Abundance regression aligns the table to the retained samples
 once for all groups. The statistical backend is unchanged.
 
-## Regression scope
+## Sample workflow regression at `8c8b2a7`
 
 Use the project Python environment and point both `SCTIDY_RSCRIPT` and
 `SCTIDY_R_LIBS` to the same reference environment. The following commands
@@ -91,14 +93,106 @@ The missing dplyr exports were
 comparisons stopped at the reference version check (installed 1.46.0,
 required 1.54.0). No claim of DESeq2 agreement follows from this run.
 
+## Grouped workflows
+
+The second comparison uses revision `8c8b2a7` as its baseline. Run
+[`grouped.py`](../benchmarks/tidy_samples/grouped.py) with the same Python
+environment and thread limits in both checkouts. Both need the same built
+Scrublet Annoy extension, which a source-only Git archive omits.
+
+```bash
+script="$PWD/benchmarks/tidy_samples/grouped.py"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
+baseline=$(mktemp -d)
+git archive 8c8b2a7 sctidy | tar -x -C "$baseline"
+annoy=sctidy/_vendor/scrublet/_annoy
+cp "$annoy"/*.so "$baseline/$annoy/"
+python -B "$script"
+(cd "$baseline" && python -B "$script")
+```
+
+| Public call | Baseline ms | Refactored ms | Ratio |
+| --- | ---: | ---: | ---: |
+| `downsample_cells` | 153.454 | 16.897 | 9.08x |
+| `run_scrublet` eligibility only | 68.615 | 47.555 | 1.44x |
+| `spatial_neighborhood_enrichment` | 275.542 | 35.384 | 7.79x |
+| `summarize_expression` | 164.684 | 37.599 | 4.38x |
+
+For each of the four calls the digest matched across the two trees. Timings
+are medians of five calls using seed 42. The synthetic input has 12,000
+observations and one constant feature. Sampling selects 2,400 cells across
+120 libraries. Every library has 100 cells and the eligibility threshold is
+101, so no doublet scoring ran in this timing. The checksums for these two
+calls cover the returned observation tables, including their ordered IDs.
+
+The spatial case has two separate graphs, 20 labels, eight strata and 25
+permutations per library. It evaluates all 210 unordered pairs. The
+[spatial tests](../tests/spatial/test_spatial_neighborhood_statistics.py)
+also check sparse requests and omitted labels against direct counts. The
+expression case groups by label and library. Replacing repeated masks with
+row positions reduced peak traced allocations from 30.58 to 1.89 MiB for
+this input. Both checksums cover the returned tables.
+
 ## Package coverage
 
-Static inspection covered 309 tracked Python files under `sctidy/` at the
-baseline revision. The six measured public calls cover `core` and `stats`.
-In other modules, candidate loops include row selection in
-[`qc/doublets.py`](../sctidy/qc/doublets.py),
-[`spatial/neighborhood_statistics.py`](../sctidy/spatial/neighborhood_statistics.py),
-[`integration/fastmnn.py`](../sctidy/integration/fastmnn.py) and
-[`trajectory/monocle3_trajectory.py`](../sctidy/trajectory/monocle3_trajectory.py).
-These locations need workload-specific profiling before drawing conclusions
-about their cost. No package-wide speedup has been measured.
+Static inspection covered 309 tracked Python files under `sctidy/`. The
+[synthetic CI selection](../tests/ci_selection.py) spans all public package
+directories. Test location identifies the suite, not line coverage.
+
+| Area | Change or review scope |
+| --- | --- |
+| `_utils`, `core`, `io` | Shared stable row indexing and duplicate-name diagnostics |
+| `qc`, `integration`, `trajectory`, `pp` | Reuse positions for libraries, batches, partitions and expression bins |
+| `spatial` | Conditional permutation counts and library indexing |
+| `plotting`, `regulon` | Row positions for observed groups with caller-specific rules for empty groups |
+| `annotation`, `communication` | Reuse feature and label membership lookups |
+| `workflows` | Compare mixed sparse and dense inputs in row blocks |
+| `stats` | Sample and group support, pseudobulk and differential abundance in the first comparison |
+| `clustering`, `fastq`, `_kernels`, `_r`, `_vendor` | Source inspection and applicable synthetic checks. No backend edits or timing claims |
+
+These are workload-specific comparisons. They do not measure overall
+package speed, real-data accuracy or external vendor execution.
+
+## Offline regression after the grouped workflow changes
+
+Run in Bash with the scTidy Python 3.12 environment, the in-place Annoy
+extension and pytest-xdist 3.8.0. The temporary paths keep local reference
+data and external R scripts out of these checks.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
+export SCTIDY_SKIP_R_ORACLES=1 SCTIDY_RUN_NETWORK_TESTS=0
+isolated=$(mktemp -d)
+export SCTIDY_VALIDATION_DIR="$isolated/no-external-data"
+export SCTIDY_R_SCRIPTS_DIR="$isolated/no-r-scripts"
+python -B -m pytest -q -n 4 --dist worksteal --tb=short -p no:cacheprovider \
+  $(python -B tests/ci_selection.py)
+python -B -m pytest -q -p no:cacheprovider --tb=short -rs \
+  tests/integration/test_internal_harmony.py tests/stats/test_preranked_gsea.py \
+  tests/test_ci_selection.py tests/test_wheel_packaging.py
+slow=$(python -B -c 'from tests.ci_selection import CI_EXCLUDED, SLOW
+print(" ".join(f for f, reason in CI_EXCLUDED.items() if reason == SLOW))')
+python -B -m pytest -q -n 8 --dist worksteal --tb=short -p no:cacheprovider $slow
+```
+
+The 267-file CI selection passed with 5,661 tests, 1,557 subtests, 182 skips
+and 719 warnings in 196.50 seconds. The skips involved R, external references
+or online checks. The selection excludes 67 slower files, 53 R-only files,
+two optional backend files and one network file.
+
+The second command exercises both optional backend files (harmonypy 0.0.10
+and gseapy 1.3.2) and repeats two CI checks for test selection and packaging.
+It passed with 22 tests, six subtests and 15 warnings. Counts from overlapping
+runs are reported separately.
+
+The 67 slower files passed with 2,412 tests, 156 subtests, 129 skips and
+495 warnings in 392.68 seconds. Of the skips, 126 concerned R or reference
+outputs and three concerned cases outside the tested method's scope.
+All three commands exited with status 0. Together they selected 336 of the
+390 test files. The 53 R-only files and the network file were outside these
+runs.
+
+The final checkout reproduced all ten baseline digests. The locally built
+Linux CPython 3.12 wheel passed `scripts/check_wheel.py` with 309 Python
+modules. Imports of scTidy, the object wrapper, QC and the Scrublet Annoy
+extension succeeded from the unpacked wheel outside the checkout.

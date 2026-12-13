@@ -5,6 +5,7 @@ import pandas as pd
 import statsmodels.api as sm
 
 from sctidy.spatial.analysis import _graph, _bh_full
+from sctidy._utils.tidy_table import _library_rows, _rows_by_code
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -121,25 +122,25 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column,
         pairs = [(x, y) for i, x in enumerate(levels) for y in levels[i:]]
     else:
         pairs = []
+        seen = set()
         for pair in type_pairs:
             if isinstance(pair, str) or len(pair) != 2:
                 raise ValueError('each requested type pair must contain two labels')
             for x in pair:
                 _label_key(x)
             pair = tuple(sorted(pair, key=_label_key))
-            if pair in pairs:
+            if pair in seen:
                 raise ValueError('duplicate unordered requested type pair')
+            seen.add(pair)
             pairs.append(pair)
             if 128 * len(pairs) > budget:
                 raise MemoryError('requested pair workspace exceeds max_working_bytes')
     if not pairs:
         raise ValueError('at least one requested pair required (explicit pairs allow absent types)')
-    all_labels = levels.copy()
+    codes = {x: i for i, x in enumerate(levels)}
     for pair in pairs:
         for x in pair:
-            if x not in all_labels:
-                all_labels.append(x)
-    codes = {x: i for i, x in enumerate(all_labels)}
+            codes.setdefault(x, len(codes))
     strata_cols = [] if exchangeability_strata is None else _names(exchangeability_strata, 'exchangeability_strata')
     if any(c not in a.obs for c in strata_cols) or (strata_cols and a.obs[strata_cols].isna().any().any()):
         raise ValueError('strata must exist and contain no missing values')
@@ -155,10 +156,19 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column,
         _label_key(value)
     rng = np.random.default_rng(random_seed)
     rows = []
+    pair_codes = [(codes[x], codes[y]) for x, y in pairs]
+    # Use triangular bins only when their size is bounded by the requested
+    # family. A sparse request must never allocate a full type-by-type table.
+    n_bins = len(codes) * (len(codes) + 1) // 2
+    use_bins = n_bins <= 2 * len(pairs)
+    if use_bins:
+        pair_bins = np.array([max(x, y) * (max(x, y) + 1) // 2 + min(x, y)
+                              for x, y in pair_codes], dtype=np.intp)
+    library_rows = _library_rows(libs)
     # Process one sparse library at a time. Missing labels have code -1, which
     # can never match a requested label and are never permuted.
     for lib in sorted(library_levels, key=_label_key):
-        ix = np.flatnonzero(libs == lib)
+        ix = library_rows[lib]
         ix = ix[np.argsort(a.obs_names.to_numpy()[ix], kind='stable')]
         local = w[ix][:, ix].tocoo()
         upper = local.row < local.col
@@ -170,14 +180,17 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column,
         left, right = left[usable], right[usable]
         edge_total = len(left)
         if strata_cols:
-            strata_codes = pd.factorize(pd.MultiIndex.from_frame(a.obs.iloc[ix][strata_cols]), sort=False)[0]
+            strata_codes, strata = pd.factorize(pd.MultiIndex.from_frame(a.obs.iloc[ix][strata_cols]), sort=False)
+            blocks = [block[v[block] >= 0] for block in _rows_by_code(strata_codes, len(strata))]
         else:
-            strata_codes = np.zeros(len(ix), dtype=int)
-        blocks = [np.flatnonzero((strata_codes == s) & (v >= 0)) for s in pd.unique(strata_codes)]
-        pair_codes = [(codes[x], codes[y]) for x, y in pairs]
+            blocks = [np.flatnonzero(v >= 0)]
 
         def count(z):
             l, r = z[left], z[right]
+            if use_bins:
+                upper_code = np.maximum(l, r)
+                bins = upper_code * (upper_code + 1) // 2 + np.minimum(l, r)
+                return np.bincount(bins, minlength=n_bins)[pair_bins]
             return np.array([np.count_nonzero(((l == x) & (r == y)) | ((l == y) & (r == x)))
                              for x, y in pair_codes], dtype=np.int64)
 
@@ -197,8 +210,9 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column,
             lo += c <= obs
         sd = np.sqrt(np.maximum(0, m2 / b))
         first = len(rows)
+        present = np.bincount(v[v >= 0], minlength=len(codes))
         for j, ((x, y), (cx, cy)) in enumerate(zip(pairs, pair_codes)):
-            absent = not np.any(v == cx) or not np.any(v == cy)
+            absent = not present[cx] or not present[cy]
             status = 'no_usable_edges' if not edge_total else ('absent_type' if absent else ('zero_null_sd' if sd[j] == 0 else 'ok'))
             residual = float(obs[j] - mean[j])
             rows.append(dict(library=lib, type_a=x, type_b=y,

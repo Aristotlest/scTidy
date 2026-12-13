@@ -13,7 +13,7 @@ from sctidy.core._adata_utils import _native_adata as _native, _candidate
 from sctidy.core.tidy_object import sctidy_object
 from sctidy.core.single_cell import _source, _ids
 from sctidy._utils.checks import _positive_int, _positive_real, _bool_flag as _bool
-from sctidy._utils.tidy_table import _copy_metadata
+from sctidy._utils.tidy_table import _copy_metadata, _library_rows
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.typing import Data
@@ -104,8 +104,7 @@ def build_spatial_neighbors(data: Data, *, coordinate_key, library_column, key_a
     if not overwrite and (key_added in a.uns or ck in a.obsp or dk in a.obsp):
         raise ValueError('existing graph destination requires overwrite=True')
     rows, cols = [], []
-    for lib in levels:
-        ix = np.flatnonzero(libs == lib)
+    for lib, ix in _library_rows(libs).items():
         ix = ix[np.argsort(a.obs_names.to_numpy()[ix], kind='stable')]
         if len(ix) < 2:
             continue
@@ -242,8 +241,7 @@ def spatial_autocorrelation(data, *, source, graph_key, library_column,
         if not np.isfinite(values).all():
             raise ValueError('requested expression contains nonfinite values')
     rows = []
-    for lib in levels:
-        ix = np.flatnonzero(libs == lib)
+    for lib, ix in _library_rows(libs).items():
         local = w[ix][:, ix]
         active = np.asarray(local.sum(axis=1)).ravel() > 0
         ix = ix[active]

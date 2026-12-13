@@ -616,7 +616,8 @@ def get_expressed_genes(data, *, source, groupby, cell_type, pct=0.10):
     matrix, genes = _log1p_source(a, source)
     labels, _ = _labels(a, groupby, 'groupby')
     wanted = _strings(cell_type, 'cell_type')
-    missing = [x for x in wanted if x not in set(labels)]
+    present = set(labels)
+    missing = [x for x in wanted if x not in present]
     if missing:
         raise ValueError(f'cell types not in {groupby!r}: {missing}')
     cells = np.flatnonzero(np.isin(labels, wanted))
@@ -886,7 +887,8 @@ def run_nichenet(data, *, source, groupby, receiver, condition_column, condition
         sub_genes = genes[feature_pos]
         csc_l, expm1_l = _csc_pair(matrix, feature_pos)
         tables = []
-        for celltype in [x for x in levels if x in set(sender_types)]:
+        senders = set(sender_types)
+        for celltype in [x for x in levels if x in senders]:
             cells = _cells(labels, [celltype])
             c1 = cells[np.isin(conditions[cells], condition_oi)]
             c2 = cells[np.isin(conditions[cells], condition_reference)]
@@ -1186,7 +1188,7 @@ def generate_info_tables(data, *, source, groupby, senders_oi, receivers_oi, lr_
         raise ValueError('Not all receivers_oi exist in groupby')
     lr = _lr_columns(lr_network_filtered)
     features = _unique([*lr['ligand'], *lr['receptor']])
-    missing = [x for x in features if x not in set(genes)]
+    missing = [x for x in features if x not in genes]
     if missing:
         raise ValueError(f'lr_network_filtered genes absent from the source: {missing[:10]} '
                          '(Seurat FindAllMarkers fails on unknown features)')
@@ -1195,9 +1197,10 @@ def generate_info_tables(data, *, source, groupby, senders_oi, receivers_oi, lr_
         conditions, _ = _labels(a, condition_column, 'condition_column')
         condition_oi = _strings(condition_oi, 'condition_oi')
         condition_reference = _strings(condition_reference, 'condition_reference')
+        observed_conditions = set(conditions)
         for name, values in (('condition_oi', condition_oi),
                              ('condition_reference', condition_reference)):
-            if any(x not in set(conditions) for x in values):
+            if any(x not in observed_conditions for x in values):
                 raise ValueError(f'{name} should be in the condition-indicating column')
         cells = np.flatnonzero(np.isin(conditions, condition_oi))
     group_values = a.obs[groupby].iloc[cells]
@@ -1216,7 +1219,8 @@ def generate_info_tables(data, *, source, groupby, senders_oi, receivers_oi, lr_
 
     feature_pos = genes.get_indexer(features)        # Seurat keeps the requested order
     sub_labels = labels[cells]
-    groups = [x for x in levels if x in set(sub_labels)]
+    present = set(sub_labels)
+    groups = [x for x in levels if x in present]
     _, expm1 = _csc_pair(matrix[cells], feature_pos)
     averages = _average_expression(expm1, sub_labels, groups)
     expression = pd.DataFrame({

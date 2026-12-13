@@ -20,7 +20,7 @@ import pandas as pd
 from pandas.errors import UndefinedVariableError
 
 from sctidy.core._boundary import PASSTHROUGH_CODES as _PASSTHROUGH_CODES
-from sctidy._utils.tidy_table import _copy_metadata
+from sctidy._utils.tidy_table import _copy_metadata, _duplicate_names, _rows_by_code
 
 _MAX_GROUP_PRODUCT = 10_000_000
 
@@ -832,10 +832,7 @@ def _first_groups(frame, columns):
 def _group_rows(frame, columns):
     """Row positions of each observed group, groups in order of first appearance."""
     first, codes = _first_groups(frame, columns)
-    if not len(first):
-        return []
-    order = np.argsort(codes, kind='stable')
-    return np.split(order, np.cumsum(np.bincount(codes))[:-1])
+    return _rows_by_code(codes, len(first))
 
 
 def _count(frame, columns, prop, sort, name, drop_unused):
@@ -1452,7 +1449,7 @@ def _renamed_columns(columns, mapping):
         if old not in columns:
             raise KeyError(_unknown(old, columns, 'column'))
     names = [mapping.get(c, c) for c in columns]
-    duplicated = sorted({c for c in names if names.count(c) > 1})
+    duplicated = _duplicate_names(names)
     if duplicated:
         raise ValueError(f'rename() would create duplicate columns: {duplicated}')
     return names
@@ -1569,7 +1566,7 @@ def _join_frames(x, y, by, how, relationship, suffix):
         xnames = [c + suffix[0] if c in clashes else c for c in x.columns]
         ynames = [c + suffix[1] if c in clashes else c for c in others]
         names = xnames + ynames
-        duplicated = sorted({c for c in names if names.count(c) > 1})
+        duplicated = _duplicate_names(names)
         if duplicated:
             raise ValueError(f'join(): suffix creates duplicate columns {duplicated}')
     elif suffix is not None and not (isinstance(suffix, tuple) and len(suffix) == 2):

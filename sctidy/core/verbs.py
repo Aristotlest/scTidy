@@ -33,7 +33,7 @@ import warnings
 import numpy as np
 import pandas as pd
 
-from sctidy._utils.tidy_table import _copy_metadata
+from sctidy._utils.tidy_table import _copy_metadata, _duplicate_names
 from sctidy.core._tidy_frame import (
     _ColumnReference,
     _Descending,
@@ -1007,7 +1007,7 @@ def _fetch_object(obj, variables, source, layer, max_values):
         kind, hit = next(iter(hits.items()))
         plan.append((name, kind, hit))
     names = [p[0] for p in plan]
-    duplicated = sorted({x for x in names if names.count(x) > 1})
+    duplicated = _duplicate_names(names)
     if duplicated:
         raise ValueError(f'duplicate output columns: {duplicated}')
     genes = [name for name, kind, _ in plan if kind == 'feature']
@@ -1560,16 +1560,17 @@ def _group_order_frame(frame, column, order, drop_unlisted):
                        index=frame.index, dtype=object)
     values[missing] = None
     present = list(dict.fromkeys(values[~missing]))
-    absent = [v for v in order if v not in set(present)]
+    present_set, ordered = set(present), set(order)
+    absent = [v for v in order if v not in present_set]
     if absent:
         warnings.warn('Levels not present in the data: ' + ', '.join(absent), UserWarning, stacklevel=3)
-    unlisted = [v for v in present if v not in set(order)]
+    unlisted = [v for v in present if v not in ordered]
     if unlisted:
         text = 'Values not in order: ' + ', '.join(unlisted)
         if not drop_unlisted:
             raise ValueError(text + '. Add them to order or set drop_unlisted=True.')
         warnings.warn(text + '; these cells become NA.', UserWarning, stacklevel=3)
-    levels = [v for v in order if v in set(present)]
+    levels = [v for v in order if v in present_set]
     result = _detached(frame)
     result[column] = pd.Categorical(values, categories=levels)
     return result

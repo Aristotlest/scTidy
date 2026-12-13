@@ -18,7 +18,7 @@ from sctidy.core._adata_utils import _memory_only
 from sctidy.qc.metrics import _registry as _qc_registry
 from sctidy._utils.checks import _is_source_name as _source_name
 from sctidy.core.single_cell import _validate, _detach_target_metadata, _shared_copy
-from sctidy._utils.tidy_table import _copy_metadata
+from sctidy._utils.tidy_table import _copy_metadata, _library_rows
 from sctidy.core._api_utils import cells_only, require_cells, single_cell_only
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._threads import require_single_thread, single_threaded
@@ -185,7 +185,8 @@ def run_scrublet(data, *, source, library_column, n_prin_comps=30,
     if library_column in (_SCORE, _CLASS):
         raise ValueError('input labels cannot use output columns')
     libraries = _labels(a.obs[library_column], 'library_column')
-    unique = list(pd.unique(libraries))
+    groups = _library_rows(libraries)
+    unique = list(groups)
     rates = _per_library(expected_doublet_rate, unique, 'expected_doublet_rate')
     thresholds = _per_library(threshold, unique, 'threshold', optional=True)
     x, _ = _counts(a, source)
@@ -200,8 +201,7 @@ def run_scrublet(data, *, source, library_column, n_prin_comps=30,
     reports = {}
     if kind == 'unknown':
         warnings.warn('Selected source provenance is unknown; integer checks do not prove raw counts.', UserWarning)
-    for j, label in enumerate(unique):
-        rows = np.flatnonzero(libraries == label)
+    for j, (label, rows) in enumerate(groups.items()):
         valid = rows[totals[rows] > 0]
         # Stable cell-ID order makes replay independent of input row ordering.
         valid = valid[np.argsort(np.asarray(a.obs_names[valid], dtype=str), kind='stable')]
@@ -415,7 +415,8 @@ def run_scdblfinder(data, *, source, library_column, expected_doublet_rate=None,
     if library_column in (_SDF_SCORE, _SDF_CLASS) or cluster_column in (_SDF_SCORE, _SDF_CLASS):
         raise ValueError('input labels cannot use output columns')
     libraries = _labels(a.obs[library_column], 'library_column')
-    unique = list(pd.unique(libraries))
+    groups = _library_rows(libraries)
+    unique = list(groups)
     clusters = None
     if cluster_column is not None:
         _column(a, cluster_column, 'cluster_column')
@@ -425,8 +426,8 @@ def run_scdblfinder(data, *, source, library_column, expected_doublet_rate=None,
         if set(keys) != set(unique) or len(keys) != len(unique):
             raise ValueError('rate mapping must cover exactly the observed libraries with matching label types')
     rates = {}
-    for label in unique:
-        rate = (0.008*int((libraries == label).sum())/1000 if expected_doublet_rate is None
+    for label, rows in groups.items():
+        rate = (0.008*len(rows)/1000 if expected_doublet_rate is None
                 else expected_doublet_rate[label] if isinstance(expected_doublet_rate, Mapping)
                 else expected_doublet_rate)
         if isinstance(rate, (bool, np.bool_)) or not isinstance(rate, numbers.Real) or not np.isfinite(rate) or not 0 < rate < 1:
@@ -454,8 +455,7 @@ def run_scdblfinder(data, *, source, library_column, expected_doublet_rate=None,
     if expected_doublet_rate is None:
         warnings.warn('Using 10x heuristic 0.008*n_original_library_cells/1000; other chemistry requires explicit expected_doublet_rate.', UserWarning)
     with threadpool_limits(limits=int(n_jobs)):
-        for j, label in enumerate(unique):
-            rows = np.flatnonzero(libraries == label)
+        for j, (label, rows) in enumerate(groups.items()):
             valid = rows[totals[rows] > 0]
             actual_seed = _sdf_seed(int(random_seed), label)
             detail = dict(reason='below_min_cells', selected_features=0)
