@@ -87,6 +87,19 @@ def _fixture(root):
     return root / 'S1', root / 'S2'
 
 
+def test_single_declared_modality_must_match_expression_type(tmp_path):
+    path = tmp_path / 'filtered_feature_bc_matrix'
+    features = pd.DataFrame([['f1', 'A', 'Antibody Capture'], ['f2', 'B', 'Antibody Capture']])
+    _write_10x(path, np.array([[1, 2], [3, 4]]), features, ['001', '002'], gz=False)
+    options = dict(platform='10x_chromium', min_cells=0, min_features=0, add_qc_metrics=False)
+    with pytest.raises(ValueError, match='Gene Expression'):
+        load_samples({'s': path}, **options)
+    features[2] = 'Custom RNA'
+    features.to_csv(path / 'features.tsv', sep='\t', index=False, header=False)
+    samples = load_samples({'s': path}, gene_expression_name='Custom RNA', **options)
+    assert samples['s'].obs['nCount_RNA'].tolist() == [4, 6]
+
+
 def test_r_make_unique():
     assert _r_make_unique(['a', 'a', 'a.1', 'b', 'a']) == ['a', 'a.2', 'a.1', 'b', 'a.3']
 

@@ -220,6 +220,11 @@ def _module_scores(adata, *, source, modules, pool, n_bins, n_ctrl, seed, split_
         # as for the former dense scaled layer (sparse means round differently).
         matrix = _selected_csr_dense(matrix, columns, None)
     if sparse.issparse(matrix):
+        # The indexed additions in _gene_means need unique columns per row.
+        # Promote before coalescing and keep the source buffers untouched.
+        if not matrix.has_canonical_format:
+            matrix = matrix.astype(np.float64, copy=True)
+            matrix.sum_duplicates()
         matrix = sparse.csr_matrix(matrix, dtype=np.float64)
         finite = matrix.data
     else:

@@ -196,6 +196,12 @@ def _counts(adata, source, *, copy=True):
         values = matrix.data if matrix.format in ('csr', 'csc', 'coo') else matrix.tocoo(copy=True).data
     else:
         values = matrix.ravel()
+    _validate_count_range(values)
+    return sparse.csr_matrix(matrix.astype(np.int64, copy=copy)), _copy_metadata(var)
+
+
+def _validate_count_range(values):
+    """Check stored values and bound their sum before any integer cast or coalescing."""
     if values.dtype.kind not in 'iuf':
         raise ValueError('counts must be real integer-valued numbers, not bool/complex')
     bad, top = _count_values_bad_and_max(values)
@@ -207,7 +213,6 @@ def _counts(adata, source, *, copy=True):
     # Exact fast path: size * max <= limit already bounds the total; otherwise sum exactly.
     if values.size and int(values.size) * top > limit and sum(map(int, values)) > limit:
         raise ValueError('int64 overflow bound: total stored counts exceeds int64 max (conservative)')
-    return sparse.csr_matrix(matrix.astype(np.int64, copy=copy)), _copy_metadata(var)
 
 
 def _selected_csr_columns(matrix):

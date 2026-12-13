@@ -679,13 +679,18 @@ def _native_commit(pending, target, inplace):
     return target
 
 
-def _commit_obs(obj, frame, inplace, verb='mutate'):
+def _commit_obs(obj, frame, inplace, verb='mutate', *, palette=None):
     _check_idents(obj, frame, verb)
     pending = _native_pending(obj)
     if inplace:
         obj._adata.obs = frame
-        return _native_commit(pending, obj, True)
-    return _native_commit(pending, _sc().sctidy_object(_metadata_copy(obj._adata, obs=frame)), False)
+        target = obj
+    else:
+        target = _sc().sctidy_object(_metadata_copy(obj._adata, obs=frame))
+    if palette is not None:
+        key, colors = palette
+        target._adata.uns[key] = colors
+    return _native_commit(pending, target, inplace)
 
 
 def _select_frame(frame, columns, drop, label):
@@ -1609,8 +1614,17 @@ def set_group_order(data, /, column, order, *, drop_unlisted=False, inplace=Fals
         return _group_order_frame(data, column, order, drop_unlisted)
     obj = _object(data, 'set_group_order', inplace)
     inplace = _bool(inplace)
-    return _commit_obs(obj, _group_order_frame(obj.meta, column, order, drop_unlisted), inplace,
-                       'set_group_order')
+    frame = _group_order_frame(obj.meta, column, order, drop_unlisted)
+    old = obj._adata.obs[column]
+    key = f'{column}_colors'
+    colors = obj._adata.uns.get(key)
+    palette = None
+    if (isinstance(old.dtype, pd.CategoricalDtype) and isinstance(colors, (list, tuple, np.ndarray))
+            and np.ndim(colors) == 1 and len(colors) == len(old.cat.categories)):
+        positions = {_r_text(label): i for i, label in enumerate(old.cat.categories)}
+        keep = [positions[label] for label in frame[column].cat.categories]
+        palette = (key, colors[keep] if isinstance(colors, np.ndarray) else [colors[i] for i in keep])
+    return _commit_obs(obj, frame, inplace, 'set_group_order', palette=palette)
 
 
 def join(data, y, /, by, *, how='left', relationship='many-to-one', suffix=None, inplace=False):

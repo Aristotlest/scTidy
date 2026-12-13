@@ -276,10 +276,17 @@ def _counts_matrix(counts):
     if sparse.issparse(counts):
         if counts.ndim != 2:
             raise TypeError('counts must be a two-dimensional real numeric sparse matrix')
-        coo = counts.copy().tocoo(copy=True)
+        source = counts.copy()
+        coo = source.tocoo(copy=False)
         if coo.dtype.kind not in 'iuIf':
             raise TypeError('counts must be a two-dimensional real numeric sparse matrix')
-        _validate_count_values(coo.data)
+        if not getattr(source, 'has_canonical_format', False):
+            # Conversion to CSR sums duplicates in the input dtype.
+            from sctidy.core._adata_utils import _validate_count_range
+            _validate_count_range(coo.data)
+            coo.data = coo.data.astype(np.int64, copy=False)
+        else:
+            _validate_count_values(coo.data)
         matrix = sparse.csr_matrix(coo)
         matrix.sum_duplicates()
         _validate_count_values(matrix.data)
@@ -643,7 +650,7 @@ def _read_10x_matrix(path, sample_id, gene_expression_name, *, barcode_suffix=Fa
 
     var_names are the symbols (``NA`` replaced by the ID, R ``make.unique``, then ``_`` -> ``-`` as
     ``CreateSeuratObject``); ``var`` keeps ``gene_ids`` and, when present, ``feature_type``. With
-    several feature types only ``gene_expression_name`` is kept. ``barcode_suffix=True`` (STARsolo)
+    declared feature types, require and keep ``gene_expression_name``. ``barcode_suffix=True`` (STARsolo)
     appends the Cell Ranger GEM suffix ``-1`` to barcodes without a ``-<n>`` suffix.
     """
     matrix, features, original = _read_10x_files(path, sample_id)
@@ -658,10 +665,10 @@ def _read_10x_matrix(path, sample_id, gene_expression_name, *, barcode_suffix=Fa
     types = features['type']
     if types.notna().all():
         levels = sorted(set(types))
+        if gene_expression_name not in levels:
+            raise ValueError(f'sample {sample_id}: Read10X returned modalities {", ".join(levels)} '
+                             f"without '{gene_expression_name}'")
         if len(levels) > 1:
-            if gene_expression_name not in levels:
-                raise ValueError(f'sample {sample_id}: Read10X returned modalities {", ".join(levels)} '
-                                 f"without '{gene_expression_name}'")
             keep = np.flatnonzero(types.to_numpy() == gene_expression_name)
     matrix = matrix[keep]
     _check_counts(matrix)
@@ -777,8 +784,8 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
     run / ``Solo.out`` directory; ``matrix`` picks the called cells or all droplets. Each matrix is
     read like Seurat ``Read10X`` (feature names are the symbols, ``NA`` replaced by the ID, made
     unique with R ``make.unique``; underscores become dashes as in ``CreateSeuratObject``; the IDs
-    are kept in ``var['gene_ids']``; with several feature types only ``gene_expression_name`` is
-    kept) and filtered like ``CreateSeuratObject(min.cells, min.features)``: first cells with
+    are kept in ``var['gene_ids']``). If feature types are declared, the requested RNA type must
+    be present and only that type is kept. As in ``CreateSeuratObject(min.cells, min.features)``, cells with
     fewer than ``min_features`` detected genes are dropped, then genes detected in fewer than
     ``min_cells`` of the remaining cells. Cell IDs are the barcodes, unchanged; STARsolo barcodes
     get the Cell Ranger GEM suffix ``-1`` (``obs['original_barcode']`` keeps the STARsolo value),
@@ -814,7 +821,7 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
         (``min.features``). ``None`` uses 200 for ``matrix='filtered'`` and 0 for ``'raw'``, which
         only accepts 0.
     gene_expression_name : default 'Gene Expression'
-        ``'10x_chromium'``: feature type kept when the matrix lists several types.
+        ``'10x_chromium'``: RNA feature type to keep. Required whenever types are declared.
     sample_column : default 'sample_id'
         Obs column receiving the sample ID (spatial objects always also have ``sample_id``).
     add_qc_metrics : default True
@@ -1048,7 +1055,10 @@ def _read_table(path):
         header=next(csv.reader(stream, delimiter=sep), None)
     if not header or len(header)!=len(set(header)):
         raise ValueError('matrix table has duplicate or missing column headers')
-    table=pd.read_csv(path,sep=sep,dtype=str,index_col=0,keep_default_na=False)
+    # pandas infers a numeric index even with dtype=str when index_col=0.
+    table = pd.read_csv(path, sep=sep, dtype=str, keep_default_na=False)
+    table = table.set_index(table.columns[0])
+    table.index.name = header[0] or None
     if table.index.hasnans or any(not str(x).strip() for x in table.index): raise ValueError('matrix axis IDs must be nonempty')
     table=table.replace('',np.nan)
     if table.shape[1]<1: raise ValueError('matrix table must include an ID column and at least one value column')

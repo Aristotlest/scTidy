@@ -228,6 +228,14 @@ filtered.write_h5ad("out/filtered")            # out/filtered/donorA.h5ad, ..., 
 filtered = st.read_h5ad_dict("out/filtered")   # {sample_id: sctidy_object}
 ```
 
+Single-object and dictionary saves preserve plain string columns by default.
+Pass `convert_strings_to_categoricals=True` for AnnData's automatic conversion
+on disk. The original metadata stays unchanged.
+
+With `overwrite=True`, replacement files get new names. The manifest switches
+only after the complete batch is written. Use `read_h5ad_dict` to follow the
+current filenames. Allow enough disk space for both batches during the write.
+
 For a temporary checkpoint of anything (dicts, tables, plots), use
 `st.save_session(obj, "checkpoint.session.gz")` and
 `obj = st.load_session("checkpoint.session.gz")`; session files are for the

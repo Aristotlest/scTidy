@@ -63,6 +63,17 @@ class TestObjectIO(unittest.TestCase):
             named=read_sc_object(p/'ids.csv',orientation='features_by_cells')
             self.assertEqual(named.features.index.tolist(),['001','NA'])
 
+    def test_numeric_looking_axis_ids_keep_leading_zeros(self):
+        with tempfile.TemporaryDirectory() as d:
+            for ext, sep in [('csv', ','), ('tsv', '\t')]:
+                path = Path(d) / f'expr.{ext}'
+                path.write_text(',x,y\n001,1,2\n002,3,4\n'.replace(',', sep))
+                for direction, axis in [('cells_by_features', 'obs_names'),
+                                        ('features_by_cells', 'var_names')]:
+                    with self.subTest(ext=ext, direction=direction):
+                        obj = read_sc_object(path, orientation=direction)
+                        self.assertEqual(getattr(obj.adata, axis).tolist(), ['001', '002'])
+
     def test_named_csv_and_directory_ambiguity(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d); (p/'expr.csv').write_text(',c1,c2\ng1,0,2\ng2,3,0\n')

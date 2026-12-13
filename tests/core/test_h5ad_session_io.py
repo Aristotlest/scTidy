@@ -116,6 +116,31 @@ def test_unwritable_values_raise_once_and_leave_no_file(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize('convert', [None, True, False])
+def test_write_preserves_string_metadata_in_memory(tmp_path, convert):
+    a = _adata()
+    a.var['kind'] = ['A', 'A', 'B']
+    a.raw = a.copy()
+    before = [frame.copy() for frame in (a.obs, a.var, a.raw.var)]
+    path = tmp_path / 'o.h5ad'
+    options = {} if convert is None else {'convert_strings_to_categoricals': convert}
+    sctidy_object(a, validate=False).write_h5ad(path, **options)
+    for frame, original in zip((a.obs, a.var, a.raw.var), before, strict=True):
+        pd.testing.assert_frame_equal(frame, original)
+    back = ad.read_h5ad(path)
+    assert isinstance(back.obs.sample_id.dtype, pd.CategoricalDtype) == (convert is True)
+
+
+def test_converted_metadata_must_not_merge_labels(tmp_path):
+    obj = _obj()
+    obj.obs['unit'] = np.array([1, '1', 2, '2'], dtype=object)
+    target = tmp_path / 'o.h5ad'
+    with pytest.raises(TypeError, match='unit.*collide'):
+        obj.write_h5ad(target)
+    assert not target.exists()
+    assert obj.obs.unit.nunique() == 4
+
+
 def test_failed_write_keeps_the_previous_file(tmp_path, monkeypatch):
     obj = _obj()
     target = tmp_path / 'o.h5ad'
@@ -176,6 +201,57 @@ def test_dict_refuses_to_overwrite_unless_asked(tmp_path):
         samples.write_h5ad(out)
     sctidy_dict(a=_obj(n=2)).write_h5ad(out, overwrite=True)
     assert st.read_h5ad_dict(out)['a'].n_obs == 2 and (out / 'keep.txt').read_text() == 'mine'
+
+
+def test_repeated_dict_overwrite_retires_only_generated_files(tmp_path):
+    out = tmp_path / 'samples'
+    sctidy_dict(a=_obj()).write_h5ad(out)
+    path = out / 'sctidy_dict.json'
+    manifest = json.loads(path.read_text())
+    (out / 'a.h5ad').rename(out / 'custom.h5ad')
+    manifest['files']['a'] = 'custom.h5ad'
+    path.write_text(json.dumps(manifest))
+    for n in (2, 3):
+        sctidy_dict(a=_obj(n=n)).write_h5ad(out, overwrite=True)
+        current = json.loads(path.read_text())['files']['a']
+        assert sorted(p.name for p in out.glob('*.h5ad')) == [current, 'custom.h5ad']
+        assert st.read_h5ad_dict(out)['a'].n_obs == n
+        assert ad.read_h5ad(out / 'custom.h5ad').n_obs == 4
+
+
+def test_dict_overwrite_keeps_backed_input_readable(tmp_path):
+    out = tmp_path / 'samples'
+    sctidy_dict(a=_obj()).write_h5ad(out)
+    a = ad.read_h5ad(out / 'a.h5ad', backed='r')
+    try:
+        sctidy_dict(a=a).write_h5ad(out, overwrite=True)
+        a.file.close()
+        assert a.filename == out / 'a.h5ad'
+        np.testing.assert_array_equal(a.X[:], st.read_h5ad_dict(out)['a'].adata.X)
+    finally:
+        a.file.close()
+
+
+@pytest.mark.parametrize('failure', ['second_file', 'manifest'])
+def test_failed_dict_overwrite_keeps_previous_batch(tmp_path, monkeypatch, failure):
+    out = tmp_path / 'samples'
+    sctidy_dict(a=_obj(n=3), b=_obj(n=4)).write_h5ad(out)
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    new = sctidy_dict(a=_obj(n=5), b=_obj(n=6))
+    if failure == 'second_file':
+        new['b'].obs['_index'] = 1
+    else:
+        replace = os.replace
+
+        def fail_manifest(src, dst):
+            if Path(dst) == out / 'sctidy_dict.json':
+                raise OSError('manifest failure')
+            return replace(src, dst)
+        monkeypatch.setattr(os, 'replace', fail_manifest)
+    with pytest.raises((ValueError, OSError), match='reserved|manifest failure'):
+        new.write_h5ad(out, overwrite=True)
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+    assert [obj.n_obs for obj in st.read_h5ad_dict(out).values()] == [3, 4]
 
 
 def test_dict_with_other_values_or_unwritable_objects_writes_nothing(tmp_path):

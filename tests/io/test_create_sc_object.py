@@ -74,6 +74,20 @@ class CreateScObjectTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'nonnegative'):
             create_sc_object(bad, obs_ids=['c'], feature_ids=['g'])
 
+    def test_duplicate_counts_are_summed_without_wraparound(self):
+        for dtype, value in [(np.uint8, 150), (np.int16, 20000), (np.float32, 2**24)]:
+            with self.subTest(dtype=dtype):
+                x = sparse.coo_matrix((np.array([value, value, 1], dtype=dtype),
+                                       ([0, 0, 0], [0, 0, 0])), shape=(1, 1))
+                a = create_sc_object(x, obs_ids=['c'], feature_ids=['g']).adata
+                for m in (a.X, a.layers['counts']):
+                    self.assertTrue(sparse.issparse(m))
+                    self.assertEqual(int(m[0, 0]), 2 * value + 1)
+                self.assertEqual(x.nnz, 3)
+        x = sparse.csr_matrix(([2**62] * 4, [0] * 4, [0, 4]), shape=(1, 1))
+        with self.assertRaisesRegex(ValueError, 'overflow'):
+            create_sc_object(x, obs_ids=['c'], feature_ids=['g'])
+
     def test_rejections_and_alias_identity(self):
         import sctidy.io.object_io as object_io
         self.assertFalse(hasattr(object_io, 'ReadScTidyObject') or hasattr(object_io, 'CreateScTidyObject'))

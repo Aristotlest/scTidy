@@ -55,6 +55,25 @@ def _toy(n_cells=60, seed=0):
     return a
 
 
+@pytest.mark.parametrize('layout', ['csr', 'csc'])
+def test_duplicate_entries_match_dense_module_and_cycle_scores(layout):
+    x = sparse.csr_matrix(([3., .5, 1., 2., 3., 4., 5.], [0, 0, 1, 2, 3, 4, 5], [0, 7]),
+                          shape=(1, 6)).asformat(layout)
+    original = x.data.copy()
+    a, dense = ad.AnnData(x), ad.AnnData(x.toarray())
+    options = dict(source='X', n_bins=2, n_ctrl=3, random_seed=1)
+    for score, extra in [(add_module_score, dict(features={'score': ['0']})),
+                         (score_cell_cycle, dict(s_genes=['0'], g2m_genes=['2']))]:
+        expected = score(dense, **extra, **options)
+        actual = score(a, **extra, **options)
+        pd.testing.assert_frame_equal(actual.obs, expected.obs)
+        key = score.__name__
+        controls = actual.uns['sctidy']['module_score'][key]['control_features']
+        for name, genes in expected.uns['sctidy']['module_score'][key]['control_features'].items():
+            np.testing.assert_array_equal(controls[name], genes)
+    np.testing.assert_array_equal(x.data, original)
+
+
 def test_cell_cycle_outputs_phase_rule_and_non_mutation():
     a = _toy()
     before = a.obs.copy()

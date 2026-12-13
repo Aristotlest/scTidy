@@ -216,7 +216,18 @@ def _clean_frame(frame, path, plan):
             frame_copy().isetitem(position, np.array([np.nan if na else float(v) for v, na in zip(raw, gone)]))
             plan.notes.append(f'{where}: object -> float (missing -> NaN)')
             continue
-        frame_copy().isetitem(position, pd.Categorical([None if na else _text(v) for v, na in zip(raw, gone)]))
+        labels = [None if na else _text(v) for v, na in zip(raw, gone)]
+        # Mixed object columns can contain distinct IDs such as 1 and "1".
+        if dtype == object:
+            seen = {}
+            for value, label in zip(raw, labels):
+                if label is None:
+                    continue
+                kind = _scalar_kind(value) or type(value)
+                if seen.setdefault(label, kind) != kind:
+                    plan.errors.append(f'{where}: values collide after conversion to str')
+                    break
+        frame_copy().isetitem(position, pd.Categorical(labels))
         plan.notes.append(f'{where}: {dtype} -> categorical of strings (missing kept)')
     return frame if out is None else out
 
@@ -344,18 +355,36 @@ def warn_conversions(plan, stacklevel=3):
 
 def write_atomic(adata, filename, plan, **kwargs):
     """Write ``adata`` to ``filename`` through a temporary file in the same directory."""
+    from copy import copy
     import os
     import secrets
     from pathlib import Path
+    import pandas as pd
+
+    convert = kwargs.setdefault('convert_strings_to_categoricals', False)
+
+    def write(path):
+        with plan.applied():
+            # AnnData converts string columns in place. Detach only the tables
+            # on a shallow owner so the expression matrices stay shared.
+            out = copy(adata)
+            if convert:
+                out._obs = pd.DataFrame(adata.obs, copy=False)
+                out._var = pd.DataFrame(adata.var, copy=False)
+                if adata.raw is not None:
+                    out._raw = copy(adata.raw)
+                    out._raw._var = pd.DataFrame(adata.raw.var, copy=False)
+            if adata.isbacked:
+                out.file = copy(adata.file)
+            out.write_h5ad(path, **kwargs)
+
     dest = Path(filename)
     if adata.isbacked:                  # the target may be the backing file: write in place
-        with plan.applied():
-            adata.write_h5ad(dest, **kwargs)
+        write(dest)
         return
     tmp = dest.with_name(f'.{dest.name}.{secrets.token_hex(6)}.tmp.h5ad')
     try:
-        with plan.applied():
-            adata.write_h5ad(tmp, **kwargs)
+        write(tmp)
         os.replace(tmp, dest)
     finally:
         if tmp.exists():
@@ -424,26 +453,58 @@ def write_dict(objects, directory, *, overwrite=False, **kwargs):
         raise TypeError('cannot write to h5ad; no h5ad form for: ' + '; '.join(errors)
                         + '. Nothing was written. Remove these entries (save figures with .save(...)), '
                           'or keep the whole dict with sctidy.save_session.')
-    target.mkdir(exist_ok=True)
     notes = H5adPlan()
-    for key, adata in adatas.items():
-        plan = plans[key]
-        if adata.is_view and plan.swaps:
-            adata = adata.copy()
-            plan = plan_h5ad(adata, label=f'[{key!r}]')
+    for plan in plans.values():
         notes.notes += plan.notes
-        write_atomic(adata, target / files[key], plan, **kwargs)
     warn_conversions(notes, stacklevel=4)
+    # Never replace a file referenced by the live manifest. Publish the whole
+    # batch by swapping the manifest only after every new file is complete.
+    retire = []
+    if (target / DICT_MANIFEST).exists():
+        import re
+        _, previous = read_dict_manifest(target)
+        # Retire only files named by this writer for the same key. Preserve
+        # custom filenames and any file still backing an input object.
+        backed = {a.filename.resolve() for a in adatas.values() if a.isbacked}
+        old_used = set()
+        for key, path in previous.items():
+            stem = _file_stem(key, old_used).removesuffix('.h5ad')
+            if (key in files and re.fullmatch(re.escape(stem) + r'(?:\.[0-9a-f]{16})?\.h5ad', path.name)
+                    and path.resolve() not in backed):
+                retire.append(path)
+    if existing:
+        batch = secrets.token_hex(8)
+        files = {key: f'{Path(name).stem}.{batch}.h5ad' for key, name in files.items()}
+        if any((target / name).exists() for name in files.values()):
+            raise FileExistsError('batch file already exists')
+    target.mkdir(exist_ok=True)
     manifest = {'format': DICT_FORMAT, 'format_version': DICT_FORMAT_VERSION,
                 'sctidy_version': __version__, 'type': type(objects).__name__,
                 'keys': list(files), 'files': files}
     tmp = target / f'.{DICT_MANIFEST}.{secrets.token_hex(6)}.tmp'
+    pending = []
     try:
         tmp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        for key, adata in adatas.items():
+            plan = plans[key]
+            if adata.is_view and plan.swaps:
+                adata = adata.copy()
+                plan = plan_h5ad(adata, label=f'[{key!r}]')
+            path = target / files[key]
+            pending.append(path)
+            write_atomic(adata, path, plan, **kwargs)
         os.replace(tmp, target / DICT_MANIFEST)
     finally:
+        # The temporary manifest disappears at commit, even on interruption.
         if tmp.exists():
             tmp.unlink()
+            for path in pending:
+                path.unlink(missing_ok=True)
+    for path in retire:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as exc:
+            warnings.warn(f'new batch saved, could not remove previous file: {exc}', stacklevel=3)
 
 
 def read_dict_manifest(directory):

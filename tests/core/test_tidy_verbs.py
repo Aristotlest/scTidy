@@ -711,6 +711,20 @@ def test_integer_categorical_with_missing_value_keeps_conditions_working(a):
     assert isinstance(obj.filter("sample == 's1'").adata.obs['cluster'].dtype, pd.CategoricalDtype)
 
 
+@pytest.mark.parametrize('inplace', [True, False])
+@pytest.mark.parametrize('array', [True, False])
+def test_set_group_order_preserves_matching_palette(obj, inplace, array):
+    colors = ['blue', 'red', 'black', 'green']
+    obj.uns['celltype_colors'] = np.array(colors) if array else colors.copy()
+    out = obj.set_group_order('celltype', ['NK', 'T', 'B'], inplace=inplace)
+    assert list(out.uns['celltype_colors']) == ['black', 'red', 'blue']
+    if not inplace:
+        assert list(obj.uns['celltype_colors']) == colors
+    with pytest.warns(UserWarning, match='become NA'):
+        out = out.set_group_order('celltype', ['B', 'NK'], drop_unlisted=True, inplace=inplace)
+    assert list(out.uns['celltype_colors']) == ['blue', 'black']
+
+
 def test_set_group_order_method_and_r_text_of_numbers(obj, a):
     result = obj.set_group_order('sample', ['s2', 's1'])
     assert list(result.adata.obs['sample'].cat.categories) == ['s2', 's1']

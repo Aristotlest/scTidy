@@ -138,7 +138,8 @@ class sctidy_dict(dict):
             Output directory; created if absent (its parent must exist).
         overwrite : default False
             Python bool. ``False`` raises ``FileExistsError`` when the manifest or any target file
-            already exists; ``True`` replaces them. Other files are never deleted.
+            already exists. ``True`` writes a new batch under unique names, then switches the
+            manifest and retires replaced sample files. Use ``read_h5ad_dict`` to read the batch.
         **kwargs
             Passed to ``AnnData.write_h5ad`` for every file (e.g. ``compression='gzip'``).
 
@@ -181,7 +182,7 @@ class sctidy_dict(dict):
             removed (``min.features``). ``None`` uses 200 for ``matrix='filtered'`` and 0 for
             ``'raw'``, which only accepts 0.
         gene_expression_name : default 'Gene Expression'
-            ``'10x_chromium'``: feature type kept when the matrix lists several types.
+            ``'10x_chromium'``: RNA feature type to keep. Required whenever types are declared.
         sample_column : default 'sample_id'
             Obs column receiving the sample ID (spatial objects always also have ``sample_id``).
         add_qc_metrics : default True

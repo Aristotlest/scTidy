@@ -2344,6 +2344,7 @@
       "_count_values_bad_and_max",
       "_count_source",
       "_counts",
+      "_validate_count_range",
       "_selected_csr_columns",
       "_selected_csr_dense",
       "_target",
@@ -4743,6 +4744,9 @@
       "_utils.tidy_table": [
         "_copy_metadata",
         "_duplicate_names"
+      ],
+      "core._adata_utils": [
+        "_validate_count_range"
       ],
       "core._api_utils": [
         "data_type_of"
