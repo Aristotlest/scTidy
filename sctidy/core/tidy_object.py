@@ -6832,7 +6832,7 @@ class sctidy_object:
 
     @single_threaded
     def summarize_composition(self, *, sample_column, groupby, samples=None, groups=None,
-                              denominator='all', missing='error', format='pandas'):
+                              denominator='all', missing='error'):
         """Sample x group composition table (counts and proportions).
 
         Method form of ``sctidy.stats.sample_analysis.summarize_composition`` applied to this object.
@@ -6856,8 +6856,6 @@ class sctidy_object:
         missing : default 'error'
             ``'error'`` rejects missing group labels; ``'drop'`` ignores missing group labels
             (cells stay in ``n_total``).
-        format : default 'pandas'
-            Output format; only ``'pandas'`` is accepted.
 
         Returns
         -------
@@ -6871,7 +6869,7 @@ class sctidy_object:
         from sctidy.stats.sample_analysis import summarize_composition
         return make_plot_data(summarize_composition(self, sample_column=sample_column,
             groupby=groupby, samples=samples, groups=groups, denominator=denominator,
-            missing=missing, format=format), 'summarize_composition')
+            missing=missing), 'summarize_composition')
 
     @single_threaded
     def run_samples_clustering(self, *, route=None, reduction='pca_harmony', dims=30,

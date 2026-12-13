@@ -260,6 +260,17 @@ class SingleCellTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'explicit source'):
             st.fetch_data(self.a, feature_ids=['g1'])
 
+    def test_fetch_wide_table_keeps_order_and_detaches_values(self):
+        x = np.arange(3 * 160, dtype=np.int32).reshape(3, 160)
+        a = ad.AnnData(x)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', pd.errors.PerformanceWarning)
+            table = st.fetch_data(a, feature_ids=a.var_names.tolist(), source='X')
+        self.assertEqual(list(table), ['obs_id'] + [f'gene:{i}' for i in range(160)])
+        np.testing.assert_array_equal(table.iloc[:, 1:].to_numpy(), x)
+        table.iloc[0, 1] = -1
+        self.assertEqual(a.X[0, 0], 0)
+
     def test_fetch_budget_rejects_before_read_or_densification(self):
         # Guard only forbidden operations; matrices and all normal paths remain real.
         with patch.object(sparse.csr_matrix, 'toarray', side_effect=AssertionError('densified')), \
@@ -280,7 +291,7 @@ class SingleCellTests(unittest.TestCase):
         self.a.obsm['scores'] = pd.DataFrame(
             {'T_cell': [0.8, 0.1, 0.7, 0.2], 'B_cell': [0.2, 0.9, 0.3, 0.8]},
             index=self.a.obs_names)
-        result = st.fetch_data(self.a, embeddings=['scores', 'X_umap'], format='pandas')
+        result = st.fetch_data(self.a, embeddings=['scores', 'X_umap'])
         self.assertEqual(list(result.columns),
                          ['obs_id', 'scores:T_cell', 'scores:B_cell', 'X_umap:1', 'X_umap:2'])
         np.testing.assert_equal(result['scores:T_cell'].to_numpy(), [0.8, 0.1, 0.7, 0.2])
@@ -373,7 +384,7 @@ class SingleCellTests(unittest.TestCase):
     def test_embedding_and_fetch_pandas_nested_independence(self):
         self.add_nested_metadata()
         for getter in [lambda: st.get_embedding(self.a, 'nested'),
-                       lambda: st.fetch_data(self.a, embeddings=['nested'], format='pandas')]:
+                       lambda: st.fetch_data(self.a, embeddings=['nested'])]:
             result = getter()
             column = result.columns[1]
             result.at[0, column]['tags'].append('result')
@@ -381,7 +392,7 @@ class SingleCellTests(unittest.TestCase):
             self.a.obsm['nested'].at['c2', 'payload']['tags'].append('source')
             self.assertNotIn('source', result.at[1, column]['tags'])
             self.a.obsm['nested'].at['c2', 'payload']['tags'].remove('source')
-        result = st.fetch_data(self.a, obs_columns=['payload'], format='pandas')
+        result = st.fetch_data(self.a, obs_columns=['payload'])
         result.at[0, 'obs:payload']['tags'].append('result')
         self.assertEqual(self.a.obs.at['c1', 'payload']['tags'], ['0'])
 
@@ -544,6 +555,7 @@ class SingleCellTests(unittest.TestCase):
 
     def test_getters_have_no_format_option(self):
         for action in [lambda: st.get_metadata(self.a, format='pandas'),
+                       lambda: st.fetch_data(self.a, format='pandas'),
                        lambda: st.get_features(self.a, format='pandas'),
                        lambda: st.get_embedding(self.a, 'X_umap', format='pandas')]:
             with self.assertRaises(TypeError):

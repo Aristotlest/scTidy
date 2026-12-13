@@ -4,7 +4,7 @@ import pandas as pd
 import statsmodels.api as sm
 from statsmodels.stats.multitest import multipletests
 
-from sctidy.stats.sample_analysis import summarize_composition
+from sctidy.stats.sample_analysis import _RESERVED, summarize_composition
 from sctidy._utils.checks import _column, _strings
 from sctidy.core.single_cell import _input_table, _ids
 from sctidy._utils.tidy_table import _metadata_columns as _columns
@@ -80,9 +80,7 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
     """
     frame = _input_table(samples).reset_index(drop=True)
     _columns(frame)
-    reserved = {'group', 'n_cells', 'n_total', 'n_labeled', 'n_missing',
-                'denominator_n', 'proportion', 'included', 'pseudobulk_id',
-                'coefficient', 'standard_error', 'ci_low', 'ci_high', 'p_value', 'fdr', 'status'}
+    reserved = _RESERVED | {'coefficient', 'standard_error', 'ci_low', 'ci_high', 'p_value', 'fdr', 'status'}
     if set(frame.columns) & reserved:
         raise ValueError('sample metadata collide with reserved output columns')
     _ids(_column(frame, 'sample_id'), 'sample_id')
@@ -168,8 +166,11 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
         raise ValueError('unit leverage: HC3 uncertainty undefined')
     rows = []
     mask = (frame[condition] == contrast).to_numpy()
-    for group in chosen:
-        p = support.loc[support.group == group].set_index('sample_id').loc[frame.sample_id, 'proportion'].to_numpy(dtype=float)
+    # Align once after exclusions, keeping the declared hypothesis order.
+    proportions = support.pivot(index='sample_id', columns='group', values='proportion')
+    aligned = proportions.loc[frame.sample_id, chosen].to_numpy(dtype=float)
+    n_units = frame[biological_unit].nunique()
+    for group, p in zip(chosen, aligned.T, strict=True):
         y = np.arcsin(np.sqrt(p))
         row = {'group': group, 'reference': reference, 'contrast': contrast,
                'mean_proportion_reference': float(p[~mask].mean()),
@@ -178,7 +179,7 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
                'coefficient': np.nan, 'standard_error': np.nan,
                'ci_low': np.nan, 'ci_high': np.nan, 'p_value': np.nan, 'fdr': np.nan,
                'status': 'ok', 'n_samples': len(frame),
-               'n_biological_units': frame[biological_unit].nunique(), 'residual_df': residual_df}
+               'n_biological_units': n_units, 'residual_df': residual_df}
         if np.ptp(y) == 0:
             row['status'] = 'constant_proportion'
         else:

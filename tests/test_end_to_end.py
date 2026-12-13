@@ -83,7 +83,7 @@ class EndToEndTests(unittest.TestCase):
         expression = get_expression(a, source='layer:lognorm', feature_ids=['g003'])
         self.assertEqual(expression.matrix.shape, (a.n_obs, 1))
         fetched = fetch_data(a, feature_ids=['g003'], source='layer:lognorm',
-                             obs_columns=['type'], embeddings=['X_umap'], format='pandas')
+                             obs_columns=['type'], embeddings=['X_umap'])
         self.assertEqual(fetched['obs_id'].tolist(), ids.tolist())
         summary = summarize_expression(a, source='layer:lognorm', features=['g000', 'g003'], groupby='cluster')
         self.assertEqual(summary.n_cells.sum(), 2 * a.n_obs)
@@ -117,7 +117,7 @@ class EndToEndTests(unittest.TestCase):
         # Include an explicitly empty sample to distinguish NA from valid zero.
         declared = pd.concat([samples, pd.DataFrame({'sample_id': ['empty'],
                               'condition': ['control'], 'donor': ['empty_donor']})], ignore_index=True)
-        comp = summarize_composition(a, sample_column='sample', groupby='cluster', samples=declared, format='pandas')
+        comp = summarize_composition(a, sample_column='sample', groupby='cluster', samples=declared)
         self.assertTrue(comp.loc[comp.sample_id == 'empty', 'proportion'].isna().all())
         self.assertTrue((comp.loc[(comp['group'] == 'unused') & (comp.sample_id != 'empty'), 'proportion'] == 0).all())
         pb = aggregate_pseudobulk(a, sample_column='sample', groupby='cluster', samples=declared, source='layer:counts')
@@ -168,7 +168,7 @@ class EndToEndTests(unittest.TestCase):
         try:
             enable_pipeline(shell)
             self.assertTrue(pipeline_enabled(shell))
-            execution = shell.run_cell("result = (a >>> map_annotations(groupby='cluster', mapping={'c0':'T','c1':'B','unused':'empty'}, column='type') >>> summarize_composition(sample_column='sample', groupby='type', format='pandas'))")
+            execution = shell.run_cell("result = (a >>> map_annotations(groupby='cluster', mapping={'c0':'T','c1':'B','unused':'empty'}, column='type') >>> summarize_composition(sample_column='sample', groupby='type'))")
             self.assertIsNone(execution.error_before_exec)
             self.assertIsNone(execution.error_in_exec)
             self.assertEqual(shell.user_ns['result'].n_cells.sum(), a.n_obs)

@@ -19,7 +19,7 @@ adata = ad.AnnData(np.zeros((len(obs), 1)), obs=obs,
                    var=pd.DataFrame(index=['placeholder']))
 summary = summarize_composition(
     adata, sample_column='sample', groupby='cell_type', groups=['T'],
-    denominator='all', format='pandas',
+    denominator='all',
 )
 summary
 plot = plot_composition(

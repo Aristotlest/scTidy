@@ -15,6 +15,23 @@ print(obj.methods_text())   # same text as methods_text(obj)
 session_history()          # every recorded top-level call of this Python process
 ```
 
+## Checking a manuscript draft
+
+Use the final object's history to check the order and frequency of calls.
+Methods prose groups identical scTidy sentences at their first occurrence.
+Native edits can recur. A sentence count therefore cannot establish the
+number of samples or biological replicates.
+
+```python
+steps = obj.get_history()
+print(steps[["step", "function", "params", "versions"]].to_string(index=False))
+print(steps["function"].value_counts(sort=False))
+print(obj.methods_text())
+```
+
+Check the sample design separately and review any untracked edits before
+using the draft. A session log can include calls on unrelated objects.
+
 ## What is recorded
 
 - Every public entry point decorated with `sctidy.core._threads.single_threaded`

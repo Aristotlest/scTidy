@@ -13,6 +13,7 @@ Index of the pages in `docs/`. Every public function, its parameters and its ret
 - [Function reference](FUNCTIONS.md)
 - [Tidy verbs on sctidy_object](TIDY_VERBS.md)
 - [Analysis history and Methods text](ANALYSIS_HISTORY.md)
+- [Sample workflow capabilities, checks and benchmarks](CAPABILITY_EVIDENCE.md)
 - [Dependencies and tested environment](DEPENDENCIES.md)
 - [Validation against reference implementations](VALIDATION.md)
 

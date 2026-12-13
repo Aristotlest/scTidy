@@ -55,6 +55,36 @@ def _pipeline():
     return sctidy_object(unregistered_step(obj.adata, alpha=0.25))
 
 
+def test_repeated_steps_keep_first_order_and_distinct_parameters():
+    steps = [{'function': 'custom_step', 'params': {'alpha': i}} for i in (3, 1, 2)]
+    cited = {'function': 'run_scdblfinder'}
+    expected = registry.compose([steps[0], cited, *steps[1:]])
+    assert expected.count('custom_step') == 3
+    assert registry.compose([steps[0], cited, *steps, cited] * 100) == expected
+
+
+def test_sample_history_distinguishes_counts_from_design_and_inference():
+    from sctidy.stats.sample_analysis import aggregate_pseudobulk, summarize_composition
+    a = _adata()
+    a.obs['library'] = ['one', 'two'] * 5
+    a.obs['kind'] = 'T'
+    summarize_composition(a, sample_column='library', groupby='kind', denominator='labeled')
+    pb = aggregate_pseudobulk(a, sample_column='library', groupby='kind', source='layer:counts')
+    text = methods_text(pb)
+    assert 'Counts were summed by sample and group' in text
+    assert 'biological unit' not in text and 'min_cells=1' in text
+    assert "sample_column='library'" in text and "missing='error'" in text
+    log = methods_text(session=True)
+    assert 'Cell proportions' in log and "denominator='labeled'" in log
+    design = registry.compose([{'function': 'build_pseudobulk_design',
+                                'params': {'biological_unit': 'subject'}}])
+    assert 'design matrix' in design and "biological_unit='subject'" in design
+    assert 'Counts were' not in design and 'tested' not in design
+    da = registry.compose([{'function': 'run_sample_differential_abundance',
+                            'defaults': {'denominator': 'all', 'alpha': 0.05}}])
+    assert 'HC3' in da and "denominator='all'" in da and 'alpha=0.05' in da
+
+
 def test_deterministic_and_versioned():
     import scanpy
     first, second = _pipeline(), _pipeline()

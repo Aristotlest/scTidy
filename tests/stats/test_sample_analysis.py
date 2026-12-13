@@ -44,7 +44,7 @@ def sample_table():
 class CompositionTests(unittest.TestCase):
     def result(self, a=None, **kwargs):
         return composition(fixture() if a is None else a, sample_column='sample', groupby='kind',
-                           missing='drop', format=kwargs.pop('format', 'pandas'), **kwargs)
+                           missing='drop', **kwargs)
 
     def test_complete_support_and_order(self):
         r = self.result()
@@ -133,8 +133,8 @@ class CompositionTests(unittest.TestCase):
         r = composition(fixture(), sample_column='sample', groupby='kind', missing='drop')
         self.assertIsInstance(r, pd.DataFrame)
         self.assertEqual(list(r.group.cat.categories), ['B', 'A', 'unused'])
-        with self.assertRaisesRegex(ValueError, "format must be 'pandas'"):
-            composition(fixture(), sample_column='sample', groupby='kind', missing='drop', format='tibble')
+        with self.assertRaisesRegex(TypeError, 'format'):
+            self.result(format='pandas')
 
     def test_axis_validation_and_bad_options(self):
         for axis in ['obs_names', 'var_names']:
@@ -142,9 +142,8 @@ class CompositionTests(unittest.TestCase):
             setattr(a, axis, ['dup'] * len(getattr(a, axis)))
             with self.assertRaises(ValueError):
                 self.result(a)
-        for kw in [{'denominator': 'selected'}, {'format': 'csv'}]:
-            with self.assertRaises(ValueError):
-                self.result(**kw)
+        with self.assertRaises(ValueError):
+            self.result(denominator='selected')
         with self.assertRaises(ValueError):
             composition(fixture(), sample_column='sample', groupby='kind', missing='ignore')
 
@@ -331,6 +330,20 @@ class PseudobulkTests(unittest.TestCase):
         pb = self.pb(a)
         self.assertTrue(pb.obs_names.is_unique)
         self.assertEqual(pb.n_obs, 2)
+
+    def test_duplicate_csr_entries_read_only_and_selected_support(self):
+        a = fixture()
+        matrix = sparse.csr_matrix((np.array([1, 3, 2, 7, 11, 13, 17], dtype=np.int64),
+                                    [1, 0, 1, 1, 0, 0, 1], [0, 3, 4, 5, 6, 7]), shape=a.shape)
+        a.layers['counts'] = matrix
+        original = matrix.copy()
+        for arr in (matrix.data, matrix.indices, matrix.indptr):
+            arr.flags.writeable = False
+        pb = self.pb(a, groups=['unused', 'B'])
+        np.testing.assert_array_equal(pb.X.toarray(), original.toarray()[a.obs.kind == 'B'])
+        self.assertFalse(np.shares_memory(matrix.data, pb.X.data))
+        for attr in ('data', 'indices', 'indptr'):
+            np.testing.assert_array_equal(getattr(matrix, attr), getattr(original, attr))
 
     def test_output_isolation(self):
         a, s = fixture(), sample_table()

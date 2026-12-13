@@ -57,8 +57,6 @@ out <- list(
   coalesce_text = with(d, coalesce(label, sample)),
   coalesce_number = with(d, coalesce(score, 0)),
   str_c = with(d, str_c(sample, label, sep = "_")),
-  replace_values = with(d, replace_values(label, "a" ~ "A", "b" ~ "B")),
-  recode_values = with(d, recode_values(label, "a" ~ "A", "b" ~ "B")),
   slice_max = slice_max(d, score, n = 1, with_ties = FALSE, by = donor)$id,
   slice_min2 = slice_min(d, score, n = 2, with_ties = FALSE)$id,
   slice_head = slice_head(d, n = 1, by = sample)$id,
@@ -73,6 +71,10 @@ out <- list(
   mutate_by_n = by_donor$n,
   mutate_by_mean = by_donor$m,
   summarise_by = emit(summarise(d, n = n(), total = sum(score, na.rm = TRUE), .by = sample)))
+if ("replace_values" %in% getNamespaceExports("dplyr"))
+  out$replace_values <- with(d, replace_values(label, "a" ~ "A", "b" ~ "B"))
+if ("recode_values" %in% getNamespaceExports("dplyr"))
+  out$recode_values <- with(d, recode_values(label, "a" ~ "A", "b" ~ "B"))
 cat(jsonlite::toJSON(out, dataframe = "columns", na = "null", digits = NA))
 '''
 
@@ -112,6 +114,8 @@ def _mutated_column(**value):
     ('recode_values', lambda: tv.recode(tv.col.label, {'a': 'A', 'b': 'B'}, unmatched='na')),
 ])
 def test_value_functions_match_dplyr(r_oracle, key, value):
+    if key in ('replace_values', 'recode_values') and key not in r_oracle:
+        pytest.skip(f'installed dplyr does not export {key}')
     assert _values(_mutated_column(v=value())) == r_oracle[key]
 
 
@@ -278,6 +282,20 @@ def test_filter_drop_levels_frame():
 # --------------------------------------------------------------------------- #
 # join contracts
 # --------------------------------------------------------------------------- #
+def test_composite_join_preserves_order_and_never_matches_partial_keys():
+    left = pd.DataFrame({'sample': ['b', None, 'a', 'b', 'a'],
+                         'kind': pd.Categorical(['T', 'T', None, 'T', 'B'])},
+                        index=['c2', 'c5', 'c1', 'c4', 'c3'])
+    right = pd.DataFrame({'library': ['a', 'a', None, 'b', 'b'],
+                          'kind': ['B', None, 'T', 'T', 'B'], 'score': [2, 3, 4, 5, 6]})
+    by = {'sample': 'library', 'kind': 'kind'}
+    joined = tv.join(left, right, by=by, how='left')
+    assert joined.index.equals(left.index)
+    np.testing.assert_allclose(joined.score, [5, np.nan, np.nan, 5, 2])
+    pd.testing.assert_frame_equal(tv.join(left, right, by=by, how='anti'), left.iloc[[1, 2]])
+    assert tv.join(left.iloc[:0], right.iloc[:0], by=by, how='inner').empty
+
+
 def test_join_keys_relationship_and_collisions():
     d = frame()
     left = tv.join(d, sites(), by='label')

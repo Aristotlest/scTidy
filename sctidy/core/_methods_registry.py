@@ -244,7 +244,13 @@ TEMPLATES = {
     'gsva': ('Gene-set variation analysis scores were computed with the GSEApy GSVA implementation',
              ('gseapy',), ()),
     'ora': ('Gene-set over-representation was tested with a one-sided hypergeometric test', (), ()),
-    'pseudobulk': ('Counts were aggregated per biological unit into pseudobulk profiles', (), ()),
+    'composition': ('Cell proportions were summarised by sample and group', (), ()),
+    'pseudobulk': ('Counts were summed by sample and group into pseudobulk profiles', (), ()),
+    'pseudobulk_design': ('A sample-level design matrix was constructed for pseudobulk analysis',
+                          (), ()),
+    'sample_da': ('Sample-level differential abundance was assessed by ordinary least squares '
+                  'on arcsine square-root transformed proportions with HC3 standard errors',
+                  ('statsmodels',), ()),
     'pseudobulk_de': ('Pseudobulk differential expression between conditions was tested with a '
                       'native port of DESeq2 1.54.0 (poscounts size factors, parametric dispersion '
                       'trend with DESeq2\'s automatic locfit 1.5-9.12 local-trend substitution '
@@ -372,7 +378,10 @@ _MEMBERS = {
     'fgsea': ('fgsea_multilevel', 'run_fgsea_gsea'),
     'gsva': ('run_gsva',),
     'ora': ('run_overrepresentation_analysis', 'enrich_gene_sets'),
-    'pseudobulk': ('aggregate_pseudobulk', 'build_pseudobulk_design'),
+    'composition': ('summarize_composition',),
+    'pseudobulk': ('aggregate_pseudobulk',),
+    'pseudobulk_design': ('build_pseudobulk_design',),
+    'sample_da': ('run_sample_differential_abundance',),
     'pseudobulk_de': ('run_pseudobulk_de', 'run_pseudobulk_design_de'),
     'limma': ('run_bulk_limma',),
     'limma_expression': ('run_bulk_limma_expression', 'run_bulk_limma_design'),
@@ -482,7 +491,11 @@ KEY_PARAMETERS = {
               'random_seed', 'enrichit_seed'),
     'gsva': ('kcdf', 'min_gene_set_size', 'max_gene_set_size'),
     'ora': ('pathway_database', 'log2_fc_cutoff', 'adjusted_p_value_cutoff', 'min_gene_set_size', 'max_gene_set_size'),
-    'pseudobulk': ('min_cells',),
+    'composition': ('sample_column', 'groupby', 'denominator', 'missing'),
+    'pseudobulk': ('sample_column', 'groupby', 'min_cells', 'missing'),
+    'pseudobulk_design': ('condition', 'biological_unit', 'design_mode'),
+    'sample_da': ('sample_column', 'groupby', 'condition', 'biological_unit', 'reference',
+                  'contrast', 'pair_column', 'denominator', 'missing', 'alpha'),
     'pseudobulk_de': ('method', 'design_mode', 'min_count', 'min_samples', 'alpha'),
     'limma': ('filter_method', 'tmm_method', 'log2_fc_cutoff', 'p_value_cutoff'),
     'limma_expression': ('log_transform', 'log2_fc_cutoff', 'p_value_cutoff'),
@@ -828,7 +841,12 @@ def compose(entries):
     ``call`` (optional) is the name to describe, e.g. the module function a
     facade delegates to; ``function`` is the recorded name.
     """
-    cited, paragraphs = [], []
+    cited, paragraphs = {}, []
+    seen = set()
+
+    def citation_suffix(references):
+        marks = [str(cited.setdefault(ref, len(cited) + 1)) for ref in references]
+        return f' [{", ".join(marks)}]' if marks else ''
     sctidy_versions = sorted({str(e['versions'].get('sctidy')) for e in entries
                               if isinstance(e.get('versions'), dict) and e['versions'].get('sctidy')})
     anndata_versions = sorted({str(e['versions'].get('anndata')) for e in entries
@@ -857,14 +875,13 @@ def compose(entries):
             else:
                 sentence, references = _native.native_sentence(entry)
                 sentences = [sentence + '.']
-            marks = []
-            for reference in references:
-                if reference not in cited:
-                    cited.append(reference)
-                marks.append(str(cited.index(reference) + 1))
-            if marks:
-                sentences[-1] = sentences[-1][:-1] + f' [{", ".join(marks)}].'
-            paragraphs.append(' '.join(sentences))
+            suffix = citation_suffix(references)
+            if suffix:
+                sentences[-1] = sentences[-1][:-1] + suffix + '.'
+            # Keep every native edit, even when two edits have identical prose.
+            paragraph = ' '.join(sentences)
+            paragraphs.append(paragraph)
+            seen.add(paragraph)
             continue
         params = entry.get('params') if isinstance(entry.get('params'), dict) else {}
         defaults = entry.get('defaults') if isinstance(entry.get('defaults'), dict) else {}
@@ -914,15 +931,10 @@ def compose(entries):
         elif not explicit:
             sentence += ' with default parameters'
         # otherwise only storage/IO parameters were passed: no parameter clause
-        marks = []
-        for reference in references:
-            if reference not in cited:
-                cited.append(reference)
-            marks.append(str(cited.index(reference) + 1))
-        if marks:
-            sentence += f' [{", ".join(marks)}]'
-        if sentence + '.' not in paragraphs:  # one sentence per identical step (e.g. per sample)
-            paragraphs.append(sentence + '.')
+        paragraph = sentence + citation_suffix(references) + '.'
+        if paragraph not in seen:
+            seen.add(paragraph)
+            paragraphs.append(paragraph)
     lines = ['\n\n'.join(paragraphs), '', 'References', '']
     if cited:
         lines.extend(f'[{i}] {REFERENCES[r][0]}.' for i, r in enumerate(cited, 1))

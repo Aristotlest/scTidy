@@ -92,6 +92,17 @@ class AbundanceTests(unittest.TestCase):
         pd.testing.assert_frame_equal(s, before)
         pd.testing.assert_frame_equal(a.obs, obs)
 
+    def test_requested_order_with_shuffled_categorical_ids_and_exclusion(self):
+        a, samples = fixture()
+        expected = self.call(a, samples, groups=['unused', 'B', 'T'])
+        samples.loc[len(samples)] = ['empty', 'B', 'extra', 'x', 25]
+        samples = samples.sample(frac=1, random_state=11)
+        samples['sample_id'] = pd.Categorical(samples.sample_id)
+        actual = self.call(a, samples, groups=['unused', 'B', 'T'])
+        pd.testing.assert_frame_equal(actual, expected)
+        self.assertEqual(actual.attrs['analysis']['declared_family'], ['unused', 'B', 'T'])
+        self.assertEqual(actual.attrs['analysis']['excluded_samples'][0]['sample_id'], 'empty')
+
     def test_empty_exclusion_and_missing_labels(self):
         a, s = fixture()
         empty = pd.DataFrame([{'sample_id': 'empty', 'condition': 'A', 'donor': 'empty', 'batch': 'x', 'age': 30}])

@@ -2388,7 +2388,7 @@ clustered = integrated.run_samples_clustering(reduction='pca_harmony', dims=30)
 ##### `sctidy_object.summarize_composition`
 
 ```python
-sctidy_object.summarize_composition(*, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error', format='pandas')
+sctidy_object.summarize_composition(*, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error')
 ```
 
 Sample x group composition table of this object, drawn with `.plot_composition()`.
@@ -8856,7 +8856,7 @@ expression = get_expression(adata, source='layer:lognorm', feature_ids=['CD3E', 
 #### `fetch_data`
 
 ```python
-fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, format='pandas')
+fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)
 ```
 
 Combines explicitly requested metadata, expression and embedding columns into one cell-level table. Nothing is included unless requested.
@@ -8869,7 +8869,6 @@ Combines explicitly requested metadata, expression and embedding columns into on
 | `source` | `None` | Expression source for `feature_ids` (`'X'`, `'layer:<key>'` or `'raw'`). |
 | `embeddings` | `None` | Unique obsm keys whose columns are added. |
 | `max_values` | `1000000` | Nonnegative integer; raises if `n_obs * len(feature_ids)` exceeds it, before densification. |
-| `format` | `'pandas'` | Only `'pandas'` is accepted. |
 
 **Returns:** `pandas.DataFrame` with `obs_id` followed by the requested columns.
 
@@ -15746,7 +15745,7 @@ Descriptive sample-level summaries and pseudobulk inputs: per-sample group compo
 #### `summarize_composition`
 
 ```python
-summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error', format='pandas')
+summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error')
 ```
 
 Returns a complete sample x selected-group table of cell counts and proportions. Selecting groups never changes denominators; empty samples get NaN proportions and absent groups in measured samples get zero. Read-only.
@@ -15760,7 +15759,6 @@ Returns a complete sample x selected-group table of cell counts and proportions.
 | `groups` | `None` | Optional list of observed (or declared categorical) groups to report; `None` reports all. |
 | `denominator` | `'all'` | `'all'` divides by all cells of the sample; `'labeled'` divides by cells with a nonmissing group label. |
 | `missing` | `'error'` | `'error'` rejects missing group labels; `'drop'` ignores missing group labels (cells stay in `n_total`). |
-| `format` | `'pandas'` | Output format; only `'pandas'` is accepted. |
 
 **Returns:** DataFrame with one row per sample x group: sample columns (`sample_id` plus any covariates), `group`, `n_cells`, `n_total`, `n_labeled`, `n_missing`, `denominator_n`, `proportion`. For a user call it is a `sctidy_plot_dict` or `sctidy_plot_table` (see `sctidy.core.plot_data`) drawn with `.plot_composition()`.
 

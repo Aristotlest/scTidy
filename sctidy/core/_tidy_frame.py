@@ -775,6 +775,21 @@ def _expanded_groups(stacked, cats, categorical):
     return np.asarray(keys, dtype=np.int64).reshape(-1, width), inverse
 
 
+def _group_indices(codes):
+    """First row per key and row-to-key indices in lexicographic key order."""
+    # Stable sorting keeps the first representative. Compare one column at a
+    # time so temporary storage is linear in rows even for wide composite keys.
+    order = np.lexsort(codes[::-1])
+    starts = np.zeros(len(order), dtype=bool)
+    starts[:1] = True
+    for code in codes:
+        values = code[order]
+        starts[1:] |= values[1:] != values[:-1]
+    inverse = np.empty_like(order)
+    inverse[order] = np.cumsum(starts) - 1
+    return order[starts], inverse
+
+
 def _groups(frame, columns, drop_unused):
     """Return (keys table, row -> group inverse, group sizes, code matrix)."""
     n = len(frame)
@@ -787,12 +802,11 @@ def _groups(frame, columns, drop_unused):
         code = np.asarray(cat.codes, dtype=np.int64)
         codes.append(np.where(code < 0, len(cat.categories), code))   # NA sorts last
         cats.append(cat)
-    stacked = np.stack(codes, axis=1)
     if drop_unused:
-        keys, inverse = np.unique(stacked, axis=0, return_inverse=True)
-        inverse = np.asarray(inverse).reshape(-1)
+        first, inverse = _group_indices(codes)
+        keys = np.column_stack([code[first] for code in codes])
     else:
-        keys, inverse = _expanded_groups(stacked, cats, [
+        keys, inverse = _expanded_groups(np.stack(codes, axis=1), cats, [
             isinstance(frame[name].dtype, pd.CategoricalDtype) for name in columns])
     sizes = np.bincount(inverse, minlength=len(keys))
     table = pd.concat([_key_column(frame[name], cat, keys[:, j])
@@ -804,16 +818,24 @@ def _group_columns(frame, columns):
     return _resolve(frame.columns, columns, 'grouping column')
 
 
+def _first_groups(frame, columns):
+    """First position and dense row codes in order of group appearance."""
+    if not columns:
+        return np.arange(min(len(frame), 1)), np.zeros(len(frame), dtype=np.intp)
+    first, inverse = _group_indices([_categorical(frame[c]).codes for c in columns])
+    appearance = np.argsort(first)
+    rank = np.empty_like(appearance)
+    rank[appearance] = np.arange(len(first))
+    return first[appearance], rank[inverse]
+
+
 def _group_rows(frame, columns):
     """Row positions of each observed group, groups in order of first appearance."""
-    _, inverse, _, _ = _groups(frame, columns, True)
-    if not len(inverse):
+    first, codes = _first_groups(frame, columns)
+    if not len(first):
         return []
-    _, first = np.unique(inverse, return_index=True)
-    order = np.argsort(inverse, kind='stable')
-    ends = np.cumsum(np.bincount(inverse))
-    groups = np.split(order, ends[:-1])
-    return [groups[g] for g in np.argsort(first, kind='stable')]
+    order = np.argsort(codes, kind='stable')
+    return np.split(order, np.cumsum(np.bincount(codes))[:-1])
 
 
 def _count(frame, columns, prop, sort, name, drop_unused):
@@ -827,15 +849,15 @@ def _count(frame, columns, prop, sort, name, drop_unused):
         raise ValueError(f'count column name {name!r} collides with a grouping column; pass name=')
     if prop and ('prop' in columns or name == 'prop'):
         raise ValueError("'prop' collides with a grouping/count column")
-    table, _, sizes, keys = _groups(frame, columns, drop_unused)
-    result = table.copy()
-    result[name] = sizes.astype(np.int64)
+    result, _, sizes, keys = _groups(frame, columns, drop_unused)
+    result[name] = sizes.astype(np.int64, copy=False)
     if prop:
         if keys.shape[1] <= 1:
             denominator = np.full(len(sizes), sizes.sum(), dtype=float)
         else:
-            _, parent = np.unique(keys[:, :-1], axis=0, return_inverse=True)
-            parent = np.asarray(parent).reshape(-1)
+            # Both observed and expanded keys are contiguous within a parent.
+            parent = np.zeros(len(keys), dtype=np.intp)
+            parent[1:] = np.cumsum(np.any(keys[1:, :-1] != keys[:-1, :-1], axis=1))
             denominator = np.bincount(parent, weights=sizes)[parent]
         with np.errstate(invalid='ignore', divide='ignore'):
             result['prop'] = sizes / denominator
@@ -1465,7 +1487,7 @@ def _join_keys(by, x, y):
 
 def _key_codes(x, y, pairs):
     """Joint integer key per row of x and y; -1 where any key part is missing."""
-    xs, ys = [], []
+    parts = []
     for left, right in pairs:
         a, b = x[left], y[right]
         kind_a, kind_b = _kind(a), _kind(b)
@@ -1475,14 +1497,13 @@ def _key_codes(x, y, pairs):
         values = pd.concat([pd.Series(a.astype(object).array), pd.Series(b.astype(object).array)],
                            ignore_index=True)
         codes, _ = pd.factorize(values, use_na_sentinel=True)
-        xs.append(codes[:len(x)])
-        ys.append(codes[len(x):])
-    xs, ys = np.stack(xs, axis=1), np.stack(ys, axis=1)
-    both = np.concatenate([xs, ys])
-    missing = (both < 0).any(axis=1)
-    _, joint = np.unique(both, axis=0, return_inverse=True)
-    joint = np.asarray(joint).reshape(-1).astype(np.int64)
-    joint[missing] = -1
+        parts.append(codes)
+    if len(parts) == 1:
+        joint = parts[0]
+    else:
+        _, joint = _group_indices(parts)
+        for codes in parts:
+            joint[codes < 0] = -1
     return joint[:len(x)], joint[len(x):]
 
 
@@ -1774,29 +1795,23 @@ def _pivot_wider(frame, names_from, values_from, id_columns, values_fill, names_
     else:
         fills = {v: values_fill for v in values}
     n = len(frame)
-    codes = np.column_stack([_order_codes(frame[c]) for c in names]) if n else np.empty((0, len(names)), int)
-    combos, combo_of_row = np.unique(codes, axis=0, return_inverse=True)
-    combo_of_row = np.asarray(combo_of_row).reshape(-1)
-    first = np.array([np.flatnonzero(combo_of_row == j)[0] for j in range(len(combos))], dtype=np.intp)
+    first, combo_of_row = _group_indices([_order_codes(frame[c]) for c in names])
     labels = [names_sep.join(str(frame[c].iloc[row]) for c in names) for row in first]
-    groups = _group_rows(frame, ids) if ids else ([np.arange(n)] if n else [])
-    group_of_row = np.empty(n, dtype=np.intp)
-    for g, rows in enumerate(groups):
-        group_of_row[rows] = g
-    n_groups, n_combos = len(groups), len(combos)
+    starts, group_of_row = _first_groups(frame, ids)
+    n_groups, n_combos = len(starts), len(first)
     cell = group_of_row * n_combos + combo_of_row
-    counts = np.bincount(cell, minlength=n_groups * n_combos)
-    if (counts > 1).any():
+    take = np.full(n_groups * n_combos, -1, dtype=np.intp)
+    take[cell] = np.arange(n)
+    if np.count_nonzero(take >= 0) != n:
+        counts = np.bincount(cell)
         bad = np.flatnonzero(counts > 1)[:5]
-        shown = [(tuple(frame[ids].iloc[groups[b // n_combos][0]]) if ids else (), labels[b % n_combos])
+        shown = [(tuple(frame[ids].iloc[starts[b // n_combos]]) if ids else (), labels[b % n_combos])
                  for b in bad]
         raise ValueError(f'pivot_wider(): several rows share an id/name combination, e.g. {shown}; '
                          'add id columns or summarise first (summarise(..., by=[...]))')
-    take = np.full(n_groups * n_combos, -1, dtype=np.intp)
-    take[cell] = np.arange(n)
     take = take.reshape(n_groups, n_combos)
     data = {}
-    starts = np.array([rows[0] for rows in groups], dtype=np.intp)
+    has_missing = take.size > n
     for column in ids:
         data[column] = frame[column].iloc[starts].array
     for v in values:
@@ -1804,7 +1819,7 @@ def _pivot_wider(frame, names_from, values_from, id_columns, values_fill, names_
         fill = fills[v]
         if fill is not None:
             _common_kind([(f'values_from {v!r}', source), ('values_fill', fill)], 'pivot_wider()')
-        if (take == -1).any():
+        if has_missing:
             source = _nullable(source)
         for j, label in enumerate(labels):
             name = label if len(values) == 1 else f'{v}{names_sep}{label}'

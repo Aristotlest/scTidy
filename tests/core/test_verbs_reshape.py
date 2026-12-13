@@ -172,6 +172,17 @@ def test_pivot_longer_names_selectors_and_errors():
         tv.pivot_longer(e, 'CD3')
 
 
+def test_wider_preserves_first_id_with_missing_values_and_multiple_names():
+    frame = pd.DataFrame({'id': ['b', None, 'a', 'b', None],
+                          'key': pd.Categorical(['Z', 'A', 'Z', 'A', 'Z'], categories=['A', 'Z']),
+                          'part': [2, 1, 2, 1, 2], 'n': [4, 7, 2, 8, 3]})
+    result = tv.pivot_wider(frame, ['key', 'part'], 'n', values_fill=0)
+    expected = pd.DataFrame({'id': ['b', None, 'a'], 'A_1': [8, 7, 0], 'Z_2': [4, 3, 2]})
+    pd.testing.assert_frame_equal(result, expected)
+    empty = tv.pivot_wider(frame.iloc[:0], ['key', 'part'], 'n')
+    assert empty.empty and list(empty) == ['id']
+
+
 def test_pivot_wider_order_fill_and_errors():
     c = counts().assign(cl=pd.Categorical(counts().cl, categories=['c', 'b', 'a', 'unused']))
     wide = tv.pivot_wider(c, 'cl', 'n', id_columns='sample', values_fill=0)

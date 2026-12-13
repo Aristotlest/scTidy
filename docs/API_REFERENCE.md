@@ -701,7 +701,7 @@ bool; only checks the identity of known direct hooks.
 ### `sample_analysis`
 
 ```python
-summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error', format='pandas')
+summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error')
 ```
 
 pandas.DataFrame; read-only, complete samples × groups.
@@ -761,7 +761,7 @@ get_expression(adata, *, source, obs_ids=None, feature_ids=None, order='original
 Expression; matrix/obs_ids/feature_ids; can stay sparse; an independent matrix copy by default; copy=False does not guarantee zero copy.
 
 ```python
-fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, format='pandas')
+fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)
 ```
 
 Independent pandas.DataFrame with explicit IDs; read-only.
@@ -909,7 +909,7 @@ Only `_metadata_columns` (column-name validation) and `_copy_metadata` (deep cop
 | `get_features(adata, *, columns=None)` | `feature_id` + var columns; symbols may repeat and are not used for matrix indexing |
 | `get_embedding(adata, key)` | Explicit obsm key; supports a 2-D ndarray or an aligned pandas DataFrame; array coordinates are named from `key:1`, a DataFrame keeps its column names |
 | `get_expression(adata, *, source, obs_ids=None, feature_ids=None, order='original', copy=True)` | Returns `Expression(matrix, obs_ids, feature_ids)`, not AnnData; source is required: `'X'` / `'layer:<key>'` / `'raw'`. raw uses its own var_names; an independent copy by default, without densifying; `copy=False` does not promise zero copy |
-| `fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, format='pandas')` | A combined wide table with `obs_id`, `obs:<name>`, `gene:<id>`; ndarray coordinates start at `<obsm key>:1`, DataFrames give `<obsm key>:<original field name>`; obs_columns=None extracts no metadata. Small amounts of expression need an explicit source; cells × selected genes over the budget are rejected before reading/densifying the matrix; without expression no source is needed. embeddings is a sequence of keys; e.g. `scores:T_cell` / `scores:B_cell` keep the field meaning; any collision of final names raises an error rather than overwriting |
+| `fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)` | A combined wide table with `obs_id`, `obs:<name>`, `gene:<id>`; ndarray coordinates start at `<obsm key>:1`, DataFrames give `<obsm key>:<original field name>`; obs_columns=None extracts no metadata. Small amounts of expression need an explicit source; cells × selected genes over the budget are rejected before reading/densifying the matrix; without expression no source is needed. embeddings is a sequence of keys; e.g. `scores:T_cell` / `scores:B_cell` keep the field meaning; any collision of final names raises an error rather than overwriting |
 | `subset(adata, *, obs_ids=None, feature_ids=None)` | An independent AnnData in the original axis order; keeps full metadata/categorical levels; native layers/obsm/obsp/varm are sliced in sync; the raw gene axis is not filtered with var. Warns that inherited representations, induced graphs and old results in uns need to be re-evaluated; it does **not** delete or recompute them automatically |
 | `set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)` | Aligned by ID, commits obs in one step; columns=None writes all non-ID input columns. By default all IDs must be covered and existing columns may not be overwritten; partial writes need allow_partial; unselected cells are untouched, and new columns are NA at unselected positions; NA is really written; all columns are validated before commit |
 | `map_annotations(adata, *, groupby, mapping, column, overwrite=False, unmapped='error', inplace=False)` | Explicit cluster → annotation; missing/unmapped is an error by default, `'na'` writes NA, `'keep'` keeps the group value (missing stays NA); it does not keep an old target annotation. A missing mapping key is rejected |
@@ -919,7 +919,7 @@ Only `_metadata_columns` (column-name validation) and `_copy_metadata` (deep cop
 
 ```python
 # Assume adata.obsm['scores'] is a DataFrame aligned to obs_names with columns T_cell/B_cell
-scores = fetch_data(adata, embeddings=['scores', 'X_umap'], format='pandas')
+scores = fetch_data(adata, embeddings=['scores', 'X_umap'])
 # obs_id, scores:T_cell, scores:B_cell, X_umap:1, X_umap:2
 # get_embedding(adata, 'scores') still returns T_cell / B_cell directly; its API is unchanged.
 # If gene:g1 and field g1 of an embedding with key='gene' are both requested, ValueError is raised; nothing is overwritten.
@@ -947,7 +947,7 @@ scores = fetch_data(adata, embeddings=['scores', 'X_umap'], format='pandas')
 
 ### `summarize_composition`
 
-Signature: `summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error', format='pandas')`.
+Signature: `summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error')`.
 
 Returns a native pandas.DataFrame with one row per combination of the full sample × selected-group grid, including sample covariates and:
 `sample_id, group, n_cells, n_total, n_labeled, n_missing, denominator_n, proportion`.

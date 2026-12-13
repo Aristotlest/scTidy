@@ -2713,8 +2713,10 @@
       "_categorical",
       "_key_column",
       "_expanded_groups",
+      "_group_indices",
       "_groups",
       "_group_columns",
+      "_first_groups",
       "_group_rows",
       "_count",
       "_scalar",
@@ -3237,7 +3239,7 @@
       "get_features": "adata, *, columns=None",
       "get_embedding": "adata, key",
       "get_expression": "adata, *, source, obs_ids=None, feature_ids=None, order='original', copy=True",
-      "fetch_data": "adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, format='pandas'",
+      "fetch_data": "adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000",
       "subset": "adata, *, obs_ids=None, feature_ids=None",
       "set_metadata": "adata, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
       "map_annotations": "adata, *, groupby, mapping, column, overwrite=False, unmapped='error', inplace=False",
@@ -3254,7 +3256,6 @@
       "_uns_copy",
       "_shared_copy",
       "_table",
-      "_check_format",
       "_axis_table",
       "_embedding",
       "_restore_category_colors",
@@ -3294,7 +3295,7 @@
       "get_features": "get_features(adata, *, columns=None)",
       "get_embedding": "get_embedding(adata, key)",
       "get_expression": "get_expression(adata, *, source, obs_ids=None, feature_ids=None, order='original', copy=True)",
-      "fetch_data": "fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, format='pandas')",
+      "fetch_data": "fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)",
       "subset": "subset(adata, *, obs_ids=None, feature_ids=None)",
       "set_metadata": "set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)",
       "map_annotations": "map_annotations(adata, *, groupby, mapping, column, overwrite=False, unmapped='error', inplace=False)",
@@ -3518,7 +3519,7 @@
           "plot_annotated_heatmap": "self, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12",
           "plot_expression_violin": "self, features, groupby='groups_', comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=0, sample_column='sample_id', log_transform=True, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None",
           "summarize_expression": "self, *, source, features, groupby, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False",
-          "summarize_composition": "self, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error', format='pandas'",
+          "summarize_composition": "self, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error'",
           "run_samples_clustering": "self, *, route=None, reduction='pca_harmony', dims=30, resolutions=None, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, random_seed=42, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, cluster_method=None, leiden_method=None, overwrite=False, inplace=False",
           "find_all_markers": "self, *, source, groupby, route=None, features=None, groups=None, logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None, max_cells_per_ident=None, random_seed=None, min_cells_group=3, return_thresh=None, pseudocount=None, base=None, test=None, adjusted_p_value_cutoff=None, final_min_log2_fc=None, final_min_pct_in_group=None, final_min_pct_difference=None, exclude_qc_genes=None, exclude_ensembl=None, top_n=None, sample_column=None, gene_symbol_column=None",
           "find_all_cluster_markers": "self, *, source, groupby, logfc_threshold=0.1, min_pct=0.1, max_cells_per_ident=2000, random_seed=42, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25, final_min_pct_in_group=0.1, final_min_pct_difference=0.1, exclude_qc_genes=True, exclude_ensembl=True, qc_gene_pattern='^(?:MT-|RPL|RPS|HSP(?!G))|^MALAT1$', top_n=50, plot_top_n=10, compute_score_markers=False, score_source=None, top_score_n=None, compute_sample_consistency=False, sample_column=None, min_cells_per_sample_group=3, min_positive_sample_fraction=None, scaled_source=None, facet_column=None",
@@ -8003,7 +8004,7 @@
   },
   "stats.sample_analysis": {
     "public": {
-      "summarize_composition": "adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error', format='pandas'",
+      "summarize_composition": "adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error'",
       "aggregate_pseudobulk": "adata: Data, *, sample_column, groupby, source, samples=None, groups=None, min_cells=1, missing='error'",
       "check_sample_design": "samples, *, condition, biological_unit, sample_column='sample_id', categorical_covariates=None, numeric_covariates=None, pair_column=None, reference=None"
     },
@@ -8036,7 +8037,6 @@
         "_plot_data_decorator"
       ],
       "core.single_cell": [
-        "_check_format",
         "_ids",
         "_input_table",
         "_table",
@@ -8044,7 +8044,7 @@
       ]
     },
     "top_level_functions": {
-      "summarize_composition": "summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error', format='pandas')",
+      "summarize_composition": "summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error')",
       "aggregate_pseudobulk": "aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples=None, groups=None, min_cells=1, missing='error') -> Data",
       "check_sample_design": "check_sample_design(samples, *, condition, biological_unit, sample_column='sample_id', categorical_covariates=None, numeric_covariates=None, pair_column=None, reference=None)"
     }
@@ -8168,6 +8168,7 @@
         "_input_table"
       ],
       "stats.sample_analysis": [
+        "_RESERVED",
         "summarize_composition"
       ]
     },

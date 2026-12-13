@@ -1,15 +1,10 @@
-"""P2 first batch: descriptive sample summaries and pseudobulk inputs, not DE.
-
-Native AnnData/tables only. Depends on P1 private validation, eager-table
-conversion, table output and recursive ordinary-metadata copy helpers in
-core/single_cell.py, and on its scientific dependencies. No pipeline activation.
-"""
+"""Sample composition, pseudobulk counts and descriptive design diagnostics."""
 import anndata as ad
 import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from sctidy.core.single_cell import _validate, _ids, _input_table, _table, _check_format
+from sctidy.core.single_cell import _validate, _ids, _input_table, _table
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -24,8 +19,9 @@ _RESERVED = {'group', 'n_cells', 'n_total', 'n_labeled', 'n_missing',
 
 def _levels(series, observed=False):
     if isinstance(series.dtype, pd.CategoricalDtype):
-        levels = series.cat.categories.tolist()
-        return [x for x in levels if x in set(series.dropna())] if observed else levels
+        if observed:
+            series = series.cat.remove_unused_categories()
+        return series.cat.categories.tolist()
     return list(pd.unique(series.dropna()))
 
 
@@ -56,7 +52,7 @@ def _support(adata, sample_key, groupby, samples, groups, missing):
             raise ValueError('samples table must cover every obs sample; unknown obs samples')
     known = _levels(group)
     selected = known if groups is None else _ids(groups, 'groups').tolist()
-    if any(x not in known for x in selected):
+    if groups is not None and not set(selected).issubset(known):
         raise ValueError('unknown groups; only observed or categorical declared groups are selectable')
     ns, ng = len(frame), len(selected)
     si = pd.Index(frame.sample_id).get_indexer(sample)
@@ -64,7 +60,9 @@ def _support(adata, sample_key, groupby, samples, groups, missing):
     total = np.bincount(si, minlength=ns).astype(np.int64)
     labeled = np.bincount(si[group.notna().to_numpy()], minlength=ns).astype(np.int64)
     valid = gi >= 0
-    cells = np.bincount(si[valid] * ng + gi[valid], minlength=ns * ng).astype(np.int64)
+    positions = np.flatnonzero(valid)
+    support_rows = si[positions] * ng + gi[positions]
+    cells = np.bincount(support_rows, minlength=ns * ng).astype(np.int64)
     support = _copy_metadata(frame.iloc[np.repeat(np.arange(ns), ng)].reset_index(drop=True))
     group_values = np.tile(np.asarray(selected, dtype=object), ns)
     if isinstance(group.dtype, pd.CategoricalDtype):
@@ -74,14 +72,14 @@ def _support(adata, sample_key, groupby, samples, groups, missing):
     support['n_cells'] = cells
     for name, values in [('n_total', total), ('n_labeled', labeled), ('n_missing', total - labeled)]:
         support[name] = np.repeat(values, ng)
-    return support, si, gi
+    return support, positions, support_rows
 
 
 @plot_data
 @sctidy_io(wrap='input')
 @single_threaded
 def summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None,
-                          denominator='all', missing='error', format='pandas'):
+                          denominator='all', missing='error'):
     """Complete sample × selected-group table; selection never changes denominators.
 
     Empty samples have undefined (NaN) proportions; absent groups in measured
@@ -108,8 +106,6 @@ def summarize_composition(adata, *, sample_column, groupby, samples=None, groups
     missing : default 'error'
         ``'error'`` rejects missing group labels; ``'drop'`` ignores missing group labels (cells
         stay in ``n_total``).
-    format : default 'pandas'
-        Output format; only ``'pandas'`` is accepted.
 
     Returns
     -------
@@ -128,9 +124,7 @@ def summarize_composition(adata, *, sample_column, groupby, samples=None, groups
     support, _, _ = _support(adata, sample_column, groupby, samples, groups, missing)
     support['denominator_n'] = support['n_total' if denominator == 'all' else 'n_labeled']
     support['proportion'] = support.n_cells / support.denominator_n.replace(0, np.nan)
-    table = _table(support)
-    _check_format(format)                 # after column validation, as before
-    return table
+    return _table(support)
 
 
 @sctidy_io(wrap='input')
@@ -178,8 +172,9 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples
     """
     if isinstance(min_cells, (bool, np.bool_)) or not isinstance(min_cells, (int, np.integer)) or min_cells < 1:
         raise ValueError('min_cells must be a positive non-bool integer')
-    support, si, gi = _support(adata, sample_column, groupby, samples, groups, missing)
-    counts, var = _counts(adata, source)
+    support, positions, support_rows = _support(adata, sample_column, groupby, samples, groups, missing)
+    # Sparse multiplication allocates the output. Never modify the input CSR.
+    counts, var = _counts(adata, source, copy=False)
     included = support.n_cells.to_numpy() >= min_cells
     if not included.any():
         raise ValueError('no sample-group combinations meet min_cells')
@@ -190,10 +185,7 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples
     support['pseudobulk_id'] = pd.Categorical(audit_ids, categories=ids)
     mapping = np.full(len(support), -1, dtype=np.int64)
     mapping[included] = np.arange(len(ids))
-    ng = len(pd.unique(support.group))
-    valid = gi >= 0
-    positions = np.flatnonzero(valid)
-    rows = mapping[si[valid] * ng + gi[valid]]
+    rows = mapping[support_rows]
     keep = rows >= 0
     indicator = sparse.csr_matrix((np.ones(keep.sum(), dtype=np.int64),
                                    (rows[keep], positions[keep])), shape=(len(ids), adata.n_obs))
@@ -202,7 +194,7 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples
     pb = ad.AnnData(X=(indicator @ counts).tocsr(), obs=obs, var=var)
     pb.uns['sctidy'] = {'data_type': 'bulk', 'value_type': 'counts', 'pseudobulk': {
         'source': source, 'sample_column': sample_column, 'groupby': groupby,
-        'min_cells': int(min_cells), 'missing': missing, 'support': _copy_metadata(support),
+        'min_cells': int(min_cells), 'missing': missing, 'support': support,
     }}
     return pb
 

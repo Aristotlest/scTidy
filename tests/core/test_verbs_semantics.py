@@ -106,6 +106,20 @@ def test_count_drop_unused_false_matches_dplyr(dplyr, key, columns):
     pd.testing.assert_frame_equal(grouped, out)
 
 
+@pytest.mark.parametrize('drop_unused', [True, False])
+def test_count_proportions_follow_parent_before_sorting(drop_unused):
+    frame = nested_frame()
+    out = tv.count(frame, 'donor', 'sample', 'celltype', prop=True, sort=True,
+                   drop_unused=drop_unused)
+    totals = out.groupby(['donor', 'sample'], observed=True, dropna=False)['n'].transform('sum')
+    np.testing.assert_allclose(out.prop, out.n / totals.replace(0, np.nan), equal_nan=True)
+    assert out.n.sum() == len(frame)
+    if not drop_unused:
+        assert out.loc[out.donor == 'd3', 'prop'].isna().all()
+    else:
+        assert tv.count(frame.iloc[:0], 'donor', 'celltype', prop=True).empty
+
+
 def test_count_drop_unused_false_keeps_categorical_dtypes_and_nested_samples():
     frame = nested_frame()
     out = tv.count(frame, 'donor', 'sample', drop_unused=False)
