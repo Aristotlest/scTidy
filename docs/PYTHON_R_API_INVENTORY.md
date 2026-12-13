@@ -678,7 +678,7 @@ run_singler(data, reference, *, label_column, source, reference_source, groupby=
 Source: [clustering/cluster_plots.py](../sctidy/clustering/cluster_plots.py); package module.
 
 ```python
-summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1))
+summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None)
 ```
 
 Class (not a top-level function): `ClusterTransitions`
@@ -1262,7 +1262,7 @@ Class (not a top-level function): `sctidy_object`
     "set_default_source": "self, source, *, inplace=False",
     "summarize_celltype_state_expression": "self, *, source, group_1, group_2, cell_type_column, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000",
     "summarize_state_expression": "self, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000",
-    "summarize_cluster_transitions": "self, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1)",
+    "summarize_cluster_transitions": "self, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None",
     "plot_clustree_overlay": "self, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, **plot_options",
     "prepare_umap": "self, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None",
     "prepare_dotplot": "self, *, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None",

@@ -10,6 +10,8 @@ from typing import NamedTuple
 import numbers
 import numpy as np
 import pandas as pd
+from sctidy._utils.checks import _column, _strings
+from sctidy._utils.tidy_table import _rows_by_code
 from sctidy.core.single_cell import _validate
 from sctidy.core._api_utils import resolve_reduction, parse_resolution
 from sctidy.core._threads import single_threaded
@@ -76,8 +78,53 @@ def _input(data, prefix, reduction, dims):
     return a, xy, columns
 
 
+def _overlaps(major, minor, width, *, memberships=False):
+    """Observed intersections in major/minor order, with optional cell-to-edge codes."""
+    # One integer per cell. Never allocate the cross product of two partitions.
+    keys = major.astype(np.int64, copy=False) * width + minor
+    if memberships:
+        pairs, inverse, counts = np.unique(keys, return_counts=True, return_inverse=True)
+    else:
+        pairs, counts = np.unique(keys, return_counts=True)
+        inverse = None
+    return zip(pairs // width, pairs % width, counts, strict=True), inverse
+
+
+def _partition(labels):
+    """Dense codes in first-observed order, preserving mixed object label types."""
+    if labels.dtype != object:
+        codes, levels = pd.factorize(labels, sort=False)
+        raw = list(levels)
+    else:
+        keys, raw = {}, []
+        codes = np.empty(len(labels), dtype=np.intp)
+        for i, label in enumerate(labels):
+            key = (type(label), label)
+            if not isinstance(label, (str, numbers.Real, np.bool_)):
+                raise ValueError('cluster labels must be scalar strings or real numbers')
+            if key not in keys:
+                keys[key] = len(raw)
+                raw.append(label)
+            codes[i] = keys[key]
+    for label in raw:
+        if not isinstance(label, (str, numbers.Real, np.bool_)):
+            raise ValueError('cluster labels must be scalar strings or real numbers')
+        if isinstance(label, numbers.Real) and not np.isfinite(label):
+            raise ValueError('numeric cluster labels must be finite')
+    return codes, raw
+
+
+def _sample_support(samples, rows):
+    codes, names = samples
+    observed, counts = np.unique(codes[rows], return_counts=True)
+    maximum = counts.max()
+    leaders = observed[counts == maximum]
+    return len(observed), maximum / len(rows), names[leaders[0]] if len(leaders) == 1 else pd.NA
+
+
 @single_threaded
-def summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1)):
+def summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1),
+                                  sample_column=None):
     """Return observed nodes and unfiltered same-cell edges between adjacent resolutions.
 
     Columns are ``<prefix><r>`` with the scTidy resolution token ``r``
@@ -100,12 +147,15 @@ def summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reductio
         Embedding in ``obsm`` (resolved like other scTidy reductions) used for node positions.
     dims : default (0, 1)
         Two distinct zero-based embedding dimensions; values must be finite.
+    sample_column : default None
+        Optional obs column of complete, nonblank string sample or donor IDs.
 
     Returns
     -------
     ``ClusterTransitions`` with ``nodes`` (``node_id``, ``column``, ``resolution``, ``cluster``,
     ``label``, ``n_cells``, ``x``, ``y``) and ``edges`` (``source``, ``target``, ``n_shared``,
-    ``outgoing_proportion``, ``incoming_proportion``).
+    ``outgoing_proportion``, ``incoming_proportion``). With ``sample_column``, both tables include
+    ``n_samples``, ``max_sample_fraction`` and ``top_sample`` (missing for ties).
 
     Examples
     --------
@@ -113,40 +163,39 @@ def summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reductio
     >>> transitions = summarize_cluster_transitions(adata, prefix='seurat_leiden_igraph_res_', reduction='umap')
     """
     a, xy, columns = _input(data, prefix, reduction, dims)
-    nodes, partitions = [], []
+    samples = None
+    support_columns = []
+    if sample_column is not None:
+        sample = _column(a.obs, sample_column)
+        _strings(sample, sample_column)
+        samples = pd.factorize(sample, sort=False)
+        support_columns = ['n_samples', 'max_sample_fraction', 'top_sample']
+    nodes, edges = [], []
+    previous, previous_offset = None, 0
     for resolution, column in columns:
         labels = a.obs[column]
         if labels.isna().any():
             raise ValueError(f'missing cluster assignments in {column}')
-        # Typed keys avoid collisions between e.g. numeric 1 and string "1".
-        keys, codes, raw = {}, [], []
-        for label in labels:
-            if not isinstance(label, (str, numbers.Real, np.bool_)):
-                raise ValueError('cluster labels must be scalar strings or real numbers')
-            if isinstance(label, numbers.Real) and not np.isfinite(label):
-                raise ValueError('numeric cluster labels must be finite')
-            key = (type(label), label)
-            if key not in keys:
-                keys[key] = len(keys)
-                raw.append(label)
-            codes.append(keys[key])
-        codes = np.array(codes)
-        ids = []
-        for code, label in enumerate(raw):
-            mask = codes == code
+        codes, raw = _partition(labels)
+        offset = len(nodes)
+        for label, rows in zip(raw, _rows_by_code(codes, len(raw)), strict=True):
             # Scale before summation to avoid overflow for large finite coordinates.
-            mean = (xy[mask] / mask.sum()).sum(axis=0)
-            node_id = len(nodes)
-            ids.append(node_id)
-            nodes.append((node_id, column, resolution, label, str(label), int(mask.sum()), *mean))
-        partitions.append(np.asarray(ids)[codes])
+            mean = (xy[rows] / len(rows)).sum(axis=0)
+            support = _sample_support(samples, rows) if samples is not None else ()
+            nodes.append((len(nodes), column, resolution, label, str(label), len(rows), *mean, *support))
+        if previous is not None:
+            pairs, inverse = _overlaps(previous, codes, len(raw), memberships=samples is not None)
+            if samples is not None:
+                edge_rows = _rows_by_code(inverse, int(inverse.max()) + 1)
+            for i, (source, target, count) in enumerate(pairs):
+                s, t = previous_offset + int(source), offset + int(target)
+                support = _sample_support(samples, edge_rows[i]) if samples is not None else ()
+                edges.append((s, t, int(count), count / nodes[s][5], count / nodes[t][5], *support))
+        previous, previous_offset = codes, offset
     node_table = pd.DataFrame(nodes, columns=['node_id', 'column', 'resolution', 'cluster',
-                                              'label', 'n_cells', 'x', 'y'])
-    edges = []
-    for source, target in zip(partitions, partitions[1:]):
-        pairs, counts = np.unique(np.column_stack((source, target)), axis=0, return_counts=True)
-        for (s, t), count in zip(pairs, counts):
-            edges.append((int(s), int(t), int(count), count / nodes[s][5], count / nodes[t][5]))
+                                              'label', 'n_cells', 'x', 'y', *support_columns])
     edge_table = pd.DataFrame(edges, columns=['source', 'target', 'n_shared',
-                                              'outgoing_proportion', 'incoming_proportion'])
+                                              'outgoing_proportion', 'incoming_proportion', *support_columns])
+    if samples is not None:
+        node_table.attrs['sample_column'] = edge_table.attrs['sample_column'] = sample_column
     return ClusterTransitions(node_table, edge_table)

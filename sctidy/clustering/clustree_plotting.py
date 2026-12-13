@@ -13,6 +13,8 @@ import pandas as pd
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.plotting.visualization import _coordinates
 from sctidy._utils.checks import _real
+from sctidy._utils.tidy_table import _rows_by_code
+from sctidy.clustering.cluster_plots import _overlaps
 from sctidy.plotting._rplot_scales import r_hcl_colors
 from sctidy.core._api_utils import parse_resolution
 from sctidy.core._threads import single_threaded
@@ -51,8 +53,8 @@ def _r_num(x):
 def _cluster_matrix(obs, columns):
     """Mirror ``as.matrix(<data.frame of cluster columns>)`` in clustree.
 
-    Returns (labels, sort_keys) per column: the R string used in node names
-    and the value R sorts. All-numeric columns give a numeric matrix (numeric
+    Yield sorted cluster codes and one R display label per observed cluster.
+    All-numeric columns give a numeric matrix (numeric
     sort); otherwise a character matrix (code-point sort, R under LC_ALL=C)
     where integer columns are ``format()``-padded to a common width.
     Unsupported column types raise instead of being approximated.
@@ -78,30 +80,28 @@ def _cluster_matrix(obs, columns):
         else:
             raise ValueError(f'{column}: unsupported cluster column dtype {values.dtype}')
     numeric = all(k in ('integer', 'double') for k in kinds)
-    out = []
+    integers = all(k == 'integer' for k in kinds)
     for column, kind in zip(columns, kinds):
         values = obs[column]
         if numeric:
             v = values.to_numpy(dtype=float)
             if not np.isfinite(v).all():
                 raise ValueError(f'{column}: numeric clusters must be finite')
-            if all(k == 'integer' for k in kinds):
-                labels = np.array([str(int(x)) for x in values], dtype=object)
-            else:
-                labels = np.array([_r_num(x) for x in v], dtype=object)
-            out.append((labels, v))
+            codes, levels = pd.factorize(values if integers else v, sort=True)
+            labels = [str(int(x)) if integers else _r_num(x) for x in levels]
         else:
             if kind == 'integer':
-                text = [str(int(x)) for x in values]
-                width = max(len(t) for t in text)
-                labels = np.array([t.rjust(width) for t in text], dtype=object)
+                text = values.astype(str)
+                keys = text.str.rjust(int(text.str.len().max())).to_numpy()
             elif kind == 'double':
                 raise ValueError(f'{column}: double clusters mixed with non-numeric columns are '
                                  'unsupported (R format() rounding)')
             else:
-                labels = np.array([str(x) for x in values], dtype=object)
-            out.append((labels, labels))
-    return out, numeric
+                keys = values.astype(object).to_numpy()
+                if kind == 'factor' and pd.api.types.is_integer_dtype(values.cat.categories.dtype):
+                    keys = values.astype(str).to_numpy()
+            codes, labels = pd.factorize(keys, sort=True)
+        yield codes, labels
 
 
 @plot_data
@@ -182,43 +182,34 @@ def prepare_clustree_overlay(data, *, prefix='seurat_leiden_igraph_res_', reduct
     columns = [columns[i] for i in order]
     resolutions = resolutions[order]
     res_labels = [_r_num(r) for r in resolutions]
-    matrix, _ = _cluster_matrix(a.obs, columns)
+    matrix = _cluster_matrix(a.obs, columns)
     cells = pd.DataFrame({'cell_id': a.obs_names.to_numpy(copy=True), 'x': xy[:, 0], 'y': xy[:, 1]})
-    nodes, members = [], []
-    for level, (column, resolution, res_label, (labels, keys)) in enumerate(
+    nodes, edges = [], []
+    previous, previous_offset = None, 0
+    for level, (column, resolution, res_label, (codes, labels)) in enumerate(
             zip(columns, resolutions, res_labels, matrix)):
         original = a.obs[column].to_numpy(copy=True)
         cells[column] = original
-        uniq = {}
-        for key, label, value in zip(keys, labels, original):
-            uniq.setdefault(key, (label, value))
-        level_members = []
-        for code, key in enumerate(sorted(uniq)):
-            label, value = uniq[key]
-            selected = keys == key
-            level_members.append(selected)
+        offset = len(nodes)
+        for code, selected in enumerate(_rows_by_code(codes, len(labels))):
+            label, value = labels[code], original[selected[0]]
             nodes.append(dict(node_id=f'{level}:{code}', node=f'r{res_label}C{label}', level=level,
                               resolution=float(resolution), resolution_label=res_label,
                               column=column, cluster=value, cluster_label=label,
-                              n=int(selected.sum()), x=float(xy[selected, 0].mean()),
+                              n=len(selected), x=float(xy[selected, 0].mean()),
                               y=float(xy[selected, 1].mean())))
-        members.append(level_members)
+        if previous is not None:
+            # R expand.grid varies the source fastest, so sort by destination first.
+            pairs, _ = _overlaps(codes, previous, offset - previous_offset)
+            for t, s, count in pairs:
+                src, dst = nodes[previous_offset + s], nodes[offset + t]
+                edges.append(dict(source=src['node_id'], target=dst['node_id'],
+                                  source_node=src['node'], target_node=dst['node'],
+                                  n=int(count), incoming_proportion=count / dst['n'],
+                                  source_resolution=src['resolution'], resolution=dst['resolution'],
+                                  x=src['x'], y=src['y'], xend=dst['x'], yend=dst['y']))
+        previous, previous_offset = codes, offset
     nodes = pd.DataFrame(nodes)
-    lookup = nodes.set_index('node_id')
-    edges = []
-    for level in range(len(columns) - 1):
-        for t, to in enumerate(members[level + 1]):
-            for s, frm in enumerate(members[level]):
-                count = int((frm & to).sum())
-                if count <= 0:                       # clustree count_filter = 0 (strict >)
-                    continue
-                sid, tid = f'{level}:{s}', f'{level + 1}:{t}'
-                src, dst = lookup.loc[sid], lookup.loc[tid]
-                edges.append(dict(source=sid, target=tid, source_node=src.node, target_node=dst.node,
-                                  n=count, incoming_proportion=count / int(to.sum()),
-                                  source_resolution=float(src.resolution),
-                                  resolution=float(dst.resolution),
-                                  x=float(src.x), y=float(src.y), xend=float(dst.x), yend=float(dst.y)))
     edge_columns = ['source', 'target', 'source_node', 'target_node', 'n', 'incoming_proportion',
                     'source_resolution', 'resolution', 'x', 'y', 'xend', 'yend']
     return dict(cells=cells, nodes=nodes, edges=pd.DataFrame(edges, columns=edge_columns),

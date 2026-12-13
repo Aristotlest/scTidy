@@ -1985,7 +1985,7 @@ comparison = obj.summarize_state_expression(source='layer:counts', state_values=
 ##### `sctidy_object.summarize_cluster_transitions`
 
 ```python
-sctidy_object.summarize_cluster_transitions(*, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1))
+sctidy_object.summarize_cluster_transitions(*, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None)
 ```
 
 Read-only native nodes/edges tables; see sc_cluster_visualization.
@@ -1997,8 +1997,9 @@ Delegates to `sctidy.clustering.cluster_plots.summarize_cluster_transitions`.
 | `prefix` | `'scanpy_leiden_res_'` | Prefix of the clustering columns; e.g. `'seurat_leiden_igraph_res_'` for `find_clusters(route='seurat')` output under the `'sctidy'` workflow. Columns without a resolution token are ignored. |
 | `reduction` | `'umap'` | Embedding in `obsm` (resolved like other scTidy reductions) used for node positions. |
 | `dims` | `(0, 1)` | Two distinct zero-based embedding dimensions; values must be finite. |
+| `sample_column` | `None` | Optional obs column of complete, nonblank string sample or donor IDs. |
 
-**Returns:** `ClusterTransitions` with `nodes` (`node_id`, `column`, `resolution`, `cluster`, `label`, `n_cells`, `x`, `y`) and `edges` (`source`, `target`, `n_shared`, `outgoing_proportion`, `incoming_proportion`).
+**Returns:** `ClusterTransitions` with `nodes` (`node_id`, `column`, `resolution`, `cluster`, `label`, `n_cells`, `x`, `y`) and `edges` (`source`, `target`, `n_shared`, `outgoing_proportion`, `incoming_proportion`). With `sample_column`, both tables include `n_samples`, `max_sample_fraction` and `top_sample` (missing for ties).
 
 **Example:**
 
@@ -10545,7 +10546,7 @@ transitions = ClusterTransitions(nodes=nodes, edges=edges)
 #### `summarize_cluster_transitions`
 
 ```python
-summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1))
+summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None)
 ```
 
 Finds `obs` columns `<prefix><r>` whose suffix is a scTidy resolution token (e.g. `scanpy_leiden_res_0_8` -> 0.8), sorts them numerically, and returns one node per observed cluster (cell count and mean embedding position) and all same-cell edges between adjacent resolutions, unfiltered. At least two unique resolutions and no missing assignments are required. Read-only.
@@ -10556,8 +10557,9 @@ Finds `obs` columns `<prefix><r>` whose suffix is a scTidy resolution token (e.g
 | `prefix` | `'scanpy_leiden_res_'` | Prefix of the clustering columns; e.g. `'seurat_leiden_igraph_res_'` for `find_clusters(route='seurat')` output under the `'sctidy'` workflow. Columns without a resolution token are ignored. |
 | `reduction` | `'umap'` | Embedding in `obsm` (resolved like other scTidy reductions) used for node positions. |
 | `dims` | `(0, 1)` | Two distinct zero-based embedding dimensions; values must be finite. |
+| `sample_column` | `None` | Optional obs column of complete, nonblank string sample or donor IDs. |
 
-**Returns:** `ClusterTransitions` with `nodes` (`node_id`, `column`, `resolution`, `cluster`, `label`, `n_cells`, `x`, `y`) and `edges` (`source`, `target`, `n_shared`, `outgoing_proportion`, `incoming_proportion`).
+**Returns:** `ClusterTransitions` with `nodes` (`node_id`, `column`, `resolution`, `cluster`, `label`, `n_cells`, `x`, `y`) and `edges` (`source`, `target`, `n_shared`, `outgoing_proportion`, `incoming_proportion`). With `sample_column`, both tables include `n_samples`, `max_sample_fraction` and `top_sample` (missing for ties).
 
 **Example:**
 

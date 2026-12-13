@@ -21,6 +21,64 @@ def fixture():
 
 
 class OverlayTests(unittest.TestCase):
+    def test_observed_sample_support_and_ties(self):
+        from sctidy.clustering.cluster_plots import summarize_cluster_transitions
+        from sctidy.core.tidy_object import sctidy_object
+        a = fixture()
+        a.obs['donor'] = pd.Categorical(['d1', 'd2', 'd2', 'd1', 'd3', 'd3'],
+                                        categories=['unused', 'd3', 'd2', 'd1'])
+        old = a.copy()
+        default = summarize_cluster_transitions(a)
+        result = sctidy_object(a).summarize_cluster_transitions(sample_column='donor')
+        for plain, supported in zip(default, result):
+            pd.testing.assert_frame_equal(plain, supported[plain.columns], check_exact=True)
+            self.assertEqual(supported.attrs['sample_column'], 'donor')
+        self.assertEqual(result.nodes.n_samples.tolist(), [2, 2, 2, 2])
+        self.assertEqual(result.nodes.top_sample.tolist(), ['d1', 'd3', 'd2', 'd3'])
+        np.testing.assert_allclose(result.nodes.max_sample_fraction, 2 / 3)
+        self.assertEqual(result.edges.n_samples.tolist(), [2, 1, 1, 1])
+        self.assertTrue(pd.isna(result.edges.top_sample.iloc[0]))
+        self.assertEqual(result.edges.top_sample.iloc[1:].tolist(), ['d1', 'd2', 'd3'])
+        np.testing.assert_allclose(result.edges.max_sample_fraction, [.5, 1., 1., 1.])
+        unchanged(self, a, old)
+
+    def test_sample_column_requires_complete_nonblank_ids(self):
+        from sctidy.clustering.cluster_plots import summarize_cluster_transitions
+        a = fixture()
+        for invalid in ('', '  ', None, 1):
+            a.obs['donor'] = ['d'] * 5 + [invalid]
+            with self.subTest(invalid=invalid), self.assertRaises((TypeError, ValueError)):
+                summarize_cluster_transitions(a, sample_column='donor')
+        with self.assertRaises((KeyError, ValueError)):
+            summarize_cluster_transitions(a, sample_column='missing')
+
+    def test_sparse_intersections_keep_each_api_order(self):
+        from sctidy.clustering.cluster_plots import summarize_cluster_transitions
+        from sctidy.clustering.clustree_plotting import prepare_clustree_overlay
+        a = fixture()
+        a.obs['r0_1'] = ['B', 'A', 'A', 'C', 'B', 'C']
+        a.obs['r0_2'] = ['z', 'y', 'z', 'x', 'y', 'x']
+        a.obs['r0_3'] = ['p', 'q', 'p', 'q', 'q', 'q']
+        t = summarize_cluster_transitions(a, prefix='r')
+        self.assertEqual(list(zip(t.edges.source, t.edges.target, t.edges.n_shared)),
+                         [(0, 3, 1), (0, 4, 1), (1, 3, 1), (1, 4, 1), (2, 5, 2),
+                          (3, 6, 2), (4, 7, 2), (5, 7, 2)])
+        e = prepare_clustree_overlay(a, prefix='r')['edges']
+        self.assertEqual(list(zip(e.source, e.target, e.n)), [
+            ('0:2', '1:0', 2), ('0:0', '1:1', 1), ('0:1', '1:1', 1),
+            ('0:0', '1:2', 1), ('0:1', '1:2', 1), ('1:2', '2:0', 2),
+            ('1:0', '2:1', 2), ('1:1', '2:1', 2)])
+
+    def test_integer_clusters_keep_distinct_ids_above_float_precision(self):
+        from sctidy.clustering.clustree_plotting import prepare_clustree_overlay
+        a = fixture()
+        first = 2**53
+        a.obs['r0_1'] = [first + 1, first] * 3
+        a.obs['r0_2'] = [0, 0, 1, 1, 2, 2]
+        result = prepare_clustree_overlay(a, prefix='r')
+        self.assertEqual(result['nodes'].cluster_label.tolist()[:2], [str(first), str(first + 1)])
+        self.assertEqual(result['edges'].n.tolist(), [1] * 6)
+
     def test_hand_oracle(self):
         from sctidy.clustering import cluster_plots as v
         a=fixture(); old=a.copy(); t=v.summarize_cluster_transitions(a)

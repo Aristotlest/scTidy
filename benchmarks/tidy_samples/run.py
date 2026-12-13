@@ -29,6 +29,10 @@ def digest(result):
         for array in (matrix.indptr, matrix.indices, matrix.data):
             h.update(array.tobytes())
         frames = [result.obs, result.var, result.uns['sctidy']['pseudobulk']['support']]
+    elif isinstance(result, dict):
+        frames = [result[name] for name in ('cells', 'nodes', 'edges', 'resolutions')]
+    elif isinstance(result, tuple):
+        frames = [result.nodes, result.edges]
     else:
         frames = [result]
     for frame in frames:
@@ -37,7 +41,7 @@ def digest(result):
     return h.hexdigest()
 
 
-def measure(name, call):
+def measure(name, call, *, trace=False):
     checksum = digest(call())
     times = []
     for _ in range(5):
@@ -47,7 +51,7 @@ def measure(name, call):
         times.append((perf_counter() - start) * 1000)
         del result
     row = dict(case=name, median_ms=round(median(times), 3), sha256=checksum)
-    if name in ('aggregate_pseudobulk', 'summarize_expression'):
+    if trace or name in ('aggregate_pseudobulk', 'summarize_expression'):
         gc.collect()
         tracemalloc.start()
         result = call()

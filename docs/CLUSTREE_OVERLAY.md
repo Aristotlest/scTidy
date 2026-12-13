@@ -1,9 +1,9 @@
 # Clustering resolution overlay
 
-`sc_cluster_visualization` reads AnnData or sctidy_object without changing any slot,
+`sctidy.clustering.cluster_plots` reads AnnData or sctidy_object without changing any slot,
 registry, identity or graph. It never clusters or chooses a best resolution.
 Use `summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap',
-dims=(0, 1))` to obtain `ClusterTransitions(nodes, edges)`, a native NamedTuple
+dims=(0, 1), sample_column=None)` to obtain `ClusterTransitions(nodes, edges)`, a native NamedTuple
 of pandas DataFrames. `plot_clustree_overlay` returns a native plotnine ggplot;
 tables are independently accessible and the plot does not return a result wrapper.
 sctidy_object exposes `summarize_cluster_transitions` and `plot_clustree_overlay` thin methods.
@@ -35,46 +35,47 @@ node IDs, `n_shared`, `outgoing_proportion = n_shared / source.n_cells` and
 between adjacent sorted resolutions appear. Neither partitions nor transitions
 need be nested: splits and merges are both possible.
 
-The plot filters **incoming >= prop_filter**, using original target sizes. It
-never recalculates denominators after filtering. Edge alpha equals incoming
-proportion, edge colour follows source resolution; nodes are coloured by their
-resolution. Grey cells lie behind arrows and nodes. Size and resolution legends
-are supplied. Node area is strictly proportional to cell count (zero stroke); `node_size`
-is the maximum plotnine point size. Arrowheads mark the true segment midpoint
-and are drawn above nodes so endpoint markers cannot hide the direction. Optional node labels may overlap. Co-located means stay
-co-located, and zero-length edges remain in the table but have no rendered arrow.
-No jitter or fabricated layout offsets are applied.
+## Sample support for splits and merges
+
+```python
+from sctidy.clustering.cluster_plots import summarize_cluster_transitions
+
+transitions = summarize_cluster_transitions(adata, sample_column="donor")
+single_donor = transitions.edges.query("n_samples == 1")
+```
+
+Use a column of complete, nonblank string IDs. Both tables record its name
+in `attrs["sample_column"]`. The default omits the three extra columns.
+
+| Column | Meaning |
+| --- | --- |
+| `n_samples` | Number of distinct IDs among cells of this node or intersection |
+| `max_sample_fraction` | Largest ID count divided by `n_cells` for nodes or `n_shared` for edges |
+| `top_sample` | ID contributing the most cells, missing when several IDs tie |
+
+For example, two branches can each contain 20 cells. If the first branch
+has 20 cells from a single donor and the second has five from each of four
+donors, the largest fractions are 1 and 0.25. The second has no unique
+leader. Neither fraction adjusts for the total cells captured per donor.
+Use donor IDs when counting donors. Library IDs measure library support.
+These counts alone establish neither independent replication nor significance.
+
+Each pair of adjacent partitions is counted using observed intersections.
+The summary preserves first-observed label order and lists edges by source.
+The plot preparation below sorts clusters by R conventions and lists edges
+by target. Node IDs are local to each result.
 
 Arrows describe common cells in different partitions, **not lineage, trajectory,
 pseudotime or biological progression**. Embedding means are descriptive and may
 lie outside dense regions of a nonlinear embedding. Proportions are not tests,
 confidence, stability estimates or support for a best resolution.
 
-Plot parameters: `prop_filter=0.05`, `point_alpha=0.5` in [0,1]; positive
-`point_size=1` (plotnine point size), `label_size=9`, `edge_width=0.8`, `base_size=12`;
-`node_size=8` is the maximum plotnine point size; rendered area is pi * size².
-`label_nodes=True` and `stretch=False` are booleans; `title` is nonblank.
-Plotnine loads lazily. No ax or backend argument is provided. Add `+ labs(...)`
-and `+ theme(figure_size=(10, 7))` to the returned ggplot. Official resolution
-and cell count guides use plotnine's layout engine; the default canvas is 8×6.
-Neither API calls show/save or modifies backend/rcParams/global themes. Arbitrarily
-small user canvases or overlapping cluster labels are not automatically repaired.
-
-The read-only R reference is `r_scripts/plot_clustree_overlay.R`.
-This `sc_cluster_visualization` implementation (not the R-parity entry below) preserves its incoming-filter semantics and mean-coordinate
-idea, but uses Python zero-based dimensions, native pandas/plotnine, numeric
-exponent suffixes, and plotnine size units. Python defaults
-to equal aspect to preserve coordinate units; R defaults to stretch. Explicit
-`stretch=True` allows distortion without changing coordinates. Colours/fonts and
-arrow appearance are not claimed to match R. No R execution or numerical parity
-claim is part of this delivery. There is no separate layered tree plot.
-
 See [the linear synthetic notebook](../examples/clustree_overlay_workflow.ipynb)
 for an explicit task4 run followed by summarization and plotting.
 
 ## R plot-data parity: `sc_clustree_plotting` (2026-11-22)
 
-`sc_clustree_plotting.prepare_clustree_overlay` / `plot_clustree_overlay`
+`sctidy.clustering.clustree_plotting.prepare_clustree_overlay` / `plot_clustree_overlay`
 is the R-parity entry for `plot_clustree_overlay.R` (which calls
 `clustree::clustree_overlay`, clustree 0.5.1, then restyles). It follows the R
 code, not its comments; signatures are unchanged (`components` stays zero-based,
@@ -84,7 +85,8 @@ R `dims` is one-based; `reduction='umap'` reads `obsm['X_umap']`).
   sort when every matched column is numeric, otherwise code-point order of
   the R strings (`'10' < '2'`, `'A' < 'a'`); integer columns mixed with
   character columns are `format()`-padded (`' 1'`). Double columns mixed with
-  character columns, logical columns and non-string categories raise.
+  character columns, logical columns and categories other than strings or
+  integers raise.
 - Node names are `r<resolution>C<cluster>` with R `as.character()` number
   formatting (`r1e-04C0`, `r1e+05C0`). Edges are adjacent resolutions in
   `expand.grid(from, to)` order with `n > 0`; drawing keeps

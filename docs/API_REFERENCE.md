@@ -1229,10 +1229,10 @@ The former `run_clustering` / `sctidy_object.run_clustering` became the private
 `sc_cluster_visualization` provides read-only `ClusterTransitions(nodes, edges)` (a native NamedTuple of pandas tables) and a native plotnine ggplot; it does not cluster, does not choose a resolution and does not change identity. Full parameters, table columns, the incoming denominator and differences from R are in [CLUSTREE_OVERLAY.md](CLUSTREE_OVERLAY.md).
 
 ```python
-summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1))
+summarize_cluster_transitions(data, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None)
 ```
 
-`sctidy_object.summarize_cluster_transitions` is a thin forward with the same parameters; for plotting see `sc_clustree_plotting.plot_clustree`. The default scanpy-route columns `scanpy_leiden_res_<r>` correspond to overlay `prefix='scanpy_leiden_res_'`; the Seurat route uses `seurat_leiden_igraph_res_` under the `'sctidy'` workflow and `seurat_louvain_res_` under `'seurat_default'`. Only incoming ≥ prop_filter is kept, and the denominator is the original target size. Adjacent partitions may split and merge; arrows do not represent trajectories.
+`sctidy_object.summarize_cluster_transitions` is a thin forward with the same parameters; pass `sample_column='donor'` to see observed donor counts, the largest donor share and a unique leading donor on each node and edge. For plotting use `prepare_clustree_overlay` followed by `plot_clustree_overlay`. The default scanpy-route columns `scanpy_leiden_res_<r>` correspond to overlay `prefix='scanpy_leiden_res_'`; the Seurat route uses `seurat_leiden_igraph_res_` under the `'sctidy'` workflow and `seurat_louvain_res_` under `'seurat_default'`. The plot keeps only `incoming_proportion > prop_filter`, and the denominator is the original target size. Adjacent partitions may split and merge; arrows do not represent trajectories.
 
 ### Task6 marker-to-manual-annotation workflow
 

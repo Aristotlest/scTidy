@@ -148,7 +148,8 @@ directories. Test location identifies the suite, not line coverage.
 | `annotation`, `communication` | Reuse feature and label membership lookups |
 | `workflows` | Compare mixed sparse and dense inputs in row blocks |
 | `stats` | Sample and group support, pseudobulk and differential abundance in the first comparison |
-| `clustering`, `fastq`, `_kernels`, `_r`, `_vendor` | Source inspection and applicable synthetic checks. No backend edits or timing claims |
+| `clustering` | Adjacent partition summaries, optional sample support and clustree overlay preparation (third comparison below) |
+| `fastq`, `_kernels`, `_r`, `_vendor` | Source inspection and applicable synthetic checks. No backend edits or timing claims |
 
 These are workload-specific comparisons. They do not measure overall
 package speed, real-data accuracy or external vendor execution.
@@ -196,3 +197,85 @@ The final checkout reproduced all ten baseline digests. The locally built
 Linux CPython 3.12 wheel passed `scripts/check_wheel.py` with 309 Python
 modules. Imports of scTidy, the object wrapper, QC and the Scrublet Annoy
 extension succeeded from the unpacked wheel outside the checkout.
+
+## Cluster splits and merges
+
+[Sample support](CLUSTREE_OVERLAY.md#sample-support-for-splits-and-merges)
+distinguishes branches with equal cell counts and different donor composition.
+Pass `sample_column="donor"` to `summarize_cluster_transitions`. The node and
+edge tables report distinct contributing IDs, the largest fraction of cells
+from one ID and the leading ID when unique. The edge denominator is the
+intersection size. The existing incoming and outgoing proportions still
+use destination and source sizes. These are descriptive checks and do not
+establish replication, stability or lineage.
+
+Both APIs now count observed intersections of adjacent partitions using
+integer codes. The overlay no longer retains a cell mask per cluster or
+scans every cell for every possible edge. Its destination-first order and
+the summary's source-first order are separately [tested](../tests/clustering/test_sc_cluster_visualization.py).
+
+The [benchmark](../benchmarks/tidy_samples/clusters.py) uses 24,000 synthetic
+cells, seed 42, a fixed embedding and four nested partitions with 16, 32,
+64 and 128 observed clusters. Timings cover the default table calculations
+only. They exclude clustering, plotting and the optional sample summaries.
+The baseline is `19641f3`. Both output digests matched for the nodes and
+edges and, for the overlay, the cell and resolution tables.
+
+| Call | Baseline ms | New ms | Ratio | Peak traced MiB, before and after |
+| --- | ---: | ---: | ---: | ---: |
+| `summarize_cluster_transitions` | 122.652 | 17.990 | 6.82x | 2.23 to 1.52 |
+| `prepare_clustree_overlay` | 318.388 | 26.328 | 12.09x | 8.45 to 3.48 |
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
+script="$PWD/benchmarks/tidy_samples/clusters.py"
+baseline=$(mktemp -d)
+git archive 19641f3 sctidy | tar -x -C "$baseline"
+(cd "$baseline" && python -B "$script")
+python -B "$script"
+```
+
+With the local R 4.4.3, Seurat 5.4.0 and clustree 0.5.1, the following
+focused run exited 0 with 213 passes, 84 subtests and 134 warnings.
+It includes 27 tests in the clustree reference file. Its R comparisons
+cover plot data and specifications. Independent hand counts cover the new
+sample columns. Set `SCTIDY_RSCRIPT`, `SCTIDY_R_LIBS` and
+`SCTIDY_R_SCRIPTS_DIR` as described in [validation](VALIDATION.md).
+
+```bash
+SCTIDY_SKIP_R_ORACLES=0 SCTIDY_RUN_NETWORK_TESTS=0 python -B -m pytest \
+  -q -n 4 --dist loadfile -p no:cacheprovider --tb=short tests/clustering \
+  tests/test_{functions_doc_sync,api_parameter_names,wheel_packaging,sc_native_missing_plots,common_api_semantics,ci_selection}.py
+```
+
+### Separate R compatibility check
+
+The remaining 52 R-only files were exercised with the designated local
+R 4.4.3 environment. The reference versions in [VALIDATION.md](VALIDATION.md)
+use R 4.6.2. The initial command exited 1 after 773 passes, 136 skips,
+60 failures, 156 setup errors and 216 warnings. No tolerances were changed.
+
+```bash
+export SCTIDY_SKIP_R_ORACLES=0 SCTIDY_RUN_R_ORACLES=0 SCTIDY_RUN_NETWORK_TESTS=0
+files=$(python -B -c 'from tests.ci_selection import CI_EXCLUDED, R_ONLY
+print(" ".join(f for f, reason in CI_EXCLUDED.items()
+               if reason == R_ONLY and "clustree_overlay" not in f))')
+python -B -m pytest -q -n 6 --dist loadfile -p no:cacheprovider --tb=short $files
+python -B -m pytest -q --tb=short -p no:cacheprovider tests/_r/test_kernel_pls_r_oracle.py
+```
+
+- Version or provenance checks accounted for 30 failures and 136 setup
+  errors. Examples include Seurat 5.4.0 vs 6.0.1 and edgeR 4.4.2 vs 5.0.0.
+- SingleR 2.8.0 rejected the marker configuration during setup for 14 tests.
+- Six setup errors affected the missing R package `pls`. After installing
+  `pls` 2.9-0 alone, the second command passed all six tests without warnings.
+  The 52-file run was not repeated after installation.
+- The other 30 failures cover limma counts and volcano plots (3), violin
+  statistics (3), GSEA panel positions (12), QC (3), spatial panels (7)
+  and character ordering (2). Running these same cases in a separate source
+  archive of `19641f3` gave 30 failures and 146 warnings, with identical
+  failure messages for all 30 cases. This reproduces the differences before
+  the clustering changes. Their cause remains open.
+
+The online KEGG test requires clusterProfiler 4.22.0. The local version was
+4.14.6 and the network test stayed disabled.

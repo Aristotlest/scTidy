@@ -4,6 +4,10 @@
 
 ### Added
 
+- `summarize_cluster_transitions(sample_column="donor")` adds the number of
+  donors, largest donor fraction and unique leading donor to nodes and edges.
+  The default tables retain their original columns. See the
+  [sample support example](docs/CLUSTREE_OVERLAY.md#sample-support-for-splits-and-merges).
 - `flatten_cellchat_db(database, pathways=None, genes=None)` in
   `sctidy.communication.cellchat` turns an imported CellChatDB into the one-row-per-interaction
   ligand-receptor table of `validate_resource` (complexes resolved to their subunits, cofactors

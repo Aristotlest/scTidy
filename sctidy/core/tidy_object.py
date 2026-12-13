@@ -1543,7 +1543,8 @@ class sctidy_object:
             feature_ids=feature_ids, max_values=max_values)
 
     @single_threaded
-    def summarize_cluster_transitions(self, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1)):
+    def summarize_cluster_transitions(self, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1),
+                                      sample_column=None):
         """Read-only native nodes/edges tables; see sc_cluster_visualization.
 
         Parameters
@@ -1556,19 +1557,24 @@ class sctidy_object:
             Embedding in ``obsm`` (resolved like other scTidy reductions) used for node positions.
         dims : default (0, 1)
             Two distinct zero-based embedding dimensions; values must be finite.
+        sample_column : default None
+            Optional obs column of complete, nonblank string sample or donor IDs.
 
         Returns
         -------
         ``ClusterTransitions`` with ``nodes`` (``node_id``, ``column``, ``resolution``,
         ``cluster``, ``label``, ``n_cells``, ``x``, ``y``) and ``edges`` (``source``, ``target``,
-        ``n_shared``, ``outgoing_proportion``, ``incoming_proportion``).
+        ``n_shared``, ``outgoing_proportion``, ``incoming_proportion``). With ``sample_column``,
+        both tables include ``n_samples``, ``max_sample_fraction`` and ``top_sample`` (missing for
+        ties).
 
         Examples
         --------
         >>> transitions = obj.summarize_cluster_transitions(prefix='seurat_leiden_igraph_res_', reduction='umap')
         """
         from sctidy.clustering.cluster_plots import summarize_cluster_transitions
-        return summarize_cluster_transitions(self, prefix=prefix, reduction=reduction, dims=dims)
+        return summarize_cluster_transitions(self, prefix=prefix, reduction=reduction, dims=dims,
+                                             sample_column=sample_column)
 
     @single_threaded
     def plot_clustree_overlay(self, *, prefix='seurat_leiden_igraph_res_', reduction='umap',

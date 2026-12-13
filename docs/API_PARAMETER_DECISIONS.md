@@ -2036,7 +2036,7 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sc_cluster_visualization.summarize_cluster_transitions` | `data` [K], `*`, `prefix` [K], `reduction` [R], `dims` [K] |
+| `sc_cluster_visualization.summarize_cluster_transitions` | `data` [K], `*`, `prefix` [K], `reduction` [R], `dims` [K], `sample_column` [K] |
 
 ### `clustering/scanpy_clustering.py`
 
