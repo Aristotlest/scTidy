@@ -9,6 +9,22 @@ and its tolerance). You do not need R to use it.
 
 > Status: pre-release (0.6.0). Linux, Python 3.12.
 
+## How closely do the Python ports match R?
+
+[All eight functions checked](docs/REFERENCE_RESULTS.md) met their test criteria on
+stored R outputs at scTidy commit `37f8ed6`. Three examples from Seurat 6.0.1
+show what matched and where the results differed.
+
+| scTidy function | Observed agreement | Test criterion |
+| --- | --- | --- |
+| `normalize_log1p` | 194,812 of 194,812 stored values identical bit for bit | Exact |
+| `select_highly_variable` | Same 200 genes, 183 in the same rank position | Same set and at least 180 matching positions |
+| `find_all_markers` | All 1,126 rows in the same order, maximum relative error 7.99e-13 | Exact identities and order, relative error at most 1e-12 |
+
+[Reproduce the checks](docs/REFERENCE_RESULTS.md#reproduce-the-eight-checks) · [Explore 71 comparison results from release 0.5.0](docs/REFERENCE_RESULTS.md#release-050-comparison-results) · [Download the data](docs/reference_results_v0.5.0.tsv)
+
+## Architecture and workflows
+
 ![scTidy architecture: the inputs (10x matrices, h5ad, Seurat .rds, Visium, Visium HD, Stereo-seq) feed the tidy core (layer 0: sctidy_object and sctidy_dict, whose methods return new objects so calls chain, with the optional >>> pipe) on AnnData/Scanpy; above the core, from left to right, the spatial layer (3), the single-cell layer (2) and the analysis and plotting layer (1); outputs are h5ad files with history, tables, figures and the Methods text](docs/images/architecture.png)
 
 ![scTidy routes: the separate FASTQ module (run_omics_workflow with Cell Ranger, STARsolo, Space Ranger or SAW) makes count matrices, and step 1 reads these or existing count matrices (filtered; raw for SoupX); the 13 step-by-step calls with the Seurat route and the scanpy route drawn as two lanes and shared steps spanning both; the workflow set once with set_workflow (sctidy, the default: Seurat route with Leiden clustering; seurat_default: Seurat route with Louvain; scanpy_default: scanpy route); the 7 integrated calls, where run_samples_integration, run_samples_clustering and find_all_markers follow the workflow; the spatial layer, which skips doublet and SoupX removal and then uses the same routes plus spatial-only calls](docs/images/workflow_routes.png)

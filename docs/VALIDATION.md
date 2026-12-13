@@ -1,5 +1,9 @@
 # Validation against reference implementations
 
+[Measured agreement with the original implementations](REFERENCE_RESULTS.md)
+includes eight reproducible fixture checks and a separate release 0.5.0
+summary with links to each comparison and its thresholds.
+
 scTidy is pure Python at run time. R packages and the original Python tools
 are used only as test references ("oracles"). This page lists, per module, the
 reference implementation and version, the test file that performs the
