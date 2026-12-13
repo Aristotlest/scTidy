@@ -145,6 +145,103 @@ ran all six diagnostics, then combined them for six synthetic donors
 and 36 unit-by-analysis records. The audit with all six inputs survived
 a strict JSON round trip.
 
+## Donor stress tests
+
+The [benchmark](../benchmarks/tidy_samples/sensitivity.py) checks two
+separate questions. Does removing a donor give the same effect as direct
+recalculation? Can a sign reversal identify a deliberately perturbed donor?
+The answer to the first question does not guarantee the second.
+
+### Fixed cases
+
+- **Uneven cell counts.** Seven donors have a target minus background
+  detection difference of 0.1 and one has a difference of -0.5. Replicating
+  the latter donor's cells 1, 10 and 100 times gives pooled differences
+  of 0.025, -0.253 and -0.461. The donor mean stays at 0.025. The eight
+  deletion estimates are unchanged. This checks weighting with fixed
+  eligibility and identical duplicated cells.
+- **Rare populations.** Among 8,000 cells from eight donors, the target
+  has 2, 3, 6 or 24 cells, with at most three per donor. At a minimum of
+  three target and three background cells, 0, 1, 2 or 8 donors qualify.
+  Respectively 8, 1, 0 or 0 deletions leave no eligible donor. An available
+  mean with one remaining donor gives no estimate of between-donor spread.
+- **Batch overlap.** The abundance model rejects complete condition and
+  batch confounding. With six controls and two treated donors in batch X
+  and four treated donors in batch Y, deleting either treated donor from
+  X produces unit leverage. The other ten estimates agree with the direct
+  within-X contrast on the arcsine square-root scale. A balanced design
+  permits all 12 deletions.
+
+### Matched perturbations
+
+Each of two seeds generates 100 independent draws. Each draw contains
+four control and four treated donors with 32 target and 32 background
+cells per donor. Background detection probability is 0.50. The first
+marker has target probability 0.42. The first pathway has a treated
+shift of -0.25 on scores drawn with Gaussian noise of SD 0.35. The
+extra 15 markers and 15 pathways have no systematic difference.
+
+For each draw, use the same scores and detections for a matched control
+and a perturbation. Pick one treated donor at random. Set its first
+marker to detected in every target and no background cell and add 2 to
+its first pathway score. Compare the first target alone with all 16
+targets per method. Score comparisons use descriptive means. A joint
+flag requires a reversal in both methods for the same donor. The two
+reversals can concern unrelated targets. The filtered policy additionally
+requires absolute changes of at least 0.05 in the marker difference and
+0.25 in the pathway contrast. Both policies use the same underlying calls.
+
+| Targets per method | Policy | Hit / 200 | Miss / 200 | Sole hit / 200 | New hit / 200 | Other flags / 1,400 | Control flags / 1,600 | Controls with any flag / 200 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | default | 113 | 87 | 113 | 113 | 12 | 3 | 3 |
+| 1 | filtered | 113 | 87 | 113 | 113 | 0 | 0 | 0 |
+| 16 | default | 180 | 20 | 0 | 59 | 924 | 1008 | 199 |
+| 16 | filtered | 119 | 81 | 119 | 118 | 0 | 1 | 1 |
+
+A hit includes the perturbed donor. A sole hit flags only that donor.
+A new hit excludes cases where the same donor was already flagged in the
+matched control. Other flags count unperturbed donors in perturbed draws.
+Control flags count donor appearances across unmodified draws.
+
+The default rule flagged the perturbed donor in 180 large-panel draws,
+but never alone. In 121 of these hits it already flagged that donor in
+the matched control. The illustrative thresholds yielded 119 sole hits
+and missed 81 perturbations. These thresholds depend on the score scale,
+number of donors and panel size. They are not package defaults or a
+calibrated error control procedure. A control flag can reflect a genuine
+reversal without any artificial perturbation. The table describes these
+specific draws and cannot establish clinical or biological accuracy.
+
+### Reproduce the checks
+
+The benchmark emits JSON to stdout. All simulated full and reduced effects
+were checked against direct means after explicit deletion, and the joint
+flags were checked against those means. The two benchmark processes exited
+0. The [CI cases](../tests/stats/test_sensitivity_stress.py) use three
+draws twice to check repeatability and include all fixed cases.
+
+The focused regression exited 0 in 28.68 seconds with 109 tests and 73
+subtests passing, no failures and no skips. The 67 warnings comprised
+56 plotting dependency deprecations, seven limma zero-variance adjustments,
+one absent plotting feature, two scaling warnings for few groups and one
+sparse matrix structure change. Ruff passed on the three Python files below.
+
+```bash
+export PATH=/home/ayh/.conda/envs/sctidy/bin:$PATH
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
+export SCTIDY_SKIP_R_ORACLES=1 SCTIDY_RUN_NETWORK_TESTS=0
+isolated=$(mktemp -d)
+export SCTIDY_VALIDATION_DIR="$isolated/no-external-data"
+export SCTIDY_R_SCRIPTS_DIR="$isolated/no-r-scripts"
+python -B -m benchmarks.tidy_samples.sensitivity --trials 100 --seed 42
+python -B -m benchmarks.tidy_samples.sensitivity --trials 100 --seed 2026
+python -B -m pytest -q -p no:cacheprovider -n 4 --dist worksteal -rs --tb=short \
+  tests/stats/test_{sensitivity_stress,joint_sensitivity,unit_sensitivity,leave_one_out,sample_analysis,sample_differential_abundance,gsva_score_comparison}.py \
+  tests/annotation/test_task6_marker_annotation.py \
+  tests/test_ci_selection.py
+python -B -m ruff check tests/ci_selection.py tests/stats/test_sensitivity_stress.py benchmarks/tidy_samples/sensitivity.py
+```
+
 ## Million-cell checks and diagnostic records
 
 The [Linux benchmark](../benchmarks/tidy_samples/million.py) uses seed

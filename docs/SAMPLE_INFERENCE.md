@@ -147,6 +147,14 @@ p-value is computed. More targets give more chances to observe a reversal,
 and analyses may share preprocessing, measurements and biological samples.
 Inspect the events before drawing conclusions about any donor.
 
+In a [matched synthetic stress test](CAPABILITY_EVIDENCE.md#donor-stress-tests),
+the default rule flagged at least one donor in 3 of 200 unmodified
+draws with one target per method and 199 of 200 with 16 targets per
+method. Check the number of targets, choose meaningful effect thresholds
+before reviewing donor identities and report sensitivity to those choices.
+Inspect the two original targets and the available donor counts. A
+`multiple_methods` flag alone does not justify excluding a donor.
+
 ## Next steps (not implemented here)
 
 The next direction for the identified gaps is ORA / preranked GSEA → signature scoring candidates. Trajectories, SCENIC and cell communication each need their own suitable backend, inputs and validation boundaries. This module does not specify or implement those algorithms and does not imply that a general interface exists.

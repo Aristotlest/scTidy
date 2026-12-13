@@ -4,6 +4,9 @@
 
 ### Added
 
+- [Synthetic donor stress tests](docs/CAPABILITY_EVIDENCE.md#donor-stress-tests)
+  cover unequal cell counts, rare populations, batch overlap and matched
+  perturbations across marker and pathway panels.
 - `summarize_unit_sensitivity` identifies units with direction reversals
   or lost cluster proportions in multiple analyses. It distinguishes
   unavailable comparisons from missing units and counts distinct

@@ -174,6 +174,7 @@ CI_TEST_FILES = [
     'tests/stats/test_leave_one_out.py',
     'tests/stats/test_unit_sensitivity.py',
     'tests/stats/test_joint_sensitivity.py',
+    'tests/stats/test_sensitivity_stress.py',
     'tests/qc/test_sc_ambient_rna.py',
     'tests/workflows/test_sc_ambient_workflow.py',
     'tests/annotation/test_sc_anchor_transfer.py',
