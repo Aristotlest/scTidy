@@ -361,12 +361,15 @@ def test_unit_contrast_equals_coefficient_test():
     """A unit contrast in the design API equals the coefficient test of the simple API."""
     pb = _pb()
     simple = _run_api(pb)
+    # EdgeR uses the design-based filter, irrespective of the DESeq2 threshold.
+    pd.testing.assert_frame_equal(simple, _run_api(pb, min_samples=pb.n_obs + 1), check_exact=True)
     design = pd.DataFrame(**simple.attrs['design_matrix'])
     design.index = pb.obs['sample_id'].to_numpy()
     contrast = pd.Series({c: float(c == 'condition[treated]') for c in design.columns})
     general = run_pseudobulk_design_de(pb, source='X', group='T', condition='condition',
                                        biological_unit='donor', design_mode='independent',
-                                       design=design, contrast=contrast, method='edger_qlf')
+                                       design=design, contrast=contrast, method='edger_qlf',
+                                       min_samples=pb.n_obs + 1)
     pd.testing.assert_frame_equal(simple[STATS + ['passed_filter', 'log_cpm']],
                                   general[STATS + ['passed_filter', 'log_cpm']], check_exact=True)
 

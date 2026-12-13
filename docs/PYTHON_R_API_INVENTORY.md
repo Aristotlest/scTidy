@@ -651,7 +651,7 @@ find_all_markers(data, *, source, groupby, route=None, features=None, groups=Non
 find_conserved_markers(data, *, source, groupby, group, grouping_column, reference=None, test='wilcox', features=None, logfc_threshold=0.1, min_pct=0.01, min_diff_pct=-np.inf, only_pos=False, max_cells_per_ident=None, random_seed=1, min_cells_group=3, pseudocount=1.0, base=2.0, gene_symbol_column=None)
 filter_all_markers(markers, *, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25, final_min_pct_in_group=0.1, final_min_pct_difference=0.1, exclude_ensembl=True, exclude_qc_genes=True, qc_gene_pattern=_R_QC_GENE, qc_gene_names=('MALAT1',), top_n=None)
 score_markers(data, *, source, groupby, features=None)
-summarize_marker_consistency(data, *, source, groupby, sample_column, markers, min_cells=3)
+summarize_marker_consistency(data, *, source, groupby, sample_column, markers, min_cells=3, leave_one_out=False)
 find_all_cluster_markers(data, *, source, groupby, logfc_threshold=0.1, min_pct=0.1, max_cells_per_ident=2000, random_seed=42, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25, final_min_pct_in_group=0.1, final_min_pct_difference=0.1, exclude_qc_genes=True, exclude_ensembl=True, qc_gene_pattern='^(?:MT-|RPL|RPS|HSP(?!G))|^MALAT1$', top_n=50, plot_top_n=10, compute_score_markers=False, score_source=None, top_score_n=None, compute_sample_consistency=False, sample_column=None, min_cells_per_sample_group=3, min_positive_sample_fraction=None, scaled_source=None, facet_column=None)
 ```
 
@@ -2317,7 +2317,7 @@ plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, show_
 Source: [stats/differential_expression.py](../sctidy/stats/differential_expression.py); package module.
 
 ```python
-run_pseudobulk_de(adata, *, source, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby='group', categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False)
+run_pseudobulk_de(adata, *, source, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby='group', categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False, leave_one_out=False)
 ```
 
 ### `stats/expression_comparison.py`
@@ -2444,7 +2444,7 @@ prepare_sample_object(adata, *, source, response, variable_features, modality='m
 Source: [stats/sample_differential_abundance.py](../sctidy/stats/sample_differential_abundance.py); package module.
 
 ```python
-run_sample_differential_abundance(adata, *, sample_column, groupby, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05)
+run_sample_differential_abundance(adata, *, sample_column, groupby, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False)
 ```
 
 ### `stats/timecourse_analysis.py`

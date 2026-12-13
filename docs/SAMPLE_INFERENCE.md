@@ -19,6 +19,50 @@ Both DE examples reuse the original synthetic data, sample table and existing ba
 
 Results keep the full source feature axis in its original order. For `passed_filter=False`, the six statistic columns are real NaN. NA from Cook's/independent filtering or from tests that cannot be estimated is kept as is: it is not filled with zero, and rows are not dropped by significance. `log2_fold_change` is contrast/reference, that is treated/control in the examples; a positive value means higher in treated. The BH/FDR scope is only the set that the current group and contrast backend can test and that passes independent filtering; there is no unified correction across groups. `attrs` is convenience metadata, not a permanent audit; for real use, record the source, design and versions separately.
 
+## Leave one unit out
+
+Set `leave_one_out=True` to check whether the direction or size of an
+effect depends on one unit. The option defaults to false. The two model
+functions return a dict containing the original DataFrame under `result`
+and a second table under `leave_one_out`. Marker consistency keeps its
+`detail` and `summary` tables and adds `leave_one_out`.
+
+| Function | Unit omitted | Effect compared |
+| --- | --- | --- |
+| `summarize_marker_consistency` | Each observed `sample_column` value. Supply donor IDs for donor-level summaries. | Equal-weight mean of eligible within-unit target minus background detection fractions per fixed cluster and gene. No marker discovery is repeated. |
+| `run_sample_differential_abundance` | Each `biological_unit` after empty-denominator exclusions | Condition coefficient on the arcsine square-root scale, with the original sample proportions and a rebuilt model. |
+| `run_pseudobulk_de` | Each `biological_unit` in the selected group | Log2 fold change after repeating the design, filtering, normalization and selected native DESeq2 or edgeR QL fit. |
+
+Both models remove paired observations together. The cost can reach one
+additional fit per unit. The table has one row per omitted unit and marker
+pair, declared group or source feature. `run_pseudobulk_design_de` with a
+user-supplied contrast has no automatic deletion mode.
+
+`omitted_unit` identifies the deletion. `n_units_remaining` counts retained
+units, including ineligible ones for markers. Use `n_eligible_remaining`
+for the marker denominator. `effect_change` equals `effect_without_unit`
+minus `full_effect`. `direction_reversed` is true for opposite signs when
+both magnitudes exceed 100 times float64 machine epsilon. It is missing
+when either effect is unavailable. This tolerance covers roundoff only.
+Inspect the effect sizes even when the sign changes.
+
+Check `full_status` and `status` before interpreting a comparison.
+
+| Status | Interpretation |
+| --- | --- |
+| `ok` | A finite effect is available. The p-value or adjusted p-value can still be missing. |
+| `no_eligible_units` | No unit meets the marker target and background cell thresholds. |
+| `insufficient_units`, `rank_deficient`, `no_residual_df` | Too few independent units or complete pairs, confounded columns or a saturated design. |
+| `unit_leverage` | A sample has leverage one and HC3 uncertainty is undefined. |
+| `constant_proportion`, `zero_residual_variance`, `unestimable_uncertainty` | The abundance model cannot evaluate this group. |
+| `min_samples_exceeded`, `all_filtered`, `empty_filtered_library` | The remaining samples cannot meet the DESeq2 count threshold, no genes pass, or filtering leaves an empty library. |
+| `filtered`, `nonfinite_effect` | The feature failed the count filter or has no finite fitted effect. |
+
+Invalid full designs and unexpected backend failures still raise errors.
+These overlapping subsets give a sensitivity diagnostic. They provide no
+extra independent replicates, pooled p-values or automatic rule for dropping
+donors. See the [synthetic reversal](CAPABILITY_EVIDENCE.md#donor-sensitivity).
+
 ## Next steps (not implemented here)
 
 The next direction for the identified gaps is ORA / preranked GSEA → signature scoring candidates. Trajectories, SCENIC and cell communication each need their own suitable backend, inputs and validation boundaries. This module does not specify or implement those algorithms and does not imply that a general interface exists.

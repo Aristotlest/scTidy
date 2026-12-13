@@ -6,6 +6,12 @@ The reported coefficient is on the transformed scale and is **contrast minus ref
 back-transformed as a probability difference. Raw group means and their descriptive difference are reported
 separately. Cells are never treated as independent trials.
 
+With `leave_one_out=True`, `result` holds the original table. The
+[`leave_one_out` table](SAMPLE_INFERENCE.md#leave-one-unit-out) shows
+how each included subject affects the transformed coefficient. Each refit
+uses the original denominator and declared groups and rebuilds the design
+and HC3 covariance after removing the subject's samples.
+
 The proportion is marginal relative to the chosen denominator: `all` includes cells with missing labels,
 whereas `labeled` excludes them. It is not absolute cell abundance, and this is not a joint compositional
 model across all cell types. Selecting `groups` only selects the tested family and never changes denominators.

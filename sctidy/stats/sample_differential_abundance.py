@@ -5,7 +5,8 @@ import statsmodels.api as sm
 from statsmodels.stats.multitest import multipletests
 
 from sctidy.stats.sample_analysis import _RESERVED, summarize_composition
-from sctidy._utils.checks import _column, _strings
+from sctidy._utils.checks import _bool_flag, _column, _strings
+from sctidy._utils._leave_one_out import _RefitUnavailable, _unit_refits
 from sctidy.core.single_cell import _input_table, _ids
 from sctidy._utils.tidy_table import _metadata_columns as _columns
 from sctidy.core._threads import single_threaded
@@ -16,14 +17,15 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
                                       condition, biological_unit, reference, contrast,
                                       pair_column=None, categorical_covariates=None,
                                       numeric_covariates=None, groups=None,
-                                      denominator='all', missing='error', alpha=0.05):
+                                      denominator='all', missing='error', alpha=0.05,
+                                      leave_one_out=False):
     """OLS(arcsin(sqrt(p))) with HC3, t inference, contrast minus reference.
 
     Exactly two observed conditions; no implicit subsetting of conditions. Each
     independent subject has one sample, or exactly one sample in each condition
     with pair_column declaring the same subject partition as biological_unit.
     Empty denominators are recorded in attrs; incomplete pairs always raise.
-    Returns one DataFrame; attrs hold only lightweight design/exclusion metadata.
+    Optional whole-unit deletion refits reuse the original sample proportions.
     See docs/SAMPLE_DIFFERENTIAL_ABUNDANCE.md for scientific limits.
 
     Parameters
@@ -63,6 +65,9 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
         ``summarize_composition``.
     alpha : default 0.05
         Real in (0, 1) for the confidence interval level.
+    leave_one_out : default False
+        Refit after omitting each included ``biological_unit``, removing both samples of a pair
+        together. Reuse sample proportions and rebuild the design and HC3 uncertainty.
 
     Returns
     -------
@@ -71,13 +76,16 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
     ``coefficient``, ``standard_error``, ``ci_low``, ``ci_high``, ``p_value``, ``fdr``, ``status``
     (``'ok'``, ``'constant_proportion'``, ``'zero_residual_variance'``,
     ``'unestimable_uncertainty'``), ``n_samples``, ``n_biological_units``, ``residual_df``; design
-    and exclusion metadata in ``attrs['analysis']``.
+    and exclusion metadata in ``attrs['analysis']``. With ``leave_one_out=True``, return a dict
+    with this table under ``result`` and a ``leave_one_out`` table of full and reduced
+    coefficients, change, status and a nullable sign reversal flag per group and omitted unit.
 
     Examples
     --------
     >>> from sctidy.stats.sample_differential_abundance import run_sample_differential_abundance
     >>> da_table = run_sample_differential_abundance(adata, sample_column='sample', groupby='celltype', samples=sample_table, condition='condition', biological_unit='donor', reference='control', contrast='treated')
     """
+    leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
     frame = _input_table(samples).reset_index(drop=True)
     _columns(frame)
     reserved = _RESERVED | {'coefficient', 'standard_error', 'ci_low', 'ci_high', 'p_value', 'fdr', 'status'}
@@ -115,7 +123,7 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
             if f[biological_unit].duplicated().any():
                 raise ValueError('repeated biological units/technical libraries require explicit pairing; no merging')
             if any((f[condition] == level).sum() < 2 for level in [reference, contrast]):
-                raise ValueError('at least 2 independent biological units per condition required')
+                raise _RefitUnavailable('insufficient_units', 'at least 2 independent biological units per condition required')
         else:
             mapping = f.groupby(biological_unit, observed=True)[pair_column].nunique()
             reverse = f.groupby(pair_column, observed=True)[biological_unit].nunique()
@@ -127,7 +135,7 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
             if not sizes.eq(2).all():
                 raise ValueError('incomplete pairs: no automatic dropping or merging')
             if len(sizes) < 2:
-                raise ValueError('at least 2 independent complete pairs required')
+                raise _RefitUnavailable('insufficient_units', 'at least 2 independent complete pairs required')
 
     validate_units(frame)
     # Reuse the existing all/labeled denominator contract on the full cell input.
@@ -141,6 +149,27 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
     excluded = [{'sample_id': s, 'reason': 'empty_denominator'} for s in empty]
     frame = frame.loc[~frame.sample_id.isin(empty)].sort_values('sample_id').reset_index(drop=True)
     validate_units(frame)
+    proportions = support.pivot(index='sample_id', columns='group', values='proportion')
+    aligned = proportions.loc[frame.sample_id, chosen].to_numpy(dtype=float)
+
+    def fit(keep):
+        subset = frame.loc[keep].reset_index(drop=True)
+        validate_units(subset)
+        return _abundance_fit(subset, aligned[keep], **settings)
+
+    settings = dict(chosen=chosen, condition=condition, biological_unit=biological_unit,
+                    pair_column=pair_column, cats=cats, nums=nums, reference=reference,
+                    contrast=contrast, alpha=alpha, denominator=denominator, missing=missing,
+                    excluded=excluded)
+    result = _abundance_fit(frame, aligned, **settings)
+    if not leave_one_out:
+        return result
+    return _unit_refits(result, frame[biological_unit].to_numpy(), biological_unit,
+                        'group', 'coefficient', fit)
+
+
+def _abundance_fit(frame, aligned, *, chosen, condition, biological_unit, pair_column,
+                   cats, nums, reference, contrast, alpha, denominator, missing, excluded):
     # Position-based names avoid formula injection and user/dummy-name collisions.
     columns = [np.ones(len(frame)), (frame[condition] == contrast).to_numpy(dtype=float)]
     labels = ['intercept', 'contrast_minus_reference']
@@ -158,17 +187,14 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
     rank = int(np.linalg.matrix_rank(design))
     residual_df = len(frame) - rank
     if rank != design.shape[1]:
-        raise ValueError('rank deficient/confounded design; contrast not certified estimable')
+        raise _RefitUnavailable('rank_deficient', 'rank deficient/confounded design; contrast not certified estimable')
     if residual_df <= 0:
-        raise ValueError('saturated design: residual df must be positive')
+        raise _RefitUnavailable('no_residual_df', 'saturated design: residual df must be positive')
     leverage = np.sum(design * np.linalg.pinv(design).T, axis=1)
     if np.any(1 - leverage <= 1e-10):
-        raise ValueError('unit leverage: HC3 uncertainty undefined')
+        raise _RefitUnavailable('unit_leverage', 'unit leverage: HC3 uncertainty undefined')
     rows = []
     mask = (frame[condition] == contrast).to_numpy()
-    # Align once after exclusions, keeping the declared hypothesis order.
-    proportions = support.pivot(index='sample_id', columns='group', values='proportion')
-    aligned = proportions.loc[frame.sample_id, chosen].to_numpy(dtype=float)
     n_units = frame[biological_unit].nunique()
     for group, p in zip(chosen, aligned.T, strict=True):
         y = np.arcsin(np.sqrt(p))

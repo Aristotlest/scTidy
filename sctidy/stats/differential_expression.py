@@ -16,7 +16,8 @@ from scipy import sparse
 from sctidy.core.single_cell import _validate, _ids, get_expression
 from sctidy._utils.tidy_table import _metadata_columns as _columns, _copy_metadata
 from sctidy.stats.sample_analysis import check_sample_design
-from sctidy._utils.checks import _column, _strings
+from sctidy._utils.checks import _bool_flag, _column, _strings
+from sctidy._utils._leave_one_out import _RefitUnavailable, _unit_refits
 from sctidy.core._adata_utils import _counts
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
@@ -89,12 +90,12 @@ def _fit_edger_qlf(counts, samples, feature_ids, design, vector, min_count, robu
     x = design.loc[list(samples)].to_numpy(dtype=float, copy=True)
     passed = filter_by_expr(frame, design=x, min_count=min_count).to_numpy(dtype=bool)
     if not passed.any():
-        raise ValueError('all genes were filtered out')
+        raise _RefitUnavailable('all_filtered', 'all genes were filtered out')
     kept = frame.loc[passed]
     values = kept.to_numpy(copy=True)
     lib_size = values.sum(axis=0)   # keep.lib.sizes=FALSE
     if np.any(lib_size == 0):
-        raise ValueError('library is all zero after count filtering')
+        raise _RefitUnavailable('empty_filtered_library', 'library is all zero after count filtering')
     norm_factors = tmm_normalization(kept, reference_sample=None)['norm_factors'].to_numpy()
     fit = edger.glm_ql_fit(values, x, lib_size=lib_size, norm_factors=norm_factors, robust=robust)
     nonzero = np.flatnonzero(vector)
@@ -166,7 +167,7 @@ def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, refer
                       contrast, design_mode='independent', sample_column='sample_id',
                       groupby='group', categorical_covariates=None, numeric_covariates=None,
                       min_count=10, min_samples=2, alpha=0.05, max_values=1000000,
-                      method='deseq2', robust=False):
+                      method='deseq2', robust=False, leave_one_out=False):
     """Return all source features, LFC=contrast/reference; never mutate ``adata``.
 
     ``design_mode='independent'``: one sample per independent biological unit,
@@ -261,19 +262,26 @@ def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, refer
         (native edgeR QL port).
     robust : default False
         Bool; robust QL prior, only valid with ``method='edger_qlf'``.
+    leave_one_out : default False
+        Refit after omitting each ``biological_unit`` in the selected group, removing both samples
+        of a pair together. Each fit repeats filtering, normalization and estimation with the
+        selected method.
 
     Returns
     -------
     DataFrame with one row per source feature: ``feature_id``, ``base_mean``, ``log2_fold_change``,
     ``lfc_se``, ``stat``, ``p_value``, ``fdr``, ``passed_filter`` (plus ``log_cpm`` for
     ``'edger_qlf'``); filtered features have NaN statistics. Design and backend metadata are in
-    ``attrs``.
+    ``attrs``. With ``leave_one_out=True``, return a dict with this table under ``result`` and a
+    ``leave_one_out`` table of full and reduced log2 fold changes, change, status and a nullable
+    sign reversal flag per feature and omitted unit.
 
     Examples
     --------
     >>> from sctidy.stats.differential_expression import run_pseudobulk_de
     >>> de_table = run_pseudobulk_de(pseudobulk, source='X', group='T cell', condition='condition', biological_unit='donor', reference='control', contrast='treated', method='deseq2')
     """
+    leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
     _validate(adata)
     method = _method(method, robust)
     if adata.isbacked:
@@ -309,6 +317,26 @@ def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, refer
     rows = np.flatnonzero((labels == group).fillna(False).to_numpy(dtype=bool))
     if not len(rows):
         raise ValueError('selected group has no observed samples')
+
+    def fit(selected):
+        return _group_de(adata, selected, source=source, group=group, condition=condition,
+                         biological_unit=biological_unit, reference=reference, contrast=contrast,
+                         design_mode=design_mode, sample_column=sample_column, groupby=groupby,
+                         cats=cats, nums=nums, min_count=min_count, min_samples=min_samples,
+                         alpha=alpha, max_values=max_values, method=method, robust=robust)
+
+    result = fit(rows)
+    if not leave_one_out:
+        return result
+    units = adata.obs[biological_unit].iloc[rows].to_numpy()
+    return _unit_refits(result, units, biological_unit, 'feature_id', 'log2_fold_change',
+                        lambda keep: fit(rows[keep]))
+
+
+def _group_de(adata, rows, *, source, group, condition, biological_unit, reference, contrast,
+              design_mode, sample_column, groupby, cats, nums, min_count, min_samples,
+              alpha, max_values, method, robust):
+    paired = design_mode == 'subject_fixed_effect'
     obs = _copy_metadata(adata.obs.iloc[rows])
     samples = _ids(_column(obs, sample_column), sample_column)
     if paired:
@@ -329,11 +357,9 @@ def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, refer
             raise ValueError('each biological unit requires a complete reference/contrast pair')
         n_pairs = len(sizes)
         if n_pairs < 2:
-            raise ValueError('at least 2 complete independent biological pairs are required')
+            raise _RefitUnavailable('insufficient_units', 'at least 2 complete independent biological pairs are required')
     elif any(int((cond == level).sum()) < 2 for level in (reference, contrast)):
-        raise ValueError('each condition requires at least 2 independent biological units')
-    if min_samples > len(rows):
-        raise ValueError('min_samples exceeds selected sample count')
+        raise _RefitUnavailable('insufficient_units', 'each condition requires at least 2 independent biological units')
 
     # Safe internal metadata names avoid sample-ID and dummy-column collisions,
     # even if user names/levels contain formula punctuation or brackets.
@@ -344,10 +370,6 @@ def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, refer
     if paired:
         checked = check_sample_design(metadata, condition='condition', biological_unit='unit',
                                       pair_column='unit', reference=reference)
-        info = checked['design_info']
-        if (not info['full_rank'] or info['residual_df'] <= 0
-                or info['n_samples'] != 2 * n_pairs or info['residual_df'] != n_pairs - 1):
-            raise ValueError('design must be full rank with residual_df > 0')
     else:
         mapped_cats, mapped_nums = [], []
         for kind, names, mapped in [('cat', cats, mapped_cats), ('num', nums, mapped_nums)]:
@@ -359,9 +381,12 @@ def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, refer
         checked = check_sample_design(metadata, condition='condition', biological_unit='unit',
                                       reference=reference, categorical_covariates=mapped_cats,
                                       numeric_covariates=mapped_nums)
-        info = checked['design_info']
-        if not info['full_rank'] or info['residual_df'] <= 0:
-            raise ValueError('design must be full rank with residual_df > 0')
+    info = checked['design_info']
+    if not info['full_rank'] or info['residual_df'] <= 0:
+        raise _RefitUnavailable('rank_deficient' if not info['full_rank'] else 'no_residual_df',
+                                'design must be full rank with residual_df > 0')
+    if paired and (info['n_samples'] != 2 * n_pairs or info['residual_df'] != n_pairs - 1):
+        raise ValueError('unexpected dimensions for a complete paired design')
     design = checked['design_matrix'].copy(deep=True)
     target = f'condition[{contrast}]'
     positions = np.flatnonzero(design.columns == target)
@@ -369,23 +394,14 @@ def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, refer
         raise ValueError('condition dummy must have exactly one design column')
     vector = np.zeros(design.shape[1], dtype=float)
     vector[positions[0]] = 1.0
-    result = _fit_deseq(adata, source, rows, samples, metadata, design, vector, min_count,
-                        min_samples, alpha, max_values, method=method, robust=robust,
-                        two_group_design=not paired and not cats and not nums)
-    if method == 'edger_qlf':
-        result, backend_attrs = result
-    else:
-        backend_attrs = dict(result.attrs)
+    result, backend_attrs = _fit_pseudobulk(
+        adata, source, rows, samples, design, vector, min_count, min_samples, alpha, max_values,
+        method=method, robust=robust, two_group_design=not paired and not cats and not nums)
     result.attrs = {'group': group, 'source': source, 'reference': reference, 'contrast': contrast,
                     'design_mode': design_mode, 'sample_column': sample_column, 'group_key': groupby,
                     'log2_fold_change': 'contrast/reference', 'sample_ids': samples.tolist(),
                     'design_matrix': design.to_dict(orient='split'),
-                    'size_factors_fit_type': 'poscounts', 'size_factors_rule': POSCOUNTS_RULE,
-                    'alpha': float(alpha),
                     'fdr_scope': 'this group and contrast; backend testable/independently filtered genes'}
-    if method == 'edger_qlf':
-        for key in ('size_factors_fit_type', 'size_factors_rule', 'alpha'):
-            del result.attrs[key]
     result.attrs.update(backend_attrs)
     if paired:
         result.attrs.update({'biological_unit': biological_unit, 'biological_units': units.tolist(),
@@ -397,12 +413,11 @@ def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, refer
     return result
 
 
-def _fit_deseq(pb, source, rows, samples, metadata, design, vector, min_count, min_samples,
-               alpha, max_values, method='deseq2', robust=False, two_group_design=False):
-    """Filter the selected counts and fit the DESeq2 1.54.0 port with a fixed design/contrast.
-
-    ``method='edger_qlf'`` hands the validated counts to the edgeR QL port and
-    returns (result, backend attrs)."""
+def _fit_pseudobulk(pb, source, rows, samples, design, vector, min_count, min_samples,
+                    alpha, max_values, *, method, robust, two_group_design=False):
+    """Fit either backend on selected counts and return the full feature table and metadata."""
+    if method == 'deseq2' and min_samples > len(rows):
+        raise _RefitUnavailable('min_samples_exceeded', 'min_samples exceeds selected sample count')
     if source == 'raw':
         if pb.raw is None:
             raise ValueError('raw is absent')
@@ -426,10 +441,10 @@ def _fit_deseq(pb, source, rows, samples, metadata, design, vector, min_count, m
                               robust)
     passed = np.asarray((counts >= min_count).sum(axis=0)).ravel() >= min_samples
     if not passed.any():
-        raise ValueError('all genes were filtered out')
+        raise _RefitUnavailable('all_filtered', 'all genes were filtered out')
     fitted = counts[:, passed]
     if np.any(np.asarray(fitted.sum(axis=1)).ravel() == 0):
-        raise ValueError('library is all zero after count filtering')
+        raise _RefitUnavailable('empty_filtered_library', 'library is all zero after count filtering')
 
     x = design.loc[list(samples)].to_numpy(dtype=float, copy=True)
     # DESeq2 results() keeps a Cook outlier when >= 3 counts exceed it only for a design formula
@@ -442,5 +457,5 @@ def _fit_deseq(pb, source, rows, samples, metadata, design, vector, min_count, m
         column[passed] = stats[name]
         result[name] = column
     result['passed_filter'] = passed
-    result.attrs = attrs
-    return result
+    return result, {'size_factors_fit_type': 'poscounts', 'size_factors_rule': POSCOUNTS_RULE,
+                    'alpha': float(alpha), **attrs}

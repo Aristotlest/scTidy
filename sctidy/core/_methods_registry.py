@@ -495,8 +495,8 @@ KEY_PARAMETERS = {
     'pseudobulk': ('sample_column', 'groupby', 'min_cells', 'missing'),
     'pseudobulk_design': ('condition', 'biological_unit', 'design_mode'),
     'sample_da': ('sample_column', 'groupby', 'condition', 'biological_unit', 'reference',
-                  'contrast', 'pair_column', 'denominator', 'missing', 'alpha'),
-    'pseudobulk_de': ('method', 'design_mode', 'min_count', 'min_samples', 'alpha'),
+                  'contrast', 'pair_column', 'denominator', 'missing', 'alpha', 'leave_one_out'),
+    'pseudobulk_de': ('method', 'design_mode', 'min_count', 'min_samples', 'alpha', 'leave_one_out'),
     'limma': ('filter_method', 'tmm_method', 'log2_fc_cutoff', 'p_value_cutoff'),
     'limma_expression': ('log_transform', 'log2_fc_cutoff', 'p_value_cutoff'),
     'rctd': ('mode', 'gene_cutoff', 'fc_cutoff'),
@@ -521,7 +521,7 @@ PSEUDOBULK_DE_EDGER = ('Pseudobulk differential expression between conditions wa
                        'TMM normalisation, glmQLFit with an abundance-trended prior, glmQLFTest)',
                        (), ('edger_chen2025', 'edger_lund2012', 'edger_robinson2010', 'tmm'))
 # edger_qlf does not use min_samples/alpha; robust is its only extra option.
-PSEUDOBULK_DE_EDGER_KEYS = ('method', 'design_mode', 'min_count', 'robust')
+PSEUDOBULK_DE_EDGER_KEYS = ('method', 'design_mode', 'min_count', 'robust', 'leave_one_out')
 # Solver-dependent opening of milo_da: solver='edger' without random intercepts
 # (a mixed model ignores the solver and keeps the TEMPLATES sentence).
 MILO_DA_EDGER = ('Differential abundance of cells across samples was tested per Milo '

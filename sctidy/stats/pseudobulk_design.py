@@ -8,26 +8,21 @@ No formula evaluation, shrinkage, automatic row removal, or input writes.
 from collections.abc import Mapping
 from numbers import Real
 
-import anndata as ad
 import numpy as np
 import pandas as pd
 
 from sctidy.stats.differential_expression import (
     _positive,
     _label,
-    _STATS,
     _method,
-    _fit_edger_qlf,
-    _fit_deseq2,
+    _fit_pseudobulk,
     DE_METHOD_ALIASES,
 )
 from sctidy._utils.checks import _column, _strings
-from sctidy.core._adata_utils import _counts
-from sctidy.core.single_cell import _validate, _ids, get_expression
-from sctidy._utils.tidy_table import _metadata_columns as _columns, _copy_metadata
+from sctidy.core.single_cell import _validate, _ids
+from sctidy._utils.tidy_table import _metadata_columns as _columns
 from sctidy.core._threads import single_threaded
 from sctidy.core.history import _record_aliases
-from sctidy._kernels.deseq2_size_factors import RULE as POSCOUNTS_RULE
 from sctidy.core._boundary import sctidy_io
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
@@ -361,58 +356,20 @@ def run_pseudobulk_design_de(adata, *, source, group, condition, biological_unit
     aligned, x = _matrix(design, ids)
     vector = _contrast(contrast, aligned.columns)
     _verify_units(obs, x, vector, biological_unit, design_mode)
-    if min_samples > len(rows):
-        raise ValueError('min_samples exceeds selected sample count')
-    if source == 'raw':
-        if adata.raw is None:
-            raise ValueError('raw is absent')
-        var = adata.raw.var
-    elif source == 'X' or (isinstance(source, str) and source.startswith('layer:') and source[6:] in adata.layers):
-        var = adata.var
-    else:
-        raise ValueError("source must be 'X', existing 'layer:<key>', or 'raw'")
-    _ids(var.index, 'source var_names')
-    _columns(var)
-    if len(rows) * len(var) > max_values:
-        raise ValueError('selected counts exceed max_values before densification')
-    expression = get_expression(adata, source=source, obs_ids=adata.obs_names[rows])
-    counts, _ = _counts(ad.AnnData(X=expression.matrix, var=_copy_metadata(var)), 'X')
-    if np.any(np.asarray(counts.sum(axis=1)).ravel() == 0):
-        raise ValueError('selected original library is all zero')
-    if method == 'edger_qlf':
-        result, backend_attrs = _fit_edger_qlf(counts, ids, expression.feature_ids, aligned,
-                                               vector, min_count, robust)
-        result.attrs = _design_attrs(group, source, design_mode, sample_column, groupby,
-                                     condition, biological_unit, ids, obs, aligned, vector)
-        result.attrs.update({'log2_fold_change': 'named contrast dot log2 coefficients; edgeR logFC',
-                             'residual_df': len(ids) - aligned.shape[1],
-                             'scope': 'fixed effects only; not arbitrary within-subject covariance or a causal guarantee'})
-        result.attrs.update(backend_attrs)
-        return result
-    passed = np.asarray((counts >= min_count).sum(axis=0)).ravel() >= min_samples
-    if not passed.any():
-        raise ValueError('all genes were filtered out')
-    fitted = counts[:, passed]
-    if np.any(np.asarray(fitted.sum(axis=1)).ravel() == 0):
-        raise ValueError('library is all zero after count filtering')
-    # An explicit numeric design is not a design formula: DESeq2 results() does not apply its
-    # two-group Cook heuristic there.
-    stats, backend_attrs = _fit_deseq2(fitted, aligned.to_numpy(dtype=float, copy=True), vector, alpha, False)
-    result = pd.DataFrame({'feature_id': expression.feature_ids.to_numpy(copy=True)})
-    for name in _STATS:
-        column = np.full(len(passed), np.nan)
-        column[passed] = stats[name]
-        result[name] = column
-    result['passed_filter'] = passed
+    # An explicit matrix never enables DESeq2's two-group formula heuristic.
+    result, backend_attrs = _fit_pseudobulk(
+        adata, source, rows, ids, aligned, vector, min_count, min_samples, alpha, max_values,
+        method=method, robust=robust)
     result.attrs = _design_attrs(group, source, design_mode, sample_column, groupby, condition,
                                  biological_unit, ids, obs, aligned, vector)
-    result.attrs.update({'log2_fold_change': 'named contrast dot log2 coefficients; unshrunken',
-                         'residual_df': len(ids) - aligned.shape[1],
-                         'size_factors_fit_type': 'poscounts', 'size_factors_rule': POSCOUNTS_RULE,
-                         'alpha': float(alpha),
-                         'shrinkage': 'not provided for arbitrary contrasts',
-                         'scope': 'fixed effects only; not arbitrary within-subject covariance or a causal guarantee',
-                         'fdr_scope': 'this group and contrast; backend testable/independently filtered genes'})
+    result.attrs.update({'residual_df': len(ids) - aligned.shape[1],
+                         'scope': 'fixed effects only; not arbitrary within-subject covariance or a causal guarantee'})
+    if method == 'edger_qlf':
+        result.attrs['log2_fold_change'] = 'named contrast dot log2 coefficients; edgeR logFC'
+    else:
+        result.attrs.update({'log2_fold_change': 'named contrast dot log2 coefficients; unshrunken',
+                             'shrinkage': 'not provided for arbitrary contrasts',
+                             'fdr_scope': 'this group and contrast; backend testable/independently filtered genes'})
     result.attrs.update(backend_attrs)
     return result
 

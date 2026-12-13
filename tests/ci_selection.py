@@ -171,6 +171,7 @@ CI_TEST_FILES = [
     'tests/core/test_routes_doc.py',
     'tests/stats/test_sample_analysis.py',
     'tests/stats/test_sample_differential_abundance.py',
+    'tests/stats/test_leave_one_out.py',
     'tests/qc/test_sc_ambient_rna.py',
     'tests/workflows/test_sc_ambient_workflow.py',
     'tests/annotation/test_sc_anchor_transfer.py',

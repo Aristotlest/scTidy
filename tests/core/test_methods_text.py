@@ -83,6 +83,11 @@ def test_sample_history_distinguishes_counts_from_design_and_inference():
     da = registry.compose([{'function': 'run_sample_differential_abundance',
                             'defaults': {'denominator': 'all', 'alpha': 0.05}}])
     assert 'HC3' in da and "denominator='all'" in da and 'alpha=0.05' in da
+    for function, params in [('run_sample_differential_abundance', {}),
+                             ('run_pseudobulk_de', {'method': 'edger_qlf'}),
+                             ('run_pseudobulk_de', {'method': 'deseq2'})]:
+        text = registry.compose([{'function': function, 'params': dict(params, leave_one_out=True)}])
+        assert 'leave_one_out=True' in text
 
 
 def test_deterministic_and_versioned():

@@ -18,7 +18,8 @@ from sctidy.core import _workflow
 from sctidy.core._adata_utils import _memory_only
 from sctidy.core.single_cell import _validate, _ids
 from sctidy.core._adata_utils import _log_matrix, _same_axis
-from sctidy._utils.checks import _strings
+from sctidy._utils.checks import _bool_flag, _strings
+from sctidy._utils._leave_one_out import _effect_changes
 from sctidy.core._api_utils import check_renamed, check_retired_stat_columns
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
@@ -1617,12 +1618,12 @@ def score_markers(data, *, source, groupby, features=None):
 @sctidy_io
 @single_threaded
 def summarize_marker_consistency(data, *, source, groupby, sample_column,
-                                 markers, min_cells=3):
+                                 markers, min_cells=3, leave_one_out=False):
     """Describe within-sample detection direction, never a replicate DE test.
 
     ``markers`` is a marker table with ``cluster`` and ``gene_id`` columns, such as
     ``find_all_markers`` output of either method (other columns are ignored).
-    Return ``{'detail': DataFrame, 'summary': DataFrame}`` keyed by ``cluster``
+    Return detail and summary tables keyed by ``cluster``
     and ``gene_id``. Insufficient target/background support yields NA; neutral
     eligible direction is zero. Missing sample/group rejected. The source is
     explicitly declared natural-log1p normalized, as for markers.
@@ -1644,19 +1645,26 @@ def summarize_marker_consistency(data, *, source, groupby, sample_column,
     min_cells : default 3
         Minimum target and background cells within a sample for it to be eligible; otherwise the
         difference is NA.
+    leave_one_out : default False
+        Omit each value of ``sample_column`` in turn. Average target minus background detection
+        fractions equally across eligible units for each fixed marker pair. Use donor IDs for donor
+        sensitivity.
 
     Returns
     -------
     ``dict`` with ``'detail'`` (per cluster, gene and sample: ``n_target``, ``n_background``,
     ``eligible``, ``pct_difference``) and ``'summary'`` (per cluster and gene:
     ``eligible_samples``, ``positive_samples``, ``negative_samples``, ``neutral_samples``,
-    ``direction_consistency``, ``sample_coverage``).
+    ``direction_consistency``, ``sample_coverage``). With ``leave_one_out=True``, ``leave_one_out``
+    holds the full and reduced means, change, eligible counts, status and a nullable sign reversal
+    flag per pair and omitted unit.
 
     Examples
     --------
     >>> from sctidy.annotation.markers import summarize_marker_consistency
     >>> consistency = summarize_marker_consistency(adata, source='layer:lognorm', groupby='seurat_louvain_res_0_5', sample_column='sample', markers=markers)
     """
+    leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
     from sctidy.core.tidy_object import sctidy_object
     a = data.adata if isinstance(data, sctidy_object) else data
     _memory_only(a)
@@ -1678,36 +1686,69 @@ def summarize_marker_consistency(data, *, source, groupby, sample_column,
     _same_axis(a, source)
     matrix = _log_matrix(a, source)
     matrix.eliminate_zeros()
+    # Index only requested features. A nonzero entry is one detected cell
+    # after _log_matrix has combined duplicate coordinates.
+    features = pd.Index(pd.unique(pairs.gene_id))
+    detected = matrix[:, a.var_names.get_indexer(features)].tocsc()
+    del matrix
+    codes, samples = pd.factorize(a.obs[sample_column], sort=False)
+    groups = pd.Index(pd.unique(pairs.cluster))
+    group_codes = groups.get_indexer(a.obs[groupby])
+    totals = np.bincount(codes)
+    # Bin zero on the group axis holds cells outside the requested clusters.
+    targets = np.bincount((group_codes + 1) * len(samples) + codes,
+                          minlength=(len(groups) + 1) * len(samples)).reshape(-1, len(samples))[1:]
     rows = []
-    samples = list(pd.unique(a.obs[sample_column]))
+    summaries = []
     for group, feature in pairs.itertuples(index=False, name=None):
-        j = a.var_names.get_loc(feature)
-        for sample in samples:
-            sm = a.obs[sample_column].eq(sample).to_numpy()
-            target = sm & a.obs[groupby].eq(group).to_numpy()
-            background = sm & ~a.obs[groupby].eq(group).to_numpy()
-            ni, no = int(target.sum()), int(background.sum())
-            eligible = ni >= min_cells and no >= min_cells
-            diff = (matrix[target, j].count_nonzero() / ni -
-                    matrix[background, j].count_nonzero() / no) if eligible else np.nan
-            rows.append((group, feature, sample, ni, no, eligible, diff))
+        g = groups.get_loc(group)
+        ni = targets[g]
+        no = totals - ni
+        eligible = (ni >= min_cells) & (no >= min_cells)
+        j = features.get_loc(feature)
+        cells = detected.indices[detected.indptr[j]:detected.indptr[j + 1]]
+        inside = group_codes[cells] == g
+        hits = codes[cells]
+        nt = np.bincount(hits[inside], minlength=len(samples))
+        nb = np.bincount(hits[~inside], minlength=len(samples))
+        diff = np.full(len(samples), np.nan)
+        diff[eligible] = nt[eligible] / ni[eligible] - nb[eligible] / no[eligible]
+        rows.extend((group, feature, sample, ni[i], no[i], eligible[i], diff[i])
+                    for i, sample in enumerate(samples))
+        valid = diff[eligible]
+        n = len(valid)
+        positive = int(np.count_nonzero(valid > 0))
+        negative = int(np.count_nonzero(valid < 0))
+        summaries.append(dict(cluster=group, gene_id=feature, eligible_samples=n,
+                              positive_samples=positive, negative_samples=negative,
+                              neutral_samples=n - positive - negative,
+                              direction_consistency=positive / n if n else np.nan,
+                              sample_coverage=n / len(samples)))
     detail = pd.DataFrame(rows, columns=['cluster', 'gene_id', 'sample_id', 'n_target',
                                          'n_background', 'eligible', 'pct_difference'])
-    summaries = []
-    for (group, feature), part in detail.groupby(['cluster', 'gene_id'], sort=False, observed=True):
-        valid = part.pct_difference.dropna()
-        n = len(valid)
-        summaries.append(dict(cluster=group, gene_id=feature, eligible_samples=n,
-                              positive_samples=int((valid > 0).sum()),
-                              negative_samples=int((valid < 0).sum()),
-                              neutral_samples=int((valid == 0).sum()),
-                              direction_consistency=float((valid > 0).mean()) if n else np.nan,
-                              sample_coverage=n / len(samples)))
     summary = pd.DataFrame(summaries)
     for table in (detail, summary):
         table.attrs.update(source=source, min_cells=min_cells,
                            note='Descriptive within-sample detection direction; not biological DE')
-    return {'detail': detail, 'summary': summary}
+    result = {'detail': detail, 'summary': summary}
+    if leave_one_out:
+        # Each eligible sample contributes one detection difference. The
+        # marker pairs are fixed, so subtraction exactly removes one term.
+        values = detail.pct_difference
+        by_marker = values.groupby([detail.cluster, detail.gene_id], sort=False)
+        n = by_marker.transform('count')
+        remaining = n - detail.eligible.astype(int)
+        comparison = detail[['cluster', 'gene_id', 'sample_id']].rename(
+            columns={'sample_id': 'omitted_unit'})
+        comparison['n_units_remaining'] = len(samples) - 1
+        comparison['n_eligible_remaining'] = remaining
+        comparison['full_effect'] = by_marker.transform('mean')
+        comparison['full_status'] = np.where(n > 0, 'ok', 'no_eligible_units')
+        comparison['effect_without_unit'] = (
+            (by_marker.transform('sum') - values.fillna(0)) / remaining.where(remaining > 0))
+        comparison['status'] = np.where(remaining > 0, 'ok', 'no_eligible_units')
+        result['leave_one_out'] = _effect_changes(comparison, sample_column, 'mean_pct_difference')
+    return result
 
 
 

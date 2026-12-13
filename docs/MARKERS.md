@@ -27,7 +27,9 @@ Defaults shown are what `None` resolves to for each method; `logfc_threshold` an
 
 `n_samples_group`/`n_samples_out_group` count samples with at least one cell in the group and in the rest. They are coverage descriptors only and never change the test or the p-values.
 
-`filter_all_markers` applies to `route='seurat'` output and raises `ValueError` on a `route='scanpy'` table (`attrs['route'] == 'scanpy'`), whose thresholds are already applied after ranking. `marker_score = avg_log2_fc * (pct_1 - pct_2) * pct_1` has the same formula in both routes but inherits each method's own log2FC and detection definitions. `summarize_marker_consistency` accepts either table through its `cluster` and `gene` columns.
+`filter_all_markers` applies to `route='seurat'` output and raises `ValueError` on a `route='scanpy'` table (`attrs['route'] == 'scanpy'`), whose thresholds are already applied after ranking. `marker_score = avg_log2_fc * (pct_1 - pct_2) * pct_1` has the same formula in both routes but inherits each method's own log2FC and detection definitions. `summarize_marker_consistency` accepts either table through its `cluster` and `gene_id` columns.
+
+Set `leave_one_out=True` in `summarize_marker_consistency` to compare detection differences on fixed markers. Each eligible `sample_column` value receives equal weight. See [unit sensitivity](SAMPLE_INFERENCE.md#leave-one-unit-out).
 
 `find_all_cluster_markers` runs the whole R script in one call (Seurat route, the script's filters, optional scran `scoreMarkers` and sample consistency, DotPlot and DoHeatmap data) and returns its eleven list elements in one dict; see API_REFERENCE.md.
 

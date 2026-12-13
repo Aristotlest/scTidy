@@ -153,6 +153,8 @@ The methods of `sctidy_object` kept their R-style CamelCase names until 0.4.0 (`
 
 **Return forms.** `summarize_marker_consistency` changed from a `(detail, summary)` tuple to `{'detail': ..., 'summary': ...}`. An AST scan of public functions found no other function that returns a bare tuple. `summarize_cluster_transitions` returns the named tuple `ClusterTransitions(nodes, edges)` (field access, not a bare tuple), which is kept.
 
+`leave_one_out=False` preserves the default results of `summarize_marker_consistency`, `run_sample_differential_abundance` and `run_pseudobulk_de`. Enabling it adds a `leave_one_out` table to the marker dict or wraps the original statistics table as `result` alongside `leave_one_out`. The [unit and effect definitions](SAMPLE_INFERENCE.md#leave-one-unit-out) differ by analysis.
+
 **sctidy_object facade.** Delegating methods now pass `self` (unwrapped/rewrapped by `accepts_sctidy_object`) instead of `self._adata` plus manual rewrapping; results are unchanged. `preprocess_monocle3_cds`, `align_monocle3_cds`, `reduce_monocle3_dimension`, `cluster_monocle3_cells`, `AddModuleScore`, `build_snn_graph`, `find_snn_clusters`, `CellCycleScoring`, `FindAllMarkers` and `FindTransferAnchors` now have explicit signatures (`**kwargs` removed); `calculate_gene_score_correlation` exposes `facet_column`. `set_idents`/`set_default_source` are the object's own methods, not delegations. `plot_clustree_overlay(**plot_options)` keeps keyword pass-through: it forwards downstream plot options.
 
 **Record keys unchanged.** Metadata keys already written to uns/attrs (such as `random_state`, `seed`, `use_rep`, `sample_key`, `group_key`, `seed_use`, `set_X`) are kept as they are, so that existing result structures do not change. Exception: `parameters['groupby']` for gene scoring and `attrs['groupby']` in violin results follow the parameter rename.
@@ -1586,7 +1588,7 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `differential_expression.run_pseudobulk_de` | `adata` [K], `*`, `source` [B], `group` [K], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `design_mode` [K], `sample_column` [R], `groupby` [R], `categorical_covariates` [K], `numeric_covariates` [K], `min_count` [K], `min_samples` [K], `alpha` [K], `max_values` [K] |
+| `differential_expression.run_pseudobulk_de` | `adata` [K], `*`, `source` [B], `group` [K], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `design_mode` [K], `sample_column` [R], `groupby` [R], `categorical_covariates` [K], `numeric_covariates` [K], `min_count` [K], `min_samples` [K], `alpha` [K], `max_values` [K], `method` [K], `robust` [K], `leave_one_out` [K] |
 
 ### `pp/dimensionality.py`
 
@@ -1955,7 +1957,7 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sample_differential_abundance.run_sample_differential_abundance` | `adata` [K], `*`, `sample_column` [R], `groupby` [U], `samples` [U], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `pair_column` [R], `categorical_covariates` [K], `numeric_covariates` [K], `groups` [K], `denominator` [K], `missing` [K], `alpha` [K] |
+| `sample_differential_abundance.run_sample_differential_abundance` | `adata` [K], `*`, `sample_column` [R], `groupby` [U], `samples` [U], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `pair_column` [R], `categorical_covariates` [K], `numeric_covariates` [K], `groups` [K], `denominator` [K], `missing` [K], `alpha` [K], `leave_one_out` [K] |
 
 ### `qc/ambient_rna.py`
 
@@ -2125,7 +2127,7 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 | `sc_markers.find_all_markers` | `data` [R], `*`, `source` [B], `groupby` [U], `route` [K], `features` [U], `groups` [K], `logfc_threshold` [K], `min_pct` [K], `min_diff_pct` [K], `only_pos` [K], `max_cells_per_ident` [K], `random_seed` [U], `min_cells_group` [K], `return_thresh` [K], `pseudocount` [K], `base` [K], `adjusted_p_value_cutoff` [R], `final_min_log2_fc` [R], `final_min_pct_in_group` [K], `final_min_pct_difference` [K], `exclude_qc_genes` [K], `exclude_ensembl` [K], `top_n` [K], `sample_column` [K], `gene_symbol_column` [K] |
 | `sc_markers.filter_all_markers` | `markers` [K], `*`, `adjusted_p_value_cutoff` [R], `final_min_log2_fc` [R], `final_min_pct_in_group` [K], `final_min_pct_difference` [K], `exclude_ensembl` [K], `exclude_qc_genes` [K], `qc_gene_pattern` [K], `qc_gene_names` [K], `top_n` [K] |
 | `sc_markers.score_markers` | `data` [R], `*`, `source` [B], `groupby` [U], `features` [U] |
-| `sc_markers.summarize_marker_consistency` | `data` [R], `*`, `source` [B], `groupby` [U], `sample_column` [K], `markers` [K], `min_cells` [K] |
+| `sc_markers.summarize_marker_consistency` | `data` [R], `*`, `source` [B], `groupby` [U], `sample_column` [K], `markers` [K], `min_cells` [K], `leave_one_out` [K] |
 
 ### `communication/nichenet.py`
 

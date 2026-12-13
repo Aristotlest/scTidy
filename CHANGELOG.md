@@ -4,6 +4,11 @@
 
 ### Added
 
+- `leave_one_out=True` reports sensitivity to each biological unit in
+  `run_sample_differential_abundance` and `run_pseudobulk_de`, including
+  complete pairs. `summarize_marker_consistency` supports the same option
+  for fixed markers and explicit sample IDs. See the
+  [effect definitions and failure states](docs/SAMPLE_INFERENCE.md#leave-one-unit-out).
 - `summarize_cluster_transitions(sample_column="donor")` adds the number of
   donors, largest donor fraction and unique leading donor to nodes and edges.
   The default tables retain their original columns. See the
@@ -19,6 +24,11 @@
 
 ### Changed
 
+- `summarize_marker_consistency` counts detections by sample from the
+  requested sparse columns and reuses cluster totals across genes.
+- `run_pseudobulk_de` and `run_pseudobulk_design_de` share count validation,
+  filtering and backend dispatch. Both now apply the `min_samples` upper
+  bound only for DESeq2.
 - Remove `format='pandas'` from calls to `fetch_data`, `summarize_composition`
   and `sctidy_object.summarize_composition`. These functions always return tables.
 - Sample composition, pseudobulk and differential abundance reuse sample and

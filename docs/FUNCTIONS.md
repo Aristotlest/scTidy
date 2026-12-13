@@ -9188,7 +9188,7 @@ marker_scores = score_markers(adata, source='layer:lognorm', groupby='celltype')
 #### `summarize_marker_consistency`
 
 ```python
-summarize_marker_consistency(data, *, source, groupby, sample_column, markers, min_cells=3)
+summarize_marker_consistency(data, *, source, groupby, sample_column, markers, min_cells=3, leave_one_out=False)
 ```
 
 Describes, per sample, whether each marker's detection rate is higher in its cluster than in the other cells of that sample. Descriptive only; not a replicate-aware DE test. Read-only.
@@ -9201,8 +9201,9 @@ Describes, per sample, whether each marker's detection rate is higher in its clu
 | `sample_column` | — | `obs` column with sample IDs. |
 | `markers` | — | DataFrame with `cluster` and `gene_id` columns (e.g. `find_all_markers` output); other columns are ignored. |
 | `min_cells` | `3` | Minimum target and background cells within a sample for it to be eligible; otherwise the difference is NA. |
+| `leave_one_out` | `False` | Omit each value of `sample_column` in turn. Average target minus background detection fractions equally across eligible units for each fixed marker pair. Use donor IDs for donor sensitivity. |
 
-**Returns:** `dict` with `'detail'` (per cluster, gene and sample: `n_target`, `n_background`, `eligible`, `pct_difference`) and `'summary'` (per cluster and gene: `eligible_samples`, `positive_samples`, `negative_samples`, `neutral_samples`, `direction_consistency`, `sample_coverage`).
+**Returns:** `dict` with `'detail'` (per cluster, gene and sample: `n_target`, `n_background`, `eligible`, `pct_difference`) and `'summary'` (per cluster and gene: `eligible_samples`, `positive_samples`, `negative_samples`, `neutral_samples`, `direction_consistency`, `sample_coverage`). With `leave_one_out=True`, `leave_one_out` holds the full and reduced means, change, eligible counts, status and a nullable sign reversal flag per pair and omitted unit.
 
 **Example:**
 
@@ -16252,7 +16253,7 @@ Sample-level differential abundance by OLS regression of arcsin-square-root cell
 #### `run_sample_differential_abundance`
 
 ```python
-run_sample_differential_abundance(adata, *, sample_column, groupby, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05)
+run_sample_differential_abundance(adata, *, sample_column, groupby, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False)
 ```
 
 Computes per-sample group proportions with `summarize_composition`, then for each group fits OLS on `arcsin(sqrt(p))` with HC3 standard errors and two-sided t inference for contrast minus reference, with Benjamini-Hochberg FDR over evaluable groups. Exactly two conditions are required; each subject has one sample, or exactly one sample per condition when `pair_column` is given. Samples with empty denominators are excluded and recorded. Read-only.
@@ -16274,8 +16275,9 @@ Computes per-sample group proportions with `summarize_composition`, then for eac
 | `denominator` | `'all'` | `'all'` or `'labeled'` proportion denominator, as in `summarize_composition`. |
 | `missing` | `'error'` | `'error'` or `'drop'` handling of missing group labels, as in `summarize_composition`. |
 | `alpha` | `0.05` | Real in (0, 1) for the confidence interval level. |
+| `leave_one_out` | `False` | Refit after omitting each included `biological_unit`, removing both samples of a pair together. Reuse sample proportions and rebuild the design and HC3 uncertainty. |
 
-**Returns:** DataFrame with one row per group: `group`, `reference`, `contrast`, `mean_proportion_reference`, `mean_proportion_contrast`, `raw_proportion_difference`, `coefficient`, `standard_error`, `ci_low`, `ci_high`, `p_value`, `fdr`, `status` (`'ok'`, `'constant_proportion'`, `'zero_residual_variance'`, `'unestimable_uncertainty'`), `n_samples`, `n_biological_units`, `residual_df`; design and exclusion metadata in `attrs['analysis']`.
+**Returns:** DataFrame with one row per group: `group`, `reference`, `contrast`, `mean_proportion_reference`, `mean_proportion_contrast`, `raw_proportion_difference`, `coefficient`, `standard_error`, `ci_low`, `ci_high`, `p_value`, `fdr`, `status` (`'ok'`, `'constant_proportion'`, `'zero_residual_variance'`, `'unestimable_uncertainty'`), `n_samples`, `n_biological_units`, `residual_df`; design and exclusion metadata in `attrs['analysis']`. With `leave_one_out=True`, return a dict with this table under `result` and a `leave_one_out` table of full and reduced coefficients, change, status and a nullable sign reversal flag per group and omitted unit.
 
 **Example:**
 
@@ -16470,7 +16472,7 @@ Pseudobulk differential expression of one group for a two-level condition contra
 #### `run_pseudobulk_de`
 
 ```python
-run_pseudobulk_de(adata, *, source, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby='group', categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False)
+run_pseudobulk_de(adata, *, source, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby='group', categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False, leave_one_out=False)
 ```
 
 Builds the design internally (condition plus optional covariates, or subject + condition for complete pairs) and tests contrast versus reference on the pseudobulk samples of one group. With `'deseq2'`, features with at least `min_count` counts in `min_samples` samples are fitted with DESeq2 Wald defaults (poscounts size factors, parametric dispersion trend, Cook handling, independent filtering, no shrinkage). `adata` is never modified.
@@ -16495,8 +16497,9 @@ Builds the design internally (condition plus optional covariates, or subject + c
 | `max_values` | `1000000` | Positive integer bound on selected matrix elements before densification. |
 | `method` | `'deseq2'` | `'deseq2'` (native DESeq2 port; `'pydeseq2'` is a deprecated alias) or `'edger_qlf'` (native edgeR QL port). |
 | `robust` | `False` | Bool; robust QL prior, only valid with `method='edger_qlf'`. |
+| `leave_one_out` | `False` | Refit after omitting each `biological_unit` in the selected group, removing both samples of a pair together. Each fit repeats filtering, normalization and estimation with the selected method. |
 
-**Returns:** DataFrame with one row per source feature: `feature_id`, `base_mean`, `log2_fold_change`, `lfc_se`, `stat`, `p_value`, `fdr`, `passed_filter` (plus `log_cpm` for `'edger_qlf'`); filtered features have NaN statistics. Design and backend metadata are in `attrs`.
+**Returns:** DataFrame with one row per source feature: `feature_id`, `base_mean`, `log2_fold_change`, `lfc_se`, `stat`, `p_value`, `fdr`, `passed_filter` (plus `log_cpm` for `'edger_qlf'`); filtered features have NaN statistics. Design and backend metadata are in `attrs`. With `leave_one_out=True`, return a dict with this table under `result` and a `leave_one_out` table of full and reduced log2 fold changes, change, status and a nullable sign reversal flag per feature and omitted unit.
 
 **Example:**
 

@@ -16,6 +16,91 @@ workflows compare `37f8ed6` with `8c8b2a7`. The grouped workflows use
 | Library-level spatial inference | [Neighborhood tests](../tests/spatial/test_spatial_neighborhood_statistics.py) compare direct edge counting with indexed counting under stratified permutations. Missing labels stay fixed. | Changing the requested pairs changes the multiple-testing family. Raw counts and unadjusted tail probabilities can be compared across requests. |
 | Expression summaries with sample support | `summarize_expression` reports cell counts, valid measurements and missing values alongside each statistic. It stores row positions once per observed combination. | A group-only summary retains unused categories. A sample-by-group summary reports observed combinations only. |
 
+## Donor sensitivity
+
+Use [leave-one-unit-out diagnostics](SAMPLE_INFERENCE.md#leave-one-unit-out)
+to identify the units that change an effect's size or reverse its sign.
+The same columns track the original estimate, the estimate without that
+unit, their difference and the reason an estimate is missing. The estimates
+have different scales across analyses and should be interpreted separately.
+
+In the [synthetic marker check](../tests/stats/test_leave_one_out.py),
+three eligible donors have within-donor detection differences of 1,
+-0.25 and -0.25. A fourth has no background cells. The equal-weight mean
+is 1/6. Omitting the first donor changes it to -0.25, omitting either of
+the next two changes it to 0.375, and omitting the fourth leaves it at 1/6.
+The marker pairs stay fixed. This example measures sensitivity after
+marker selection and provides no independent validation of marker discovery.
+
+The same tests compare each abundance deletion against a fresh call on
+the remaining samples and cells, retaining the declared group levels.
+They compare one donor deletion for each of independent DESeq2 and paired
+edgeR QL against a separate public call. These reruns test row selection
+and refitting. Both calls use the same native backend. Separate tests
+use stub fits to isolate design and filtering failures.
+
+### Marker counting benchmark
+
+With 24,000 synthetic cells, 16 donors, 12 clusters, 512 genes, 4% CSR
+density and 48 marker pairs spanning 32 genes, the default
+`summarize_marker_consistency` took **3,236.855 ms** at `8c4be2f` and
+**29.671 ms** after indexing detections by gene and counting by sample
+(about 109x on this input). Both CSV digests matched for 768 detail rows
+and 48 summary rows, including column labels and indices. The digests
+exclude table attributes. This measurement covers the default summary
+only. It excludes marker discovery, model refits and data preparation.
+
+Run the same [benchmark](../benchmarks/tidy_samples/markers.py) in each
+tree with the pinned Python environment. The seed is 42. Each process
+makes one warm-up call for the digests and times five calls, reporting
+the median with garbage collection outside the timed interval.
+
+```bash
+script="$PWD/benchmarks/tidy_samples/markers.py"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
+baseline=$(mktemp -d)
+git archive 8c4be2f sctidy | tar -x -C "$baseline"
+(cd "$baseline" && python -B "$script")
+python -B "$script"
+```
+
+### Regression and packaging
+
+On the same synthetic fixtures, all six default result tables matched
+`8c4be2f` by SHA-256 of CSV with index, as did the sets of attribute
+names. This covers DESeq2 and edgeR QL for independent, paired and
+explicit additive designs. The explicit design uses a unit contrast on
+`c0_0`. The comparison excludes attribute values.
+
+The following focused run exited 0 with 392 tests and 109 subtests
+passing, 23 R comparisons skipped and 54 warnings. Warnings included
+DESeq2 local dispersion fallback, plotting and marker checks, sparse
+matrix updates, count provenance and dependency deprecations.
+
+```bash
+export PATH=/home/ayh/.conda/envs/sctidy/bin:$PATH
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
+export SCTIDY_SKIP_R_ORACLES=1 SCTIDY_RUN_NETWORK_TESTS=0
+isolated=$(mktemp -d)
+export SCTIDY_VALIDATION_DIR="$isolated/no-external-data"
+export SCTIDY_R_SCRIPTS_DIR="$isolated/no-r-scripts"
+python -B -m pytest -q -p no:cacheprovider --tb=short -rs -n 4 --dist worksteal \
+  tests/stats/test_{leave_one_out,sample_analysis,sample_differential_abundance,differential_expression,paired_differential_expression,edger_ql_port,pseudobulk_design}.py \
+  tests/annotation/test_{task6_marker_annotation,marker_methods,seurat_marker_tests_niche_contract}.py \
+  tests/core/test_methods_text.py \
+  tests/test_{api_mutation_style,api_parameter_names,module_layers,functions_doc_sync,ci_selection,common_api_semantics,wheel_packaging}.py
+python -B scripts/docstring_sync.py --check
+python -B -m ruff check sctidy tests benchmarks/tidy_samples/markers.py
+```
+
+The docstring and Ruff checks exited 0. A clean source copy built with
+`python -B -m pip wheel --no-index --no-build-isolation --no-deps -w ../out .`.
+`python -B scripts/check_wheel.py` on the resulting CPython 3.12 Linux
+wheel verified 310 Python modules in 533 files. A separate process in
+the unpacked wheel directory ran both native Annoy indexes and the three
+diagnostic entry points on synthetic inputs, using edgeR QL for DE.
+Both the wheel check and the execution check exited 0.
+
 ## Sample workflows
 
 Run [the benchmark](../benchmarks/tidy_samples/run.py) from the root of the
