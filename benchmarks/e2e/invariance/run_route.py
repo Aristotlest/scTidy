@@ -42,7 +42,7 @@ def trigger():
     for a in (np.ones(7), np.ones((3, 4)), np.ones((5, 6))[:, 1:4], np.ones(9, dtype=np.float32)):
         numba.njit(fastmath=True)(lambda v: np.sum(v))(a)
         numba.njit(fastmath=True)(lambda v: v.sum())(a)
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tests'))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tests' / 'trajectory'))
     from test_velocity_analysis import model_fixture, model_run
     from cellrank.kernels import VelocityKernel
     a = model_run(model_fixture())
