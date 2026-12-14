@@ -662,6 +662,9 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
   same-name `.h5ad` without the key is neither read nor overwritten. Renaming runs after the cache.
   R-import warnings are replayed on cache hits. `cache_h5ad=False` restores the previous behaviour.
 - Scope: `.rds` in `read_sc_object` only; RData/rda and `read_sc_objects` are unchanged.
+- RData/rda (2026-12-14, user request): an `.RData`/`.rda` file holds one R object by default, as an
+  `.rds` does, so it is cached the same way; `object_name` is part of its key. `read_sc_objects` is
+  still not cached.
 - Location (2026-12-14, user request): the cache is written to the current working directory
   (`<cwd>/<stem>.h5ad`) instead of next to the RDS, so data directories stay unchanged and may be
   read-only. A cache written next to an RDS by an earlier version is no longer looked up; the first

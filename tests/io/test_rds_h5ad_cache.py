@@ -1,4 +1,5 @@
-"""read_sc_object reads an RDS through R once and loads the same-name h5ad in the working directory afterwards."""
+"""read_sc_object reads an RDS/RData/rda file through R once and loads the same-name h5ad in the working
+directory afterwards."""
 import os
 import shutil
 import warnings
@@ -106,7 +107,7 @@ def test_foreign_h5ad_is_neither_read_nor_overwritten(fake_r, rds):
     before = foreign.read_bytes()
     for _ in range(2):
         _, messages = _read(rds)
-        assert any('not written by the scTidy RDS cache' in m for m in messages)
+        assert any('not written by the scTidy R-object cache' in m for m in messages)
     assert len(fake_r) == 2 and foreign.read_bytes() == before
 
 
@@ -118,7 +119,7 @@ def test_derived_object_saved_under_the_cache_name_is_not_the_cache(fake_r, rds)
     obj.adata.write_h5ad(_cache(rds))
     before = _cache(rds).read_bytes()
     again, messages = _read(rds)
-    assert len(fake_r) == 2 and any('not written by the scTidy RDS cache' in m for m in messages)
+    assert len(fake_r) == 2 and any('not written by the scTidy R-object cache' in m for m in messages)
     assert again.adata.X.max() == 3 and _cache(rds).read_bytes() == before
 
 
@@ -160,3 +161,43 @@ def test_old_cache_next_to_the_rds_is_ignored(fake_r, rds):
     _read(rds)
     _read(rds)
     assert len(fake_r) == 1 and _cache(rds).is_file() and beside.read_bytes() == before
+
+
+@pytest.mark.parametrize('name', ['seu.RData', 'seu.rda'])
+def test_rdata_is_cached_like_rds(fake_r, tmp_path, workdir, name, capsys):
+    path = tmp_path / name
+    path.write_bytes(b'stand-in; R is mocked')
+    first, _ = _read(path)
+    assert len(fake_r) == 1 and (workdir / 'seu.h5ad').is_file() and 'Saved' in capsys.readouterr().out
+    assert [x.name for x in tmp_path.iterdir() if x.is_file()] == [name]
+    second, messages = _read(path)
+    assert len(fake_r) == 1 and 'Loading' in capsys.readouterr().out
+    assert any('no umap' in m for m in messages)
+    assert (first.adata.X != second.adata.X).nnz == 0
+    # object_name is part of the RData key: another object is read through R again.
+    _read(path, object_name='other')
+    assert len(fake_r) == 2 and fake_r[-1]['object_name'] == 'other'
+    _read(path, object_name='other')
+    assert len(fake_r) == 2
+
+
+def test_rdata_opt_out(fake_r, tmp_path, workdir):
+    path = tmp_path / 'seu.RData'
+    path.write_bytes(b'stand-in; R is mocked')
+    _read(path, cache_h5ad=False)
+    _read(path, cache_h5ad=False)
+    assert len(fake_r) == 2 and not list(workdir.glob('*.h5ad'))
+
+
+def test_real_seurat_rdata_second_read_needs_no_r(source_fixtures, tmp_path, workdir):
+    path = tmp_path / 'v3.RData'
+    shutil.copy(source_fixtures / 'v3.RData', path)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', UserWarning)
+        first = read_sc_object(path, rscript=R, data_layer='data').adata
+        # A missing Rscript proves the second read never starts R.
+        second = read_sc_object(path, rscript=tmp_path / 'no-Rscript', data_layer='data').adata
+    assert (workdir / 'v3.h5ad').is_file()
+    for a in (first, second):
+        a.uns['sctidy'].pop('history', None)
+    assert_adata_equal(first, second)

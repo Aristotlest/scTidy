@@ -1103,7 +1103,7 @@ _RDS_CACHE_SCHEMA = 1
 
 
 def _rds_cache_key(source, options):
-    """JSON key tying a cached h5ad to the RDS file state, the reader options and the scTidy version."""
+    """JSON key tying a cached h5ad to the R file state, the reader options and the scTidy version."""
     import json
     from sctidy import __version__
     stat = source.stat()
@@ -1119,7 +1119,7 @@ _RDS_CACHE_ATTR = 'sctidy_rds_cache_key'
 
 
 def _stored_cache_key(cache):
-    """Cache key of an h5ad written by the RDS cache, or None for any other h5ad."""
+    """Cache key of an h5ad written by the R-object cache, or None for any other h5ad."""
     import h5py
     try:
         with h5py.File(cache, 'r') as f:
@@ -1132,9 +1132,9 @@ def _stored_cache_key(cache):
 
 
 def _cached_rds_read(source, read_r, options):
-    """Read an RDS through R once; later reads load the same-name h5ad written to the working directory.
+    """Read an RDS/RData/rda file through R once; later reads load the same-name h5ad in the working directory.
 
-    The cache is used only when its stored key matches the current RDS size, mtime, reader
+    The cache is used only when its stored key matches the current file size, mtime, reader
     options and scTidy version; a stale scTidy cache is rewritten. A same-name h5ad without an
     scTidy cache key is never read or overwritten. A failed write warns and returns the R result.
     Warnings raised by the R import are stored and replayed on every cache hit.
@@ -1145,13 +1145,14 @@ def _cached_rds_read(source, read_r, options):
     key = _rds_cache_key(source, options)
     stored = _stored_cache_key(cache) if cache.is_file() else None
     if cache.exists() and stored is None:
-        warnings.warn(f'{cache} exists but was not written by the scTidy RDS cache; reading the RDS '
-                      'through R and leaving that file untouched (move or delete it to enable the cache)',
+        warnings.warn(f'{cache} exists but was not written by the scTidy R-object cache; reading '
+                      f'{source.name} through R and leaving that file untouched (move or delete it to '
+                      'enable the cache)',
                       UserWarning, stacklevel=4)
         return read_r()
     if stored == key:
-        print(f'Loading {cache} (saved from {source.name} by an earlier read; cache_h5ad=False re-reads the RDS '
-              'through R)', flush=True)
+        print(f'Loading {cache} (saved from {source.name} by an earlier read; cache_h5ad=False re-reads '
+              f'{source.name} through R)', flush=True)
         a = ad.read_h5ad(cache)
         # Replay the warnings the R import raised (e.g. a missing UMAP reduction).
         import builtins
@@ -1234,9 +1235,12 @@ def _read_single_cell(path, *, format='auto', object_name=None, assay=None, sour
         def read_r():
             return _read_r_object(p,format=fmt,object_name=object_name,assay=assay,source_kind=source_kind,rscript=rscript,
                                   orientation=orientation,timeout=120 if timeout is None else timeout,seurat=seurat)
-        if fmt=='rds' and cache_h5ad:
-            a=_cached_rds_read(p,read_r,{'assay':assay,'source_kind':source_kind,'orientation':orientation,
-                                         **{k:v for k,v in seurat.items() if k!='explicit'}})
+        if cache_h5ad:
+            options={'assay':assay,'source_kind':source_kind,'orientation':orientation,
+                     **{k:v for k,v in (seurat or {}).items() if k!='explicit'}}
+            if fmt!='rds':  # RData/rda: the object read is part of the key (rds keys stay as before)
+                options['object_name']=object_name
+            a=_cached_rds_read(p,read_r,options)
         else:
             a=read_r()
         return _manifest(a,None,'r')
@@ -1508,17 +1512,17 @@ def read_sc_object(path, *, platform='auto', format='auto', object_name=None, as
         ``ColumnsRenamedWarning`` and a record in ``uns['sctidy']['import']['renamed_columns']``;
         ``False`` only replaces ``'.'`` with ``'_'``.
     cache_h5ad : default True
-        Bool; ``.rds`` inputs only (no effect on other formats). ``True`` loads ``<stem>.h5ad`` in
-        the current working directory when it was written by this cache for the same RDS (absolute
-        path, size, modification time), the same reader options (``assay``, ``source_kind``,
-        ``orientation`` and the Seurat layer/reduction options) and the same scTidy version;
-        otherwise it reads the RDS through R and writes that ``.h5ad`` (record in
-        ``uns['sctidy']['import']['h5ad_cache']``); warnings raised by the R import are replayed on
-        each cache hit. Column renaming is applied after the cache, so ``rename_columns`` does not
-        invalidate it. A same-name ``.h5ad`` not written by the cache is neither read nor
-        overwritten (warning); a failed write warns and returns the R result. Both paths print one
-        line saying what happens (converting the RDS to the ``.h5ad``, or loading the ``.h5ad``).
-        ``False`` always reads through R and writes nothing.
+        Bool; ``.rds``, ``.RData`` and ``.rda`` inputs (no effect on other formats). ``True`` loads
+        ``<stem>.h5ad`` in the current working directory when it was written by this cache for the
+        same R file (absolute path, size, modification time), the same reader options (``assay``,
+        ``source_kind``, ``orientation``, the Seurat layer/reduction options and, for RData/rda,
+        ``object_name``) and the same scTidy version; otherwise it reads the file through R and
+        writes that ``.h5ad`` (record in ``uns['sctidy']['import']['h5ad_cache']``); warnings
+        raised by the R import are replayed on each cache hit. Column renaming is applied after the
+        cache, so ``rename_columns`` does not invalidate it. A same-name ``.h5ad`` not written by
+        the cache is neither read nor overwritten (warning); a failed write warns and returns the R
+        result. Both paths print one line saying what happens (converting the R file to the
+        ``.h5ad``, or loading the ``.h5ad``). ``False`` always reads through R and writes nothing.
     workflow : default None
         Workflow profile for the read object (``'sctidy'``, ``'seurat_default'`` or
         ``'scanpy_default'``; see ``set_workflow``). ``None`` keeps a profile saved with the
