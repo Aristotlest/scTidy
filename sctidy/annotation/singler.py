@@ -106,7 +106,7 @@ def _real(value, name, low=None, high=None):
 
 @sctidy_io
 @single_threaded
-def run_singler(data, reference, *, label_column, source, reference_source,
+def run_singler(data, reference, *, label_column, source=None, reference_source,
                 groupby=None, de_method='classic', de_n=None, quantile=0.8,
                 fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False,
                 features=None, return_type='query', key_added='singler',
@@ -145,8 +145,12 @@ def run_singler(data, reference, *, label_column, source, reference_source,
     label_column : required
         Reference ``obs`` column with labels; reference cells with missing labels are dropped, as
         in R.
-    source : required
-        Query log-expression: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
+    source : default None
+        Query log-expression: ``'X'``, ``'raw'`` or ``'layer:<key>'``. ``None`` picks for the query
+        the one source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+        (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose
+        ``data`` layer reproduces LogNormalize); among several the object default
+        (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
     reference_source : required
         Reference log-expression: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
     groupby : default None
@@ -227,6 +231,8 @@ def run_singler(data, reference, *, label_column, source, reference_source,
         raise ValueError('unknown label_column in reference obs')
     if groupby is not None and groupby not in q.obs:
         raise ValueError('unknown groupby column in query obs')
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(q, source, LOG1P)
     q_genes = _source(q, source)
     r_genes = _source(r, reference_source)
 

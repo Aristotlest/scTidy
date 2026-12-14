@@ -102,7 +102,7 @@ def _column(a, name, option):
 @single_threaded
 @single_cell_only
 @cells_only
-def run_scrublet(data, *, source, library_column, n_prin_comps=30,
+def run_scrublet(data, *, source=None, library_column, n_prin_comps=30,
                  n_neighbors=None, sim_doublet_ratio=2.0, expected_doublet_rate=0.1,
                  threshold=None, min_cells=30, random_seed=42, overwrite=False, inplace=False):
     """Run official Scrublet independently per capture library on integer counts.
@@ -116,9 +116,12 @@ def run_scrublet(data, *, source, library_column, n_prin_comps=30,
     ----------
     data : required
         ``AnnData`` or ``sctidy_object`` (in memory). The result is a ``sctidy_object`` either way.
-    source : required
+    source : default None
         Integer counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``. Non-counts registrations
-        are rejected; unknown provenance warns.
+        are rejected; unknown provenance warns. ``None`` picks the source registered as raw counts
+        in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts
+        source (the object default from ``set_default_source`` chooses among several); it raises
+        when there is none.
     library_column : required
         Obs column with complete capture-library labels (all nonblank strings or all integer-like
         numbers); each library is scored independently. Sample/donor is not assumed to be a
@@ -163,6 +166,8 @@ def run_scrublet(data, *, source, library_column, n_prin_comps=30,
     from sctidy._vendor import scrublet
     if type(overwrite) is not bool:
         raise TypeError('overwrite must be Python bool')
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(data, source, COUNTS)
     if not _source_name(source):
         raise ValueError('source must be X, layer:<key>, or raw')
     for name, v, minimum in [('n_prin_comps', n_prin_comps, 1), ('min_cells', min_cells, 1), ('random_seed', random_seed, 0)]:
@@ -320,7 +325,7 @@ def _annoy_build():
 @single_threaded
 @single_cell_only
 @cells_only
-def run_scdblfinder(data, *, source, library_column, expected_doublet_rate=None,
+def run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=None,
                     cluster_column=None, n_features=1352, n_components=20,
                     n_artificial=None, n_iter=3, min_cells=30, random_seed=42,
                     n_jobs=1, overwrite=False, inplace=False):
@@ -337,8 +342,11 @@ def run_scdblfinder(data, *, source, library_column, expected_doublet_rate=None,
     ----------
     data : required
         ``AnnData`` or ``sctidy_object`` (in memory). The result is a ``sctidy_object`` either way.
-    source : required
-        Integer counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
+    source : default None
+        Integer counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``. ``None`` picks the source
+        registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``,
+        else the only counts source (the object default from ``set_default_source`` chooses among
+        several); it raises when there is none.
     library_column : required
         Obs column with complete capture-library labels (all strings or all integer-like).
     expected_doublet_rate : default None
@@ -391,6 +399,8 @@ def run_scdblfinder(data, *, source, library_column, expected_doublet_rate=None,
     )
     if type(overwrite) is not bool:
         raise TypeError('overwrite must be Python bool')
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(data, source, COUNTS)
     if not _source_name(source):
         raise ValueError('source must be X, layer:<key>, or raw')
     for name, value, minimum in [('n_features', n_features, 3), ('n_components', n_components, 2),

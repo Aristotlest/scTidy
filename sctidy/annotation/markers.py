@@ -932,10 +932,11 @@ def find_all_markers(data, *, source=None, groupby, route=None, features=None, g
     source : default None
         Expression matrix: ``'X'``, ``'layer:<key>'`` or ``'raw'``; its feature IDs and order must
         equal the main ``var_names``. ``None`` picks the one source registered as natural-log1p
-        normalized in ``uns['sctidy']['sources']``: ``'layer:lognorm'`` after ``normalize_log1p``,
-        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize; it
-        raises when there is none or several. A source registered as raw counts (``X`` and
-        ``layers['counts']`` as loaded) raises.
+        normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the object default (``set_default_source``) chooses, otherwise it raises, as it
+        does when there is none. A source registered as raw counts (``X`` and ``layers['counts']``
+        as loaded) raises.
     groupby : required
         ``obs`` column with the identities to test.
     route : default None
@@ -1050,40 +1051,11 @@ def find_all_markers(data, *, source=None, groupby, route=None, features=None, g
 def _marker_source(adata, source):
     """Expression source of a marker test, from the source registry ``uns['sctidy']['sources']``.
 
-    ``None`` resolves to the one source registered as ``kind='log1p_normalized'`` (written by
-    ``normalize_log1p`` and, for a Seurat object, by the reader when the ``data`` layer reproduces
-    LogNormalize); a layer is preferred over ``X`` holding the same normalization. No such source,
-    or several layers, raise with what to pass. An explicit source registered as raw counts
-    raises; other explicit sources are used as given (the caller declares them log1p values).
+    ``None`` resolves to the one source registered as ``kind='log1p_normalized'``
+    (``sctidy.core._sources.resolve_source``); an explicit source registered as raw counts raises.
     """
-    from collections.abc import Mapping
-    root = adata.uns.get('sctidy') if isinstance(adata.uns, Mapping) else None
-    sources = root.get('sources') if isinstance(root, Mapping) else None
-    sources = sources if isinstance(sources, Mapping) else {}
-
-    def present(key):
-        return key == 'X' or (isinstance(key, str) and key.startswith('layer:')
-                              and key[6:] in adata.layers)
-
-    found = [k for k, e in sources.items()
-             if isinstance(e, Mapping) and e.get('kind') == 'log1p_normalized' and present(k)]
-    layers = [k for k in found if k != 'X']
-    found = layers or found
-    if source is not None:
-        entry = sources.get(source)
-        if isinstance(entry, Mapping) and entry.get('kind') == 'counts':
-            hint = f" (registered log1p source: {', '.join(found)})" if found else ''
-            raise ValueError(f"source {source!r} is registered as raw counts; marker tests need "
-                             f"natural-log1p normalized values{hint}")
-        return source
-    if len(found) == 1:
-        return found[0]
-    if not found:
-        raise ValueError("source=None needs one source registered as kind='log1p_normalized' in "
-                         "uns['sctidy']['sources'] and there is none; pass source explicitly "
-                         "('layer:lognorm' after normalize_log1p, 'layer:data' for a Seurat object)")
-    raise ValueError(f"several log1p-normalized sources are registered ({', '.join(found)}); "
-                     'pass source explicitly')
+    from sctidy.core._sources import LOG1P, resolve_source
+    return resolve_source(adata, source, LOG1P, strict=True)
 
 
 def _minimump(pvalues):
@@ -1114,7 +1086,7 @@ def _label_strings(values, name):
 
 
 @single_threaded
-def find_conserved_markers(data, *, source, groupby, group, grouping_column, reference=None,
+def find_conserved_markers(data, *, source=None, groupby, group, grouping_column, reference=None,
                            test='wilcox', features=None, logfc_threshold=0.1, min_pct=0.01,
                            min_diff_pct=-np.inf, only_pos=False, max_cells_per_ident=None,
                            random_seed=1, min_cells_group=3, pseudocount=1.0, base=2.0,
@@ -1159,8 +1131,13 @@ def find_conserved_markers(data, *, source, groupby, group, grouping_column, ref
     ----------
     data : required
         AnnData or ``sctidy_object`` (in memory).
-    source : required
+    source : default None
         ``'X'``, ``'layer:<key>'`` or ``'raw'`` with natural-log1p values on the main feature axis.
+        ``None`` picks the one source registered as natural-log1p normalized in
+        ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the object default (``set_default_source``) chooses, otherwise it raises, as it
+        does when there is none.
     groupby : required
         ``obs`` column holding the identity labels; missing values rejected.
     group : required
@@ -1216,6 +1193,7 @@ def find_conserved_markers(data, *, source, groupby, group, grouping_column, ref
         raise TypeError('data must be AnnData or sctidy_object')
     _memory_only(a)
     _validate(a)
+    source = _marker_source(a, source)
     test = _seurat_test(test)
     for name, column in (('groupby', groupby), ('grouping_column', grouping_column)):
         if not isinstance(column, str) or column not in a.obs:
@@ -1521,7 +1499,7 @@ def _row_summary(effects):
 
 @sctidy_io
 @single_threaded
-def score_markers(data, *, source, groupby, features=None):
+def score_markers(data, *, source=None, groupby, features=None):
     """scran ``scoreMarkers`` (1.34, defaults) on a log-normalized source.
 
     For every ordered pair of groups, Cohen's d (``(m1 - m2)/sqrt((v1 + v2)/2)``
@@ -1547,8 +1525,13 @@ def score_markers(data, *, source, groupby, features=None):
     ----------
     data : required
         AnnData or ``sctidy_object`` (in memory).
-    source : required
+    source : default None
         ``'X'``, ``'layer:<key>'`` or ``'raw'`` with natural-log1p values on the main feature axis.
+        ``None`` picks the one source registered as natural-log1p normalized in
+        ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the object default (``set_default_source``) chooses, otherwise it raises, as it
+        does when there is none.
     groupby : required
         ``obs`` column with the groups (categorical order or sorted labels).
     features : default None
@@ -1573,6 +1556,7 @@ def score_markers(data, *, source, groupby, features=None):
         raise TypeError('data must be AnnData or sctidy_object')
     _memory_only(a)
     _validate(a)
+    source = _marker_source(a, source)
     if not isinstance(groupby, str) or groupby not in a.obs:
         raise ValueError('groupby must name an existing obs column')
     labels = a.obs[groupby]
@@ -1654,7 +1638,7 @@ def score_markers(data, *, source, groupby, features=None):
 
 @sctidy_io
 @single_threaded
-def summarize_marker_consistency(data, *, source, groupby, sample_column,
+def summarize_marker_consistency(data, *, source=None, groupby, sample_column,
                                  markers, min_cells=3, leave_one_out=False):
     """Describe within-sample detection direction, never a replicate DE test.
 
@@ -1669,9 +1653,13 @@ def summarize_marker_consistency(data, *, source, groupby, sample_column,
     ----------
     data : required
         AnnData or ``sctidy_object`` (in memory).
-    source : required
+    source : default None
         ``'X'``, ``'layer:<key>'`` or ``'raw'`` with natural-log1p values on the main feature axis;
-        detection is a non-zero value.
+        detection is a non-zero value. ``None`` picks the one source registered as natural-log1p
+        normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the object default (``set_default_source``) chooses, otherwise it raises, as it
+        does when there is none.
     groupby : required
         ``obs`` column with the cluster labels used in ``markers``.
     sample_column : required
@@ -1706,6 +1694,7 @@ def summarize_marker_consistency(data, *, source, groupby, sample_column,
     a = data.adata if isinstance(data, sctidy_object) else data
     _memory_only(a)
     _validate(a)
+    source = _marker_source(a, source)
     for column in (groupby, sample_column):
         if column not in a.obs:
             raise ValueError(f'unknown obs column {column!r}')
@@ -1882,10 +1871,11 @@ def find_all_cluster_markers(data, *, source=None, groupby, logfc_threshold=0.1,
     source : default None
         ``'X'``, ``'layer:<key>'`` or ``'raw'`` with natural-log1p normalized values on the main
         feature axis (Seurat ``data`` layer). ``None`` picks the one source registered as
-        natural-log1p normalized in ``uns['sctidy']['sources']``: ``'layer:lognorm'`` after
+        natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
         ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces
-        LogNormalize; it raises when there is none or several. A source registered as raw counts
-        (``X`` and ``layers['counts']`` as loaded) raises.
+        LogNormalize); among several the object default (``set_default_source``) chooses, otherwise
+        it raises, as it does when there is none. A source registered as raw counts (``X`` and
+        ``layers['counts']`` as loaded) raises.
     groupby : required
         ``obs`` column with the groups (R ``group_column``).
     logfc_threshold : default 0.1

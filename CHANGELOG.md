@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-No result changes. One public function is renamed; its old name still works with a
-FutureWarning.
+No result changes for existing calls. One public function is renamed; its old name still works
+with a FutureWarning.
 
 ### Deprecated
 
@@ -16,6 +16,10 @@ FutureWarning.
 
 ### Added
 
+- `run_samples_integration(exclude_sex_genes=False)` (and the `sctidy_dict` method):
+  `True`/`'human'` or `'mouse'` also removes the built-in sex-linked genes of `sex_genes` (all
+  chrY genes plus `XIST`/`TSIX`; names and Ensembl IDs) from the variable features, as
+  `exclude_genes` does. The default keeps the former result.
 - `st.load_all_functions(globals())` binds every public function and class of the submodules
   by its bare name (`rerun_subclustering`, `case_when`, ...), prints what it did not bind and
   returns one row per name and module. Existing variables are never overwritten. The tidy verb
@@ -59,6 +63,21 @@ FutureWarning.
   `layers['lognorm']` after `normalize_log1p` and `layers['data']` for a Seurat object whose
   `data` layer is LogNormalize of its counts. Passing a source registered as raw counts (`'X'` or
   `'layer:counts'` as loaded) now raises instead of testing raw counts.
+- `source` is optional (default `None`) in more functions and their object methods; `None`
+  takes the source from `uns['sctidy']['sources']`. Raw counts (`'layer:counts'`, else `X`):
+  `calculate_qc`, `calculate_gene_qc`, `calculate_qc_metrics`, `add_qc_metrics`,
+  `normalize_log1p`, `mark_low_expression`, `run_scrublet`, `run_scdblfinder`,
+  `run_sctransform`, `split_by_ident` and `run_samples_integration` (for a dict, every sample
+  must resolve to the same source). The one natural-log1p source (`'layer:lognorm'` after
+  `normalize_log1p`, `'layer:data'` for a Seurat object): `find_conserved_markers`,
+  `score_markers`, `summarize_marker_consistency`, `add_module_score`, `score_cell_cycle`,
+  `scale_data`, `run_seurat_integration`, `run_singler` (query), `infer_cellchat_communication`,
+  `run_cellphonedb_statistical`, `run_nichenet`, `prepare_dotplot`/`plot_dotplot`
+  (`input_scale='log1p'`), `prepare_sc_violin`/`plot_sc_violin`, `plot_feature` and gene
+  features of `prepare_umap`/`plot_umap`. `select_highly_variable` takes counts on the Seurat
+  route and the log1p source on the Scanpy route. With several candidates the object default
+  (`set_default_source`) chooses; otherwise, and when there is none, the call raises. Explicit
+  sources behave as before, and results with an explicit source are unchanged.
 - The `.h5ad` cache of `read_sc_object` is written to the current working directory instead of
   next to the R file. Caches written next to the R file by earlier versions are not read.
 - `filter(function, iterable)`, the builtin's call form, raises a TypeError naming

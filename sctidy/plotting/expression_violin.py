@@ -803,7 +803,7 @@ def _plot_bulk(result):
 
 @plot_data
 @single_threaded
-def prepare_sc_violin(data, *, source, features, groupby, group_order=None,
+def prepare_sc_violin(data, *, source=None, features, groupby, group_order=None,
                           facet_column=None):
     """Return cell x feature rows with original obs metadata, without transformation.
 
@@ -817,9 +817,13 @@ def prepare_sc_violin(data, *, source, features, groupby, group_order=None,
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    source : required
+    source : default None
         ``'X'``, ``'raw'`` or ``'layer:<key>'`` for genes, or ``'obs'`` for numeric metadata
-        features.
+        features. ``None`` picks the one source registered as natural-log1p normalized in
+        ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the object default (``set_default_source``) chooses, otherwise it raises, as it
+        does when there is none; metadata features still need ``source='obs'``.
     features : required
         Feature IDs (or ``obs`` column names with ``source='obs'``); must differ from ``groupby``.
     groupby : required
@@ -849,6 +853,8 @@ def prepare_sc_violin(data, *, source, features, groupby, group_order=None,
     wanted = list(_requests(features,'features'))
     if groupby in wanted:
         raise ValueError('features and groupby must differ')
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(data, source, LOG1P)
     if source == 'obs':
         cols = [_obs_column(data, f) for f in wanted]
         if any(not pd.api.types.is_numeric_dtype(c.dtype) or pd.api.types.is_bool_dtype(c.dtype)

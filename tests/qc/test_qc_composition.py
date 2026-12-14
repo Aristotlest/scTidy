@@ -72,7 +72,7 @@ def test_hand_counts_and_children(csr, source):
 
 def test_alias_wrapper_signature_and_inplace():
     assert not hasattr(qc, 'CalculateQCMetrics')
-    assert str(inspect.signature(qc.calculate_qc_metrics)) == '(data: ~Data, *, source, overwrite=False, inplace=False) -> ~Data'
+    assert str(inspect.signature(qc.calculate_qc_metrics)) == '(data: ~Data, *, source=None, overwrite=False, inplace=False) -> ~Data'
     for wrapped in (False, True):
         a = fixture(); obj = sctidy_object(a) if wrapped else a
         out = qc.calculate_qc_metrics(obj, source='X')
@@ -143,5 +143,6 @@ def test_overwrite_and_explicit_source():
     assert out.obs.nCount_RNA.eq(0).all()
     assert out.var.gene_qc_total_counts.eq(0).all()
     assert out.uns['sctidy']['defaults'] == {'source': 'X'}
-    with pytest.raises(TypeError): qc.calculate_qc_metrics(a)
+    # source=None resolves the counts source; the overwrite guard still applies
+    with pytest.raises(ValueError, match='QC output exists'): qc.calculate_qc_metrics(a)
     with pytest.raises(ValueError, match='view'): qc.calculate_qc_metrics(a[:2], source='X', inplace=True)

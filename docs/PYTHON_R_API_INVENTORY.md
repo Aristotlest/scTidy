@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **227** modules and **741** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **228** modules and **744** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -672,10 +672,10 @@ Source: [annotation/markers.py](../sctidy/annotation/markers.py); package module
 
 ```python
 find_all_markers(data, *, source=None, groupby, route=None, features=None, groups=None, logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None, max_cells_per_ident=None, random_seed=None, min_cells_group=3, return_thresh=None, pseudocount=None, base=None, test=None, adjusted_p_value_cutoff=None, final_min_log2_fc=None, final_min_pct_in_group=None, final_min_pct_difference=None, exclude_qc_genes=None, exclude_ensembl=None, top_n=None, sample_column=None, gene_symbol_column=None)
-find_conserved_markers(data, *, source, groupby, group, grouping_column, reference=None, test='wilcox', features=None, logfc_threshold=0.1, min_pct=0.01, min_diff_pct=-np.inf, only_pos=False, max_cells_per_ident=None, random_seed=1, min_cells_group=3, pseudocount=1.0, base=2.0, gene_symbol_column=None)
+find_conserved_markers(data, *, source=None, groupby, group, grouping_column, reference=None, test='wilcox', features=None, logfc_threshold=0.1, min_pct=0.01, min_diff_pct=-np.inf, only_pos=False, max_cells_per_ident=None, random_seed=1, min_cells_group=3, pseudocount=1.0, base=2.0, gene_symbol_column=None)
 filter_all_markers(markers, *, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25, final_min_pct_in_group=0.1, final_min_pct_difference=0.1, exclude_ensembl=True, exclude_qc_genes=True, qc_gene_pattern=_R_QC_GENE, qc_gene_names=('MALAT1',), top_n=None)
-score_markers(data, *, source, groupby, features=None)
-summarize_marker_consistency(data, *, source, groupby, sample_column, markers, min_cells=3, leave_one_out=False)
+score_markers(data, *, source=None, groupby, features=None)
+summarize_marker_consistency(data, *, source=None, groupby, sample_column, markers, min_cells=3, leave_one_out=False)
 find_all_cluster_markers(data, *, source=None, groupby, logfc_threshold=0.1, min_pct=0.1, max_cells_per_ident=2000, random_seed=42, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25, final_min_pct_in_group=0.1, final_min_pct_difference=0.1, exclude_qc_genes=True, exclude_ensembl=True, qc_gene_pattern='^(?:MT-|RPL|RPS|HSP(?!G))|^MALAT1$', top_n=50, plot_top_n=10, compute_score_markers=False, score_source=None, top_score_n=None, compute_sample_consistency=False, sample_column=None, min_cells_per_sample_group=3, min_positive_sample_fraction=None, scaled_source=None, facet_column=None)
 ```
 
@@ -694,7 +694,7 @@ evaluate_reference_mapping(data, *, donor_column, label_column, genes, source, e
 Source: [annotation/singler.py](../sctidy/annotation/singler.py); package module.
 
 ```python
-run_singler(data, reference, *, label_column, source, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456)
+run_singler(data, reference, *, label_column, source=None, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456)
 ```
 
 ### `clustering/cluster_plots.py`
@@ -808,7 +808,7 @@ Source: [communication/cellchat.py](../sctidy/communication/cellchat.py); packag
 
 ```python
 validate_resource(resource)
-infer_cellchat_communication(data, *, source, groupby, species=DEFAULT_SPECIES, resource, n_boot=100, random_seed=1, aggregator='triMean', kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None)
+infer_cellchat_communication(data, *, source=None, groupby, species=DEFAULT_SPECIES, resource, n_boot=100, random_seed=1, aggregator='triMean', kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None)
 infer_cellchat_native(data, *, selection, source, groupby, species=DEFAULT_SPECIES, **kwargs)
 summarize_cellchat_pathways(result)
 summarize_cellchat_network(result)
@@ -827,7 +827,7 @@ plot_cellchat_communication_dotplot(communication_table, *, source_column='sourc
 Source: [communication/cellphonedb.py](../sctidy/communication/cellphonedb.py); package module.
 
 ```python
-run_cellphonedb_statistical(data, *, source, groupby, species=DEFAULT_SPECIES, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None)
+run_cellphonedb_statistical(data, *, source=None, groupby, species=DEFAULT_SPECIES, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None)
 tidy_cellphonedb_interactions(significant_means, *, separator='|')
 plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None)
 ```
@@ -842,7 +842,7 @@ get_weighted_ligand_target_links(ligand, *, gene_set, ligand_target_matrix, n=25
 prepare_ligand_target_visualization(ligand_target_df, *, ligand_target_matrix, cutoff=0.25)
 get_weighted_ligand_receptor_links(best_upstream_ligands, *, expressed_receptors, lr_network, weighted_networks_lr_sig)
 get_expressed_genes(data, *, source, groupby, cell_type, pct=0.1)
-run_nichenet(data, *, source, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33)
+run_nichenet(data, *, source=None, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33)
 process_table_to_ic(table, *, table_type='expression', lr_network, senders_oi=None, receivers_oi=None)
 generate_info_tables(data, *, source, groupby, senders_oi, receivers_oi, lr_network_filtered, condition_column=None, condition_oi=None, condition_reference=None, scenario='case_control')
 generate_prioritization_tables(sender_receiver_info, *, sender_receiver_de, ligand_activities, lr_condition_de=None, prioritizing_weights=None, scenario='case_control')
@@ -997,6 +997,16 @@ register()
 Source: [core/_sex_genes_data.py](../sctidy/core/_sex_genes_data.py); private module (internal implementation).
 
 No public top-level function definitions.
+
+### `core/_sources.py`
+
+Source: [core/_sources.py](../sctidy/core/_sources.py); private module (internal implementation).
+
+```python
+registered_kind(adata, source)
+sources_of_kind(adata, kind)
+resolve_source(adata, source, kind, *, strict=False)
+```
 
 ### `core/_species.py`
 
@@ -1238,7 +1248,7 @@ Class (not a top-level function): `sctidy_dict`
     "get_workflow": "self",
     "run_seurat_umap": "self, *, reduction='pca', dims=None, n_neighbors=30, n_components=2, metric='cosine', n_epochs=None, learning_rate=1.0, min_dist=0.3, spread=1.0, set_op_mix_ratio=1.0, local_connectivity=1, repulsion_strength=1.0, negative_sample_rate=5, a=None, b=None, random_seed=42, reduction_name='umap', overwrite=False, inplace=False",
     "rerun_umap": "self, *, random_seed=None, umap_key='umap', key_added=None, min_dist=None, spread=None, overwrite=False, inplace=False",
-    "run_samples_integration": "self, *, source, route=None, batch_column='sample_id', mitochondrial_pattern='^MT-', variable_feature_count=2000, exclude_genes=None, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False"
+    "run_samples_integration": "self, *, source=None, route=None, batch_column='sample_id', mitochondrial_pattern='^MT-', variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False"
   },
   "props": [
     "type"
@@ -1300,15 +1310,15 @@ Class (not a top-level function): `sctidy_object`
     "plot_clustree_overlay": "self, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None, **plot_options",
     "plot_clustree": "self, *, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11",
     "prepare_umap": "self, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None",
-    "prepare_dotplot": "self, *, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None",
-    "prepare_sc_violin": "self, *, source, features, groupby, group_order=None, facet_column=None",
+    "prepare_dotplot": "self, *, source=None, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None",
+    "prepare_sc_violin": "self, *, source=None, features, groupby, group_order=None, facet_column=None",
     "prepare_spatial": "self, *, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None",
     "prepare_clustree_overlay": "self, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None",
     "prepare_clustree": "self, *, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0",
     "prepare_cell_type_percentage": "self, groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None",
     "plot_umap": "self, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None",
-    "plot_dotplot": "self, *, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF')",
-    "plot_sc_violin": "self, *, source, features, groupby, group_order=None, facet_column=None, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None",
+    "plot_dotplot": "self, *, source=None, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF')",
+    "plot_sc_violin": "self, *, source=None, features, groupby, group_order=None, facet_column=None, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None",
     "plot_spatial": "self, *, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None",
     "plot_cell_type_percentage": "self, groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3",
     "transfer_cell_labels": "self, source, *, columns, overwrite=True, unmatched='keep', source_only='error', missing_labels='error', inplace=False, output_column=None, fallback_column=None",
@@ -1316,14 +1326,14 @@ Class (not a top-level function): `sctidy_object`
     "find_transfer_anchors": "self, reference, *, features=None, reference_source, query_source, normalization_method='LogNormalize', reduction='pcaproject', expression_scale, n_pcs=30, k_anchor=5, k_score=30, k_filter=None, l2_norm=True, nn_method='exact', approx_pca=False, max_dense_bytes=268435456",
     "apply_cell_label_prediction": "self, predictions, *, prefix='label_prediction_', overwrite=False, inplace=False",
     "split_by_sample": "self, *, sample_column, missing='error', keep_metadata_columns=None",
-    "split_by_ident": "self, *, source, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False",
+    "split_by_ident": "self, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False",
     "rename_cells_to_barcode": "self",
     "remove_cell_prefix": "self, *, prefix=None, identity_column='sample_id'",
     "find_subclusters": "self, *, groupby, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, inplace=False",
     "rerun_subclustering": "self, *, groupby, groups, counts_source, resolutions, n_top_genes, n_comps, n_neighbors, output_prefix='subcluster', target_sum=10000.0, scale=False, allow_dense=False, max_dense_bytes=20000000000, integration_method='none', batch_column=None, harmony_n_clusters=None, min_dist=0.5, spread=1.0, random_seed=42, hvg_route='scanpy'",
     "run_harmony": "self, *, batch_column, reduction='pca', key_added='X_pca_harmony', random_seed=0, theta=None, lamb=None, sigma=0.1, n_clusters=None, max_iter_harmony=10, max_iter_kmeans=20, epsilon_harmony=None, epsilon_cluster=1e-05, backend='harmonypy', overwrite=False, inplace=False",
-    "run_seurat_integration": "self, *, source, batch_column, method='cca', reduction='pca', features=None, dims=30, k_anchor=5, k_score=30, k_filter=None, max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100, sd_weight=1.0, reference=None, sample_tree=None, preserve_order=False, weight_reduction=None, normalization_method='LogNormalize', nn_method='exact', key_added=None, overwrite=False, inplace=False, max_dense_bytes=4294967296, scale_source=None",
-    "run_sctransform": "self, *, source, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False",
+    "run_seurat_integration": "self, *, source=None, batch_column, method='cca', reduction='pca', features=None, dims=30, k_anchor=5, k_score=30, k_filter=None, max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100, sd_weight=1.0, reference=None, sample_tree=None, preserve_order=False, weight_reduction=None, normalization_method='LogNormalize', nn_method='exact', key_added=None, overwrite=False, inplace=False, max_dense_bytes=4294967296, scale_source=None",
+    "run_sctransform": "self, *, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False",
     "prepare_velocity_input": "self, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False",
     "add_velocity_layers_from_loom": "self, loom_files, *, sample_column='sample_id', gene_attribute='Gene', var_column=None, layers=('spliced', 'unspliced'), min_cell_fraction=0.9, overwrite=False",
     "run_velocity": "self, *, method='scvelo', n_jobs=1, random_seed=42, min_shared_counts=20, n_top_genes=2000, n_pcs=30, n_neighbors=30, dynamical=False, counts_source='layer:counts', velocity_data=None, spliced_source=None, unspliced_source=None, barcode_map=None, cell_policy='exact', gene_policy='exact', add_metrics=True, overwrite=False, inplace=False",
@@ -1333,14 +1343,14 @@ Class (not a top-level function): `sctidy_object`
     "run_cellrank_fate": "self, *, terminal_states, transition_key='cellrank_transition', n_jobs=1, overwrite=False, inplace=False",
     "plot_cellrank_result": "self",
     "annotate_sc_features": "self, *, species=DEFAULT_SPECIES, from_type='auto', strip_ensembl_version=True, qc_feature_sets=None, overwrite=False, inplace=False",
-    "calculate_qc": "self, *, source, overwrite=False, inplace=False",
-    "calculate_gene_qc": "self, *, source, overwrite=False, inplace=False",
-    "calculate_qc_metrics": "self, *, source, overwrite=False, inplace=False",
+    "calculate_qc": "self, *, source=None, overwrite=False, inplace=False",
+    "calculate_gene_qc": "self, *, source=None, overwrite=False, inplace=False",
+    "calculate_qc_metrics": "self, *, source=None, overwrite=False, inplace=False",
     "preview_qc": "self, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop'",
     "filter_qc": "self, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object'",
     "call_droplet_cells": "self, *, raw_droplets, source, library_column, lower=100, retain=float('inf'), null_model='multinomial', n_iter=10000, random_seed=42, batch_size=256, test_ambient=False",
-    "run_scrublet": "self, *, source, library_column, n_prin_comps=30, n_neighbors=None, sim_doublet_ratio=2.0, expected_doublet_rate=0.1, threshold=None, min_cells=30, random_seed=42, overwrite=False, inplace=False",
-    "run_scdblfinder": "self, *, source, library_column, expected_doublet_rate=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, n_jobs=1, overwrite=False, inplace=False",
+    "run_scrublet": "self, *, source=None, library_column, n_prin_comps=30, n_neighbors=None, sim_doublet_ratio=2.0, expected_doublet_rate=0.1, threshold=None, min_cells=30, random_seed=42, overwrite=False, inplace=False",
+    "run_scdblfinder": "self, *, source=None, library_column, expected_doublet_rate=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, n_jobs=1, overwrite=False, inplace=False",
     "remove_doublets": "self, *, method='auto', unassessed='keep', inplace=False",
     "flag_sc_qc": "self, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False",
     "filter_flagged_cells": "self, *, flag_column='qc_flag', review_column='qc_review', exclude_review=False, sample_column=None, overwrite=False, inplace=False",
@@ -1376,8 +1386,8 @@ Class (not a top-level function): `sctidy_object`
     "score_ithcna": "self, *, groupby, reduction='cnv', key_added='ithcna', overwrite=False, inplace=False",
     "run_fastmnn": "self, *, batch_column, source=None, reduction=None, features=None, k=20, prop_k=None, cos_norm=True, n_dist=3, n_comps=50, weights=None, merge_order=None, auto_merge=False, min_batch_skip=0, correct_all=False, get_variance=False, nn_method='kmknn', key_added='X_fastmnn', overwrite=False, inplace=False, max_dense_bytes=4294967296",
     "build_milo_nhoods": "self, *, neighbors_key, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False",
-    "add_qc_metrics": "self, *, source, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False",
-    "run_singler": "self, reference, *, label_column, source, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456",
+    "add_qc_metrics": "self, *, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False",
+    "run_singler": "self, reference, *, label_column, source=None, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456",
     "run_slingshot": "self, *, groupby, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False",
     "set_metadata": "self, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
     "map_annotations": "self, *, groupby, mapping, column, overwrite=False, unmapped='error', inplace=False",
@@ -1386,12 +1396,12 @@ Class (not a top-level function): `sctidy_object`
     "build_niche_assay": "self, *, coordinate_key, groupby, library_column=None, n_neighbors=20, n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches', overwrite=False, inplace=False",
     "add_ucell_score": "self, *, signatures, source='X', max_rank=1500, ties_method='average', missing_genes='impute', chunk_size=500, w_neg=1.0, suffix='_UCell', n_jobs=1, overwrite=True, inplace=False, store_ranks=False, ranks=None",
     "run_diffusion_map": "self, *, source, mask_var=None, n_comps=20, metric='cosine', distance_matrix=None, weight_by_var=True, key_added='diffmap', random_seed=101, overwrite=False, inplace=False",
-    "normalize_log1p": "self, *, source, target_sum=10000.0, layer='lognorm', set_x=False, route=None, overwrite=False, inplace=False",
-    "mark_low_expression": "self, *, source, min_cells=3, min_counts=0, key_added='low_expression', overwrite=False, inplace=False",
-    "select_highly_variable": "self, *, source, route=None, n_top_genes, batch_column=None, n_bins=20, span=0.3, batch_combine=None, exclude_genes=None, overwrite=False, inplace=False",
-    "scale_data": "self, *, source, layer='scaled', zero_center=True, max_value=None, mask_var=None, allow_dense=False, max_dense_bytes=20000000000, route=None, vars_to_regress=None, overwrite=False, inplace=False",
-    "add_module_score": "self, *, source, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1, split_column=None, overwrite=False, inplace=False",
-    "score_cell_cycle": "self, *, source, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False",
+    "normalize_log1p": "self, *, source=None, target_sum=10000.0, layer='lognorm', set_x=False, route=None, overwrite=False, inplace=False",
+    "mark_low_expression": "self, *, source=None, min_cells=3, min_counts=0, key_added='low_expression', overwrite=False, inplace=False",
+    "select_highly_variable": "self, *, source=None, route=None, n_top_genes, batch_column=None, n_bins=20, span=0.3, batch_combine=None, exclude_genes=None, overwrite=False, inplace=False",
+    "scale_data": "self, *, source=None, layer='scaled', zero_center=True, max_value=None, mask_var=None, allow_dense=False, max_dense_bytes=20000000000, route=None, vars_to_regress=None, overwrite=False, inplace=False",
+    "add_module_score": "self, *, source=None, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1, split_column=None, overwrite=False, inplace=False",
+    "score_cell_cycle": "self, *, source=None, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False",
     "run_pca": "self, *, source, route=None, n_comps=30, mask_var=None, key_added='pca', random_seed=0, overwrite=False, inplace=False",
     "build_neighbors": "self, *, route=None, reduction, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False",
     "find_clusters": "self, *, route=None, cluster_method=None, graph_key=None, resolutions=None, random_seed=0, cluster_prefix=None, modularity_function=None, n_start=None, n_iter=None, group_singletons=None, leiden_method=None, overwrite=False, inplace=False",
@@ -1399,7 +1409,7 @@ Class (not a top-level function): `sctidy_object`
     "run_seurat_umap": "self, *, reduction='pca', dims=None, n_neighbors=30, n_components=2, metric='cosine', n_epochs=None, learning_rate=1.0, min_dist=0.3, spread=1.0, set_op_mix_ratio=1.0, local_connectivity=1, repulsion_strength=1.0, negative_sample_rate=5, a=None, b=None, random_seed=42, reduction_name='umap', overwrite=False, inplace=False",
     "rerun_umap": "self, *, random_seed=None, umap_key='umap', key_added=None, min_dist=None, spread=None, overwrite=False, inplace=False",
     "plot_embedding": "self, *, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None",
-    "plot_feature": "self, *, reduction, source, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None",
+    "plot_feature": "self, *, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None",
     "plot_qc_overview": "self, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column=None, scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5",
     "plot_annotated_heatmap": "self, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12",
     "plot_expression_violin": "self, features, groupby='groups_', comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=0, sample_column='sample_id', log_transform=True, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None",
@@ -1408,7 +1418,7 @@ Class (not a top-level function): `sctidy_object`
     "run_samples_clustering": "self, *, route=None, reduction='pca_harmony', dims=30, resolutions=None, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, random_seed=42, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, cluster_method=None, leiden_method=None, overwrite=False, inplace=False",
     "find_all_markers": "self, *, source=None, groupby, route=None, features=None, groups=None, logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None, max_cells_per_ident=None, random_seed=None, min_cells_group=3, return_thresh=None, pseudocount=None, base=None, test=None, adjusted_p_value_cutoff=None, final_min_log2_fc=None, final_min_pct_in_group=None, final_min_pct_difference=None, exclude_qc_genes=None, exclude_ensembl=None, top_n=None, sample_column=None, gene_symbol_column=None",
     "find_all_cluster_markers": "self, *, source=None, groupby, logfc_threshold=0.1, min_pct=0.1, max_cells_per_ident=2000, random_seed=42, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25, final_min_pct_in_group=0.1, final_min_pct_difference=0.1, exclude_qc_genes=True, exclude_ensembl=True, qc_gene_pattern='^(?:MT-|RPL|RPS|HSP(?!G))|^MALAT1$', top_n=50, plot_top_n=10, compute_score_markers=False, score_source=None, top_score_n=None, compute_sample_consistency=False, sample_column=None, min_cells_per_sample_group=3, min_positive_sample_fraction=None, scaled_source=None, facet_column=None",
-    "run_nichenet": "self, *, source, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33"
+    "run_nichenet": "self, *, source=None, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33"
   },
   "props": [
     "adata",
@@ -1600,7 +1610,7 @@ run_harmony(data, *, batch_column, reduction='pca', key_added='X_pca_harmony', r
 Source: [integration/seurat_integration.py](../sctidy/integration/seurat_integration.py); package module.
 
 ```python
-run_seurat_integration(data, *, source, batch_column, method='cca', reduction='pca', features=None, dims=30, k_anchor=5, k_score=30, k_filter=None, max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100, sd_weight=1.0, reference=None, sample_tree=None, preserve_order=False, weight_reduction=None, normalization_method='LogNormalize', nn_method='exact', key_added=None, overwrite=False, inplace=False, max_dense_bytes=4294967296, scale_source=None)
+run_seurat_integration(data, *, source=None, batch_column, method='cca', reduction='pca', features=None, dims=30, k_anchor=5, k_score=30, k_filter=None, max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100, sd_weight=1.0, reference=None, sample_tree=None, preserve_order=False, weight_reduction=None, normalization_method='LogNormalize', nn_method='exact', key_added=None, overwrite=False, inplace=False, max_dense_bytes=4294967296, scale_source=None)
 ```
 
 ### `io/_rds_reader.py`
@@ -1734,7 +1744,7 @@ Class (not a top-level function): `r_colour_ramp`
 Source: [plotting/dotplot.py](../sctidy/plotting/dotplot.py); package module.
 
 ```python
-prepare_dotplot(data, *, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None)
+prepare_dotplot(data, *, source=None, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None)
 plot_dotplot(table, *, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'))
 ```
 
@@ -1754,7 +1764,7 @@ Source: [plotting/expression_violin.py](../sctidy/plotting/expression_violin.py)
 ```python
 prepare_bulk_violin(expression_data, sample_metadata, features, comparisons, *, gene_column=0, sample_column='sample_id', groupby='groups_', log_transform=True, feature_aliases=None, point_size=1.0, plot_n_columns=5, p_value_label_offset=0.12, random_seed=42, color_values=None, row_names=None, sample_names=None, group_order=None, facet_column=None, facet_n_columns=None)
 plot_bulk_violin(prepared)
-prepare_sc_violin(data, *, source, features, groupby, group_order=None, facet_column=None)
+prepare_sc_violin(data, *, source=None, features, groupby, group_order=None, facet_column=None)
 compare_sc_violin_groups(table, *, comparisons)
 plot_sc_violin(table, *, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None)
 plot_expression_violin(data, features, groupby='groups_', comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=0, sample_column='sample_id', log_transform=True, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)
@@ -1767,7 +1777,7 @@ Source: [plotting/visualization.py](../sctidy/plotting/visualization.py); packag
 ```python
 summarize_expression(adata, *, source, features, groupby, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False)
 plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None)
-plot_feature(adata, *, reduction, source, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None)
+plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None)
 plot_expression_summary(summary, *, feature, groupby=None)
 plot_composition(summary, *, sample_order=None, group_order=None, color_values=None, title=None, legend_position='right')
 ```
@@ -1788,8 +1798,8 @@ diffusion_map(x=None, *, metric='cosine', distance=None, n_eigs=20, random_state
 Source: [pp/cell_cycle.py](../sctidy/pp/cell_cycle.py); package module.
 
 ```python
-add_module_score(data: Data, *, source, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1, split_column=None, overwrite=False, inplace=False) -> Data
-score_cell_cycle(data: Data, *, source, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False) -> Data
+add_module_score(data: Data, *, source=None, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1, split_column=None, overwrite=False, inplace=False) -> Data
+score_cell_cycle(data: Data, *, source=None, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False) -> Data
 ```
 
 ### `pp/dimensionality.py`
@@ -1833,10 +1843,10 @@ annotate_sc_features(data: Data, *, species=DEFAULT_SPECIES, from_type='auto', s
 Source: [pp/scanpy_workflow.py](../sctidy/pp/scanpy_workflow.py); package module.
 
 ```python
-normalize_log1p(data: Data, *, source, target_sum=10000.0, layer='lognorm', set_x=False, route=None, overwrite=False, inplace=False) -> Data
-mark_low_expression(data: Data, *, source, min_cells=3, min_counts=0, key_added='low_expression', overwrite=False, inplace=False) -> Data
-scale_data(data: Data, *, source, layer='scaled', zero_center=True, max_value=None, mask_var=None, allow_dense=False, max_dense_bytes=20000000000, route=None, vars_to_regress=None, overwrite=False, inplace=False) -> Data
-select_highly_variable(data: Data, *, source, route=None, n_top_genes, batch_column=None, n_bins=20, span=0.3, batch_combine=None, exclude_genes=None, overwrite=False, inplace=False) -> Data
+normalize_log1p(data: Data, *, source=None, target_sum=10000.0, layer='lognorm', set_x=False, route=None, overwrite=False, inplace=False) -> Data
+mark_low_expression(data: Data, *, source=None, min_cells=3, min_counts=0, key_added='low_expression', overwrite=False, inplace=False) -> Data
+scale_data(data: Data, *, source=None, layer='scaled', zero_center=True, max_value=None, mask_var=None, allow_dense=False, max_dense_bytes=20000000000, route=None, vars_to_regress=None, overwrite=False, inplace=False) -> Data
+select_highly_variable(data: Data, *, source=None, route=None, n_top_genes, batch_column=None, n_bins=20, span=0.3, batch_combine=None, exclude_genes=None, overwrite=False, inplace=False) -> Data
 ```
 
 ### `pp/sctransform.py`
@@ -1844,7 +1854,7 @@ select_highly_variable(data: Data, *, source, route=None, n_top_genes, batch_col
 Source: [pp/sctransform.py](../sctidy/pp/sctransform.py); package module.
 
 ```python
-run_sctransform(data, *, source, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False)
+run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False)
 ```
 
 ### `pp/snn_graph.py`
@@ -1911,8 +1921,8 @@ select_droplet_cells(result, *, fdr_cutoff=0.001)
 Source: [qc/doublets.py](../sctidy/qc/doublets.py); package module.
 
 ```python
-run_scrublet(data, *, source, library_column, n_prin_comps=30, n_neighbors=None, sim_doublet_ratio=2.0, expected_doublet_rate=0.1, threshold=None, min_cells=30, random_seed=42, overwrite=False, inplace=False)
-run_scdblfinder(data, *, source, library_column, expected_doublet_rate=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, n_jobs=1, overwrite=False, inplace=False)
+run_scrublet(data, *, source=None, library_column, n_prin_comps=30, n_neighbors=None, sim_doublet_ratio=2.0, expected_doublet_rate=0.1, threshold=None, min_cells=30, random_seed=42, overwrite=False, inplace=False)
+run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, n_jobs=1, overwrite=False, inplace=False)
 remove_doublets(data, *, method='auto', unassessed='keep', inplace=False) -> 'sctidy_object'
 remove_doublets_scdblfinder(data, *, source='layer:counts', library_column='sample_id', unassessed='keep', expected_doublet_rate=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, overwrite=False)
 ```
@@ -1944,11 +1954,11 @@ summarize_cell_retention(data, *, sample_column=None)
 Source: [qc/metrics.py](../sctidy/qc/metrics.py); package module.
 
 ```python
-calculate_qc(data: Data, *, source, overwrite=False, inplace=False) -> Data
-calculate_gene_qc(data: Data, *, source, overwrite=False, inplace=False) -> Data
-calculate_qc_metrics(data: Data, *, source, overwrite=False, inplace=False) -> Data
+calculate_qc(data: Data, *, source=None, overwrite=False, inplace=False) -> Data
+calculate_gene_qc(data: Data, *, source=None, overwrite=False, inplace=False) -> Data
+calculate_qc_metrics(data: Data, *, source=None, overwrite=False, inplace=False) -> Data
 preview_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop')
-add_qc_metrics(data, *, source, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False)
+add_qc_metrics(data, *, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False)
 ```
 
 ### `qc/plotting.py`
@@ -1970,7 +1980,7 @@ Source: [qc/sample_split.py](../sctidy/qc/sample_split.py); package module.
 split_by_sample(data, *, sample_column, missing='error', keep_metadata_columns=None)
 rename_cells_to_barcode(data: Data) -> Data
 remove_cell_prefix(data: Data, *, prefix=None, identity_column='sample_id') -> Data
-split_by_ident(data, *, source, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False)
+split_by_ident(data, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False)
 subtract_cells_from_samples(samples, subsets, *, sample_column='sample_id', separator='_', source='layer:counts', rebuild_from_counts=True, drop_empty=True)
 ```
 
@@ -2917,7 +2927,7 @@ Source: [workflows/samples_workflow.py](../sctidy/workflows/samples_workflow.py)
 ```python
 set_workflow(data: Data, workflow, *, inplace=False) -> Data
 get_workflow(data)
-run_samples_integration(data, *, source, route=None, batch_column='sample_id', mitochondrial_pattern='^MT-', variable_feature_count=2000, exclude_genes=None, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False, inplace=False, **removed)
+run_samples_integration(data, *, source=None, route=None, batch_column='sample_id', mitochondrial_pattern='^MT-', variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False, inplace=False, **removed)
 run_samples_clustering(data, *, route=None, reduction='pca_harmony', dims=30, resolutions=None, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, random_seed=42, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, cluster_method=None, leiden_method=None, overwrite=False, inplace=False)
 rerun_umap(data: Data, *, random_seed=None, umap_key='umap', key_added=None, min_dist=None, spread=None, overwrite=False, inplace=False) -> Data
 ```

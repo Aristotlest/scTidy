@@ -249,7 +249,7 @@ _R_QC_COLUMNS = ('nFeature_RNA', 'nCount_RNA', 'pct_mt')
 
 @sctidy_io
 @single_threaded
-def split_by_ident(data, *, source, identity_column='sample_id', species=DEFAULT_SPECIES,
+def split_by_ident(data, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES,
                    keep_metadata_columns=None, preserve_existing_mitochondrial=False,
                    run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4,
                    directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'),
@@ -279,8 +279,11 @@ def split_by_ident(data, *, source, identity_column='sample_id', species=DEFAULT
         AnnData or ``sctidy_object``; ``obs`` must hold the Seurat columns ``orig_ident``,
         ``nCount_RNA`` and ``nFeature_RNA`` (objects read from Seurat files have them; a merge from
         ``run_samples_integration`` does not).
-    source : required
-        Count source for the QC percentages: ``'X'``, ``'layer:<key>'`` or ``'raw'``.
+    source : default None
+        Count source for the QC percentages: ``'X'``, ``'layer:<key>'`` or ``'raw'``. ``None``
+        picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
     identity_column : default 'sample_id'
         Existing ``obs`` column whose labels (R ``as.character``) define the split.
     species : default DEFAULT_SPECIES
@@ -322,6 +325,8 @@ def split_by_ident(data, *, source, identity_column='sample_id', species=DEFAULT
     from sctidy.core.tidy_object import sctidy_object, _record, _mapping
     wrapped = isinstance(data, sctidy_object)
     a = data.adata if wrapped else data
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(a, source, COUNTS)
     _writable(a, True)
     if not isinstance(identity_column, str) or not identity_column or identity_column not in a.obs:
         raise ValueError('identity_column must be one existing obs column')

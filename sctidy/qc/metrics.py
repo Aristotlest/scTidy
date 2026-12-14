@@ -107,7 +107,7 @@ def _flag_masks(var, key):
 
 @single_threaded
 @single_cell_only
-def calculate_qc(data: Data, *, source, overwrite=False, inplace=False) -> Data:
+def calculate_qc(data: Data, *, source=None, overwrite=False, inplace=False) -> Data:
     """Write eight obs metrics and latest qc config; preserve missing flag semantics.
 
     Columns: ``nCount_<assay>``, ``nFeature_<assay>``, ``pct_mt``, ``pct_rb``,
@@ -122,11 +122,14 @@ def calculate_qc(data: Data, *, source, overwrite=False, inplace=False) -> Data:
     data : required
         ``AnnData`` or ``sctidy_object`` (in memory; not backed). The return type matches the
         input.
-    source : required
+    source : default None
         Counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``. Must hold finite nonnegative
         integers; a source registered as non-counts is rejected, and an unregistered (unknown
         provenance) source triggers a ``UserWarning``. ``raw`` may have its own feature axis and
-        its own flag columns.
+        its own flag columns. ``None`` picks the source registered as raw counts in
+        ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts source
+        (the object default from ``set_default_source`` chooses among several); it raises when
+        there is none.
     overwrite : default False
         Python bool. Must be ``True`` when any output column or an existing ``uns['sctidy']['qc']``
         record is present.
@@ -147,6 +150,8 @@ def calculate_qc(data: Data, *, source, overwrite=False, inplace=False) -> Data:
     for name, value in (('overwrite', overwrite), ('inplace', inplace)):
         if type(value) is not bool:
             raise TypeError(f'{name} must be Python bool')
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(data, source, COUNTS)
     if not _source_name(source):
         raise ValueError('source must be X, layer:<key>, or raw')
     wrapper = isinstance(data, sctidy_object)
@@ -213,7 +218,7 @@ def calculate_qc(data: Data, *, source, overwrite=False, inplace=False) -> Data:
 
 
 @single_threaded
-def calculate_gene_qc(data: Data, *, source, overwrite=False, inplace=False) -> Data:
+def calculate_gene_qc(data: Data, *, source=None, overwrite=False, inplace=False) -> Data:
     """Write per-feature detection/count summaries without filtering features.
 
     Counts are read from the explicit source; X/layers/raw are never rewritten and
@@ -225,10 +230,13 @@ def calculate_gene_qc(data: Data, *, source, overwrite=False, inplace=False) -> 
     ----------
     data : required
         ``AnnData`` or ``sctidy_object`` (in memory). The return type matches the input.
-    source : required
+    source : default None
         Counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``. Its feature axis must exactly match
         the main ``var`` axis (a differently indexed ``raw`` is rejected). Non-counts registrations
-        are rejected; unknown provenance warns.
+        are rejected; unknown provenance warns. ``None`` picks the source registered as raw counts
+        in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts
+        source (the object default from ``set_default_source`` chooses among several); it raises
+        when there is none.
     overwrite : default False
         Python bool. Must be ``True`` when any output column or an existing ``gene_qc`` record is
         present.
@@ -249,6 +257,8 @@ def calculate_gene_qc(data: Data, *, source, overwrite=False, inplace=False) -> 
     for name, value in (('overwrite', overwrite), ('inplace', inplace)):
         if type(value) is not bool:
             raise TypeError(f'{name} must be Python bool')
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(data, source, COUNTS)
     if not _source_name(source):
         raise ValueError('source must be X, layer:<key>, or raw')
     wrapper = isinstance(data, sctidy_object)
@@ -317,16 +327,19 @@ def _copy_qc_metadata(value):
 
 @single_threaded
 @single_cell_only
-def calculate_qc_metrics(data: Data, *, source, overwrite=False, inplace=False) -> Data:
+def calculate_qc_metrics(data: Data, *, source=None, overwrite=False, inplace=False) -> Data:
     """Compose cell- and gene-level QC without changing counts or filtering.
 
     Parameters
     ----------
     data : required
         ``AnnData`` or ``sctidy_object`` (in memory; not bulk).
-    source : required
+    source : default None
         Counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``; must satisfy the requirements of
         both ``calculate_qc`` and ``calculate_gene_qc`` (feature axis identical to main ``var``).
+        ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
     overwrite : default False
         Python bool. Must be ``True`` if either the cell-level or gene-level outputs already exist.
     inplace : default False
@@ -354,6 +367,8 @@ def calculate_qc_metrics(data: Data, *, source, overwrite=False, inplace=False) 
     if inplace and a.is_view:
         raise ValueError('view inplace writes rejected; use inplace=False')
     _validate(a)
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(a, source, COUNTS)
     _registry(a, source, overwrite)
     _gene_registry(a, source, overwrite)
 
@@ -503,7 +518,7 @@ def _qc_gene_names(var, mitochondrial_pattern):
 
 @single_threaded
 @single_cell_only
-def add_qc_metrics(data, *, source, species=DEFAULT_SPECIES,
+def add_qc_metrics(data, *, source=None, species=DEFAULT_SPECIES,
                            mitochondrial_column='pct_mt', hemoglobin_column='pct_hb',
                            ribosomal_column='pct_rb', preserve_existing_mitochondrial=False,
                            overwrite=True, inplace=False):
@@ -523,9 +538,11 @@ def add_qc_metrics(data, *, source, species=DEFAULT_SPECIES,
     ----------
     data : required
         ``AnnData`` or ``sctidy_object``. The return type matches the input.
-    source : required
+    source : default None
         Counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite nonnegative integer
-        values.
+        values. ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
     species : default DEFAULT_SPECIES
         ``'human'`` or ``'mouse'``; selects the gene-name patterns. When omitted, human is used and
         a ``UserWarning`` is emitted if feature names look mouse-like (the species is never
@@ -569,6 +586,8 @@ def add_qc_metrics(data, *, source, species=DEFAULT_SPECIES,
     if 'obs_id' in columns:
         raise ValueError('QC columns cannot overwrite obs_id')
     a = _native(data)
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(a, source, COUNTS)
     if inplace and a.is_view:
         raise ValueError('inplace view writes are unsupported')
     preserve = preserve_existing_mitochondrial and mitochondrial_column in a.obs

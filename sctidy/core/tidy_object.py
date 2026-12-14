@@ -1706,8 +1706,12 @@ class sctidy_object:
             One feature name (continuous colouring) or a sequence of names, which returns one
             prepared panel per feature.
         source : default None
-            Required for gene features: ``'X'``, ``'raw'`` or ``'layer:<key>'``; ``'obs'`` reads a
-            numeric ``obs`` column.
+            Source of gene features: ``'X'``, ``'raw'`` or ``'layer:<key>'``; ``'obs'`` reads a
+            numeric ``obs`` column. ``None`` for a gene feature picks the one source registered as
+            natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+            ``normalize_log1p``, ``'layer:data'`` for a Seurat object); among several the object
+            default (``set_default_source``) chooses, otherwise it raises, as it does when there is
+            none.
         split_by : default None
             ``obs`` column defining facet panels; ``True`` means ``'sample_id'``. Split labels of
             selected cells must be non-missing and non-empty.
@@ -1739,7 +1743,7 @@ class sctidy_object:
             'prepare_umap')
 
     @single_threaded
-    def prepare_dotplot(self, *, source, cell_type_column, features=None,
+    def prepare_dotplot(self, *, source=None, cell_type_column, features=None,
                                additional_features=None, group_order=None, input_scale='log1p',
                                scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True,
                                facet_column=None, feature_label=None):
@@ -1747,9 +1751,13 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             ``'X'``, ``'raw'`` or ``'layer:<key>'`` with non-negative expression on the declared
-            ``input_scale``.
+            ``input_scale``. ``None`` picks the one source registered as natural-log1p normalized
+            in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+            ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
+            among several the object default (``set_default_source``) chooses, otherwise it raises,
+            as it does when there is none; only with ``input_scale='log1p'``.
         cell_type_column : required
             ``obs`` column with group labels; string groups are ordered by C-locale sort,
             categorical groups by category order.
@@ -1797,15 +1805,19 @@ class sctidy_object:
             feature_label=feature_label), 'prepare_dotplot')
 
     @single_threaded
-    def prepare_sc_violin(self, *, source, features, groupby, group_order=None,
+    def prepare_sc_violin(self, *, source=None, features, groupby, group_order=None,
                               facet_column=None):
         """Violin-plot table for this object; draw it with ``.plot_sc_violin()``.
 
         Parameters
         ----------
-        source : required
+        source : default None
             ``'X'``, ``'raw'`` or ``'layer:<key>'`` for genes, or ``'obs'`` for numeric metadata
-            features.
+            features. ``None`` picks the one source registered as natural-log1p normalized in
+            ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+            ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
+            among several the object default (``set_default_source``) chooses, otherwise it raises,
+            as it does when there is none; metadata features still need ``source='obs'``.
         features : required
             Feature IDs (or ``obs`` column names with ``source='obs'``); must differ from
             ``groupby``.
@@ -2035,8 +2047,12 @@ class sctidy_object:
             One feature name (continuous colouring) or a sequence of names, which returns one
             prepared panel per feature.
         source : default None
-            Required for gene features: ``'X'``, ``'raw'`` or ``'layer:<key>'``; ``'obs'`` reads a
-            numeric ``obs`` column.
+            Source of gene features: ``'X'``, ``'raw'`` or ``'layer:<key>'``; ``'obs'`` reads a
+            numeric ``obs`` column. ``None`` for a gene feature picks the one source registered as
+            natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+            ``normalize_log1p``, ``'layer:data'`` for a Seurat object); among several the object
+            default (``set_default_source``) chooses, otherwise it raises, as it does when there is
+            none.
         split_by : default None
             ``obs`` column defining facet panels; ``True`` means ``'sample_id'``. Split labels of
             selected cells must be non-missing and non-empty.
@@ -2107,7 +2123,7 @@ class sctidy_object:
         return figure
 
     @single_threaded
-    def plot_dotplot(self, *, source, cell_type_column, features=None, additional_features=None,
+    def plot_dotplot(self, *, source=None, cell_type_column, features=None, additional_features=None,
                            group_order=None, input_scale='log1p', scale=True, scale_min=0,
                            scale_max=2.5, sort_by_percent=True, facet_column=None,
                            feature_label=None, point_size=10, legend_position='right',
@@ -2119,9 +2135,13 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             ``'X'``, ``'raw'`` or ``'layer:<key>'`` with non-negative expression on the declared
-            ``input_scale``.
+            ``input_scale``. ``None`` picks the one source registered as natural-log1p normalized
+            in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+            ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
+            among several the object default (``set_default_source``) chooses, otherwise it raises,
+            as it does when there is none; only with ``input_scale='log1p'``.
         cell_type_column : required
             ``obs`` column with group labels; string groups are ordered by C-locale sort,
             categorical groups by category order.
@@ -2194,7 +2214,7 @@ class sctidy_object:
         return figure
 
     @single_threaded
-    def plot_sc_violin(self, *, source, features, groupby, group_order=None, facet_column=None,
+    def plot_sc_violin(self, *, source=None, features, groupby, group_order=None, facet_column=None,
                              stats=None, point_size=0.02, plot_n_columns=None,
                              p_value_label_offset=0.03, random_seed=42, color_values=None,
                              facet_n_columns=None):
@@ -2203,9 +2223,13 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             ``'X'``, ``'raw'`` or ``'layer:<key>'`` for genes, or ``'obs'`` for numeric metadata
-            features.
+            features. ``None`` picks the one source registered as natural-log1p normalized in
+            ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+            ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
+            among several the object default (``set_default_source``) chooses, otherwise it raises,
+            as it does when there is none; metadata features still need ``source='obs'``.
         features : required
             Feature IDs (or ``obs`` column names with ``source='obs'``); must differ from
             ``groupby``.
@@ -2660,7 +2684,7 @@ class sctidy_object:
                                keep_metadata_columns=keep_metadata_columns)
 
     @single_threaded
-    def split_by_ident(self, *, source, identity_column='sample_id', species=DEFAULT_SPECIES,
+    def split_by_ident(self, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES,
                      keep_metadata_columns=None, preserve_existing_mitochondrial=False,
                      run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4,
                      directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'),
@@ -2673,8 +2697,11 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
-            Count source for the QC percentages: ``'X'``, ``'layer:<key>'`` or ``'raw'``.
+        source : default None
+            Count source for the QC percentages: ``'X'``, ``'layer:<key>'`` or ``'raw'``. ``None``
+            picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+            ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+            ``set_default_source`` chooses among several); it raises when there is none.
         identity_column : default 'sample_id'
             Existing ``obs`` column whose labels (R ``as.character``) define the split.
         species : default DEFAULT_SPECIES
@@ -2941,7 +2968,7 @@ class sctidy_object:
                            backend=backend, overwrite=overwrite, inplace=inplace)
 
     @single_threaded
-    def run_seurat_integration(self, *, source, batch_column, method='cca', reduction='pca',
+    def run_seurat_integration(self, *, source=None, batch_column, method='cca', reduction='pca',
                         features=None, dims=30, k_anchor=5, k_score=30, k_filter=None,
                         max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100,
                         sd_weight=1., reference=None, sample_tree=None, preserve_order=False,
@@ -2952,9 +2979,13 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Explicit nonnegative LogNormalize expression (Seurat ``data`` layer, e.g.
-            ``'layer:lognorm'``), never counts.
+            ``'layer:lognorm'``), never counts. ``None`` picks the one source registered as
+            natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+            ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
+            reproduces LogNormalize); among several the object default (``set_default_source``)
+            chooses, otherwise it raises, as it does when there is none.
         batch_column : required
             Existing obs column whose values define the batches (Seurat layers from ``split``).
         method : default 'cca'
@@ -3039,7 +3070,7 @@ class sctidy_object:
             scale_source=scale_source)
 
     @single_threaded
-    def run_sctransform(self, *, source, library_column=None, n_cells=5000, n_genes=2000, min_cells=5,
+    def run_sctransform(self, *, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5,
                     variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None,
                     do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None,
                     conserve_memory=False, residual_features=None, return_only_var_genes=True,
@@ -3049,9 +3080,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Counts source (``'X'``, ``'raw'`` or ``'layer:<key>'``) whose feature axis exactly
-            matches main ``var``; cannot be an output layer of the same key.
+            matches main ``var``; cannot be an output layer of the same key. ``None`` picks the
+            source registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``,
+            else ``X``, else the only counts source (the object default from ``set_default_source``
+            chooses among several); it raises when there is none.
         library_column : default None
             Optional complete obs column; it must contain exactly one library (multi-layer
             SCTransform is not ported).
@@ -3506,7 +3540,7 @@ class sctidy_object:
         )
 
     @single_threaded
-    def calculate_qc(self, *, source, overwrite=False, inplace=False) -> 'sctidy_object':
+    def calculate_qc(self, *, source=None, overwrite=False, inplace=False) -> 'sctidy_object':
         """Writes eight per-cell obs columns: ``nCount_<assay>``, ``nFeature_<assay>``, ``pct_mt``,
         ``pct_rb``, ``pct_hb`` and ``pct_mt_unknown``/``pct_rb_unknown``/``pct_hb_unknown``
         (``<assay>`` is ``Spatial`` when ``uns['sctidy']['assay'] == 'Spatial'``, else ``RNA``).
@@ -3519,11 +3553,14 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``. Must hold finite nonnegative
             integers; a source registered as non-counts is rejected, and an unregistered (unknown
             provenance) source triggers a ``UserWarning``. ``raw`` may have its own feature axis
-            and its own flag columns.
+            and its own flag columns. ``None`` picks the source registered as raw counts in
+            ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts
+            source (the object default from ``set_default_source`` chooses among several); it
+            raises when there is none.
         overwrite : default False
             Python bool. Must be ``True`` when any output column or an existing
             ``uns['sctidy']['qc']`` record is present.
@@ -3544,7 +3581,7 @@ class sctidy_object:
         return calculate_qc(self, source=source, overwrite=overwrite, inplace=inplace)
 
     @single_threaded
-    def calculate_gene_qc(self, *, source, overwrite=False, inplace=False) -> 'sctidy_object':
+    def calculate_gene_qc(self, *, source=None, overwrite=False, inplace=False) -> 'sctidy_object':
         """Writes per-feature detection and count summaries to ``var`` without filtering features:
         ``gene_qc_n_cells_detected``, ``gene_qc_pct_cells_detected`` (0-100),
         ``gene_qc_total_counts`` and ``gene_qc_mean_counts``. Zero-total features get valid zeros.
@@ -3554,10 +3591,13 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``. Its feature axis must exactly
             match the main ``var`` axis (a differently indexed ``raw`` is rejected). Non-counts
-            registrations are rejected; unknown provenance warns.
+            registrations are rejected; unknown provenance warns. ``None`` picks the source
+            registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else
+            ``X``, else the only counts source (the object default from ``set_default_source``
+            chooses among several); it raises when there is none.
         overwrite : default False
             Python bool. Must be ``True`` when any output column or an existing ``gene_qc`` record
             is present.
@@ -3577,7 +3617,7 @@ class sctidy_object:
         return calculate_gene_qc(self, source=source, overwrite=overwrite, inplace=inplace)
 
     @single_threaded
-    def calculate_qc_metrics(self, *, source, overwrite=False, inplace=False) -> 'sctidy_object':
+    def calculate_qc_metrics(self, *, source=None, overwrite=False, inplace=False) -> 'sctidy_object':
         """Runs ``calculate_qc`` and ``calculate_gene_qc`` on an isolated candidate and commits both
         results together, so a failure in either leaves the input unchanged. Counts are not changed
         and nothing is filtered.
@@ -3586,10 +3626,13 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``; must satisfy the requirements
             of both ``calculate_qc`` and ``calculate_gene_qc`` (feature axis identical to main
-            ``var``).
+            ``var``). ``None`` picks the source registered as raw counts in
+            ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts
+            source (the object default from ``set_default_source`` chooses among several); it
+            raises when there is none.
         overwrite : default False
             Python bool. Must be ``True`` if either the cell-level or gene-level outputs already
             exist.
@@ -3801,7 +3844,7 @@ class sctidy_object:
             batch_size=batch_size, test_ambient=test_ambient)
 
     @single_threaded
-    def run_scrublet(self, *, source, library_column, n_prin_comps=30,
+    def run_scrublet(self, *, source=None, library_column, n_prin_comps=30,
                     n_neighbors=None, sim_doublet_ratio=2.0,
                     expected_doublet_rate=0.1, threshold=None, min_cells=30,
                     random_seed=42, overwrite=False, inplace=False) -> 'sctidy_object':
@@ -3816,9 +3859,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Integer counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``. Non-counts
-            registrations are rejected; unknown provenance warns.
+            registrations are rejected; unknown provenance warns. ``None`` picks the source
+            registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else
+            ``X``, else the only counts source (the object default from ``set_default_source``
+            chooses among several); it raises when there is none.
         library_column : required
             Obs column with complete capture-library labels (all nonblank strings or all
             integer-like numbers); each library is scored independently. Sample/donor is not
@@ -3864,7 +3910,7 @@ class sctidy_object:
             min_cells=min_cells, random_seed=random_seed, overwrite=overwrite, inplace=inplace)
 
     @single_threaded
-    def run_scdblfinder(self, *, source, library_column, expected_doublet_rate=None,
+    def run_scdblfinder(self, *, source=None, library_column, expected_doublet_rate=None,
                        cluster_column=None, n_features=1352, n_components=20,
                        n_artificial=None, n_iter=3, min_cells=30, random_seed=42,
                        n_jobs=1, overwrite=False, inplace=False) -> 'sctidy_object':
@@ -3872,8 +3918,11 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
-            Integer counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
+        source : default None
+            Integer counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``. ``None`` picks the
+            source registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``,
+            else ``X``, else the only counts source (the object default from ``set_default_source``
+            chooses among several); it raises when there is none.
         library_column : required
             Obs column with complete capture-library labels (all strings or all integer-like).
         expected_doublet_rate : default None
@@ -5455,7 +5504,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def add_qc_metrics(self, *, source, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt',
+    def add_qc_metrics(self, *, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt',
                        hemoglobin_column='pct_hb', ribosomal_column='pct_rb',
                        preserve_existing_mitochondrial=False, overwrite=True,
                        inplace=False) -> 'sctidy_object':
@@ -5469,9 +5518,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite nonnegative integer
-            values.
+            values. ``None`` picks the source registered as raw counts in
+            ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts
+            source (the object default from ``set_default_source`` chooses among several); it
+            raises when there is none.
         species : default DEFAULT_SPECIES
             ``'human'`` or ``'mouse'``; selects the gene-name patterns. When omitted, human is used
             and a ``UserWarning`` is emitted if feature names look mouse-like (the species is never
@@ -5511,7 +5563,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def run_singler(self, reference, *, label_column, source, reference_source, groupby=None,
+    def run_singler(self, reference, *, label_column, source=None, reference_source, groupby=None,
                     de_method='classic', de_n=None, quantile=0.8, fine_tune=True,
                     tune_threshold=0.05, prune=True, aggr_ref=False, features=None,
                     return_type='query', key_added='singler', overwrite=False, inplace=False,
@@ -5532,8 +5584,13 @@ class sctidy_object:
         label_column : required
             Reference ``obs`` column with labels; reference cells with missing labels are dropped,
             as in R.
-        source : required
-            Query log-expression: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
+        source : default None
+            Query log-expression: ``'X'``, ``'raw'`` or ``'layer:<key>'``. ``None`` picks for the
+            query the one source registered as natural-log1p normalized in
+            ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+            ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
+            among several the object default (``set_default_source``) chooses, otherwise it raises,
+            as it does when there is none.
         reference_source : required
             Reference log-expression: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
         groupby : default None
@@ -6014,7 +6071,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def normalize_log1p(self, *, source, target_sum=10000.0, layer='lognorm', set_x=False, route=None, overwrite=False, inplace=False) -> 'sctidy_object':
+    def normalize_log1p(self, *, source=None, target_sum=10000.0, layer='lognorm', set_x=False, route=None, overwrite=False, inplace=False) -> 'sctidy_object':
         """Library-size normalisation followed by natural ``log1p``, written as a float CSR layer;
         counts are never replaced. Zero-library cells stay zero with a warning.
 
@@ -6022,9 +6079,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Counts source (``'X'``, ``'raw'`` or ``'layer:<key>'``) with nonnegative integers; its
-            feature axis must exactly match the main ``var``.
+            feature axis must exactly match the main ``var``. ``None`` picks the source registered
+            as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the
+            only counts source (the object default from ``set_default_source`` chooses among
+            several); it raises when there is none.
         target_sum : default 10000.0
             Finite positive total per cell after scaling. Must be a whole number for
             ``route='seurat'``.
@@ -6057,7 +6117,7 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
-    def mark_low_expression(self, *, source, min_cells=3, min_counts=0, key_added='low_expression', overwrite=False, inplace=False) -> 'sctidy_object':
+    def mark_low_expression(self, *, source=None, min_cells=3, min_counts=0, key_added='low_expression', overwrite=False, inplace=False) -> 'sctidy_object':
         """Adds a boolean ``var`` column marking features detected (``count > min_counts``) in fewer
         than ``min_cells`` cells. Features are not removed and the matrix is unchanged.
 
@@ -6065,8 +6125,11 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
-            Counts source with the same feature axis as main ``var``.
+        source : default None
+            Counts source with the same feature axis as main ``var``. ``None`` picks the source
+            registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else
+            ``X``, else the only counts source (the object default from ``set_default_source``
+            chooses among several); it raises when there is none.
         min_cells : default 3
             Integer >= 1: features detected in fewer cells are marked ``True``.
         min_counts : default 0
@@ -6092,7 +6155,7 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
-    def select_highly_variable(self, *, source, route=None, n_top_genes, batch_column=None, n_bins=20, span=0.3, batch_combine=None, exclude_genes=None, overwrite=False, inplace=False) -> 'sctidy_object':
+    def select_highly_variable(self, *, source=None, route=None, n_top_genes, batch_column=None, n_bins=20, span=0.3, batch_combine=None, exclude_genes=None, overwrite=False, inplace=False) -> 'sctidy_object':
         """Marks (never subsets) highly variable genes with ``scanpy.pp.highly_variable_genes``,
         writing the Scanpy HVG columns (``highly_variable``, ``means``, ...) to ``var`` and
         settings to ``uns['hvg']``. Existing HVG columns are reserved and cleared only with
@@ -6102,9 +6165,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Source with the same feature axis as main ``var``: integer counts for ``'seurat'``
-            (vst), natural-log1p normalised values for ``'scanpy'``.
+            (vst), natural-log1p normalised values for ``'scanpy'``. ``None`` picks from
+            ``uns['sctidy']['sources']``: the raw-counts source (``'layer:counts'`` first) for
+            ``'seurat'``, the one natural-log1p source (``'layer:lognorm'`` after
+            ``normalize_log1p``) for ``'scanpy'``; it raises when none matches.
         route : default None
             ``'seurat'`` (Seurat route: Seurat ``vst`` on counts, run as Scanpy
             ``flavor='seurat_v3'``; requires ``scikit-misc``) or ``'scanpy'`` (scanpy route:
@@ -6149,7 +6215,7 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
-    def scale_data(self, *, source, layer='scaled', zero_center=True, max_value=None, mask_var=None, allow_dense=False, max_dense_bytes=20_000_000_000, route=None, vars_to_regress=None, overwrite=False, inplace=False) -> 'sctidy_object':
+    def scale_data(self, *, source=None, layer='scaled', zero_center=True, max_value=None, mask_var=None, allow_dense=False, max_dense_bytes=20_000_000_000, route=None, vars_to_regress=None, overwrite=False, inplace=False) -> 'sctidy_object':
         """Per-feature scaling into a separate layer; the source is unchanged. Without ``mask_var``
         the layer is dense float64 over all features; with ``mask_var`` only the selected features
         are scaled and stored in a CSR layer (zeros for unselected features). Non-finite scaled
@@ -6159,9 +6225,13 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Finite numeric source (``'X'``, ``'raw'`` or ``'layer:<key>'``) with the same feature
-            axis as main ``var``.
+            axis as main ``var``. ``None`` picks the one source registered as natural-log1p
+            normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+            ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
+            reproduces LogNormalize); among several the object default (``set_default_source``)
+            chooses, otherwise it raises, as it does when there is none.
         layer : default 'scaled'
             Nonblank output layer name; cannot be the source layer.
         zero_center : default True
@@ -6206,7 +6276,7 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
-    def add_module_score(self, *, source, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1,
+    def add_module_score(self, *, source=None, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1,
                        split_column=None, overwrite=False, inplace=False) -> 'sctidy_object':
         """For each module, the pool genes are binned by mean expression; each module gene draws
         ``n_ctrl`` control genes without replacement from its own bin, and the score is mean(module
@@ -6218,9 +6288,13 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite values; the log-normalised source
-            corresponds to Seurat ``slot='data'``.
+            corresponds to Seurat ``slot='data'``. ``None`` picks the one source registered as
+            natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+            ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
+            reproduces LogNormalize); among several the object default (``set_default_source``)
+            chooses, otherwise it raises, as it does when there is none.
         features : required
             Nonempty mapping of output obs column name to a sequence of gene IDs. Each module needs
             at least one gene present in the source.
@@ -6259,7 +6333,7 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
-    def score_cell_cycle(self, *, source, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None,
+    def score_cell_cycle(self, *, source=None, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None,
                          n_ctrl=None, n_bins=24, random_seed=1, split_column=None,
                          overwrite=False, inplace=False) -> 'sctidy_object':
         """Computes ``S_Score`` and ``G2M_Score`` with the module-score procedure and assigns
@@ -6271,9 +6345,13 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             ``'X'``, ``'raw'`` or ``'layer:<key>'`` (log-normalised data, as Seurat
-            ``slot='data'``).
+            ``slot='data'``). ``None`` picks the one source registered as natural-log1p normalized
+            in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+            ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
+            among several the object default (``set_default_source``) chooses, otherwise it raises,
+            as it does when there is none.
         species : default DEFAULT_SPECIES
             ``'human'`` or ``'mouse'``. The default gene lists are human symbols and require
             ``'human'``; for mouse pass both gene lists. When omitted with the default lists,
@@ -6696,7 +6774,7 @@ class sctidy_object:
             palette=palette, na_color=na_color, point_size=point_size, alpha=alpha, ax=ax)
 
     @single_threaded
-    def plot_feature(self, *, reduction, source, feature, components=(0, 1), cmap='viridis',
+    def plot_feature(self, *, reduction, source=None, feature, components=(0, 1), cmap='viridis',
                      na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None):
         """Embedding points coloured by one feature from an explicit source, values unchanged.
 
@@ -6706,8 +6784,12 @@ class sctidy_object:
         ----------
         reduction : required
             Embedding name resolved in ``obsm``.
-        source : required
-            Explicit expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``.
+        source : default None
+            Explicit expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``. ``None`` picks the
+            one source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+            (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object
+            whose ``data`` layer reproduces LogNormalize); among several the object default
+            (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
         feature : required
             Non-empty exact feature ID.
         components : default (0, 1)
@@ -7128,10 +7210,11 @@ class sctidy_object:
         source : default None
             Expression matrix: ``'X'``, ``'layer:<key>'`` or ``'raw'``; its feature IDs and order
             must equal the main ``var_names``. ``None`` picks the one source registered as
-            natural-log1p normalized in ``uns['sctidy']['sources']``: ``'layer:lognorm'`` after
+            natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
             ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
-            reproduces LogNormalize; it raises when there is none or several. A source registered
-            as raw counts (``X`` and ``layers['counts']`` as loaded) raises.
+            reproduces LogNormalize); among several the object default (``set_default_source``)
+            chooses, otherwise it raises, as it does when there is none. A source registered as raw
+            counts (``X`` and ``layers['counts']`` as loaded) raises.
         groupby : required
             ``obs`` column with the identities to test.
         route : default None
@@ -7234,10 +7317,11 @@ class sctidy_object:
         source : default None
             ``'X'``, ``'layer:<key>'`` or ``'raw'`` with natural-log1p normalized values on the
             main feature axis (Seurat ``data`` layer). ``None`` picks the one source registered as
-            natural-log1p normalized in ``uns['sctidy']['sources']``: ``'layer:lognorm'`` after
+            natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
             ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
-            reproduces LogNormalize; it raises when there is none or several. A source registered
-            as raw counts (``X`` and ``layers['counts']`` as loaded) raises.
+            reproduces LogNormalize); among several the object default (``set_default_source``)
+            chooses, otherwise it raises, as it does when there is none. A source registered as raw
+            counts (``X`` and ``layers['counts']`` as loaded) raises.
         groupby : required
             ``obs`` column with the groups (R ``group_column``).
         logfc_threshold : default 0.1
@@ -7323,7 +7407,7 @@ class sctidy_object:
             facet_column=facet_column)
 
     @single_threaded
-    def run_nichenet(self, *, source, groupby, receiver, condition_column, condition_oi,
+    def run_nichenet(self, *, source=None, groupby, receiver, condition_column, condition_oi,
                     condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None,
                     cache_dir=None, expression_pct=0.10, log2_fc_cutoff=0.25, regulation='DE',
                     filter_top_ligands=True, top_n_ligands=30, top_n_targets=200,
@@ -7339,8 +7423,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
-            Expression source registered as ``kind='log1p_normalized'``.
+        source : default None
+            Expression source registered as ``kind='log1p_normalized'``. ``None`` picks the one
+            source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+            (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object
+            whose ``data`` layer reproduces LogNormalize); among several the object default
+            (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
         groupby : required
             ``obs`` column with cell types.
         receiver : required

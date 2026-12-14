@@ -503,7 +503,7 @@ def plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=N
 
 @sctidy_io(wrap='input')
 @single_threaded
-def plot_feature(adata, *, reduction, source, feature, components=(0, 1), cmap='viridis',
+def plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), cmap='viridis',
                  na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None,
                  feature_label=None):
     """One exact feature, unchanged values including negatives/zero and gray NaN.
@@ -518,8 +518,12 @@ def plot_feature(adata, *, reduction, source, feature, components=(0, 1), cmap='
         In-memory AnnData or ``sctidy_object``.
     reduction : required
         Embedding name resolved in ``obsm``.
-    source : required
-        Explicit expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``.
+    source : default None
+        Explicit expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``. ``None`` picks the one
+        source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+        (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose
+        ``data`` layer reproduces LogNormalize); among several the object default
+        (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
     feature : required
         Non-empty exact feature ID.
     components : default (0, 1)
@@ -550,6 +554,8 @@ def plot_feature(adata, *, reduction, source, feature, components=(0, 1), cmap='
     _start(adata)
     if not isinstance(feature, str) or not feature.strip():
         raise ValueError('feature must be a nonempty exact feature ID string')
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(adata, source, LOG1P)
     matrix, _ = _expression(adata, source, [feature])
     display = _feature_display_labels(adata, source, [feature], feature_label)[feature]
     values = _column(matrix, 0)

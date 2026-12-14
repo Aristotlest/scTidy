@@ -2083,7 +2083,7 @@ fig = obj.prepare_umap(cell_type_column='seurat_louvain_res_0_5').plot_umap()
 ##### `sctidy_object.prepare_dotplot`
 
 ```python
-sctidy_object.prepare_dotplot(*, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None)
+sctidy_object.prepare_dotplot(*, source=None, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None)
 ```
 
 Dot-plot table for this object, drawn with `.plot_dotplot()`.
@@ -2101,7 +2101,7 @@ fig = obj.prepare_dotplot(source='layer:lognorm', cell_type_column='seurat_louva
 ##### `sctidy_object.prepare_sc_violin`
 
 ```python
-sctidy_object.prepare_sc_violin(*, source, features, groupby, group_order=None, facet_column=None)
+sctidy_object.prepare_sc_violin(*, source=None, features, groupby, group_order=None, facet_column=None)
 ```
 
 Violin-plot table for this object, drawn with `.plot_sc_violin()`.
@@ -2225,7 +2225,7 @@ fig = obj.plot_umap(cell_type_column='seurat_leiden_igraph_res_0_5', point_size=
 ##### `sctidy_object.plot_dotplot`
 
 ```python
-sctidy_object.plot_dotplot(*, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'))
+sctidy_object.plot_dotplot(*, source=None, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'))
 ```
 
 Seurat-style dot plot of this object in one call: `prepare_dotplot` then `plot_dotplot`; returns the figure. The figure carries the data it was drawn from as `figure.prepared` (the `prepare_dotplot` result as plot data, so `figure.prepared.plot_dotplot(...)` redraws it).
@@ -2254,7 +2254,7 @@ fig = obj.plot_dotplot(source='layer:lognorm', cell_type_column='seurat_leiden_i
 ##### `sctidy_object.plot_sc_violin`
 
 ```python
-sctidy_object.plot_sc_violin(*, source, features, groupby, group_order=None, facet_column=None, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None)
+sctidy_object.plot_sc_violin(*, source=None, features, groupby, group_order=None, facet_column=None, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None)
 ```
 
 Violin plots of this object in one call: `prepare_sc_violin` then `plot_sc_violin`; returns the figure. The figure carries the data it was drawn from as `figure.prepared` (the `prepare_sc_violin` result as plot data, so `figure.prepared.plot_sc_violin(...)` redraws it).
@@ -2399,7 +2399,7 @@ fig = obj.plot_expression_violin(['CD3E'], groupby='seurat_louvain_res_0_5', sou
 ##### `sctidy_object.plot_feature`
 
 ```python
-sctidy_object.plot_feature(*, reduction, source, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None)
+sctidy_object.plot_feature(*, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None)
 ```
 
 Embedding of this object coloured by one feature from an explicit source.
@@ -2638,7 +2638,7 @@ children = obj.split_by_sample(sample_column='sample')
 ##### `sctidy_object.split_by_ident`
 
 ```python
-sctidy_object.split_by_ident(*, source, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False)
+sctidy_object.split_by_ident(*, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False)
 ```
 
 Return a dict of R split_seurat_by_ident-style sample wrappers.
@@ -2647,7 +2647,7 @@ Delegates to `sctidy.qc.sample_split.split_by_ident`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Count source for the QC percentages: `'X'`, `'layer:<key>'` or `'raw'`. |
+| `source` | `None` | Count source for the QC percentages: `'X'`, `'layer:<key>'` or `'raw'`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `identity_column` | `'sample_id'` | Existing `obs` column whose labels (R `as.character`) define the split. |
 | `species` | `DEFAULT_SPECIES` | `'human'` (`^MT-`, `^HB[^P]`, `^RP[SL]`) or `'mouse'` (`^mt-`, `^Hb[^p]`, `^Rp[sl]`); when omitted, defaults to human and warns if features look mouse-like. |
 | `keep_metadata_columns` | `None` | Optional sequence of extra `obs` columns kept after the crop (e.g. `sample`, `pct_hb`, `pct_rb`); must include the active identity column if set. |
@@ -2797,7 +2797,7 @@ obj = obj.run_harmony(batch_column='sample', reduction='pca')
 ##### `sctidy_object.run_seurat_integration`
 
 ```python
-sctidy_object.run_seurat_integration(*, source, batch_column, method='cca', reduction='pca', features=None, dims=30, k_anchor=5, k_score=30, k_filter=None, max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100, sd_weight=1.0, reference=None, sample_tree=None, preserve_order=False, weight_reduction=None, normalization_method='LogNormalize', nn_method='exact', key_added=None, overwrite=False, inplace=False, max_dense_bytes=4294967296)
+sctidy_object.run_seurat_integration(*, source=None, batch_column, method='cca', reduction='pca', features=None, dims=30, k_anchor=5, k_score=30, k_filter=None, max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100, sd_weight=1.0, reference=None, sample_tree=None, preserve_order=False, weight_reduction=None, normalization_method='LogNormalize', nn_method='exact', key_added=None, overwrite=False, inplace=False, max_dense_bytes=4294967296)
 ```
 
 Delegate Seurat 6.0.1 CCA/RPCA integration; see sc_seurat_integration.run_seurat_integration.
@@ -2806,7 +2806,7 @@ Delegates to `sctidy.integration.seurat_integration.run_seurat_integration`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Explicit nonnegative LogNormalize expression (Seurat `data` layer, e.g. `'layer:lognorm'`), never counts. |
+| `source` | `None` | Explicit nonnegative LogNormalize expression (Seurat `data` layer, e.g. `'layer:lognorm'`), never counts. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `batch_column` | — | Existing obs column whose values define the batches (Seurat layers from `split`). |
 | `method` | `'cca'` | `'cca'` (CCAIntegration) or `'rpca'` (RPCAIntegration). |
 | `reduction` | `'pca'` | Lowercase reduction name of the embedding to integrate (Seurat `orig.reduction`). |
@@ -2842,7 +2842,7 @@ obj = obj.run_seurat_integration(source='layer:lognorm', batch_column='sample', 
 ##### `sctidy_object.run_sctransform`
 
 ```python
-sctidy_object.run_sctransform(*, source, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False)
+sctidy_object.run_sctransform(*, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False)
 ```
 
 Delegate Seurat 6.0.1 SCTransform(vst.flavor="v2"); see sc_sctransform.run_sctransform.
@@ -2851,7 +2851,7 @@ Delegates to `sctidy.pp.sctransform.run_sctransform`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Counts source (`'X'`, `'raw'` or `'layer:<key>'`) whose feature axis exactly matches main `var`; cannot be an output layer of the same key. |
+| `source` | `None` | Counts source (`'X'`, `'raw'` or `'layer:<key>'`) whose feature axis exactly matches main `var`; cannot be an output layer of the same key. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | `None` | Optional complete obs column; it must contain exactly one library (multi-layer SCTransform is not ported). |
 | `n_cells` | `5000` | Integer >= 1: number of cells sampled for step-1 model fitting (`min(n_cells, number of cells)`). |
 | `n_genes` | `2000` | Integer >= 1: number of genes sampled for step-1 fitting, or `None` for no gene subsampling. |
@@ -3137,7 +3137,7 @@ obj = obj.annotate_sc_features(species='human', from_type='SYMBOL')
 ##### `sctidy_object.calculate_qc`
 
 ```python
-sctidy_object.calculate_qc(*, source, overwrite=False, inplace=False)
+sctidy_object.calculate_qc(*, source=None, overwrite=False, inplace=False)
 ```
 
 Writes eight per-cell obs columns: `nCount_<assay>`, `nFeature_<assay>`, `pct_mt`, `pct_rb`, `pct_hb` and `pct_mt_unknown`/`pct_rb_unknown`/`pct_hb_unknown` (`<assay>` is `Spatial` when `uns['sctidy']['assay'] == 'Spatial'`, else `RNA`). Percentages are on a 0-100 scale and use the `qc_mt`/`qc_ribo`/`qc_hb` feature flags of the source feature axis (written by `annotate_sc_features`); with partially unknown flags the confirmed percentage is a lower bound, and zero-total cells get NaN. The QC configuration is stored in `uns['sctidy']['qc']`. Bulk objects are rejected.
@@ -3146,7 +3146,7 @@ Delegates to `sctidy.qc.metrics.calculate_qc`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Counts source: `'X'`, `'raw'` or `'layer:<key>'`. Must hold finite nonnegative integers; a source registered as non-counts is rejected, and an unregistered (unknown provenance) source triggers a `UserWarning`. `raw` may have its own feature axis and its own flag columns. |
+| `source` | `None` | Counts source: `'X'`, `'raw'` or `'layer:<key>'`. Must hold finite nonnegative integers; a source registered as non-counts is rejected, and an unregistered (unknown provenance) source triggers a `UserWarning`. `raw` may have its own feature axis and its own flag columns. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `overwrite` | `False` | Python bool. Must be `True` when any output column or an existing `uns['sctidy']['qc']` record is present. |
 | `inplace` | `False` | Python bool. `False` returns an independent copy; `True` writes into the input and returns it (views are rejected). |
 
@@ -3161,7 +3161,7 @@ obj = obj.calculate_qc(source='layer:counts')
 ##### `sctidy_object.calculate_gene_qc`
 
 ```python
-sctidy_object.calculate_gene_qc(*, source, overwrite=False, inplace=False)
+sctidy_object.calculate_gene_qc(*, source=None, overwrite=False, inplace=False)
 ```
 
 Writes per-feature detection and count summaries to `var` without filtering features: `gene_qc_n_cells_detected`, `gene_qc_pct_cells_detected` (0-100), `gene_qc_total_counts` and `gene_qc_mean_counts`. Zero-total features get valid zeros. The configuration is stored in `uns['sctidy']['gene_qc']`.
@@ -3170,7 +3170,7 @@ Delegates to `sctidy.qc.metrics.calculate_gene_qc`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Counts source: `'X'`, `'raw'` or `'layer:<key>'`. Its feature axis must exactly match the main `var` axis (a differently indexed `raw` is rejected). Non-counts registrations are rejected; unknown provenance warns. |
+| `source` | `None` | Counts source: `'X'`, `'raw'` or `'layer:<key>'`. Its feature axis must exactly match the main `var` axis (a differently indexed `raw` is rejected). Non-counts registrations are rejected; unknown provenance warns. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `overwrite` | `False` | Python bool. Must be `True` when any output column or an existing `gene_qc` record is present. |
 | `inplace` | `False` | Python bool. `False` returns an independent copy; `True` writes into the input and returns it (views are rejected). |
 
@@ -3185,7 +3185,7 @@ obj = obj.calculate_gene_qc(source='layer:counts')
 ##### `sctidy_object.calculate_qc_metrics`
 
 ```python
-sctidy_object.calculate_qc_metrics(*, source, overwrite=False, inplace=False)
+sctidy_object.calculate_qc_metrics(*, source=None, overwrite=False, inplace=False)
 ```
 
 Runs `calculate_qc` and `calculate_gene_qc` on an isolated candidate and commits both results together, so a failure in either leaves the input unchanged. Counts are not changed and nothing is filtered.
@@ -3194,7 +3194,7 @@ Delegates to `sctidy.qc.metrics.calculate_qc_metrics`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Counts source: `'X'`, `'raw'` or `'layer:<key>'`; must satisfy the requirements of both `calculate_qc` and `calculate_gene_qc` (feature axis identical to main `var`). |
+| `source` | `None` | Counts source: `'X'`, `'raw'` or `'layer:<key>'`; must satisfy the requirements of both `calculate_qc` and `calculate_gene_qc` (feature axis identical to main `var`). `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `overwrite` | `False` | Python bool. Must be `True` if either the cell-level or gene-level outputs already exist. |
 | `inplace` | `False` | Python bool. `True` writes the obs/var columns and both records into the input and returns it. |
 
@@ -3303,7 +3303,7 @@ droplets = obj.call_droplet_cells(raw_droplets=True, source='layer:counts', libr
 ##### `sctidy_object.run_scrublet`
 
 ```python
-sctidy_object.run_scrublet(*, source, library_column, n_prin_comps=30, n_neighbors=None, sim_doublet_ratio=2.0, expected_doublet_rate=0.1, threshold=None, min_cells=30, random_seed=42, overwrite=False, inplace=False)
+sctidy_object.run_scrublet(*, source=None, library_column, n_prin_comps=30, n_neighbors=None, sim_doublet_ratio=2.0, expected_doublet_rate=0.1, threshold=None, min_cells=30, random_seed=42, overwrite=False, inplace=False)
 ```
 
 Runs Scrublet separately for each capture library and writes `obs['scrublet_score']` and categorical `obs['scrublet_class']` (`singlet`/`doublet`); configuration, backend defaults, dependency versions, per-library summaries and per-cell records go to `uns['sctidy']['scrublet']`. Zero-count cells and libraries below `min_cells` stay unassessed; if the automatic threshold fails, scores are kept with NA calls (no fallback threshold).
@@ -3312,7 +3312,7 @@ Delegates to `sctidy.qc.doublets.run_scrublet`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Integer counts source: `'X'`, `'raw'` or `'layer:<key>'`. Non-counts registrations are rejected; unknown provenance warns. |
+| `source` | `None` | Integer counts source: `'X'`, `'raw'` or `'layer:<key>'`. Non-counts registrations are rejected; unknown provenance warns. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | Obs column with complete capture-library labels (all nonblank strings or all integer-like numbers); each library is scored independently. Sample/donor is not assumed to be a capture. |
 | `n_prin_comps` | `30` | Integer >= 1: number of principal components passed to Scrublet. |
 | `n_neighbors` | `None` | Positive integer number of neighbours for the KNN graph, or `None` for Scrublet's default `round(0.5 * sqrt(n_cells))`. |
@@ -3335,7 +3335,7 @@ obj = obj.run_scrublet(source='layer:counts', library_column='sample', expected_
 ##### `sctidy_object.run_scdblfinder`
 
 ```python
-sctidy_object.run_scdblfinder(*, source, library_column, expected_doublet_rate=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, n_jobs=1, overwrite=False, inplace=False)
+sctidy_object.run_scdblfinder(*, source=None, library_column, expected_doublet_rate=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, n_jobs=1, overwrite=False, inplace=False)
 ```
 
 Delegate to `sc_doublets.run_scdblfinder`; only `n_jobs=1` is supported in this release.
@@ -3344,7 +3344,7 @@ Delegates to `sctidy.qc.doublets.run_scdblfinder`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Integer counts source: `'X'`, `'raw'` or `'layer:<key>'`. |
+| `source` | `None` | Integer counts source: `'X'`, `'raw'` or `'layer:<key>'`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | Obs column with complete capture-library labels (all strings or all integer-like). |
 | `expected_doublet_rate` | `None` | Rate strictly between 0 and 1, as a scalar or a mapping covering exactly the observed libraries. `None` uses the 10x heuristic `0.008 * n_library_cells / 1000` and warns; other chemistries require an explicit rate. |
 | `cluster_column` | `None` | Optional obs column of cluster labels; enables the scDblFinder cluster-based doublet simulation. `None` uses random-pair simulation. |
@@ -4114,7 +4114,7 @@ obj = obj.build_milo_nhoods(neighbors_key='neighbors', reduction='pca', prop=0.1
 ##### `sctidy_object.add_qc_metrics`
 
 ```python
-sctidy_object.add_qc_metrics(*, source, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False)
+sctidy_object.add_qc_metrics(*, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False)
 ```
 
 Delegates to `sctidy.qc.metrics.add_qc_metrics`.
@@ -4128,7 +4128,7 @@ obj = obj.add_qc_metrics(source='layer:counts', species='human')
 ##### `sctidy_object.run_singler`
 
 ```python
-sctidy_object.run_singler(reference, *, label_column, source, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456)
+sctidy_object.run_singler(reference, *, label_column, source=None, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456)
 ```
 
 Delegates to `sctidy.annotation.singler.run_singler`.
@@ -4254,7 +4254,7 @@ obj = obj.run_diffusion_map(source='layer:scaled', mask_var='highly_variable', n
 ##### `sctidy_object.normalize_log1p`
 
 ```python
-sctidy_object.normalize_log1p(*, source, target_sum=10000.0, layer='lognorm', set_x=False, route=None, overwrite=False, inplace=False)
+sctidy_object.normalize_log1p(*, source=None, target_sum=10000.0, layer='lognorm', set_x=False, route=None, overwrite=False, inplace=False)
 ```
 
 Library-size normalisation followed by natural `log1p`, written as a float CSR layer; counts are never replaced. Zero-library cells stay zero with a warning.
@@ -4263,7 +4263,7 @@ Delegates to `sctidy.pp.scanpy_workflow.normalize_log1p`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Counts source (`'X'`, `'raw'` or `'layer:<key>'`) with nonnegative integers; its feature axis must exactly match the main `var`. |
+| `source` | `None` | Counts source (`'X'`, `'raw'` or `'layer:<key>'`) with nonnegative integers; its feature axis must exactly match the main `var`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `target_sum` | `10000.0` | Finite positive total per cell after scaling. Must be a whole number for `route='seurat'`. |
 | `layer` | `'lognorm'` | Nonblank name of the output layer; cannot be the source layer. |
 | `set_x` | `False` | Bool. `True` also replaces `X` with the normalised values and sets `uns['log1p']`; not allowed with `source='X'`. |
@@ -4282,7 +4282,7 @@ obj = obj.normalize_log1p(source='layer:counts', target_sum=1e4, layer='lognorm'
 ##### `sctidy_object.mark_low_expression`
 
 ```python
-sctidy_object.mark_low_expression(*, source, min_cells=3, min_counts=0, key_added='low_expression', overwrite=False, inplace=False)
+sctidy_object.mark_low_expression(*, source=None, min_cells=3, min_counts=0, key_added='low_expression', overwrite=False, inplace=False)
 ```
 
 Adds a boolean `var` column marking features detected (`count > min_counts`) in fewer than `min_cells` cells. Features are not removed and the matrix is unchanged.
@@ -4291,7 +4291,7 @@ Delegates to `sctidy.pp.scanpy_workflow.mark_low_expression`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Counts source with the same feature axis as main `var`. |
+| `source` | `None` | Counts source with the same feature axis as main `var`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `min_cells` | `3` | Integer >= 1: features detected in fewer cells are marked `True`. |
 | `min_counts` | `0` | Integer >= 0: a cell counts as detecting a feature when its count is strictly greater than this value. |
 | `key_added` | `'low_expression'` | Nonblank name of the output `var` column. |
@@ -4309,7 +4309,7 @@ obj = obj.mark_low_expression(source='layer:counts', min_cells=3)
 ##### `sctidy_object.select_highly_variable`
 
 ```python
-sctidy_object.select_highly_variable(*, source, route=None, n_top_genes, batch_column=None, n_bins=20, span=0.3, batch_combine=None, exclude_genes=None, overwrite=False, inplace=False)
+sctidy_object.select_highly_variable(*, source=None, route=None, n_top_genes, batch_column=None, n_bins=20, span=0.3, batch_combine=None, exclude_genes=None, overwrite=False, inplace=False)
 ```
 
 Marks (never subsets) highly variable genes with `scanpy.pp.highly_variable_genes`, writing the Scanpy HVG columns (`highly_variable`, `means`, ...) to `var` and settings to `uns['hvg']`. Existing HVG columns are reserved and cleared only with `overwrite=True`; downstream graphs and representations are not recomputed.
@@ -4318,7 +4318,7 @@ Delegates to `sctidy.pp.scanpy_workflow.select_highly_variable`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Source with the same feature axis as main `var`: integer counts for `'seurat'` (vst), natural-log1p normalised values for `'scanpy'`. |
+| `source` | `None` | Source with the same feature axis as main `var`: integer counts for `'seurat'` (vst), natural-log1p normalised values for `'scanpy'`. `None` picks from `uns['sctidy']['sources']`: the raw-counts source (`'layer:counts'` first) for `'seurat'`, the one natural-log1p source (`'layer:lognorm'` after `normalize_log1p`) for `'scanpy'`; it raises when none matches. |
 | `route` | `None` | `'seurat'` (Seurat route: Seurat `vst` on counts, run as Scanpy `flavor='seurat_v3'`; requires `scikit-misc`) or `'scanpy'` (scanpy route: Scanpy's default dispersion rule, Scanpy `flavor='seurat'`; the caller declares the source is natural-log1p normalised). No automatic fallback. `None` follows the object's workflow (`set_workflow`): `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
 | `n_top_genes` | — | Integer in [1, n_vars]: number of genes to mark (ties may change the exact number). |
 | `batch_column` | `None` | Optional obs column of string batch labels for batch-aware selection. |
@@ -4340,7 +4340,7 @@ obj = obj.select_highly_variable(source='layer:counts', n_top_genes=2000)
 ##### `sctidy_object.scale_data`
 
 ```python
-sctidy_object.scale_data(*, source, layer='scaled', zero_center=True, max_value=None, mask_var=None, allow_dense=False, max_dense_bytes=20000000000, route=None, vars_to_regress=None, overwrite=False, inplace=False)
+sctidy_object.scale_data(*, source=None, layer='scaled', zero_center=True, max_value=None, mask_var=None, allow_dense=False, max_dense_bytes=20000000000, route=None, vars_to_regress=None, overwrite=False, inplace=False)
 ```
 
 Per-feature scaling into a separate layer; the source is unchanged. Without `mask_var` the layer is dense float64 over all features; with `mask_var` only the selected features are scaled and stored in a CSR layer (zeros for unselected features). Non-finite scaled values raise an error.
@@ -4349,7 +4349,7 @@ Delegates to `sctidy.pp.scanpy_workflow.scale_data`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Finite numeric source (`'X'`, `'raw'` or `'layer:<key>'`) with the same feature axis as main `var`. |
+| `source` | `None` | Finite numeric source (`'X'`, `'raw'` or `'layer:<key>'`) with the same feature axis as main `var`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `layer` | `'scaled'` | Nonblank output layer name; cannot be the source layer. |
 | `zero_center` | `True` | Bool. Centre each feature to mean zero. |
 | `max_value` | `None` | Positive clipping value, or `None` for no clipping. `'scanpy'` clips both tails (only the upper tail when `zero_center=False`); `'seurat'` clips only the upper tail (Seurat's default is 10). |
@@ -4372,7 +4372,7 @@ obj = obj.scale_data(source='layer:lognorm', mask_var='highly_variable', max_val
 ##### `sctidy_object.add_module_score`
 
 ```python
-sctidy_object.add_module_score(*, source, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1, split_column=None, overwrite=False, inplace=False)
+sctidy_object.add_module_score(*, source=None, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1, split_column=None, overwrite=False, inplace=False)
 ```
 
 For each module, the pool genes are binned by mean expression; each module gene draws `n_ctrl` control genes without replacement from its own bin, and the score is mean(module genes) - mean(control genes) per cell. Missing module genes are dropped with a warning. Score columns are written to `obs` and the drawn controls to `uns['sctidy']['module_score']['add_module_score']`.
@@ -4381,7 +4381,7 @@ Delegates to `sctidy.pp.cell_cycle.add_module_score`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | `'X'`, `'raw'` or `'layer:<key>'` with finite values; the log-normalised source corresponds to Seurat `slot='data'`. |
+| `source` | `None` | `'X'`, `'raw'` or `'layer:<key>'` with finite values; the log-normalised source corresponds to Seurat `slot='data'`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `features` | — | Nonempty mapping of output obs column name to a sequence of gene IDs. Each module needs at least one gene present in the source. |
 | `pool` | `None` | Sequence of feature IDs used as the control pool (all must exist, at least `n_bins` of them); `None` uses all source features. |
 | `n_bins` | `24` | Integer >= 2: number of mean-expression bins (Seurat `nbin`). |
@@ -4402,7 +4402,7 @@ obj = obj.add_module_score(source='layer:lognorm', features={'t_cell_score': ['C
 ##### `sctidy_object.score_cell_cycle`
 
 ```python
-sctidy_object.score_cell_cycle(*, source, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False)
+sctidy_object.score_cell_cycle(*, source=None, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False)
 ```
 
 Computes `S_Score` and `G2M_Score` with the module-score procedure and assigns `Phase`: `G1` when both scores are negative, `Undecided` on a tie, otherwise the larger of `S`/`G2M`. Controls are recorded in `uns['sctidy']['module_score']['score_cell_cycle']`.
@@ -4411,7 +4411,7 @@ Delegates to `sctidy.pp.cell_cycle.score_cell_cycle`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | `'X'`, `'raw'` or `'layer:<key>'` (log-normalised data, as Seurat `slot='data'`). |
+| `source` | `None` | `'X'`, `'raw'` or `'layer:<key>'` (log-normalised data, as Seurat `slot='data'`). `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`. The default gene lists are human symbols and require `'human'`; for mouse pass both gene lists. When omitted with the default lists, mouse-like feature names emit a warning. |
 | `s_genes` | `None` | S-phase gene IDs; `None` uses `CC_GENES_2019['s_genes']` (Seurat `cc.genes.updated.2019`). |
 | `g2m_genes` | `None` | G2/M-phase gene IDs; `None` uses `CC_GENES_2019['g2m_genes']`. |
@@ -4633,7 +4633,7 @@ Delegates to `sctidy.annotation.markers.find_all_markers`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | `None` | Expression matrix: `'X'`, `'layer:<key>'` or `'raw'`; its feature IDs and order must equal the main `var_names`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']`: `'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize; it raises when there is none or several. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
+| `source` | `None` | Expression matrix: `'X'`, `'layer:<key>'` or `'raw'`; its feature IDs and order must equal the main `var_names`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
 | `groupby` | — | `obs` column with the identities to test. |
 | `route` | `None` | `'seurat'` or `'scanpy'`; the two are different algorithms with non-interchangeable statistics. `None` follows the object's workflow (`set_workflow`): `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
 | `features` | `None` | Seurat only: restrict testing to these source feature IDs (default all). |
@@ -4679,7 +4679,7 @@ Delegates to `sctidy.annotation.markers.find_all_cluster_markers`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p normalized values on the main feature axis (Seurat `data` layer). `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']`: `'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize; it raises when there is none or several. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
+| `source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p normalized values on the main feature axis (Seurat `data` layer). `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
 | `groupby` | — | `obs` column with the groups (R `group_column`). |
 | `logfc_threshold` | `0.1` | `FindAllMarkers` pre-test log2 fold-change filter (R `marker_test_logfc_threshold`). |
 | `min_pct` | `0.1` | `FindAllMarkers` pre-test detection filter (R `marker_test_min_pct`). |
@@ -4715,7 +4715,7 @@ result = obj.find_all_cluster_markers(source='layer:lognorm', groupby='celltype'
 ##### `sctidy_object.run_nichenet`
 
 ```python
-sctidy_object.run_nichenet(*, source, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33)
+sctidy_object.run_nichenet(*, source=None, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33)
 ```
 
 Port of nichenetr `nichenet_seuratobj_aggregate`: expressed genes per cell type, receiver condition DE (Seurat `FindMarkers` port, wilcox, `logfc.threshold = 0.1`, Bonferroni; genes with `adjusted_p_value <= 0.05` and the fold-change rule form the gene set), potential ligands with expressed receptors, ligand activities ranked by `aupr_corrected`, ligand-target and ligand-receptor links, and sender DE log fold changes of the potential ligands. No plots are produced.
@@ -4724,7 +4724,7 @@ Delegates to `sctidy.communication.nichenet.run_nichenet`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Expression source registered as `kind='log1p_normalized'`. |
+| `source` | `None` | Expression source registered as `kind='log1p_normalized'`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `groupby` | — | `obs` column with cell types. |
 | `receiver` | — | Receiver cell type label(s) present in `groupby`. |
 | `condition_column` | — | `obs` column with condition labels. |
@@ -5073,7 +5073,7 @@ samples = samples.rerun_umap(random_seed=7)
 ##### `sctidy_dict.run_samples_integration`
 
 ```python
-sctidy_dict.run_samples_integration(*, source, route=None, batch_column='sample_id', mitochondrial_pattern='^MT-', variable_feature_count=2000, exclude_genes=None, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20_000_000_000, overwrite=False)
+sctidy_dict.run_samples_integration(*, source=None, route=None, batch_column='sample_id', mitochondrial_pattern='^MT-', variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20_000_000_000, overwrite=False)
 ```
 
 Method form for a `{sample_id: object}` dict such as `run_qc_report(...)["obj_filtered"]`: merges the samples (cell names `<sample>_<cell>`, union of genes) and runs the integration on the Seurat or Scanpy route, as `run_samples_integration(samples, ...)`. The dict itself is not modified.
@@ -6910,7 +6910,7 @@ Per-cell and per-gene QC metrics computed from an explicitly selected counts sou
 #### `calculate_qc`
 
 ```python
-calculate_qc(data: Data, *, source, overwrite=False, inplace=False)
+calculate_qc(data: Data, *, source=None, overwrite=False, inplace=False)
 ```
 
 Writes eight per-cell obs columns: `nCount_<assay>`, `nFeature_<assay>`, `pct_mt`, `pct_rb`, `pct_hb` and `pct_mt_unknown`/`pct_rb_unknown`/`pct_hb_unknown` (`<assay>` is `Spatial` when `uns['sctidy']['assay'] == 'Spatial'`, else `RNA`). Percentages are on a 0-100 scale and use the `qc_mt`/`qc_ribo`/`qc_hb` feature flags of the source feature axis (written by `annotate_sc_features`); with partially unknown flags the confirmed percentage is a lower bound, and zero-total cells get NaN. The QC configuration is stored in `uns['sctidy']['qc']`. Bulk objects are rejected.
@@ -6918,7 +6918,7 @@ Writes eight per-cell obs columns: `nCount_<assay>`, `nFeature_<assay>`, `pct_mt
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` (in memory; not backed). The return type matches the input. |
-| `source` | — | Counts source: `'X'`, `'raw'` or `'layer:<key>'`. Must hold finite nonnegative integers; a source registered as non-counts is rejected, and an unregistered (unknown provenance) source triggers a `UserWarning`. `raw` may have its own feature axis and its own flag columns. |
+| `source` | `None` | Counts source: `'X'`, `'raw'` or `'layer:<key>'`. Must hold finite nonnegative integers; a source registered as non-counts is rejected, and an unregistered (unknown provenance) source triggers a `UserWarning`. `raw` may have its own feature axis and its own flag columns. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `overwrite` | `False` | Python bool. Must be `True` when any output column or an existing `uns['sctidy']['qc']` record is present. |
 | `inplace` | `False` | Python bool. `False` returns an independent copy; `True` writes into the input and returns it (views are rejected). |
 
@@ -6934,7 +6934,7 @@ adata = calculate_qc(adata, source='layer:counts')
 #### `calculate_gene_qc`
 
 ```python
-calculate_gene_qc(data: Data, *, source, overwrite=False, inplace=False)
+calculate_gene_qc(data: Data, *, source=None, overwrite=False, inplace=False)
 ```
 
 Writes per-feature detection and count summaries to `var` without filtering features: `gene_qc_n_cells_detected`, `gene_qc_pct_cells_detected` (0-100), `gene_qc_total_counts` and `gene_qc_mean_counts`. Zero-total features get valid zeros. The configuration is stored in `uns['sctidy']['gene_qc']`.
@@ -6942,7 +6942,7 @@ Writes per-feature detection and count summaries to `var` without filtering feat
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` (in memory). The return type matches the input. |
-| `source` | — | Counts source: `'X'`, `'raw'` or `'layer:<key>'`. Its feature axis must exactly match the main `var` axis (a differently indexed `raw` is rejected). Non-counts registrations are rejected; unknown provenance warns. |
+| `source` | `None` | Counts source: `'X'`, `'raw'` or `'layer:<key>'`. Its feature axis must exactly match the main `var` axis (a differently indexed `raw` is rejected). Non-counts registrations are rejected; unknown provenance warns. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `overwrite` | `False` | Python bool. Must be `True` when any output column or an existing `gene_qc` record is present. |
 | `inplace` | `False` | Python bool. `False` returns an independent copy; `True` writes into the input and returns it (views are rejected). |
 
@@ -6958,7 +6958,7 @@ adata = calculate_gene_qc(adata, source='layer:counts')
 #### `calculate_qc_metrics`
 
 ```python
-calculate_qc_metrics(data: Data, *, source, overwrite=False, inplace=False)
+calculate_qc_metrics(data: Data, *, source=None, overwrite=False, inplace=False)
 ```
 
 Runs `calculate_qc` and `calculate_gene_qc` on an isolated candidate and commits both results together, so a failure in either leaves the input unchanged. Counts are not changed and nothing is filtered.
@@ -6966,7 +6966,7 @@ Runs `calculate_qc` and `calculate_gene_qc` on an isolated candidate and commits
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` (in memory; not bulk). |
-| `source` | — | Counts source: `'X'`, `'raw'` or `'layer:<key>'`; must satisfy the requirements of both `calculate_qc` and `calculate_gene_qc` (feature axis identical to main `var`). |
+| `source` | `None` | Counts source: `'X'`, `'raw'` or `'layer:<key>'`; must satisfy the requirements of both `calculate_qc` and `calculate_gene_qc` (feature axis identical to main `var`). `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `overwrite` | `False` | Python bool. Must be `True` if either the cell-level or gene-level outputs already exist. |
 | `inplace` | `False` | Python bool. `True` writes the obs/var columns and both records into the input and returns it. |
 
@@ -7012,7 +7012,7 @@ qc_preview = preview_qc(adata, method='mad', batch_column='sample', n_mads=4)
 #### `add_qc_metrics`
 
 ```python
-add_qc_metrics(data, *, source, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False)
+add_qc_metrics(data, *, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False)
 ```
 
 Computes mitochondrial, haemoglobin and ribosomal percentages (0-100) from case-sensitive gene-name patterns on an explicit counts source, as used by the R helper scripts; feature flags from `annotate_sc_features` are not used. Human patterns are `^MT-`, `^HB[^P]`, `^RP[SL]`; mouse patterns are `^mt-`, `^Hb[^p]`, `^Rp[sl]`. Zero-total cells get NaN.
@@ -7020,7 +7020,7 @@ Computes mitochondrial, haemoglobin and ribosomal percentages (0-100) from case-
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object`. The return type matches the input. |
-| `source` | — | Counts source: `'X'`, `'raw'` or `'layer:<key>'` with finite nonnegative integer values. |
+| `source` | `None` | Counts source: `'X'`, `'raw'` or `'layer:<key>'` with finite nonnegative integer values. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`; selects the gene-name patterns. When omitted, human is used and a `UserWarning` is emitted if feature names look mouse-like (the species is never switched automatically). |
 | `mitochondrial_column` | `'pct_mt'` | Obs column for the mitochondrial percentage. Output column names must be unique and cannot be `obs_id`. |
 | `hemoglobin_column` | `'pct_hb'` | Obs column for the haemoglobin percentage. |
@@ -7635,7 +7635,7 @@ Doublet scoring run independently per capture library on integer counts, with tw
 #### `run_scrublet`
 
 ```python
-run_scrublet(data, *, source, library_column, n_prin_comps=30, n_neighbors=None, sim_doublet_ratio=2.0, expected_doublet_rate=0.1, threshold=None, min_cells=30, random_seed=42, overwrite=False, inplace=False)
+run_scrublet(data, *, source=None, library_column, n_prin_comps=30, n_neighbors=None, sim_doublet_ratio=2.0, expected_doublet_rate=0.1, threshold=None, min_cells=30, random_seed=42, overwrite=False, inplace=False)
 ```
 
 Runs Scrublet separately for each capture library and writes `obs['scrublet_score']` and categorical `obs['scrublet_class']` (`singlet`/`doublet`); configuration, backend defaults, dependency versions, per-library summaries and per-cell records go to `uns['sctidy']['scrublet']`. Zero-count cells and libraries below `min_cells` stay unassessed; if the automatic threshold fails, scores are kept with NA calls (no fallback threshold). Spatial spots and bins (`obs['observation_unit']` `'spot'`/`'square_bin'`) are not cells and raise `ValueError` (docs/ROUTES.md).
@@ -7643,7 +7643,7 @@ Runs Scrublet separately for each capture library and writes `obs['scrublet_scor
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` (in memory). The result is a `sctidy_object` either way. |
-| `source` | — | Integer counts source: `'X'`, `'raw'` or `'layer:<key>'`. Non-counts registrations are rejected; unknown provenance warns. |
+| `source` | `None` | Integer counts source: `'X'`, `'raw'` or `'layer:<key>'`. Non-counts registrations are rejected; unknown provenance warns. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | Obs column with complete capture-library labels (all nonblank strings or all integer-like numbers); each library is scored independently. Sample/donor is not assumed to be a capture. |
 | `n_prin_comps` | `30` | Integer >= 1: number of principal components passed to Scrublet. |
 | `n_neighbors` | `None` | Positive integer number of neighbours for the KNN graph, or `None` for Scrublet's default `round(0.5 * sqrt(n_cells))`. |
@@ -7667,7 +7667,7 @@ obj = run_scrublet(adata, source='layer:counts', library_column='sample', expect
 #### `run_scdblfinder`
 
 ```python
-run_scdblfinder(data, *, source, library_column, expected_doublet_rate=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, n_jobs=1, overwrite=False, inplace=False)
+run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, n_jobs=1, overwrite=False, inplace=False)
 ```
 
 Scores each capture library with a pure-Python port of scDblFinder 1.28.0 (artificial doublet simulation, PCA, kNN features and an iterative xgboost classifier; no R runtime). Writes `obs['scDblFinder_score']`, categorical `obs['scDblFinder_class']` and the audit in `uns['sctidy']['scdblfinder']`. Libraries that cannot be assessed get NA with a warning. Spatial spots and bins (`obs['observation_unit']` `'spot'`/`'square_bin'`) are not cells and raise `ValueError` (docs/ROUTES.md).
@@ -7675,7 +7675,7 @@ Scores each capture library with a pure-Python port of scDblFinder 1.28.0 (artif
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` (in memory). The result is a `sctidy_object` either way. |
-| `source` | — | Integer counts source: `'X'`, `'raw'` or `'layer:<key>'`. |
+| `source` | `None` | Integer counts source: `'X'`, `'raw'` or `'layer:<key>'`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | Obs column with complete capture-library labels (all strings or all integer-like). |
 | `expected_doublet_rate` | `None` | Rate strictly between 0 and 1, as a scalar or a mapping covering exactly the observed libraries. `None` uses the 10x heuristic `0.008 * n_library_cells / 1000` and warns; other chemistries require an explicit rate. |
 | `cluster_column` | `None` | Optional obs column of cluster labels; enables the scDblFinder cluster-based doublet simulation. `None` uses random-pair simulation. |
@@ -7763,7 +7763,7 @@ Seurat-compatible module scores and cell-cycle phase on an explicitly selected e
 #### `add_module_score`
 
 ```python
-add_module_score(data: Data, *, source, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1, split_column=None, overwrite=False, inplace=False)
+add_module_score(data: Data, *, source=None, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1, split_column=None, overwrite=False, inplace=False)
 ```
 
 For each module, the pool genes are binned by mean expression; each module gene draws `n_ctrl` control genes without replacement from its own bin, and the score is mean(module genes) - mean(control genes) per cell. Missing module genes are dropped with a warning. Score columns are written to `obs` and the drawn controls to `uns['sctidy']['module_score']['add_module_score']`.
@@ -7771,7 +7771,7 @@ For each module, the pool genes are binned by mean expression; each module gene 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` (cells x features, in memory). The return type matches the input. |
-| `source` | — | `'X'`, `'raw'` or `'layer:<key>'` with finite values; the log-normalised source corresponds to Seurat `slot='data'`. |
+| `source` | `None` | `'X'`, `'raw'` or `'layer:<key>'` with finite values; the log-normalised source corresponds to Seurat `slot='data'`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `features` | — | Nonempty mapping of output obs column name to a sequence of gene IDs. Each module needs at least one gene present in the source. |
 | `pool` | `None` | Sequence of feature IDs used as the control pool (all must exist, at least `n_bins` of them); `None` uses all source features. |
 | `n_bins` | `24` | Integer >= 2: number of mean-expression bins (Seurat `nbin`). |
@@ -7793,7 +7793,7 @@ adata = add_module_score(adata, source='layer:lognorm', features={'t_cell_score'
 #### `score_cell_cycle`
 
 ```python
-score_cell_cycle(data: Data, *, source, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False)
+score_cell_cycle(data: Data, *, source=None, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False)
 ```
 
 Computes `S_Score` and `G2M_Score` with the module-score procedure and assigns `Phase`: `G1` when both scores are negative, `Undecided` on a tie, otherwise the larger of `S`/`G2M`. Controls are recorded in `uns['sctidy']['module_score']['score_cell_cycle']`.
@@ -7801,7 +7801,7 @@ Computes `S_Score` and `G2M_Score` with the module-score procedure and assigns `
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object`. The return type matches the input. |
-| `source` | — | `'X'`, `'raw'` or `'layer:<key>'` (log-normalised data, as Seurat `slot='data'`). |
+| `source` | `None` | `'X'`, `'raw'` or `'layer:<key>'` (log-normalised data, as Seurat `slot='data'`). `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`. The default gene lists are human symbols and require `'human'`; for mouse pass both gene lists. When omitted with the default lists, mouse-like feature names emit a warning. |
 | `s_genes` | `None` | S-phase gene IDs; `None` uses `CC_GENES_2019['s_genes']` (Seurat `cc.genes.updated.2019`). |
 | `g2m_genes` | `None` | G2/M-phase gene IDs; `None` uses `CC_GENES_2019['g2m_genes']`. |
@@ -7828,7 +7828,7 @@ Explicit adapters around Scanpy normalisation, low-expression marking, scaling a
 #### `normalize_log1p`
 
 ```python
-normalize_log1p(data: Data, *, source, target_sum=10000.0, layer='lognorm', set_x=False, route=None, overwrite=False, inplace=False)
+normalize_log1p(data: Data, *, source=None, target_sum=10000.0, layer='lognorm', set_x=False, route=None, overwrite=False, inplace=False)
 ```
 
 Library-size normalisation followed by natural `log1p`, written as a float CSR layer; counts are never replaced. Zero-library cells stay zero with a warning.
@@ -7836,7 +7836,7 @@ Library-size normalisation followed by natural `log1p`, written as a float CSR l
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object`. |
-| `source` | — | Counts source (`'X'`, `'raw'` or `'layer:<key>'`) with nonnegative integers; its feature axis must exactly match the main `var`. |
+| `source` | `None` | Counts source (`'X'`, `'raw'` or `'layer:<key>'`) with nonnegative integers; its feature axis must exactly match the main `var`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `target_sum` | `10000.0` | Finite positive total per cell after scaling. Must be a whole number for `route='seurat'`. |
 | `layer` | `'lognorm'` | Nonblank name of the output layer; cannot be the source layer. |
 | `set_x` | `False` | Bool. `True` also replaces `X` with the normalised values and sets `uns['log1p']`; not allowed with `source='X'`. |
@@ -7856,7 +7856,7 @@ adata = normalize_log1p(adata, source='layer:counts', target_sum=10000.0, layer=
 #### `mark_low_expression`
 
 ```python
-mark_low_expression(data: Data, *, source, min_cells=3, min_counts=0, key_added='low_expression', overwrite=False, inplace=False)
+mark_low_expression(data: Data, *, source=None, min_cells=3, min_counts=0, key_added='low_expression', overwrite=False, inplace=False)
 ```
 
 Adds a boolean `var` column marking features detected (`count > min_counts`) in fewer than `min_cells` cells. Features are not removed and the matrix is unchanged.
@@ -7864,7 +7864,7 @@ Adds a boolean `var` column marking features detected (`count > min_counts`) in 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object`. |
-| `source` | — | Counts source with the same feature axis as main `var`. |
+| `source` | `None` | Counts source with the same feature axis as main `var`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `min_cells` | `3` | Integer >= 1: features detected in fewer cells are marked `True`. |
 | `min_counts` | `0` | Integer >= 0: a cell counts as detecting a feature when its count is strictly greater than this value. |
 | `key_added` | `'low_expression'` | Nonblank name of the output `var` column. |
@@ -7883,7 +7883,7 @@ adata = mark_low_expression(adata, source='layer:counts', min_cells=3)
 #### `scale_data`
 
 ```python
-scale_data(data: Data, *, source, layer='scaled', zero_center=True, max_value=None, mask_var=None, allow_dense=False, max_dense_bytes=20_000_000_000, route=None, vars_to_regress=None, overwrite=False, inplace=False)
+scale_data(data: Data, *, source=None, layer='scaled', zero_center=True, max_value=None, mask_var=None, allow_dense=False, max_dense_bytes=20_000_000_000, route=None, vars_to_regress=None, overwrite=False, inplace=False)
 ```
 
 Per-feature scaling into a separate layer; the source is unchanged. Without `mask_var` the layer is dense float64 over all features; with `mask_var` only the selected features are scaled and stored in a CSR layer (zeros for unselected features). Non-finite scaled values raise an error.
@@ -7891,7 +7891,7 @@ Per-feature scaling into a separate layer; the source is unchanged. Without `mas
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object`. |
-| `source` | — | Finite numeric source (`'X'`, `'raw'` or `'layer:<key>'`) with the same feature axis as main `var`. |
+| `source` | `None` | Finite numeric source (`'X'`, `'raw'` or `'layer:<key>'`) with the same feature axis as main `var`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `layer` | `'scaled'` | Nonblank output layer name; cannot be the source layer. |
 | `zero_center` | `True` | Bool. Centre each feature to mean zero. |
 | `max_value` | `None` | Positive clipping value, or `None` for no clipping. `'scanpy'` clips both tails (only the upper tail when `zero_center=False`); `'seurat'` clips only the upper tail (Seurat's default is 10). |
@@ -7915,7 +7915,7 @@ adata = scale_data(adata, source='layer:lognorm', mask_var='highly_variable', ma
 #### `select_highly_variable`
 
 ```python
-select_highly_variable(data: Data, *, source, route=None, n_top_genes, batch_column=None, n_bins=20, span=0.3, batch_combine=None, exclude_genes=None, overwrite=False, inplace=False)
+select_highly_variable(data: Data, *, source=None, route=None, n_top_genes, batch_column=None, n_bins=20, span=0.3, batch_combine=None, exclude_genes=None, overwrite=False, inplace=False)
 ```
 
 Marks (never subsets) highly variable genes with `scanpy.pp.highly_variable_genes`, writing the Scanpy HVG columns (`highly_variable`, `means`, ...) to `var` and settings to `uns['hvg']`. Existing HVG columns are reserved and cleared only with `overwrite=True`; downstream graphs and representations are not recomputed.
@@ -7923,7 +7923,7 @@ Marks (never subsets) highly variable genes with `scanpy.pp.highly_variable_gene
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object`. |
-| `source` | — | Source with the same feature axis as main `var`: integer counts for `'seurat'` (vst), natural-log1p normalised values for `'scanpy'`. |
+| `source` | `None` | Source with the same feature axis as main `var`: integer counts for `'seurat'` (vst), natural-log1p normalised values for `'scanpy'`. `None` picks from `uns['sctidy']['sources']`: the raw-counts source (`'layer:counts'` first) for `'seurat'`, the one natural-log1p source (`'layer:lognorm'` after `normalize_log1p`) for `'scanpy'`; it raises when none matches. |
 | `route` | `None` | `'seurat'` (Seurat route: Seurat `vst` on counts, run as Scanpy `flavor='seurat_v3'`; requires `scikit-misc`) or `'scanpy'` (scanpy route: Scanpy's default dispersion rule, Scanpy `flavor='seurat'`; the caller declares the source is natural-log1p normalised). No automatic fallback. `None` follows the object's workflow (`set_workflow`): `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
 | `n_top_genes` | — | Integer in [1, n_vars]: number of genes to mark (ties may change the exact number). |
 | `batch_column` | `None` | Optional obs column of string batch labels for batch-aware selection. |
@@ -7951,7 +7951,7 @@ Native Python reproduction of Seurat 6.0.1 `SCTransform(vst.flavor = "v2")` for 
 #### `run_sctransform`
 
 ```python
-run_sctransform(data, *, source, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False)
+run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False)
 ```
 
 Fits the regularised negative-binomial v2 model on a step-1 sample of cells and genes (drawn on R's `set.seed(random_seed)` stream), then computes Pearson residuals, corrected counts and residual-variance-ranked variable features. Writes `layers['<key>_counts']` (corrected counts; unmodelled genes zero), `layers['<key>_data']` (log1p of those counts), `obsm['<key>_scale_data']` (cells x scale features, dense), `var` columns `<key>_*` and a record in `uns['sctidy']['sctransform'][key]`. Cells with zero total counts are rejected. Several Seurat options are accepted only at their default values (see below).
@@ -7959,7 +7959,7 @@ Fits the regularised negative-binomial v2 model on a step-1 sample of cells and 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` with at least 3 cells. The return type matches the input. |
-| `source` | — | Counts source (`'X'`, `'raw'` or `'layer:<key>'`) whose feature axis exactly matches main `var`; cannot be an output layer of the same key. |
+| `source` | `None` | Counts source (`'X'`, `'raw'` or `'layer:<key>'`) whose feature axis exactly matches main `var`; cannot be an output layer of the same key. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | `None` | Optional complete obs column; it must contain exactly one library (multi-layer SCTransform is not ported). |
 | `n_cells` | `5000` | Integer >= 1: number of cells sampled for step-1 model fitting (`min(n_cells, number of cells)`). |
 | `n_genes` | `2000` | Integer >= 1: number of genes sampled for step-1 fitting, or `None` for no gene subsampling. |
@@ -8451,7 +8451,7 @@ Native port of Seurat 6.0.1 anchor-based embedding integration (LogNormalize dat
 #### `run_seurat_integration`
 
 ```python
-run_seurat_integration(data, *, source, batch_column, method='cca', reduction='pca', features=None, dims=30, k_anchor=5, k_score=30, k_filter=None, max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100, sd_weight=1.0, reference=None, sample_tree=None, preserve_order=False, weight_reduction=None, normalization_method='LogNormalize', nn_method='exact', key_added=None, overwrite=False, inplace=False, max_dense_bytes=4294967296, scale_source=None)
+run_seurat_integration(data, *, source=None, batch_column, method='cca', reduction='pca', features=None, dims=30, k_anchor=5, k_score=30, k_filter=None, max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100, sd_weight=1.0, reference=None, sample_tree=None, preserve_order=False, weight_reduction=None, normalization_method='LogNormalize', nn_method='exact', key_added=None, overwrite=False, inplace=False, max_dense_bytes=4294967296, scale_source=None)
 ```
 
 Seurat 6.0.1 `IntegrateLayers(method = CCAIntegration | RPCAIntegration)`: integrates the embedding of `reduction` across the batches of `batch_column` (taken in order of first appearance). Scale data are recomputed from `source` with Seurat's default `ScaleData` arithmetic (joint scaling for CCA, per-batch scaling and PCA for RPCA); SVDs and neighbour searches are exact. Nothing is saved.
@@ -8459,7 +8459,7 @@ Seurat 6.0.1 `IntegrateLayers(method = CCAIntegration | RPCAIntegration)`: integ
 | Parameter | Default | Description |
 |---|---|---|
 | `data` | — | AnnData or sctidy_object (same type returned); obs_names must be unique. |
-| `source` | — | Explicit nonnegative LogNormalize expression (Seurat `data` layer, e.g. `'layer:lognorm'`), never counts. |
+| `source` | `None` | Explicit nonnegative LogNormalize expression (Seurat `data` layer, e.g. `'layer:lognorm'`), never counts. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `batch_column` | — | Existing obs column whose values define the batches (Seurat layers from `split`). |
 | `method` | `'cca'` | `'cca'` (CCAIntegration) or `'rpca'` (RPCAIntegration). |
 | `reduction` | `'pca'` | Lowercase reduction name of the embedding to integrate (Seurat `orig.reduction`). |
@@ -8642,7 +8642,7 @@ get_workflow(adata)
 #### `run_samples_integration`
 
 ```python
-run_samples_integration(data, *, source, route=None, batch_column='sample_id', mitochondrial_pattern='^MT-', variable_feature_count=2000, exclude_genes=None, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20_000_000_000, overwrite=False, inplace=False, **removed)
+run_samples_integration(data, *, source=None, route=None, batch_column='sample_id', mitochondrial_pattern='^MT-', variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20_000_000_000, overwrite=False, inplace=False, **removed)
 ```
 
 One call for merge (mapping input such as the `sctidy_dict` from `remove_doublets_scdblfinder` or `run_qc_report`), `pct_mt`, normalisation (`layers['lognorm']`), HVGs, optional cell-cycle scoring, scaling (`layers['scaled']`), PCA (`n_comps=min(50, n_cells - 1, n_hvg - 1)`) and R harmony 2.1.0 with Seurat HarmonyIntegration settings into `obsm['X_pca_harmony']`. With one batch Harmony is skipped with a warning and `X_pca_harmony` is a copy of `X_pca`, as in R. Not the Seurat IntegrateLayers CCA/RPCA port (`run_seurat_integration`).
@@ -8657,12 +8657,13 @@ One call for merge (mapping input such as the `sctidy_dict` from `remove_doublet
 | Parameter | Default | Description |
 |---|---|---|
 | `data` | — | AnnData or sctidy_object (one or more batches in `batch_column`), or a mapping such as a `sctidy_dict` `{sample_id: AnnData or sctidy_object}`, e.g. the output of `remove_doublets_scdblfinder` or `run_qc_report` (cell names become `<sample>_<cell>` when there is more than one sample). Samples are merged as Seurat `merge` does: the genes are the union over samples (first sample's order, then genes new in each later sample) and a gene a sample lacks, e.g. after per-sample `min_cells` filtering in `load_samples`, has zero counts there. |
-| `source` | — | Integer counts source (`'X'`, `'raw'` or `'layer:<key>'`) sharing the main var axis. |
+| `source` | `None` | Integer counts source (`'X'`, `'raw'` or `'layer:<key>'`) sharing the main var axis. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. For a mapping, each sample is resolved and all must agree. |
 | `route` | `None` | `'seurat'` (Seurat 6.0.1 LogNormalize, vst with the split-layer consensus, ScaleData with regression) or `'scanpy'` (Scanpy `normalize_total` + `log1p`, dispersion HVG on the log data with Scanpy's batch rule, `scale` without regression). `None` follows the workflow: `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
 | `batch_column` | `'sample_id'` | Obs column of nonblank string batch labels (Seurat split layers and Harmony `group.by`); written from the mapping keys for mapping input. |
 | `mitochondrial_pattern` | `'^MT-'` | Regular expression (Python `re.search`) for mitochondrial genes, used only when `obs['pct_mt']` is absent (Seurat `PercentageFeatureSet`; NaN for zero totals). |
 | `variable_feature_count` | `2000` | Integer >= 2; number of variable features (capped at `n_vars`). |
 | `exclude_genes` | `None` | Optional gene IDs removed from the variable features; at least two must remain. |
+| `exclude_sex_genes` | `False` | `False`, `True`, `'human'` or `'mouse'`. Also removes the built-in sex-linked genes of `sex_genes` (all chrY genes plus `XIST`/`TSIX`, or `Xist`/`Tsix` in mouse; gene names and Ensembl IDs, matched to `var_names`) from the variable features, like `exclude_genes`. `True` means `'human'` and warns when the feature names look mouse-like. No match warns and excludes nothing. Use it when samples of both sexes are integrated. |
 | `run_cell_cycle` | `False` | Bool; `score_cell_cycle` on `layer:lognorm` (split by batch when there are several) and regress `S_Score` and `G2M_Score`; fewer than 5 matched S or G2M genes warn and skip it. Seurat route only (`True` with `route='scanpy'` raises). |
 | `s_genes` | `None` | S-phase genes; `None` uses Seurat `cc.genes.updated.2019` (human symbols). Give together with `g2m_genes`. |
 | `g2m_genes` | `None` | G2/M-phase genes; `None` uses Seurat `cc.genes.updated.2019` (human symbols). |
@@ -9148,7 +9149,7 @@ One-vs-rest markers for every identity of `groupby`. `route='seurat'` ports Seur
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object` (in memory). |
-| `source` | `None` | Expression matrix: `'X'`, `'layer:<key>'` or `'raw'`; its feature IDs and order must equal the main `var_names`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']`: `'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize; it raises when there is none or several. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
+| `source` | `None` | Expression matrix: `'X'`, `'layer:<key>'` or `'raw'`; its feature IDs and order must equal the main `var_names`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
 | `groupby` | — | `obs` column with the identities to test. |
 | `route` | `None` | `'seurat'` or `'scanpy'`; the two are different algorithms with non-interchangeable statistics. `None` follows the object's workflow (`set_workflow`): `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
 | `features` | `None` | Seurat only: restrict testing to these source feature IDs (default all). |
@@ -9186,7 +9187,7 @@ markers = find_all_markers(adata, source='layer:lognorm', groupby='seurat_louvai
 #### `find_conserved_markers`
 
 ```python
-find_conserved_markers(data, *, source, groupby, group, grouping_column, reference=None, test='wilcox', features=None, logfc_threshold=0.1, min_pct=0.01, min_diff_pct=-np.inf, only_pos=False, max_cells_per_ident=None, random_seed=1, min_cells_group=3, pseudocount=1.0, base=2.0, gene_symbol_column=None)
+find_conserved_markers(data, *, source=None, groupby, group, grouping_column, reference=None, test='wilcox', features=None, logfc_threshold=0.1, min_pct=0.01, min_diff_pct=-np.inf, only_pos=False, max_cells_per_ident=None, random_seed=1, min_cells_group=3, pseudocount=1.0, base=2.0, gene_symbol_column=None)
 ```
 
 Markers of `group` conserved across the levels of `grouping_column`; ports Seurat `FindConservedMarkers` (Seurat 6.0.1) with `metap::minimump` meta p values. Within each level, `group` cells are tested against `reference` cells (or all other cells of that level) with the same Seurat `FindMarkers` port as `find_all_markers(route='seurat')`; only features returned by every tested level are kept. Source requirements as for `find_all_markers`; the input is never modified.
@@ -9194,7 +9195,7 @@ Markers of `group` conserved across the levels of `grouping_column`; ports Seura
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object` (in memory). |
-| `source` | — | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p values on the main feature axis. |
+| `source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p values on the main feature axis. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `groupby` | — | `obs` column holding the identity labels; missing values rejected. |
 | `group` | — | One label or a list of distinct labels of `groupby` forming the tested side. |
 | `grouping_column` | — | `obs` column whose levels are tested separately (must differ from `groupby`; missing values rejected). |
@@ -9254,7 +9255,7 @@ filtered = filter_all_markers(markers, adjusted_p_value_cutoff=0.05, top_n=10)
 #### `score_markers`
 
 ```python
-score_markers(data, *, source, groupby, features=None)
+score_markers(data, *, source=None, groupby, features=None)
 ```
 
 Ports scran `scoreMarkers` (scran 1.34, default options) on a log-normalised source: pairwise Cohen's d, AUC and `log_fc_detected` (scran `logFC.detected`) between all groups, summarised per group (mean/min/median/max and min-rank). No `block`, `pairings`, `lfc` or `full.stats` options. Read-only.
@@ -9262,7 +9263,7 @@ Ports scran `scoreMarkers` (scran 1.34, default options) on a log-normalised sou
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object` (in memory). |
-| `source` | — | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p values on the main feature axis. |
+| `source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p values on the main feature axis. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `groupby` | — | `obs` column with the groups (categorical order or sorted labels). |
 | `features` | `None` | Restrict to these source feature IDs (scran `subset.row`; ranks are computed within it). |
 
@@ -9278,7 +9279,7 @@ marker_scores = score_markers(adata, source='layer:lognorm', groupby='celltype')
 #### `summarize_marker_consistency`
 
 ```python
-summarize_marker_consistency(data, *, source, groupby, sample_column, markers, min_cells=3, leave_one_out=False)
+summarize_marker_consistency(data, *, source=None, groupby, sample_column, markers, min_cells=3, leave_one_out=False)
 ```
 
 Describes, per sample, whether each marker's detection rate is higher in its cluster than in the other cells of that sample. Descriptive only; not a replicate-aware DE test. Read-only.
@@ -9286,7 +9287,7 @@ Describes, per sample, whether each marker's detection rate is higher in its clu
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object` (in memory). |
-| `source` | — | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p values on the main feature axis; detection is a non-zero value. |
+| `source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p values on the main feature axis; detection is a non-zero value. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `groupby` | — | `obs` column with the cluster labels used in `markers`. |
 | `sample_column` | — | `obs` column with sample IDs. |
 | `markers` | — | DataFrame with `cluster` and `gene_id` columns (e.g. `find_all_markers` output); other columns are ignored. |
@@ -9313,7 +9314,7 @@ Runs the whole `find_all_cluster_markers.R` script in one call and returns its e
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object` (in memory). |
-| `source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p normalized values on the main feature axis (Seurat `data` layer). `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']`: `'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize; it raises when there is none or several. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
+| `source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p normalized values on the main feature axis (Seurat `data` layer). `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
 | `groupby` | — | `obs` column with the groups (R `group_column`). |
 | `logfc_threshold` | `0.1` | `FindAllMarkers` pre-test log2 fold-change filter (R `marker_test_logfc_threshold`). |
 | `min_pct` | `0.1` | `FindAllMarkers` pre-test detection filter (R `marker_test_min_pct`). |
@@ -9772,7 +9773,7 @@ Native port of SingleR 2.16.0 single-reference annotation with classic markers (
 #### `run_singler`
 
 ```python
-run_singler(data, reference, *, label_column, source, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456)
+run_singler(data, reference, *, label_column, source=None, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456)
 ```
 
 Annotates query cells (or query groups) with one labelled reference as `SingleR(..., de.method = "classic")` does: Spearman scores on the marker union, per-label quantile, optional fine-tuning and pruning. In query mode writes obs `<key>_labels`, `<key>_pruned_labels` (if `prune`), `<key>_delta_next`, obsm `<key>_scores` and a record in `uns['sctidy']['annotation']['run_singler'][key]`. Inputs are not modified unless `inplace=True`.
@@ -9782,7 +9783,7 @@ Annotates query cells (or query groups) with one labelled reference as `SingleR(
 | `data` | — | Query AnnData or `sctidy_object` (in memory). |
 | `reference` | — | Reference AnnData or `sctidy_object` (in memory). |
 | `label_column` | — | Reference `obs` column with labels; reference cells with missing labels are dropped, as in R. |
-| `source` | — | Query log-expression: `'X'`, `'raw'` or `'layer:<key>'`. |
+| `source` | `None` | Query log-expression: `'X'`, `'raw'` or `'layer:<key>'`. `None` picks for the query the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `reference_source` | — | Reference log-expression: `'X'`, `'raw'` or `'layer:<key>'`. |
 | `groupby` | `None` | Optional query `obs` column used as R `clusters`: expression is summed per group, each group is annotated once and cells receive their group's result. |
 | `de_method` | `'classic'` | Only `'classic'` is ported; `'wilcox'` and `'t'` raise `NotImplementedError`. |
@@ -10232,7 +10233,7 @@ Seurat `DotPlot`-style dot plot (as called by the R wrapper `plot_dotplot`): a p
 #### `prepare_dotplot`
 
 ```python
-prepare_dotplot(data, *, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None)
+prepare_dotplot(data, *, source=None, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None)
 ```
 
 Computes per group (and facet) and feature: `avg_exp` (mean of `expm1(x)` for log1p input, else mean of `x`), `pct_exp` (percent of finite values > 0), `avg_exp_log1p` and `avg_exp_scaled` (per-gene SD standardisation across retained groups, clipped). Missing expression is ignored with support counts kept; absent features are skipped with a warning. Read-only; no plotting.
@@ -10240,7 +10241,7 @@ Computes per group (and facet) and feature: `avg_exp` (mean of `expm1(x)` for lo
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object`. |
-| `source` | — | `'X'`, `'raw'` or `'layer:<key>'` with non-negative expression on the declared `input_scale`. |
+| `source` | `None` | `'X'`, `'raw'` or `'layer:<key>'` with non-negative expression on the declared `input_scale`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none; only with `input_scale='log1p'`. |
 | `cell_type_column` | — | `obs` column with group labels; string groups are ordered by C-locale sort, categorical groups by category order. |
 | `features` | `None` | Sequence of feature IDs, or a mapping panel name -> feature IDs (named panels); duplicates are removed as R `unique()`. |
 | `additional_features` | `None` | Extra feature IDs; with named panels they form a final panel named `''`. |
@@ -10310,7 +10311,7 @@ Builds the plotting data for one categorical `obs` column or one continuous feat
 | `reduction` | `'umap'` | Lowercase reduction name (`'umap'` reads `obsm['X_umap']`); the first two dimensions are used. |
 | `cell_type_column` | `None` | Categorical `obs` column to colour by; exactly one of this and `features` is required. |
 | `features` | `None` | One feature name (continuous colouring) or a sequence of names, which returns one prepared panel per feature. |
-| `source` | `None` | Required for gene features: `'X'`, `'raw'` or `'layer:<key>'`; `'obs'` reads a numeric `obs` column. |
+| `source` | `None` | Source of gene features: `'X'`, `'raw'` or `'layer:<key>'`; `'obs'` reads a numeric `obs` column. `None` for a gene feature picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `split_by` | `None` | `obs` column defining facet panels; `True` means `'sample_id'`. Split labels of selected cells must be non-missing and non-empty. |
 | `split_levels` | `None` | Panels to keep and their order (requires `split_by`); otherwise first appearance or `facet_column` levels. |
 | `filter_unassigned` | `False` | Bool; exclude missing/empty categories instead of labelling them `'unassigned'`. |
@@ -10429,7 +10430,7 @@ fig = plot_bulk_violin(prepared)
 #### `prepare_sc_violin`
 
 ```python
-prepare_sc_violin(data, *, source, features, groupby, group_order=None, facet_column=None)
+prepare_sc_violin(data, *, source=None, features, groupby, group_order=None, facet_column=None)
 ```
 
 Builds a long cell x feature table with the original `obs` metadata (prefixed `obs:`), values without transformation, and a `selected` flag for finite values with non-empty group labels. Read-only.
@@ -10437,7 +10438,7 @@ Builds a long cell x feature table with the original `obs` metadata (prefixed `o
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object`. |
-| `source` | — | `'X'`, `'raw'` or `'layer:<key>'` for genes, or `'obs'` for numeric metadata features. |
+| `source` | `None` | `'X'`, `'raw'` or `'layer:<key>'` for genes, or `'obs'` for numeric metadata features. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none; metadata features still need `source='obs'`. |
 | `features` | — | Feature IDs (or `obs` column names with `source='obs'`); must differ from `groupby`. |
 | `groupby` | — | `obs` column with group labels (whitespace stripped; empty labels excluded). Groups are sorted. |
 | `group_order` | `None` | Groups to place first in this order; others follow. |
@@ -10949,7 +10950,7 @@ ax = plot_embedding(adata, reduction='umap', color='celltype')
 #### `plot_feature`
 
 ```python
-plot_feature(adata, *, reduction, source, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None)
+plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None)
 ```
 
 Colours embedding points by one exact feature from an explicit source, with values unchanged (no sorting, subsampling, log, scaling or clipping) and NaN drawn in `na_color`. All-NaN features omit the colour bar.
@@ -10958,7 +10959,7 @@ Colours embedding points by one exact feature from an explicit source, with valu
 | --- | --- | --- |
 | `adata` | — | In-memory AnnData or `sctidy_object`. |
 | `reduction` | — | Embedding name resolved in `obsm`. |
-| `source` | — | Explicit expression source: `'X'`, `'layer:<key>'` or `'raw'`. |
+| `source` | `None` | Explicit expression source: `'X'`, `'layer:<key>'` or `'raw'`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `feature` | — | Non-empty exact feature ID. |
 | `components` | `(0, 1)` | Two distinct zero-based integer components. |
 | `cmap` | `'viridis'` | Matplotlib colormap name or `Colormap`. |
@@ -15093,7 +15094,7 @@ receiver_genes = get_expressed_genes(adata, source='layer:lognorm', groupby='cel
 #### `run_nichenet`
 
 ```python
-run_nichenet(data, *, source, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33)
+run_nichenet(data, *, source=None, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33)
 ```
 
 Port of nichenetr `nichenet_seuratobj_aggregate`: expressed genes per cell type, receiver condition DE (Seurat `FindMarkers` port, wilcox, `logfc.threshold = 0.1`, Bonferroni; genes with `adjusted_p_value <= 0.05` and the fold-change rule form the gene set), potential ligands with expressed receptors, ligand activities ranked by `aupr_corrected`, ligand-target and ligand-receptor links, and sender DE log fold changes of the potential ligands. No plots are produced.
@@ -15101,7 +15102,7 @@ Port of nichenetr `nichenet_seuratobj_aggregate`: expressed genes per cell type,
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | In-memory single-cell `AnnData` or `sctidy_object`. |
-| `source` | — | Expression source registered as `kind='log1p_normalized'`. |
+| `source` | `None` | Expression source registered as `kind='log1p_normalized'`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `groupby` | — | `obs` column with cell types. |
 | `receiver` | — | Receiver cell type label(s) present in `groupby`. |
 | `condition_column` | — | `obs` column with condition labels. |
@@ -15263,7 +15264,7 @@ resource = validate_resource(lr_resource)
 #### `infer_cellchat_communication`
 
 ```python
-infer_cellchat_communication(data, *, source, groupby, species=DEFAULT_SPECIES, resource, n_boot=100, random_seed=1, aggregator='triMean', kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None)
+infer_cellchat_communication(data, *, source=None, groupby, species=DEFAULT_SPECIES, resource, n_boot=100, random_seed=1, aggregator='triMean', kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None)
 ```
 
 Computes CellChat communication probabilities for every source-target group pair and resource interaction. Expression is scaled by the maximum of the whole selected source matrix, and group averages use the chosen aggregator. Interaction scores come from Hill functions with agonist, antagonist and co-receptor modifiers. The p-value is the fraction of label-permutation scores strictly greater than the observed score, and an observed score of 0 gets p = 1.
@@ -15271,7 +15272,7 @@ Computes CellChat communication probabilities for every source-target group pair
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | In-memory `AnnData` or `sctidy_object`. |
-| `source` | — | Expression matrix to use: `'X'`, `'raw'` or `'layer:<key>'`. It must be registered with kind `normalized` or `log1p_normalized`, and its values must be finite and nonnegative. All resource genes must be present. |
+| `source` | `None` | Expression matrix to use: `'X'`, `'raw'` or `'layer:<key>'`. It must be registered with kind `normalized` or `log1p_normalized`, and its values must be finite and nonnegative. All resource genes must be present. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `groupby` | — | `obs` column with the cell-group labels. Labels must be nonmissing, nonblank strings, and there must be at least 2 groups. |
 | `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`. When omitted, human is used, with a warning if the gene names look like mouse. |
 | `resource` | — | Ligand-receptor resource table, checked with `validate_resource`. |
@@ -15413,7 +15414,7 @@ Human CellPhoneDB statistical analysis through an in-process port of CellPhoneDB
 #### `run_cellphonedb_statistical`
 
 ```python
-run_cellphonedb_statistical(data, *, source, groupby, species=DEFAULT_SPECIES, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None)
+run_cellphonedb_statistical(data, *, source=None, groupby, species=DEFAULT_SPECIES, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None)
 ```
 
 Runs the CellPhoneDB cell-label permutation test against an explicit local database ZIP. The p-values are native, unadjusted permutation p-values, not FDR, and permuting cell labels does not account for biological replicates. Barcodes and group labels that would not survive a lossless TSV round trip are rejected: values containing `\|`, tab or newline, numeric-looking values such as `001`, and values such as `NA`.
@@ -15421,7 +15422,7 @@ Runs the CellPhoneDB cell-label permutation test against an explicit local datab
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | In-memory `AnnData` or `sctidy_object`. Backed AnnData is rejected. |
-| `source` | — | Expression matrix: `'X'`, `'raw'` or `'layer:<key>'`. It must be registered in `uns['sctidy']['sources']` with kind `log1p_normalized`. Values must be real, finite, nonnegative and not all zero. |
+| `source` | `None` | Expression matrix: `'X'`, `'raw'` or `'layer:<key>'`. It must be registered in `uns['sctidy']['sources']` with kind `log1p_normalized`. Values must be real, finite, nonnegative and not all zero. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `groupby` | — | `obs` column with the cell-group labels. Labels must be nonblank strings, and there must be at least 2 groups. |
 | `species` | `DEFAULT_SPECIES` | Only `'human'` is supported; `'mouse'` raises. When omitted, human is assumed, with a warning if the gene names look like mouse. |
 | `counts_data` | — | Gene-ID type used for exact matching against the database `gene_table`: `'ensembl'`, `'gene_name'` or `'hgnc_symbol'`. Zero matches raise. |
@@ -16107,7 +16108,7 @@ renamed = remove_cell_prefix(adata, identity_column='sample')
 #### `split_by_ident`
 
 ```python
-split_by_ident(data, *, source, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False)
+split_by_ident(data, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False)
 ```
 
 Ports R `split_seurat_by_ident`: for each label of `identity_column` (first-appearance order) subsets the cells, renames them to their terminal barcode, computes `pct_mt`/`pct_hb`/`pct_rb` with `sc_qc.add_qc_metrics` on `source` counts, sets `sample`, optionally applies MAD QC filtering, and crops `obs` to `orig_ident`, `nCount_RNA`, `nFeature_RNA`, `pct_mt` plus kept columns. The input must already contain `orig_ident`, `nCount_RNA` and `nFeature_RNA`. Not modified in place.
@@ -16115,7 +16116,7 @@ Ports R `split_seurat_by_ident`: for each label of `identity_column` (first-appe
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object`; `obs` must hold the Seurat columns `orig_ident`, `nCount_RNA` and `nFeature_RNA` (objects read from Seurat files have them; a merge from `run_samples_integration` does not). |
-| `source` | — | Count source for the QC percentages: `'X'`, `'layer:<key>'` or `'raw'`. |
+| `source` | `None` | Count source for the QC percentages: `'X'`, `'layer:<key>'` or `'raw'`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `identity_column` | `'sample_id'` | Existing `obs` column whose labels (R `as.character`) define the split. |
 | `species` | `DEFAULT_SPECIES` | `'human'` (`^MT-`, `^HB[^P]`, `^RP[SL]`) or `'mouse'` (`^mt-`, `^Hb[^p]`, `^Rp[sl]`); when omitted, defaults to human and warns if features look mouse-like. |
 | `keep_metadata_columns` | `None` | Optional sequence of extra `obs` columns kept after the crop (e.g. `sample`, `pct_hb`, `pct_rb`); must include the active identity column if set. |

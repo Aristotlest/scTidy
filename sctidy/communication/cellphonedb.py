@@ -55,7 +55,7 @@ def _real(value, name, low, high, open_low=False):
 
 @sctidy_io
 @single_threaded
-def run_cellphonedb_statistical(data, *, source, groupby, species=DEFAULT_SPECIES, counts_data,
+def run_cellphonedb_statistical(data, *, source=None, groupby, species=DEFAULT_SPECIES, counts_data,
                                database_zip, n_permutations=1000, threshold=0.1,
                                p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None):
     """Return all native tables plus support/provenance, without saving final files.
@@ -71,10 +71,14 @@ def run_cellphonedb_statistical(data, *, source, groupby, species=DEFAULT_SPECIE
     ----------
     data : required
         In-memory ``AnnData`` or ``sctidy_object``. Backed AnnData is rejected.
-    source : required
+    source : default None
         Expression matrix: ``'X'``, ``'raw'`` or ``'layer:<key>'``. It must be registered in
         ``uns['sctidy']['sources']`` with kind ``log1p_normalized``. Values must be real, finite,
-        nonnegative and not all zero.
+        nonnegative and not all zero. ``None`` picks the one source registered as natural-log1p
+        normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the object default (``set_default_source``) chooses, otherwise it raises, as it
+        does when there is none.
     groupby : required
         ``obs`` column with the cell-group labels. Labels must be nonblank strings, and there must
         be at least 2 groups.
@@ -136,6 +140,8 @@ def run_cellphonedb_statistical(data, *, source, groupby, species=DEFAULT_SPECIE
         _real(memory_budget_mb, 'memory_budget_mb', 0, float('inf'), True)
     if a.isbacked:
         raise ValueError('backed AnnData is unsupported')
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(a, source, LOG1P)
     if not isinstance(source, str):
         raise ValueError('source must be X, raw or layer:<key>')
     if source == 'X':

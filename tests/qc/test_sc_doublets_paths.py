@@ -16,7 +16,7 @@ class DoubletPathTests(unittest.TestCase):
     def test_input_validation(self):
         a = synthetic(4)
         base = dict(source='X', library_column='library')
-        for opts in [dict(overwrite=1), dict(source=None), dict(n_prin_comps=True),
+        for opts in [dict(overwrite=1), dict(n_prin_comps=True),
                      dict(min_cells=0), dict(random_seed=-1), dict(random_seed=2**32), dict(n_neighbors=0),
                      dict(sim_doublet_ratio=0), dict(sim_doublet_ratio=True),
                      dict(expected_doublet_rate=True), dict(expected_doublet_rate=1),

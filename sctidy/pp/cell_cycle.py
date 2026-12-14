@@ -279,7 +279,7 @@ def _write(data, adata, wrapped, inplace, frame, operation, config, controls):
 # public API
 # --------------------------------------------------------------------------
 @single_threaded
-def add_module_score(data: Data, *, source, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1,
+def add_module_score(data: Data, *, source=None, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1,
                      split_column=None, overwrite=False, inplace=False) -> Data:
     """Seurat ``AddModuleScore`` on an explicit expression source.
 
@@ -321,6 +321,8 @@ def add_module_score(data: Data, *, source, features, pool=None, n_bins=24, n_ct
     n_ctrl = _int(n_ctrl, 'n_ctrl', 1)
     random_seed = _seed(random_seed)
     adata, wrapped = _object(data, inplace)
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(adata, source, LOG1P)
     if not overwrite and any(name in adata.obs for name in modules):
         raise ValueError('module score column exists; use overwrite=True')
     frame, used, controls = _module_scores(adata, source=source, modules=modules, pool=pool,
@@ -334,7 +336,7 @@ def add_module_score(data: Data, *, source, features, pool=None, n_bins=24, n_ct
 
 
 @single_threaded
-def score_cell_cycle(data: Data, *, source, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None,
+def score_cell_cycle(data: Data, *, source=None, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None,
                      n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False,
                      inplace=False) -> Data:
     """Seurat ``CellCycleScoring``: ``S_Score``, ``G2M_Score`` and ``Phase`` obs columns.
@@ -352,8 +354,13 @@ def score_cell_cycle(data: Data, *, source, species=DEFAULT_SPECIES, s_genes=Non
     ----------
     data : required
         ``AnnData`` or ``sctidy_object``. The return type matches the input.
-    source : required
+    source : default None
         ``'X'``, ``'raw'`` or ``'layer:<key>'`` (log-normalised data, as Seurat ``slot='data'``).
+        ``None`` picks the one source registered as natural-log1p normalized in
+        ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the object default (``set_default_source``) chooses, otherwise it raises, as it
+        does when there is none.
     species : default DEFAULT_SPECIES
         ``'human'`` or ``'mouse'``. The default gene lists are human symbols and require
         ``'human'``; for mouse pass both gene lists. When omitted with the default lists,
@@ -407,6 +414,8 @@ def score_cell_cycle(data: Data, *, source, species=DEFAULT_SPECIES, s_genes=Non
     n_bins = _int(n_bins, 'n_bins', 2)
     random_seed = _seed(random_seed)
     adata, wrapped = _object(data, inplace)
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(adata, source, LOG1P)
     outputs = ('S_Score', 'G2M_Score', 'Phase')
     if not overwrite and any(name in adata.obs for name in outputs):
         raise ValueError('cell-cycle columns exist; use overwrite=True')

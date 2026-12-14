@@ -596,9 +596,9 @@ class sctidy_dict(dict):
             return self
         return to_sctidy({k: function(v, **options) for k, v in self.items()})
 
-    def run_samples_integration(self, *, source, route=None, batch_column='sample_id',
+    def run_samples_integration(self, *, source=None, route=None, batch_column='sample_id',
                                 mitochondrial_pattern='^MT-', variable_feature_count=2000,
-                                exclude_genes=None, run_cell_cycle=False, s_genes=None,
+                                exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
                                 g2m_genes=None, regress_variables=None, harmony_lambda=1.0,
                                 random_seed=42, max_dense_bytes=20_000_000_000, overwrite=False):
         """run_samples_integration on this ``{sample_id: object}`` dict: merges the samples and runs
@@ -606,9 +606,12 @@ class sctidy_dict(dict):
 
         Parameters
         ----------
-        source : required
+        source : default None
             Integer counts source (``'X'``, ``'raw'`` or ``'layer:<key>'``) sharing the main var
-            axis.
+            axis. ``None`` picks the source registered as raw counts in
+            ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts
+            source (the object default from ``set_default_source`` chooses among several); it
+            raises when there is none. For a mapping, each sample is resolved and all must agree.
         route : default None
             ``'seurat'`` (Seurat 6.0.1 LogNormalize, vst with the split-layer consensus, ScaleData
             with regression) or ``'scanpy'`` (Scanpy ``normalize_total`` + ``log1p``, dispersion
@@ -624,6 +627,13 @@ class sctidy_dict(dict):
             Integer >= 2; number of variable features (capped at ``n_vars``).
         exclude_genes : default None
             Optional gene IDs removed from the variable features; at least two must remain.
+        exclude_sex_genes : default False
+            ``False``, ``True``, ``'human'`` or ``'mouse'``. Also removes the built-in sex-linked
+            genes of ``sex_genes`` (all chrY genes plus ``XIST``/``TSIX``, or ``Xist``/``Tsix`` in
+            mouse; gene names and Ensembl IDs, matched to ``var_names``) from the variable
+            features, like ``exclude_genes``. ``True`` means ``'human'`` and warns when the feature
+            names look mouse-like. No match warns and excludes nothing. Use it when samples of both
+            sexes are integrated.
         run_cell_cycle : default False
             Bool; ``score_cell_cycle`` on ``layer:lognorm`` (split by batch when there are several)
             and regress ``S_Score`` and ``G2M_Score``; fewer than 5 matched S or G2M genes warn and
@@ -661,6 +671,7 @@ class sctidy_dict(dict):
             self, source=source, route=route, batch_column=batch_column,
             mitochondrial_pattern=mitochondrial_pattern,
             variable_feature_count=variable_feature_count, exclude_genes=exclude_genes,
+            exclude_sex_genes=exclude_sex_genes,
             run_cell_cycle=run_cell_cycle, s_genes=s_genes, g2m_genes=g2m_genes,
             regress_variables=regress_variables, harmony_lambda=harmony_lambda,
             random_seed=random_seed, max_dense_bytes=max_dense_bytes, overwrite=overwrite))

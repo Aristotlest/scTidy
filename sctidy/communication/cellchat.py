@@ -145,7 +145,7 @@ def _score(avg, row, gene_index, Kh, n):
 @plot_data
 @sctidy_io
 @single_threaded
-def infer_cellchat_communication(data, *, source, groupby, species=DEFAULT_SPECIES, resource, n_boot=100, random_seed=1, aggregator="triMean", kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None):
+def infer_cellchat_communication(data, *, source=None, groupby, species=DEFAULT_SPECIES, resource, n_boot=100, random_seed=1, aggregator="triMean", kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None):
     """Computes CellChat communication probabilities for every source-target group pair and resource
     interaction. Expression is scaled by the maximum of the whole selected source matrix, and group
     averages use the chosen aggregator. Interaction scores come from Hill functions with agonist,
@@ -168,10 +168,14 @@ def infer_cellchat_communication(data, *, source, groupby, species=DEFAULT_SPECI
     ----------
     data : required
         In-memory ``AnnData`` or ``sctidy_object``.
-    source : required
+    source : default None
         Expression matrix to use: ``'X'``, ``'raw'`` or ``'layer:<key>'``. It must be registered
         with kind ``normalized`` or ``log1p_normalized``, and its values must be finite and
-        nonnegative. All resource genes must be present.
+        nonnegative. All resource genes must be present. ``None`` picks the one source registered
+        as natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+        ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces
+        LogNormalize); among several the object default (``set_default_source``) chooses, otherwise
+        it raises, as it does when there is none.
     groupby : required
         ``obs`` column with the cell-group labels. Labels must be nonmissing, nonblank strings, and
         there must be at least 2 groups.
@@ -232,6 +236,8 @@ def infer_cellchat_communication(data, *, source, groupby, species=DEFAULT_SPECI
     if not 0 <= threshold <= 1: raise ValueError("threshold must be between 0 and 1")
     _real_scalar(memory_budget_mb, "memory_budget_mb", positive=True)
     if aggregator not in ("triMean", "mean"): raise ValueError("aggregator must be 'triMean' or 'mean'")
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(data, source, LOG1P)
     r = validate_resource(resource); a, x, genes = _matrix(data, source)
     if groupby not in a.obs: raise ValueError("unknown groupby")
     labels = a.obs[groupby].to_numpy()

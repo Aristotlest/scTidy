@@ -139,11 +139,12 @@ The `sctidy` workflow clusters with Leiden because Leiden guarantees connected c
 | 12 | Markers | `find_all_markers` | a marker table per cluster |
 | 13 | Methods text | `methods_text` | a Methods paragraph from the recorded calls |
 
-Two **optional** steps fit into this order:
+Three **optional** steps fit into this order:
 
 | After step | Optional step | Function | Input | Output |
 | --- | --- | --- | --- | --- |
 | 3 (QC) | Ambient RNA correction (SoupX; `method="decontx"` for DecontX) | `remove_ambient_rna` | QC-filtered cells with raw counts; the unfiltered droplets of the same run (`raw_feature_bc_matrix`, read with `load_samples(..., matrix="raw")`; optional for DecontX) | corrected integer counts in `layers["counts"]`; the contamination fraction per sample in `uns["sctidy"]["ambient_rna"]` (table: `tidy_records("ambient_rna")`); DecontX also gives it per cell in `obs["ambient_contamination"]` |
+| 5 (variable genes) | Sex-gene exclusion, for samples of both sexes | `run_samples_integration(exclude_sex_genes=True)`; `"mouse"` for mouse | gene symbols or Ensembl IDs; the list is `st.sex_genes(species=...)`: all chrY genes plus `XIST`/`TSIX` (10x GRCh38-2024-A; GRCm39-2024-A for mouse), or the same rule applied to your GTF with `gtf=` | these genes removed from `var["highly_variable"]`, so they stay out of scaling and PCA; their number in the integration record (`n_sex_genes_excluded`) |
 | 5 (variable genes) | Cell-cycle correction | `score_cell_cycle`, then `scale_data(vars_to_regress=["S_Score", "G2M_Score"])` (both in `run_samples_integration(run_cell_cycle=True)`) | log-normalised counts; human gene symbols (for mouse, pass `s_genes` and `g2m_genes`) | `obs["S_Score"]`, `obs["G2M_Score"]`, `obs["Phase"]`; the two scores are regressed out of `layers["scaled"]` |
 
 ### Run it
@@ -178,8 +179,8 @@ filtered = (
 clustered = (
     filtered
     # 4-8 - merge (as Seurat merge), normalisation, variable genes, scaling, PCA, Harmony
-    .run_samples_integration(source="layer:counts",
-                             run_cell_cycle=True)  # OPTIONAL cell-cycle regression (Seurat route)
+    .run_samples_integration(run_cell_cycle=True,     # OPTIONAL cell-cycle regression (Seurat route)
+                             exclude_sex_genes=True)  # OPTIONAL chrY genes and XIST/TSIX out of the variable genes
     # 9-11 - neighbour graph, clusters at resolutions 0.1-0.9, UMAP
     .run_samples_clustering(reduction="pca_harmony", dims=30, default_resolution=0.5)
 )
@@ -191,7 +192,7 @@ clustered = clustered.add_velocity_layers_from_loom(st.find_loom_paths("data"))
 
 # 12 - marker genes per cluster (Seurat FindAllMarkers; Scanpy rank_genes_groups under scanpy_default)
 # (groupby: the resolution-0.5 column, named after the workflow's clustering)
-markers = clustered.find_all_markers(source="layer:lognorm", groupby=clustered.idents.name)
+markers = clustered.find_all_markers(groupby=clustered.idents.name)
 
 # 13 - Methods paragraph of every call above, with versions and references
 print(st.methods_text(session=True))
@@ -277,6 +278,30 @@ runs the 13 steps one by one on synthetic data
 > `from sctidy.core.pipeline_interactive import enable_pipeline; enable_pipeline()` once first
 > (otherwise you get `SyntaxError: invalid syntax`). In plain Python, write the calls
 > nested or one per line instead.
+
+### Expression sources: `source=None`
+
+A `source` names the matrix a function reads: `"X"`, `"layer:<name>"` or
+`"raw"`. Loaders, `normalize_log1p` and the Seurat reader record the kind of
+each matrix in `uns["sctidy"]["sources"]`: raw `counts` or
+`log1p_normalized` (natural log1p). A function that needs one of the two kinds
+takes `source=None` by default and looks it up there, so the quick start passes
+no `source`:
+
+| Needs | `source=None` resolves to | Functions |
+| --- | --- | --- |
+| raw counts | `"layer:counts"`, else `"X"`, else the only counts source | QC metrics, doublet detection, `normalize_log1p`, `run_sctransform`, `split_by_ident`, `run_samples_integration` |
+| natural log1p | the only log1p layer (`"layer:lognorm"` after `normalize_log1p`, `"layer:data"` from a Seurat RDS whose `data` is LogNormalize), else the only log1p source | marker tests (`find_all_markers`, ...), `scale_data`, module and cell-cycle scores, `run_seurat_integration`, `run_singler`, CellChat, CellPhoneDB, NicheNet, dot plots, violin plots, `plot_feature`, gene features in `plot_umap` |
+
+`select_highly_variable` takes counts on the Seurat route and the log1p source
+on the Scanpy route. When several matrices qualify, the object default
+(`obj.set_default_source(...)`) chooses among them; if it is not one of them, or
+nothing qualifies, the call stops and says what to pass. An explicit `source`
+is used as given, so existing scripts give the same results; the marker
+functions also reject an explicit source of the wrong kind (raw counts passed
+to a log1p test). Inputs of another kind still need `source`: scaled data
+(`run_pca`, `plot_annotated_heatmap`), linear-scale summaries, and the
+ambient-RNA, trajectory, pseudobulk and spatial functions.
 
 ### FASTQ processing (separate module)
 
@@ -416,7 +441,6 @@ umap = clustered.plot_umap(
 )
 umap.save("umap.png", width=6, height=6, dpi=150)
 table = clustered.prepare_dotplot(  # plot data, drawn with .plot_dotplot()
-    source="layer:lognorm",
     cell_type_column="seurat_leiden_igraph_res_0_5",
     features=["CD3E", "MS4A1", "LYZ", "NKG7", "PPBP"],
 )

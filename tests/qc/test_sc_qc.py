@@ -122,7 +122,7 @@ def test_bad_registry_atomic(root):
     a=fixture(); a.uns['sctidy']=root; assert_atomic(a,source='X',overwrite=True)
 
 
-@pytest.mark.parametrize('source',[None,'','layer:','layer: ','layer:absent','raw','bad',1])
+@pytest.mark.parametrize('source',['','layer:','layer: ','layer:absent','raw','bad',1])
 def test_invalid_source_atomic(source): assert_atomic(fixture(),source=source)
 
 
@@ -161,7 +161,7 @@ def test_alias_wrapper_and_signature():
     obj=sctidy_object(fixture()); out=obj.calculate_qc(source='X')
     assert isinstance(out,sctidy_object) and out is not obj
     assert obj.calculate_qc(source='X',inplace=True) is obj
-    for kwargs in ({},{'source':'X','copy':True},{'source':'X','qc_vars':[]},{'source':'X','percent_top':None},{'source':'X','species':'human'}):
+    for kwargs in ({'source':'X','copy':True},{'source':'X','qc_vars':[]},{'source':'X','percent_top':None},{'source':'X','species':'human'}):
         with pytest.raises(TypeError): calculate_qc(fixture(),**kwargs)
     with pytest.raises(TypeError): calculate_qc(object(),source='X')
 

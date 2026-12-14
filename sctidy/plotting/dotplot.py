@@ -16,7 +16,7 @@ from sctidy.core.plot_data import _plot_data_decorator as plot_data
 
 @plot_data
 @single_threaded
-def prepare_dotplot(data, *, source, cell_type_column, features=None,
+def prepare_dotplot(data, *, source=None, cell_type_column, features=None,
         additional_features=None, group_order=None, input_scale='log1p',
         scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None,
         feature_label=None):
@@ -54,9 +54,13 @@ def prepare_dotplot(data, *, source, cell_type_column, features=None,
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    source : required
+    source : default None
         ``'X'``, ``'raw'`` or ``'layer:<key>'`` with non-negative expression on the declared
-        ``input_scale``.
+        ``input_scale``. ``None`` picks the one source registered as natural-log1p normalized in
+        ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the object default (``set_default_source``) chooses, otherwise it raises, as it
+        does when there is none; only with ``input_scale='log1p'``.
     cell_type_column : required
         ``obs`` column with group labels; string groups are ordered by C-locale sort, categorical
         groups by category order.
@@ -104,6 +108,11 @@ def prepare_dotplot(data, *, source, cell_type_column, features=None,
     _start(data)
     if input_scale not in ('log1p','linear'):
         raise ValueError('input_scale must be log1p or linear')
+    from sctidy.core._sources import LOG1P, resolve_source
+    if source is None and input_scale != 'log1p':
+        raise ValueError("source=None picks the natural-log1p source; pass source explicitly with "
+                         "input_scale='linear'")
+    source = resolve_source(data, source, LOG1P)
     if not isinstance(scale,(bool,np.bool_)):
         raise ValueError('scale must be boolean')
     if not isinstance(sort_by_percent,(bool,np.bool_)):

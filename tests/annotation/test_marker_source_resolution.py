@@ -57,11 +57,11 @@ def test_upstream_lognorm_is_picked_and_gives_the_explicit_result(route):
 
 @pytest.mark.parametrize('source', ['X', 'layer:counts'])
 def test_sources_registered_as_counts_raise(source):
-    with pytest.raises(ValueError, match=r"registered as raw counts.*registered log1p source: layer:lognorm"):
+    with pytest.raises(ValueError, match=r"registered as raw counts.*registered log1p_normalized source: layer:lognorm"):
         find_all_markers(_normalized(), source=source, groupby='cl')
     with pytest.raises(ValueError, match='registered as raw counts'):
         find_all_cluster_markers(_normalized(), source=source, groupby='cl')
-    with pytest.raises(ValueError, match=r'registered as raw counts; marker tests need natural-log1p '
+    with pytest.raises(ValueError, match=r'registered as raw counts; this function needs natural-log1p '
                                          r'normalized values$'):
         find_all_markers(_loaded(), source=source, groupby='cl')
 
@@ -81,7 +81,7 @@ def test_no_or_several_registered_sources_raise_and_unregistered_explicit_runs()
         find_all_markers(plain, groupby='cl')
     assert len(find_all_markers(plain, source='layer:lognorm', groupby='cl'))   # as before
     two = normalize_log1p(_normalized(), source='layer:counts', layer='lognorm2')
-    with pytest.raises(ValueError, match=r'several log1p-normalized sources are registered '
+    with pytest.raises(ValueError, match=r"several sources are registered as kind='log1p_normalized' "
                                          r'\(layer:lognorm, layer:lognorm2\)'):
         find_all_markers(two, groupby='cl')
     # A registered layer that was removed does not count.

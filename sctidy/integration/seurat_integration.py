@@ -411,7 +411,7 @@ def _user_tree(value, references):
 
 
 @single_threaded
-def run_seurat_integration(data, *, source, batch_column, method='cca', reduction='pca',
+def run_seurat_integration(data, *, source=None, batch_column, method='cca', reduction='pca',
                            features=None, dims=30, k_anchor=5, k_score=30, k_filter=None,
                            max_features=200, l2_norm=True, dims_to_integrate=None,
                            k_weight=100, sd_weight=1., reference=None, sample_tree=None,
@@ -480,9 +480,13 @@ def run_seurat_integration(data, *, source, batch_column, method='cca', reductio
     ----------
     data : required
         AnnData or sctidy_object (same type returned); obs_names must be unique.
-    source : required
+    source : default None
         Explicit nonnegative LogNormalize expression (Seurat ``data`` layer, e.g.
-        ``'layer:lognorm'``), never counts.
+        ``'layer:lognorm'``), never counts. ``None`` picks the one source registered as
+        natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+        ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces
+        LogNormalize); among several the object default (``set_default_source``) chooses, otherwise
+        it raises, as it does when there is none.
     batch_column : required
         Existing obs column whose values define the batches (Seurat layers from ``split``).
     method : default 'cca'
@@ -559,6 +563,8 @@ def run_seurat_integration(data, *, source, batch_column, method='cca', reductio
     from sctidy.core.tidy_object import sctidy_object
     wrapped = isinstance(data, sctidy_object)
     adata = _native(data)
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(adata, source, LOG1P)
     _bool(inplace, 'inplace'); _bool(overwrite, 'overwrite')
     _bool(l2_norm, 'l2_norm'); _bool(preserve_order, 'preserve_order')
     _writable(adata, not inplace)

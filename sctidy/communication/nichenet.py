@@ -663,7 +663,7 @@ def _cells(labels, values):
 @plot_data
 @sctidy_io
 @single_threaded
-def run_nichenet(data, *, source, groupby, receiver, condition_column, condition_oi,
+def run_nichenet(data, *, source=None, groupby, receiver, condition_column, condition_oi,
                  condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None,
                  cache_dir=None, expression_pct=0.10, log2_fc_cutoff=0.25, regulation='DE',
                  filter_top_ligands=True, top_n_ligands=30, top_n_targets=200,
@@ -699,8 +699,12 @@ def run_nichenet(data, *, source, groupby, receiver, condition_column, condition
     ----------
     data : required
         In-memory single-cell ``AnnData`` or ``sctidy_object``.
-    source : required
-        Expression source registered as ``kind='log1p_normalized'``.
+    source : default None
+        Expression source registered as ``kind='log1p_normalized'``. ``None`` picks the one source
+        registered as natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'``
+        after ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
+        reproduces LogNormalize); among several the object default (``set_default_source``)
+        chooses, otherwise it raises, as it does when there is none.
     groupby : required
         ``obs`` column with cell types.
     receiver : required
@@ -766,6 +770,8 @@ def run_nichenet(data, *, source, groupby, receiver, condition_column, condition
         raise TypeError('filter_top_ligands must be bool')
     if regulation not in ('DE', 'up', 'down'):
         raise ValueError("regulation should be 'DE', 'up' or 'down'")
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(a, source, LOG1P)
     matrix, genes = _log1p_source(a, source)
     labels, levels = _labels(a, groupby, 'groupby')
     conditions, _ = _labels(a, condition_column, 'condition_column')

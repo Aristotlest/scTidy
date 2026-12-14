@@ -85,7 +85,7 @@ def _copy_uns_for_target(target, uns):
 
 @single_threaded
 @accepts_sctidy_object
-def normalize_log1p(data: Data, *, source, target_sum=10000.0, layer='lognorm',
+def normalize_log1p(data: Data, *, source=None, target_sum=10000.0, layer='lognorm',
                     set_x=False, route=None, overwrite=False, inplace=False) -> Data:
     """Library-size normalization then natural log1p, output float CSR layer.
 
@@ -104,9 +104,12 @@ def normalize_log1p(data: Data, *, source, target_sum=10000.0, layer='lognorm',
     ----------
     data : required
         ``AnnData`` or ``sctidy_object``.
-    source : required
+    source : default None
         Counts source (``'X'``, ``'raw'`` or ``'layer:<key>'``) with nonnegative integers; its
-        feature axis must exactly match the main ``var``.
+        feature axis must exactly match the main ``var``. ``None`` picks the source registered as
+        raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only
+        counts source (the object default from ``set_default_source`` chooses among several); it
+        raises when there is none.
     target_sum : default 10000.0
         Finite positive total per cell after scaling. Must be a whole number for
         ``route='seurat'``.
@@ -145,6 +148,8 @@ def normalize_log1p(data: Data, *, source, target_sum=10000.0, layer='lognorm',
     target_sum = _positive_real(target_sum, 'target_sum')
     if not isinstance(layer, str) or not layer.strip():
         raise ValueError('layer must be a nonempty nonblank string, not None')
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(data, source, COUNTS)
     _same_axis(data, source)
     if source == 'layer:' + layer:
         raise ValueError('target layer cannot overwrite source counts layer, even with overwrite=True')
@@ -447,7 +452,7 @@ def _seurat_consensus_order(names, positions, n_top):
 
 @single_threaded
 @accepts_sctidy_object
-def mark_low_expression(data: Data, *, source, min_cells=3, min_counts=0,
+def mark_low_expression(data: Data, *, source=None, min_cells=3, min_counts=0,
                         key_added='low_expression', overwrite=False, inplace=False) -> Data:
     """Mark features detected in fewer than ``min_cells`` cells; never subset.
 
@@ -459,8 +464,11 @@ def mark_low_expression(data: Data, *, source, min_cells=3, min_counts=0,
     ----------
     data : required
         ``AnnData`` or ``sctidy_object``.
-    source : required
-        Counts source with the same feature axis as main ``var``.
+    source : default None
+        Counts source with the same feature axis as main ``var``. ``None`` picks the source
+        registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``,
+        else the only counts source (the object default from ``set_default_source`` chooses among
+        several); it raises when there is none.
     min_cells : default 3
         Integer >= 1: features detected in fewer cells are marked ``True``.
     min_counts : default 0
@@ -491,6 +499,8 @@ def mark_low_expression(data: Data, *, source, min_cells=3, min_counts=0,
         raise ValueError('min_cells must be a non-bool integer >= 1')
     if isinstance(min_counts, (bool, np.bool_)) or not isinstance(min_counts, numbers.Integral) or min_counts < 0:
         raise ValueError('min_counts must be a non-bool integer >= 0')
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(data, source, COUNTS)
     _same_axis(data, source)
     if key_added in data.var and not overwrite:
         raise ValueError('existing target var column requires overwrite=True')
@@ -569,7 +579,7 @@ def _seurat_scale(dense, design, zero_center, max_value):
 
 @single_threaded
 @accepts_sctidy_object
-def scale_data(data: Data, *, source, layer='scaled', zero_center=True, max_value=None,
+def scale_data(data: Data, *, source=None, layer='scaled', zero_center=True, max_value=None,
                mask_var=None, allow_dense=False, max_dense_bytes=20_000_000_000,
                route=None, vars_to_regress=None,
                overwrite=False, inplace=False) -> Data:
@@ -598,9 +608,13 @@ def scale_data(data: Data, *, source, layer='scaled', zero_center=True, max_valu
     ----------
     data : required
         ``AnnData`` or ``sctidy_object``.
-    source : required
+    source : default None
         Finite numeric source (``'X'``, ``'raw'`` or ``'layer:<key>'``) with the same feature axis
-        as main ``var``.
+        as main ``var``. ``None`` picks the one source registered as natural-log1p normalized in
+        ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the object default (``set_default_source``) chooses, otherwise it raises, as it
+        does when there is none.
     layer : default 'scaled'
         Nonblank output layer name; cannot be the source layer.
     zero_center : default True
@@ -664,6 +678,8 @@ def scale_data(data: Data, *, source, layer='scaled', zero_center=True, max_valu
         max_value = _positive_real(max_value, 'max_value')
     if not isinstance(layer, str) or not layer.strip():
         raise ValueError('layer must be a nonempty nonblank string')
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(data, source, LOG1P)
     _same_axis(data, source)
     if source == 'layer:' + layer:
         raise ValueError('target layer cannot overwrite the scaling source')
@@ -791,7 +807,7 @@ def _restore_excluded_rows(var, var_names):
 
 @single_threaded
 @accepts_sctidy_object
-def select_highly_variable(data: Data, *, source, route=None, n_top_genes, batch_column=None,
+def select_highly_variable(data: Data, *, source=None, route=None, n_top_genes, batch_column=None,
                            n_bins=20, span=0.3, batch_combine=None, exclude_genes=None,
                            overwrite=False, inplace=False) -> Data:
     """Mark (never subset) HVG with the Seurat route (vst) or the scanpy route (dispersion).
@@ -835,9 +851,12 @@ def select_highly_variable(data: Data, *, source, route=None, n_top_genes, batch
     ----------
     data : required
         ``AnnData`` or ``sctidy_object``.
-    source : required
+    source : default None
         Source with the same feature axis as main ``var``: integer counts for ``'seurat'`` (vst),
-        natural-log1p normalised values for ``'scanpy'``.
+        natural-log1p normalised values for ``'scanpy'``. ``None`` picks from
+        ``uns['sctidy']['sources']``: the raw-counts source (``'layer:counts'`` first) for
+        ``'seurat'``, the one natural-log1p source (``'layer:lognorm'`` after ``normalize_log1p``)
+        for ``'scanpy'``; it raises when none matches.
     route : default None
         ``'seurat'`` (Seurat route: Seurat ``vst`` on counts, run as Scanpy ``flavor='seurat_v3'``;
         requires ``scikit-misc``) or ``'scanpy'`` (scanpy route: Scanpy's default dispersion rule,
@@ -894,6 +913,9 @@ def select_highly_variable(data: Data, *, source, route=None, n_top_genes, batch
     _bool(inplace, 'inplace')
     copy = not inplace
     _start(data, overwrite, copy)
+    # Seurat vst ranks counts; Scanpy's dispersion rule reads natural-log1p values.
+    from sctidy.core._sources import COUNTS, LOG1P, resolve_source
+    source = resolve_source(data, source, COUNTS if flavor == 'seurat' else LOG1P)
     _same_axis(data, source)
     n_top_genes = _positive_int(n_top_genes, 'n_top_genes', maximum=data.n_vars)
     n_bins = _positive_int(n_bins, 'n_bins', minimum=2)

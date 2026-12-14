@@ -169,7 +169,7 @@ def _variable_features(rv, n, threshold):
 
 
 @single_threaded
-def run_sctransform(data, *, source, library_column=None, n_cells=5000, n_genes=2000, min_cells=5,
+def run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5,
                     variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None,
                     do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None,
                     conserve_memory=False, residual_features=None, return_only_var_genes=True,
@@ -202,9 +202,12 @@ def run_sctransform(data, *, source, library_column=None, n_cells=5000, n_genes=
     ----------
     data : required
         ``AnnData`` or ``sctidy_object`` with at least 3 cells. The return type matches the input.
-    source : required
+    source : default None
         Counts source (``'X'``, ``'raw'`` or ``'layer:<key>'``) whose feature axis exactly matches
-        main ``var``; cannot be an output layer of the same key.
+        main ``var``; cannot be an output layer of the same key. ``None`` picks the source
+        registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``,
+        else the only counts source (the object default from ``set_default_source`` chooses among
+        several); it raises when there is none.
     library_column : default None
         Optional complete obs column; it must contain exactly one library (multi-layer SCTransform
         is not ported).
@@ -279,6 +282,8 @@ def run_sctransform(data, *, source, library_column=None, n_cells=5000, n_genes=
 
     wrapped = isinstance(data, sctidy_object)
     adata = _native(data)
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(adata, source, COUNTS)
     inplace = _flag(inplace, 'inplace'); overwrite = _flag(overwrite, 'overwrite')
     _writable(adata, not inplace)
     do_correct_umi = _flag(do_correct_umi, 'do_correct_umi')

@@ -22,7 +22,8 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
 
     Exactly one categorical obs column or ONE continuous feature is required
     (a sequence of features returns ``{'feature_panels': {name: prepared}}``).
-    Gene values use explicit source; source='obs' reads a numeric metadata column.
+    Gene values use source (None: the registered natural-log1p source); source='obs' reads a
+    numeric metadata column.
     Follows the R code: missing/empty categories become 'unassigned' or, with
     filter_unassigned, are excluded before the levels are formed; levels follow
     stringr::str_sort(numeric=TRUE) (ICU "en"; exact for printable ASCII and
@@ -57,8 +58,12 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
         One feature name (continuous colouring) or a sequence of names, which returns one prepared
         panel per feature.
     source : default None
-        Required for gene features: ``'X'``, ``'raw'`` or ``'layer:<key>'``; ``'obs'`` reads a
-        numeric ``obs`` column.
+        Source of gene features: ``'X'``, ``'raw'`` or ``'layer:<key>'``; ``'obs'`` reads a numeric
+        ``obs`` column. ``None`` for a gene feature picks the one source registered as
+        natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+        ``normalize_log1p``, ``'layer:data'`` for a Seurat object); among several the object
+        default (``set_default_source``) chooses, otherwise it raises, as it does when there is
+        none.
     split_by : default None
         ``obs`` column defining facet panels; ``True`` means ``'sample_id'``. Split labels of
         selected cells must be non-missing and non-empty.
@@ -126,8 +131,8 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
                 raise ValueError('obs feature must be numeric non-boolean')
             vals=vals.to_numpy(dtype=float,na_value=np.nan)
         else:
-            if source is None:
-                raise ValueError('gene feature requires an explicit source')
+            from sctidy.core._sources import LOG1P, resolve_source
+            source=resolve_source(adata,source,LOG1P)
             mat,_=_expression(adata,source,[features]);vals=_column(mat,0)
         frame['ColorValue']=vals
         valid_values=np.isfinite(vals)

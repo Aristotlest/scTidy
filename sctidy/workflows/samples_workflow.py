@@ -24,6 +24,8 @@ import pandas as pd
 
 from sctidy.core import _workflow
 from sctidy.core._threads import single_threaded
+from sctidy.core._sources import COUNTS, resolve_source
+from sctidy.core._species import DEFAULT_SPECIES, resolve_species
 from sctidy.core._adata_utils import _copy_uns
 from sctidy._utils.checks import _mapping
 from sctidy.core.single_cell import _detach_target_metadata, _shared_copy, _writable
@@ -379,9 +381,9 @@ def _record(candidate, name, config):
 
 @sctidy_io(wrap='input')
 @single_threaded
-def run_samples_integration(data, *, source, route=None, batch_column='sample_id',
+def run_samples_integration(data, *, source=None, route=None, batch_column='sample_id',
                             mitochondrial_pattern='^MT-', variable_feature_count=2000,
-                            exclude_genes=None, run_cell_cycle=False, s_genes=None, g2m_genes=None,
+                            exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None,
                             regress_variables=None,
                             harmony_lambda=1., random_seed=42, max_dense_bytes=20_000_000_000,
                             overwrite=False, inplace=False, **removed):
@@ -417,7 +419,10 @@ def run_samples_integration(data, *, source, route=None, batch_column='sample_id
        dispersion rule on ``layer:lognorm``; with more than one batch
        ``batch_column`` and ``batch_combine=flavor`` (Seurat split-layer
        consensus, or Scanpy's per-batch rule). ``exclude_genes`` present in
-       ``var_names`` are then unmarked.
+       ``var_names`` are then unmarked, and with ``exclude_sex_genes`` also the
+       built-in chrY and X-inactivation genes of ``sctidy.sex_genes`` (names and
+       Ensembl IDs). Unmarked genes are not replaced, so fewer than
+       ``variable_feature_count`` features remain, as in the R script.
     5. ``run_cell_cycle=True``: ``score_cell_cycle`` on ``layer:lognorm`` (split
        by ``batch_column`` when there are several batches) with the gene lists
        intersected with ``var_names``; fewer than 5 matched S or G2M genes warn
@@ -450,8 +455,12 @@ def run_samples_integration(data, *, source, route=None, batch_column='sample_id
         are the union over samples (first sample's order, then genes new in each later sample) and
         a gene a sample lacks, e.g. after per-sample ``min_cells`` filtering in ``load_samples``,
         has zero counts there.
-    source : required
+    source : default None
         Integer counts source (``'X'``, ``'raw'`` or ``'layer:<key>'``) sharing the main var axis.
+        ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none. For a mapping,
+        each sample is resolved and all must agree.
     route : default None
         ``'seurat'`` (Seurat 6.0.1 LogNormalize, vst with the split-layer consensus, ScaleData with
         regression) or ``'scanpy'`` (Scanpy ``normalize_total`` + ``log1p``, dispersion HVG on the
@@ -467,6 +476,13 @@ def run_samples_integration(data, *, source, route=None, batch_column='sample_id
         Integer >= 2; number of variable features (capped at ``n_vars``).
     exclude_genes : default None
         Optional gene IDs removed from the variable features; at least two must remain.
+    exclude_sex_genes : default False
+        ``False``, ``True``, ``'human'`` or ``'mouse'``. Also removes the built-in sex-linked genes
+        of ``sex_genes`` (all chrY genes plus ``XIST``/``TSIX``, or ``Xist``/``Tsix`` in mouse;
+        gene names and Ensembl IDs, matched to ``var_names``) from the variable features, like
+        ``exclude_genes``. ``True`` means ``'human'`` and warns when the feature names look
+        mouse-like. No match warns and excludes nothing. Use it when samples of both sexes are
+        integrated.
     run_cell_cycle : default False
         Bool; ``score_cell_cycle`` on ``layer:lognorm`` (split by batch when there are several) and
         regress ``S_Score`` and ``G2M_Score``; fewer than 5 matched S or G2M genes warn and skip
@@ -537,7 +553,13 @@ def run_samples_integration(data, *, source, route=None, batch_column='sample_id
         re.compile(mitochondrial_pattern)
     except re.error as exc:
         raise ValueError(f'mitochondrial_pattern is not a valid regular expression: {exc}') from None
-    excluded = _strings(exclude_genes, 'exclude_genes')
+    excluded = list(_strings(exclude_genes, 'exclude_genes'))
+    if isinstance(exclude_sex_genes, bool):
+        sex_species = 'human' if exclude_sex_genes else None
+    elif isinstance(exclude_sex_genes, str) and exclude_sex_genes in ('human', 'mouse'):
+        sex_species = exclude_sex_genes
+    else:
+        raise ValueError("exclude_sex_genes must be False, True, 'human' or 'mouse'")
     if regress_variables is None:
         regress_variables = _workflow.INTEGRATION_REGRESSION[flavor]
     regress = list(dict.fromkeys(_strings(regress_variables, 'regress_variables')))
@@ -555,6 +577,14 @@ def run_samples_integration(data, *, source, route=None, batch_column='sample_id
         if inplace:
             raise ValueError('inplace=True is not available for mapping input')
         wrapped, adata = False, None
+        if source is None:
+            # Each sample's registry; the merged object keeps them only under 'samples'.
+            picked = {name: resolve_source(value, None, COUNTS) for name, value in data.items()}
+            if len(set(picked.values())) > 1:
+                raise ValueError('source=None resolves to different sources across samples ('
+                                 + ', '.join(f'{k}: {v}' for k, v in picked.items())
+                                 + '); pass source explicitly')
+            source = next(iter(picked.values()), None)
         candidate = _merge_samples(data, batch_column, source=source)
     else:
         wrapped = isinstance(data, sctidy_object)
@@ -567,9 +597,24 @@ def run_samples_integration(data, *, source, route=None, batch_column='sample_id
         if not adata.obs_names.is_unique:
             raise ValueError('obs_names must be unique')
         _batch_levels(adata, batch_column)
+        source = resolve_source(adata, source, COUNTS)
         candidate = _private_copy(adata)
     levels = _batch_levels(candidate, batch_column)
     multi = len(levels) > 1
+    sex_present = []
+    if sex_species is not None:
+        # Gene names and Ensembl IDs of the built-in list, matched against var_names.
+        from sctidy.core.gene_positions import sex_genes
+        if exclude_sex_genes is True:
+            sex_species = resolve_species(DEFAULT_SPECIES, candidate.var_names,
+                                          caller='run_samples_integration(exclude_sex_genes=True)')
+        listed = dict.fromkeys(sex_genes(species=sex_species)
+                               + sex_genes(species=sex_species, gene_key='gene_id'))
+        sex_present = [g for g in listed if g in candidate.var_names]
+        if not sex_present:
+            _warn(f'exclude_sex_genes: none of the built-in {sex_species} sex genes is in var_names; '
+                  'nothing was excluded')
+        excluded = list(dict.fromkeys(excluded + sex_present))
 
     computed_mt = 'pct_mt' not in candidate.obs
     if computed_mt:
@@ -644,6 +689,8 @@ def run_samples_integration(data, *, source, route=None, batch_column='sample_id
                   mitochondrial_pattern=mitochondrial_pattern, n_variable_features=n_hvg,
                   hvg_batch_combine=flavor if multi else 'none',
                   excluded_genes=excluded_present, cell_cycle=cell_cycle,
+                  sex_genes='off' if sex_species is None else sex_species,
+                  n_sex_genes_excluded=len(sex_present),
                   vars_to_regress=used, missing_regress_variables=missing, n_comps=int(n_comps),
                   harmony=harmony, harmony_lambda='auto' if lamb is None else lamb,
                   random_seed=seed, lognorm_layer=_LOGNORM, scale_layer=_SCALED,
