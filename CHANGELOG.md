@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased
+
+No result changes. One public function is renamed; its old name still works with a
+FutureWarning.
+
+### Deprecated
+
+- `sctidy.core.single_cell.subset` is renamed `subset_by_ids`. The old name is deprecated:
+  `from sctidy.core.single_cell import subset` and `single_cell.subset` still return the same
+  function, with a FutureWarning naming `subset_by_ids`, and will be removed in a later version.
+  Replace `subset(adata, obs_ids=..., feature_ids=...)` with
+  `subset_by_ids(adata, obs_ids=..., feature_ids=...)`; arguments and results are unchanged.
+  The Seurat-style `sctidy.core.verbs.subset` and `obj.subset` keep their names.
+
+### Added
+
+- `st.load_all_functions(globals())` binds every public function and class of the submodules
+  by its bare name (`rerun_subclustering`, `case_when`, ...), prints what it did not bind and
+  returns one row per name and module. Existing variables are never overwritten. The tidy verb
+  `filter` is bound over the Python builtin, as `library(dplyr)` masks `stats::filter` in R,
+  and the printout says so; the builtin stays `builtins.filter`. See
+  [FUNCTIONS.md](docs/FUNCTIONS.md#sctidycorepublic_functions).
+- `read_sc_object` caches `.RData` and `.rda` reads as it caches `.rds` reads; for these files
+  `object_name` is part of the cache key.
+
+### Changed
+
+- The `.h5ad` cache of `read_sc_object` is written to the current working directory instead of
+  next to the R file. Caches written next to the R file by earlier versions are not read.
+- `filter(function, iterable)`, the builtin's call form, raises a TypeError naming
+  `builtins.filter` instead of a generic type error.
+
 ## 0.6.1
 
 ### Correctness and performance
