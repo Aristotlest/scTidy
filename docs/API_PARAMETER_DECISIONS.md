@@ -654,7 +654,7 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
 ### `read_sc_object` caches an RDS as a same-name `.h5ad` (2026-12-09, user request)
 
 - Rule: an `.rds` is read through R once; `read_sc_object(..., cache_h5ad=True)` (default) writes
-  `<stem>.h5ad` next to it and later reads load that file. This is a deliberate exception, requested by
+  `<stem>.h5ad` (in the working directory since 2026-12-14, see Location) and later reads load that file. This is a deliberate exception, requested by
   the user, to "import does not save": on the measured object R (start-up, `readRDS`, export) took about
   37 s of a 49 s read, the `.h5ad` read about 3 s.
 - The cached file is trusted only through its stored key (RDS absolute path, size, mtime, the reader
@@ -662,6 +662,10 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
   same-name `.h5ad` without the key is neither read nor overwritten. Renaming runs after the cache.
   R-import warnings are replayed on cache hits. `cache_h5ad=False` restores the previous behaviour.
 - Scope: `.rds` in `read_sc_object` only; RData/rda and `read_sc_objects` are unchanged.
+- Location (2026-12-14, user request): the cache is written to the current working directory
+  (`<cwd>/<stem>.h5ad`) instead of next to the RDS, so data directories stay unchanged and may be
+  read-only. A cache written next to an RDS by an earlier version is no longer looked up; the first
+  read re-reads through R and writes the working-directory cache.
 
 ### HVG flavor values renamed to `'seurat'`/`'scanpy'` (2026-12-09, user request)
 

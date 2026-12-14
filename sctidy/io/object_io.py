@@ -1132,7 +1132,7 @@ def _stored_cache_key(cache):
 
 
 def _cached_rds_read(source, read_r, options):
-    """Read an RDS through R once; later reads load the same-name h5ad written next to it.
+    """Read an RDS through R once; later reads load the same-name h5ad written to the working directory.
 
     The cache is used only when its stored key matches the current RDS size, mtime, reader
     options and scTidy version; a stale scTidy cache is rewritten. A same-name h5ad without an
@@ -1141,7 +1141,7 @@ def _cached_rds_read(source, read_r, options):
     """
     import os
     import warnings
-    cache = source.with_suffix('.h5ad')
+    cache = Path.cwd() / f'{source.stem}.h5ad'
     key = _rds_cache_key(source, options)
     stored = _stored_cache_key(cache) if cache.is_file() else None
     if cache.exists() and stored is None:
@@ -1161,8 +1161,8 @@ def _cached_rds_read(source, read_r, options):
             kind = kind if isinstance(kind, type) and issubclass(kind, Warning) else UserWarning
             warnings.warn(message, kind, stacklevel=4)
         return a
-    print(f'Reading {source.name} through R and converting it to {cache.name} next to it, so that later reads '
-          'load the h5ad quickly', flush=True)
+    print(f'Reading {source.name} through R and converting it to {cache.name} in the working directory '
+          f'({cache.parent}), so that later reads load the h5ad quickly', flush=True)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         a = read_r()
@@ -1508,11 +1508,11 @@ def read_sc_object(path, *, platform='auto', format='auto', object_name=None, as
         ``ColumnsRenamedWarning`` and a record in ``uns['sctidy']['import']['renamed_columns']``;
         ``False`` only replaces ``'.'`` with ``'_'``.
     cache_h5ad : default True
-        Bool; ``.rds`` inputs only (no effect on other formats). ``True`` loads ``<stem>.h5ad``
-        next to the RDS when it was written by this cache for the same RDS (absolute path, size,
-        modification time), the same reader options (``assay``, ``source_kind``, ``orientation``
-        and the Seurat layer/reduction options) and the same scTidy version; otherwise it reads the
-        RDS through R and writes that ``.h5ad`` (record in
+        Bool; ``.rds`` inputs only (no effect on other formats). ``True`` loads ``<stem>.h5ad`` in
+        the current working directory when it was written by this cache for the same RDS (absolute
+        path, size, modification time), the same reader options (``assay``, ``source_kind``,
+        ``orientation`` and the Seurat layer/reduction options) and the same scTidy version;
+        otherwise it reads the RDS through R and writes that ``.h5ad`` (record in
         ``uns['sctidy']['import']['h5ad_cache']``); warnings raised by the R import are replayed on
         each cache hit. Column renaming is applied after the cache, so ``rename_columns`` does not
         invalidate it. A same-name ``.h5ad`` not written by the cache is neither read nor

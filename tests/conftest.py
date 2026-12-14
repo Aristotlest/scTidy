@@ -101,6 +101,26 @@ def _fastq_host_memory_floor(monkeypatch):
     monkeypatch.setattr(fr, '_physical_memory_gb', lambda: max(reader(), 64.0))
 
 
+_READS_SC_OBJECT = {}
+
+
+@pytest.fixture(autouse=True)
+def _rds_cache_in_scratch_dir(request, monkeypatch, tmp_path_factory):
+    """Run tests of modules that call ``read_sc_object`` in a fresh working directory.
+
+    ``read_sc_object`` caches an ``.rds`` as ``<cwd>/<stem>.h5ad``; without this the cache
+    would land in the directory pytest was started from and carry over between tests.
+    """
+    path = Path(str(request.node.fspath))
+    if path not in _READS_SC_OBJECT:
+        try:
+            _READS_SC_OBJECT[path] = 'read_sc_object' in path.read_text(encoding='utf-8')
+        except OSError:
+            _READS_SC_OBJECT[path] = False
+    if _READS_SC_OBJECT[path]:
+        monkeypatch.chdir(tmp_path_factory.mktemp('cwd'))
+
+
 # Modules that define warning categories raised in the tests. pytest-xdist's controller
 # rebuilds each worker warning in execnet receiver threads and imports the category's
 # module there; workers reporting at the same time then import e.g. pandas concurrently,

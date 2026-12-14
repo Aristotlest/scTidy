@@ -1,7 +1,8 @@
-"""read_sc_object reads an RDS through R once and loads the same-name h5ad afterwards."""
+"""read_sc_object reads an RDS through R once and loads the same-name h5ad in the working directory afterwards."""
 import os
 import shutil
 import warnings
+from pathlib import Path
 
 import anndata as ad
 import numpy as np
@@ -37,10 +38,24 @@ def fake_r(monkeypatch):
 
 
 @pytest.fixture
-def rds(tmp_path):
-    path = tmp_path / 'sample.rds'
+def workdir(tmp_path, monkeypatch):
+    work = tmp_path / 'work'
+    work.mkdir()
+    monkeypatch.chdir(work)
+    return work
+
+
+@pytest.fixture
+def rds(tmp_path, workdir):
+    data = tmp_path / 'data'
+    data.mkdir()
+    path = data / 'sample.rds'
     path.write_bytes(b'stand-in; R is mocked')
     return path
+
+
+def _cache(rds):
+    return Path.cwd() / f'{rds.stem}.h5ad'
 
 
 def _read(path, **kwargs):
@@ -54,10 +69,13 @@ def test_second_read_loads_the_h5ad_and_replays_warnings(fake_r, rds, capsys):
     first, messages = _read(rds)
     printed = capsys.readouterr().out
     assert 'converting it to sample.h5ad' in printed and 'Saved' in printed
-    assert len(fake_r) == 1 and rds.with_suffix('.h5ad').is_file()
+    assert len(fake_r) == 1 and _cache(rds).is_file()
+    assert 'in the working directory' in printed
+    # The data directory is left as it was: only the RDS.
+    assert [x.name for x in rds.parent.iterdir()] == ['sample.rds']
     assert any('no umap' in m for m in messages)
     record = first.adata.uns['sctidy']['import']['h5ad_cache']
-    assert record['path'] == str(rds.with_suffix('.h5ad'))
+    assert record['path'] == str(_cache(rds))
     second, messages = _read(rds)
     assert len(fake_r) == 1
     assert 'Loading' in capsys.readouterr().out
@@ -83,7 +101,7 @@ def test_changed_rds_or_options_reread_through_r(fake_r, rds):
 
 
 def test_foreign_h5ad_is_neither_read_nor_overwritten(fake_r, rds):
-    foreign = rds.with_suffix('.h5ad')
+    foreign = _cache(rds)
     ad.AnnData(np.ones((1, 1))).write_h5ad(foreign)
     before = foreign.read_bytes()
     for _ in range(2):
@@ -97,16 +115,16 @@ def test_derived_object_saved_under_the_cache_name_is_not_the_cache(fake_r, rds)
     assert len(fake_r) == 1
     # A processed object keeps the import record in uns; saved over the cache it is foreign.
     obj.adata.X = obj.adata.X * 100
-    obj.adata.write_h5ad(rds.with_suffix('.h5ad'))
-    before = rds.with_suffix('.h5ad').read_bytes()
+    obj.adata.write_h5ad(_cache(rds))
+    before = _cache(rds).read_bytes()
     again, messages = _read(rds)
     assert len(fake_r) == 2 and any('not written by the scTidy RDS cache' in m for m in messages)
-    assert again.adata.X.max() == 3 and rds.with_suffix('.h5ad').read_bytes() == before
+    assert again.adata.X.max() == 3 and _cache(rds).read_bytes() == before
 
 
 def test_opt_out_and_failed_write(fake_r, rds, monkeypatch):
     obj, _ = _read(rds, cache_h5ad=False)
-    assert len(fake_r) == 1 and not rds.with_suffix('.h5ad').exists()
+    assert len(fake_r) == 1 and not _cache(rds).exists()
     assert 'h5ad_cache' not in obj.adata.uns['sctidy']['import']
     with pytest.raises(TypeError, match='cache_h5ad'):
         read_sc_object(rds, cache_h5ad='yes')
@@ -117,10 +135,10 @@ def test_opt_out_and_failed_write(fake_r, rds, monkeypatch):
     obj, messages = _read(rds)
     assert any('could not write the h5ad cache' in m for m in messages)
     assert 'h5ad_cache' not in obj.adata.uns['sctidy']['import']
-    assert not list(rds.parent.glob('*.h5ad')) and not list(rds.parent.glob('.*.tmp'))
+    assert not list(Path.cwd().glob('*.h5ad')) and not list(Path.cwd().glob('.*.tmp'))
 
 
-def test_real_seurat_rds_second_read_needs_no_r(source_fixtures, tmp_path):
+def test_real_seurat_rds_second_read_needs_no_r(source_fixtures, tmp_path, workdir):
     rds = tmp_path / 'v3.rds'
     shutil.copy(source_fixtures / 'v3.rds', rds)
     with warnings.catch_warnings():
@@ -128,6 +146,17 @@ def test_real_seurat_rds_second_read_needs_no_r(source_fixtures, tmp_path):
         first = read_sc_object(rds, rscript=R, data_layer='data').adata
         # A missing Rscript proves the second read never starts R.
         second = read_sc_object(rds, rscript=tmp_path / 'no-Rscript', data_layer='data').adata
+    assert (workdir / 'v3.h5ad').is_file() and not (tmp_path / 'v3.h5ad').exists()
     for a in (first, second):
         a.uns['sctidy'].pop('history', None)
     assert_adata_equal(first, second)
+
+
+def test_old_cache_next_to_the_rds_is_ignored(fake_r, rds):
+    # A cache an earlier version wrote beside the RDS is neither read nor touched.
+    beside = rds.with_suffix('.h5ad')
+    ad.AnnData(np.ones((1, 1))).write_h5ad(beside)
+    before = beside.read_bytes()
+    _read(rds)
+    _read(rds)
+    assert len(fake_r) == 1 and _cache(rds).is_file() and beside.read_bytes() == before
