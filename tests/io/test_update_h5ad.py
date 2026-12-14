@@ -138,3 +138,16 @@ def test_plain_anndata_file_with_raw_keeps_compression(tmp_path):
     assert _matrices(path) == before
     with h5py.File(path) as f:
         assert f['obs/maintype'].compression == 'gzip'
+
+
+def test_repeated_updates_do_not_grow_the_file(saved):
+    saved.chmod(0o640)
+    obj = st.read_sc_object(saved)
+    obj = obj.annotate_cells_manual(groupby='celltype', mapping={'PT': 'Epithelial'}, column='maintype')
+    obj.update_h5ad(saved)
+    size = saved.stat().st_size
+    for _ in range(3):
+        obj.update_h5ad(saved)
+    assert saved.stat().st_size <= size
+    assert saved.stat().st_mode & 0o777 == 0o640
+    assert [p.name for p in saved.parent.iterdir()] == [saved.name]     # no temporary file left

@@ -429,13 +429,14 @@ def write_atomic(adata, filename, plan, **kwargs):
 #
 # ``update_metadata`` first checks that everything it does not write (cell and
 # feature names, X, layers, obsm, varm, obsp, varp and raw) equals the object,
-# so the file never pairs new metadata with old matrices. obs, var and uns are
-# then written under temporary names and moved over the old ones; a failed
-# write leaves the file as it was.
+# so the file never pairs new metadata with old matrices. It then writes a new
+# file next to it: every other element is copied with HDF5 object copy (stored
+# chunks are copied without decompressing), obs, var and uns are written fresh,
+# and the new file replaces the old one. The file does not grow with repeated
+# updates, and a failed write leaves it as it was.
 
 _CHUNK_BYTES = 1 << 26
 _METADATA = ('obs', 'var', 'uns')
-_STAGING = '__sctidy_update_'
 _SLOT_NAMES = ('layers', 'obsm', 'varm', 'obsp', 'varp')
 
 
@@ -590,6 +591,9 @@ def _unchanged_problems(f, adata, check_matrices):
 def update_metadata(adata, filename, *, check_matrices=True):
     """Rewrite obs, var and uns of the h5ad ``filename``; everything else must equal ``adata``."""
     from copy import copy
+    import os
+    import secrets
+    import shutil
     from pathlib import Path
     import h5py
     from anndata.io import write_elem
@@ -603,6 +607,7 @@ def update_metadata(adata, filename, *, check_matrices=True):
     if adata.isbacked:
         raise ValueError('update_h5ad needs an in-memory object; a backed object writes to its file '
                          'with write_h5ad')
+    dest = path.resolve()                # through a symlink, replace its target
     with _native.saved(adata):           # the file records native edits; the object is restored
         plan = plan_h5ad(adata)          # TypeError before anything is written
         if adata.is_view and plan.swaps:
@@ -614,34 +619,37 @@ def update_metadata(adata, filename, *, check_matrices=True):
             if plan.swaps:                # the file's baseline must describe the converted metadata
                 out._uns = dict(adata.uns)
                 _native.refresh(out)
-            with h5py.File(path, 'r+') as f:
-                if f.attrs.get('encoding-type') != 'anndata':
-                    raise ValueError(f'{path} is not an AnnData h5ad file')
-                problems = _unchanged_problems(f, out, check_matrices)
-                if problems:
-                    raise ValueError(
-                        f'{path} does not hold the data of this object outside obs, var and uns: '
-                        + '; '.join(problems[:_MAX_LISTED])
-                        + (f'; and {len(problems) - _MAX_LISTED} more' if len(problems) > _MAX_LISTED else '')
-                        + '. Nothing was written. Use write_h5ad to write the whole object.')
-                values = {'obs': out.obs, 'var': out.var, 'uns': dict(out.uns)}
-                # Keep the file's compression (that of its cell names) for the new metadata.
-                names = f['obs'][f['obs'].attrs['_index']]
-                options = ({'compression': names.compression, 'compression_opts': names.compression_opts}
-                           if names.compression else {})
-                try:
-                    for key in _METADATA:
-                        if _STAGING + key in f:
-                            del f[_STAGING + key]
-                        write_elem(f, _STAGING + key, values[key], dataset_kwargs=options)
-                    for key in _METADATA:
-                        if key in f:
-                            del f[key]
-                        f.move(_STAGING + key, key)
-                finally:
-                    for key in _METADATA:
-                        if _STAGING + key in f:
-                            del f[_STAGING + key]
+            tmp = dest.with_name(f'.{dest.name}.{secrets.token_hex(6)}.tmp.h5ad')
+            try:
+                with h5py.File(dest, 'r') as f:
+                    if f.attrs.get('encoding-type') != 'anndata':
+                        raise ValueError(f'{path} is not an AnnData h5ad file')
+                    problems = _unchanged_problems(f, out, check_matrices)
+                    if problems:
+                        raise ValueError(
+                            f'{path} does not hold the data of this object outside obs, var and uns: '
+                            + '; '.join(problems[:_MAX_LISTED])
+                            + (f'; and {len(problems) - _MAX_LISTED} more'
+                               if len(problems) > _MAX_LISTED else '')
+                            + '. Nothing was written. Use write_h5ad to write the whole object.')
+                    # Keep the file's compression (that of its cell names) for the new metadata.
+                    names = f['obs'][f['obs'].attrs['_index']]
+                    options = ({'compression': names.compression, 'compression_opts': names.compression_opts}
+                               if names.compression else {})
+                    values = {'obs': out.obs, 'var': out.var, 'uns': dict(out.uns)}
+                    with h5py.File(tmp, 'w') as g:
+                        for name, value in f.attrs.items():
+                            g.attrs[name] = value
+                        for key in f:
+                            if key not in _METADATA:
+                                f.copy(f[key], g, name=key)
+                        for key in _METADATA:
+                            write_elem(g, key, values[key], dataset_kwargs=options)
+                shutil.copymode(dest, tmp)
+                os.replace(tmp, dest)
+            finally:
+                if tmp.exists():
+                    tmp.unlink()
 
 
 # ---------------------------------------------------------------------------

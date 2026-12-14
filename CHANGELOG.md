@@ -6,7 +6,8 @@
 
 - `sctidy_object.update_h5ad(filename, *, check_matrices=True)`: rewrites only `obs`, `var`
   and `uns` of an existing `.h5ad` file after checking that its cells, genes, `X`, layers,
-  embeddings, graphs and `raw` equal the object, so saving new annotations skips the matrices.
+  embeddings, graphs and `raw` equal the object, so saving new annotations does not recompress
+  the matrices (stored chunks are copied into a new file that replaces the old one).
 
 ### Changed
 
