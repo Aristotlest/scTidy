@@ -6464,6 +6464,31 @@ from sctidy.core.function_params import params
 table = params('find_clusters', ['route', 'cluster_method'])   # same as st.find_clusters.params([...])
 ```
 
+### `sctidy.core.public_functions`
+
+Every public scTidy function and class as a bare name in a notebook or script. `import sctidy as st` exposes the mainline functions; the others live in the submodules (`rerun_subclustering` in `sctidy.clustering.subcluster`, `case_when` in `sctidy.core.verbs`, ...). `st.load_all_functions(globals())` imports every public submodule once (a few seconds) and binds their public names, so any of them can be called without its own import. A public submodule has no path part starting with an underscore; its public names are the functions and classes it defines or re-exports from a private scTidy module and the names in its `__all__`. No data is touched and the call is not added to the analysis history.
+
+#### `load_all_functions`
+
+```python
+load_all_functions(namespace)
+```
+
+Binds every public scTidy function and class in `namespace` and prints how many were loaded, listing each name that was not. A name is not loaded when two submodules define different objects under it (`subset` in `core.single_cell` and `core.verbs`), when it would hide a Python builtin (`filter`; call `sctidy.core.verbs.filter`), or when `namespace` already binds it to a different object, so no existing variable is overwritten. A submodule that cannot be imported because an optional dependency is missing is skipped and listed.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `namespace` | — | Dict the names are written to, normally `globals()` of the notebook or script; anything else raises `TypeError`. |
+
+**Returns:** `pandas.DataFrame` with one row per public name and submodule and a `RangeIndex`: `name`, `module` (the public submodule it was found in; a name re-exported by several submodules is listed under the first), `kind` (`'function'`, `'class'` or `'object'`), `loaded` (bool: bound in `namespace`) and `reason` (why the name was not loaded; empty when loaded). `attrs['skipped_modules']` maps each submodule that could not be imported to its error.
+
+**Example:**
+
+```python
+from sctidy.core.public_functions import load_all_functions
+functions = load_all_functions(globals())   # same as st.load_all_functions(globals())
+```
+
 ### `sctidy.core.pipeline`
 
 Token-aware, standard-library-only compiler for the `>>>` pipeline syntax: `x >>> f(a)` becomes `f(x, a)`, or, when one argument is the bare placeholder `_`, `f(a, _)` receives `x` in that position. The right-hand side must be a call with parentheses; pipelines inside class bodies, nested `_` placeholders and scope-sensitive calls (`locals`, `vars`, `eval`, `exec`, `super`) are rejected with `SyntaxError`. Source code is trusted Python.

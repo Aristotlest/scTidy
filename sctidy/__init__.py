@@ -96,6 +96,7 @@ _LAZY_EXPORTS = {
     'set_history_recording': 'sctidy.core.history',
     # Help
     'params': 'sctidy.core.function_params',
+    'load_all_functions': 'sctidy.core.public_functions',
 }
 
 __all__ = ['__version__', *_LAZY_EXPORTS]
@@ -175,6 +176,7 @@ if TYPE_CHECKING:
     from sctidy.core.history import clear_session_history as clear_session_history
     from sctidy.core.history import set_history_recording as set_history_recording
     from sctidy.core.function_params import params as params
+    from sctidy.core.public_functions import load_all_functions as load_all_functions
 
 
 def __getattr__(name):

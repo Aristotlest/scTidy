@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **226** modules and **738** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **227** modules and **739** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -1164,6 +1164,14 @@ Class (not a top-level function): `sctidy_plot_table`
     "_constructor"
   ]
 }
+```
+
+### `core/public_functions.py`
+
+Source: [core/public_functions.py](../sctidy/core/public_functions.py); package module.
+
+```python
+load_all_functions(namespace)
 ```
 
 ### `core/records.py`

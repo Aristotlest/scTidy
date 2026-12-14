@@ -31,6 +31,8 @@ A module or subpackage whose name starts with an underscore is private (implemen
 
 `core.tidy_object` and `core.tidy_dict` define the methods of `sctidy_object` and `sctidy_dict`, which forward to the analysis functions in every subpackage. These two modules may import any subpackage, but only inside a method body (lazily); at module level they import nothing above `core`.
 
+`core.function_params` (`params`) and `core.public_functions` (`load_all_functions`) serve every public function, so at call time they look submodules up by name with `importlib`; they contain no `import` of a subpackage above `core`.
+
 Any other upward import means code sits in the wrong subpackage: move it down to the lowest level that all its users can import.
 
 Import a name from the module that defines it. When a helper moves, its callers are updated; the old module does not re-export it. The only re-exports are the documented public entry points listed in `PUBLIC_REEXPORTS` of the test file (`communication.cellchat`, `io.object_io`).

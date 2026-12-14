@@ -3293,6 +3293,19 @@
     },
     "top_level_functions": {}
   },
+  "core.public_functions": {
+    "public": {
+      "load_all_functions": "namespace"
+    },
+    "private": [
+      "_private",
+      "_public_names"
+    ],
+    "internal_from_imports": {},
+    "top_level_functions": {
+      "load_all_functions": "load_all_functions(namespace)"
+    }
+  },
   "core.records": {
     "public": {
       "tidy_records": "data, path=None, *, keys=None"
