@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.2
 
 No result changes for existing calls. One public function is renamed; its old name still works
 with a FutureWarning.

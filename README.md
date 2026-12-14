@@ -7,7 +7,7 @@ Monocle, CellChat, limma, ...), tested against the original R or Python
 implementations ([docs/VALIDATION.md](docs/VALIDATION.md) lists each comparison
 and its tolerance). You do not need R to use it.
 
-> Status: pre-release (0.6.1). Linux, Python 3.12.
+> Status: pre-release (0.6.2). Linux, Python 3.12.
 
 ## Validation at a glance
 
