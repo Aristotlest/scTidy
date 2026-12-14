@@ -58,7 +58,7 @@ class SingleCellTests(unittest.TestCase):
 
     def child(self, **kwargs):
         with self.assertWarnsRegex(UserWarning, 'require reassessment'):
-            return st.subset(self.a, **kwargs)
+            return st.subset_by_ids(self.a, **kwargs)
 
     def assert_unchanged(self, before):
         pd.testing.assert_frame_equal(self.a.obs, before.obs)
@@ -459,7 +459,7 @@ class SingleCellTests(unittest.TestCase):
         pd.testing.assert_frame_equal(self.a.obs, before)
         self.a.obs['bad'] = [Uncopyable(), None, None, None]
         for action in [lambda: st.get_metadata(self.a),
-                       lambda: st.subset(self.a, obs_ids=['c1']),
+                       lambda: st.subset_by_ids(self.a, obs_ids=['c1']),
                        lambda: st.set_metadata(self.a, pd.DataFrame({'obs_id': ['c1'], 'new': [1]}),
                                                allow_partial=True, inplace=True)]:
             with self.assertRaisesRegex(TypeError, 'deepcopy metadata'):
@@ -496,7 +496,7 @@ class SingleCellTests(unittest.TestCase):
         child.obsm['X_umap'][:] = -1
         child.uns['old_results']['values'][:] = -1
         self.assert_unchanged(before)
-        view_child = st.subset(self.a[:2], obs_ids=['c1'])
+        view_child = st.subset_by_ids(self.a[:2], obs_ids=['c1'])
         self.assertFalse(view_child.is_view)
         view_child.obs.loc['c1', 'sample'] = 'view independent'
         self.assertEqual(self.a.obs.loc['c1', 'sample'], 's1')
@@ -506,7 +506,7 @@ class SingleCellTests(unittest.TestCase):
         for kwargs in [{'obs_ids': []}, {'feature_ids': []}, {'obs_ids': ['bad']},
                        {'feature_ids': ['g1', 'g1']}]:
             with self.assertRaises(ValueError):
-                st.subset(self.a, **kwargs)
+                st.subset_by_ids(self.a, **kwargs)
             self.assert_unchanged(before)
 
     def test_set_full_sorted_id_alignment_and_only_requested(self):
@@ -779,7 +779,7 @@ assert a.obs.y.tolist() == [3, 4]
             source = '''result = (
     a
     >>> st.set_metadata(pd.DataFrame({'obs_id': ['c4'], 'fine': ['B']}), allow_partial=True, inplace=True)
-    >>> st.subset(obs_ids=['c4', 'c2'])
+    >>> st.subset_by_ids(obs_ids=['c4', 'c2'])
 )
 result.obs_names.tolist()'''
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), warnings.catch_warnings():

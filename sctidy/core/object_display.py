@@ -309,30 +309,37 @@ def _box_chars():
 
 
 # --- IPython/Jupyter: do not display peek's returned frame a second time -------------------------
-# (weakref to the object peek returned, code objects on the stack at that call) or None. IPython
-# compiles each top-level statement of a cell separately, so the code check limits the skip to the
-# statement that called peek: ``df.peek()`` followed by ``df`` on the last line still shows ``df``.
-_shown = None
+# One entry per object peek/glimpse printed in the running cell: (weakref to it, code objects on
+# the stack at that call). IPython compiles each top-level statement of a cell separately, so the
+# code check limits the skip to the statement that called peek: ``df.peek()`` followed by ``df`` on
+# the last line still shows ``df``. ``a.peek(), b.peek()`` gives a tuple of printed frames, which
+# is skipped as a whole.
+_shown = []
 
 
 def _clear_shown(*_):
-    global _shown
-    _shown = None
+    _shown.clear()
+
+
+def _printed_here(value, code):
+    """``value`` was printed by peek/glimpse in the statement whose code object is ``code``."""
+    return any(ref() is value and code in codes for ref, codes in _shown)
 
 
 def _suppressing_call(self, result=None):
-    """Display hook: skip the cell value when it is the frame ``peek`` just printed."""
-    shown = _shown
-    if shown is not None and result is not None and shown[0]() is result:
+    """Display hook: skip the cell value when peek just printed it (or every item of a tuple)."""
+    if _shown and result is not None:
+        code = _sys._getframe(1).f_code
+        items = result if type(result) in (tuple, list) and result else (result,)
+        printed = all(_printed_here(item, code) for item in items)
         _clear_shown()
-        if _sys._getframe(1).f_code in shown[1]:   # same statement that called peek
+        if printed:
             return None
     return self._sctidy_display_call(result)
 
 
 def _note_shown(data):
     """In IPython, remember ``data`` so the display hook does not show it again (same statement)."""
-    global _shown
     ipython = _sys.modules.get('IPython')
     if ipython is None:
         return
@@ -353,16 +360,17 @@ def _note_shown(data):
         while frame is not None and len(codes) < 100:
             codes.add(frame.f_code)
             frame = frame.f_back
-        _shown = (_weakref.ref(data), frozenset(codes))
-    except Exception:   # display nicety only: never break peek
-        _shown = None
+        _shown.append((_weakref.ref(data), frozenset(codes)))
+    except Exception:   # display nicety only (e.g. an object without weak references): never break peek
+        pass
 
 
 def peek(obj, n=10, *, max_columns=20, width=100):
     """Print the first ``n`` rows of a DataFrame as a polars-style table; return the input.
 
     Display only: no mutation or saving. A Series is shown as one column. In IPython/Jupyter the
-    returned object is not displayed again when it is the cell's value (only the table shows).
+    returned object is not displayed again when it is the cell's value (only the table shows), nor
+    a tuple of peek results such as ``a.peek(), b.peek()``.
 
     Parameters
     ----------

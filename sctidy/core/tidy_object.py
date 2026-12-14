@@ -4638,8 +4638,9 @@ class sctidy_object:
         --------
         >>> obj = obj.filter('n_genes > 200').peek(5)
         """
-        from sctidy.core.object_display import peek
+        from sctidy.core.object_display import _note_shown, peek
         peek(self._adata.obs, n=n, max_columns=max_columns, width=width)
+        _note_shown(self)        # the cell value is this object, not the printed obs frame
         return self
 
     def glimpse(self, *, max_items=5, max_columns=20, width=100) -> 'sctidy_object':

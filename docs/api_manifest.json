@@ -3201,6 +3201,7 @@
       "_pad",
       "_box_chars",
       "_clear_shown",
+      "_printed_here",
       "_suppressing_call",
       "_note_shown"
     ],
@@ -3749,6 +3750,7 @@
         "methods_text"
       ],
       "core.object_display": [
+        "_note_shown",
         "glimpse",
         "peek"
       ],

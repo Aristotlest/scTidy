@@ -146,11 +146,14 @@ class PeekJupyterDisplayTests(unittest.TestCase):
 import contextlib, io
 from IPython.testing.globalipapp import start_ipython
 ip = start_ipython()
-ip.run_cell("import pandas as pd, sctidy; df = pd.DataFrame({'a': [1, 2]})")
+ip.run_cell("import numpy as np, anndata as ad, pandas as pd, sctidy; df = pd.DataFrame({'a': [1, 2]}); "
+            "obj = sctidy.sctidy_object(ad.AnnData(np.ones((2, 2), dtype='float32'), obs=df.set_index(df['a'].astype(str))))")
 shown = []
 ip.displayhook.write_format_data = lambda data, md=None: shown.append(1)
 cases = ["df.peek()", "from sctidy.core.object_display import peek\npeek(df, 1)", "df['a'].peek()",
-         "def f(x):\n    return x.peek()\nf(df)", "df.peek()\ndf", "df.peek().mutate(b='a + 1')", "df"]
+         "def f(x):\n    return x.peek()\nf(df)", "df.peek()\ndf", "df.peek().mutate(b='a + 1')", "df",
+         "df.peek(), df['a'].peek()", "[df.peek(), df.peek(1)]", "df.peek(), df.shape",
+         "obj.peek(1)", "obj.peek(1)\nobj"]
 for code in cases:
     shown.clear(); out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -161,8 +164,11 @@ for code in cases:
         self.assertEqual(done.returncode, 0, done.stderr)
         rows = [line for line in done.stdout.splitlines() if line[:1] in '01' and len(line) == 3]
         # (table printed, cell value displayed): peek alone -> table only; a later `df`, a chain
-        # ending in another frame, and plain `df` are still displayed.
-        self.assertEqual(rows, ['1 0', '1 0', '1 0', '1 0', '1 1', '1 1', '0 1'])
+        # ending in another frame, and plain `df` are still displayed. A tuple or list of peek
+        # results shows only the tables; one with another value is displayed. sctidy_object.peek
+        # shows only its table, and a later `obj` is displayed.
+        self.assertEqual(rows, ['1 0', '1 0', '1 0', '1 0', '1 1', '1 1', '0 1',
+                                '1 0', '1 0', '1 1', '1 0', '1 1'])
 
     def test_plain_python_unaffected(self):
         from sctidy.core.object_display import peek
