@@ -113,8 +113,9 @@ come from two further scripts:
 
 ### Scaling
 
-The 0.6.1 results per size and route are in [docs/scaling_results_v0.6.1.csv](../../docs/scaling_results_v0.6.1.csv);
-[`scripts/readme_scaling_figure.py`](../../scripts/readme_scaling_figure.py) draws the README figure from it.
+The 0.6.1 results (per size and route, per stage, seed baselines and Leiden timing) are in
+[docs/benchmark_results/v0.6.1/scaling](../../docs/benchmark_results/v0.6.1/scaling) and shown in
+[docs/BENCHMARKS.md](../../docs/BENCHMARKS.md#speed-and-memory).
 `build_subsets.py` builds nested random subsets (10k, 25k, 50k, 100k, 200k cells; `default_rng(20261129)`)
 as 10x MTX directories. `run_one.py` runs one route and records external wall time and maximum RSS. Each route
 (`scaling_r.R`, `scaling_py.py`) runs the D1 workflow. `evaluate.py` reports:

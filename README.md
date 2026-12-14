@@ -11,63 +11,24 @@ and its tolerance). You do not need R to use it.
 
 ## Validation at a glance
 
-Every port is tested against one pinned reference release (R 4.6.2, Bioconductor 3.24, Seurat 6.0.1).
-All scTidy numbers below come from release 0.6.1; the scripts that produce them are in
-[benchmarks/e2e](benchmarks/e2e/README.md) and the [tests](docs/VALIDATION.md#reference-table).
+Every port is tested against one pinned reference release (R 4.6.2, Bioconductor 3.24, Seurat 6.0.1). At
+release 0.6.1:
 
-![Top: adjusted Rand index between scTidy and R clusterings at nine resolutions on PBMC3k, ifnb and Visium mouse brain, with the range between R seeds as a grey band and the lowest agreement among 15 R runs as a dashed line; the median scTidy–R agreement stays above the dashed line at every resolution. Bottom: for each reference comparison in the tests, the largest observed difference as a fraction of its tolerance, from identical to just below the limit of 1, grouped by area](docs/images/agreement.png)
+- **Complete workflows.** On PBMC3k, ifnb and Visium mouse brain, scTidy's clustering agreed with R's as
+  closely as R runs with different seeds agree with each other (median ARI 0.962, 0.960 and 0.998 at the
+  pre-specified resolution 0.5; lowest R–R ARI 0.931, 0.938 and 0.980). Deterministic stages matched bit for
+  bit or within 6e-13, and RCTD weights within 1e-10.
+- **Differential expression.** The native DESeq2 port called the same genes as R DESeq2 1.54.0 in every cell
+  type of the Kang et al. (2018) interferon-β study (5,328 of 5,328), with log2 fold changes within 6.2e-15.
+- **Single functions.** 71 reference comparisons in the tests, 40 of them exact or within 1e-10; every
+  tolerance-based comparison stays below its limit.
+- **Speed and memory.** On 10,000–200,000 cells of the 1.3-million-cell mouse brain data, the same workflow ran
+  1.4–1.7 times as fast as R and used less memory (29.5 against 41.1 GiB at 200,000 cells), both
+  single-threaded.
 
-*Top:* scTidy against R at nine clustering resolutions (median and range over 5 × 5 seed pairs), with the
-agreement between R seeds (grey band, median line) and the lowest agreement among 15 R runs that differ in
-seed, neighbour search or PCA solver (dashed). *Bottom:* the largest difference in each reference comparison of
-the tests as a fraction of its tolerance; 1 is the limit. Of the other 15 comparisons, 3 are equality checks
-on a set or order, 2 are seed benchmarks of scDblFinder and 10 have no numerical record. Data:
-[docs/e2e_ari_v0.6.1.tsv](docs/e2e_ari_v0.6.1.tsv), [docs/reference_results_v0.6.1.tsv](docs/reference_results_v0.6.1.tsv).
+![Adjusted Rand index between scTidy and R cluster labels at nine resolutions on PBMC3k, ifnb and Visium mouse brain; the scTidy–R medians lie inside or above the grey band of agreement between R seeds and above the lowest agreement among 15 R runs at resolution 0.5](docs/images/validation_ari.png)
 
-**Complete workflows on public data.** The R workflow and the matching scTidy calls were each run with
-five seeds. R is itself stochastic (scDblFinder, irlba PCA, Annoy neighbour search), so agreement is judged
-against the spread of 15 R runs that differ in seed, neighbour search or PCA solver.
-
-| Dataset | Median scTidy–R ARI at resolution 0.5 | Lowest ARI between two R runs | Deterministic stages |
-| --- | ---: | ---: | --- |
-| PBMC3k (2,700 cells) | 0.962 | 0.931 | LogNormalize bitwise identical; same variable genes; markers on R's labels within 5.8e-13 |
-| ifnb (two conditions, Harmony) | 0.960 | 0.938 | LogNormalize bitwise identical; same variable genes; markers on R's labels within 4e-13 |
-| Visium mouse brain (SCTransform, RCTD) | 0.998 | 0.980 | SCTransform within 3.5e-13; RCTD weights within 9.6e-11, same cell types for every spot |
-
-Resolution 0.5 is the primary resolution fixed in the benchmark protocol before the runs. At all nine
-clustering resolutions in all three datasets, the median scTidy–R ARI was no lower than the lowest R–R value. Run on R's PCA or Harmony embedding, scTidy's SNN graph and Louvain clustering reproduced
-R's labels exactly. On the interferon-β study of Kang et al. (2018), the native DESeq2 port called the same
-differentially expressed genes as R DESeq2 1.54.0 in every cell type (5,328 of 5,328 on the singlet
-pseudobulks), with log2 fold changes within 6.2e-15.
-
-**Single functions on fixed inputs.** The tests contain 71 reference comparisons; in 40 of them every
-deterministic quantity must match exactly or within 1e-10. Three Seurat 6.0.1 examples:
-
-| scTidy function | Observed agreement | Test criterion |
-| --- | --- | --- |
-| `normalize_log1p` | 194,812 of 194,812 stored values identical bit for bit | Exact |
-| `select_highly_variable` | Same 200 genes, 183 in the same rank position | Same set and at least 180 matching positions |
-| `find_all_markers` | All 1,126 rows in the same order, maximum relative error 7.99e-13 | Exact identities and order, relative error at most 1e-12 |
-
-[Eight checks you can rerun](docs/REFERENCE_RESULTS.md#reproduce-the-eight-checks) · [All 71 comparisons at release 0.6.1](docs/REFERENCE_RESULTS.md#release-061-comparison-results) · [Download the table](docs/reference_results_v0.6.1.tsv)
-
-**Speed and memory.** On nested subsets of the 10x Genomics 1.3-million-cell mouse brain data, the same
-workflow (scDblFinder, LogNormalize, variable genes, scaling, PCA, SNN clustering at nine resolutions, UMAP,
-markers) ran 1.4–1.7 times as fast as R and used less peak memory at every size; time grew linearly with
-the number of cells in both. Clustering agreement with R stayed at the level of agreement between R seeds
-(median ARI over nine resolutions 0.80 against 0.80 at 200,000 cells).
-
-![Compute time and peak memory of the same workflow in R 4.6.2 with Seurat 6.0.1 and in scTidy 0.6.1 on 10,000 to 200,000 cells, both single-threaded. At 200,000 cells R took 72 min and 41.1 GiB, scTidy 42 min and 29.5 GiB; scTidy was 1.4 to 1.7 times as fast at each size](docs/images/scaling.png)
-
-Both sides ran single-threaded on one host (BLAS and OpenMP limited to one thread), with scTidy under
-`set_workflow('seurat_default')` (Louvain, as in Seurat); package import time is excluded. The R runs date
-from November 2026 and the scTidy runs from release 0.6.1 on the same host. Details and the per-stage times:
-[benchmarks/e2e](benchmarks/e2e/README.md#scaling).
-
-**Full test suite.** At release 0.6.1, with the R reference environment installed, 9,656 of 9,664 tests
-passed and none failed; the other 8 were skipped because they do not apply to their test data.
-
-A paper describing scTidy and these benchmarks is in preparation.
+Figures, acceptance rules, test conditions and data: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
 ## Install
 

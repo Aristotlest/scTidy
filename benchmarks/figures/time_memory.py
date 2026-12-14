@@ -1,6 +1,7 @@
-"""README figure: compute time and peak memory of the PBMC3k route on nested subsets (docs/images/scaling.png).
+"""Compute time and peak memory of the PBMC3k route on nested subsets (docs/images/scaling.png).
 
-usage: python -I -B scripts/readme_scaling_figure.py docs/scaling_results_v0.6.1.csv docs/images/scaling.png
+usage: python -I -B benchmarks/figures/time_memory.py docs/benchmark_results/v0.6.1/scaling/scaling_table.csv \
+    docs/images/scaling.png
 
 The table is the scaling_table.csv written by benchmarks/e2e/scaling/evaluate.py (one row per subset size and
 route; total_compute_s excludes package imports, peak_rss_gib_external is the maximum resident memory).
@@ -8,13 +9,14 @@ Both sides single-threaded; scTidy 0.6.1 under set_workflow('seurat_default'), R
 """
 import csv
 import sys
+from pathlib import Path
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import matplotlib.ticker
 
-INK, INK2 = '#191919', '#666666'
-SCTIDY, R = '#257de0', '#6b6b6b'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from palette import INK, INK2, SCTIDY, R  # noqa: E402  (shared with the benchmark figures)
 FS = 8.5
 
 src, out = sys.argv[1:3]
@@ -27,7 +29,7 @@ assert cells == [c for c, _, _ in side['scTidy']]
 fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.7), dpi=200)
 for a, j, ylabel, ticks, fmt in ((axes[0], 1, 'Compute time (min)', [2, 5, 10, 20, 50], '{:.0f}'),
                                  (axes[1], 2, 'Peak memory (GiB)', [2, 5, 10, 20, 40], '{:.1f}')):
-    for k, col, mk, lab in (('R', R, 'o', 'R 4.6.2 + Seurat 6.0.1'), ('scTidy', SCTIDY, 's', 'scTidy 0.6.1')):
+    for k, col, mk, lab in (('R', R, 's', 'R 4.6.2 + Seurat 6.0.1'), ('scTidy', SCTIDY, 'o', 'scTidy 0.6.1')):
         y = [v[j] for v in side[k]]
         a.plot(cells, y, color=col, marker=mk, ms=4.5, lw=1.6, label=lab)
         a.annotate(fmt.format(y[-1]), (cells[-1], y[-1]), xytext=(6, 0), textcoords='offset points',
