@@ -7113,7 +7113,7 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
-    def find_all_markers(self, *, source, groupby, route=None, features=None, groups=None,
+    def find_all_markers(self, *, source=None, groupby, route=None, features=None, groups=None,
                        logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None,
                        max_cells_per_ident=None, random_seed=None, min_cells_group=3,
                        return_thresh=None, pseudocount=None, base=None, test=None,
@@ -7125,9 +7125,13 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Expression matrix: ``'X'``, ``'layer:<key>'`` or ``'raw'``; its feature IDs and order
-            must equal the main ``var_names``.
+            must equal the main ``var_names``. ``None`` picks the one source registered as
+            natural-log1p normalized in ``uns['sctidy']['sources']``: ``'layer:lognorm'`` after
+            ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
+            reproduces LogNormalize; it raises when there is none or several. A source registered
+            as raw counts (``X`` and ``layers['counts']`` as loaded) raises.
         groupby : required
             ``obs`` column with the identities to test.
         route : default None
@@ -7212,7 +7216,7 @@ class sctidy_object:
             gene_symbol_column=gene_symbol_column)
 
     @single_threaded
-    def find_all_cluster_markers(self, *, source, groupby, logfc_threshold=0.1, min_pct=0.1,
+    def find_all_cluster_markers(self, *, source=None, groupby, logfc_threshold=0.1, min_pct=0.1,
                                  max_cells_per_ident=2000, random_seed=42,
                                  adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25,
                                  final_min_pct_in_group=0.1, final_min_pct_difference=0.1,
@@ -7227,9 +7231,13 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             ``'X'``, ``'layer:<key>'`` or ``'raw'`` with natural-log1p normalized values on the
-            main feature axis (Seurat ``data`` layer).
+            main feature axis (Seurat ``data`` layer). ``None`` picks the one source registered as
+            natural-log1p normalized in ``uns['sctidy']['sources']``: ``'layer:lognorm'`` after
+            ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
+            reproduces LogNormalize; it raises when there is none or several. A source registered
+            as raw counts (``X`` and ``layers['counts']`` as loaded) raises.
         groupby : required
             ``obs`` column with the groups (R ``group_column``).
         logfc_threshold : default 0.1

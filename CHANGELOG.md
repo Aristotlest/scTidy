@@ -54,6 +54,11 @@ FutureWarning.
 
 ### Changed
 
+- `find_all_markers` and `find_all_cluster_markers` (and the object methods) no longer need
+  `source`: by default they use the one source registered as log1p-normalized, which is
+  `layers['lognorm']` after `normalize_log1p` and `layers['data']` for a Seurat object whose
+  `data` layer is LogNormalize of its counts. Passing a source registered as raw counts (`'X'` or
+  `'layer:counts'` as loaded) now raises instead of testing raw counts.
 - The `.h5ad` cache of `read_sc_object` is written to the current working directory instead of
   next to the R file. Caches written next to the R file by earlier versions are not read.
 - `filter(function, iterable)`, the builtin's call form, raises a TypeError naming

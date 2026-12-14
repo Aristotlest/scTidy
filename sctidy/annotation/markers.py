@@ -828,7 +828,7 @@ _SCANPY_ONLY = ('groups', 'adjusted_p_value_cutoff', 'final_min_log2_fc', 'final
 
 
 @single_threaded
-def find_all_markers(data, *, source, groupby, route=None, features=None, groups=None,
+def find_all_markers(data, *, source=None, groupby, route=None, features=None, groups=None,
                      logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None,
                      max_cells_per_ident=None, random_seed=None, min_cells_group=3,
                      return_thresh=None, pseudocount=None, base=None, test=None,
@@ -929,9 +929,13 @@ def find_all_markers(data, *, source, groupby, route=None, features=None, groups
     ----------
     data : required
         AnnData or ``sctidy_object`` (in memory).
-    source : required
+    source : default None
         Expression matrix: ``'X'``, ``'layer:<key>'`` or ``'raw'``; its feature IDs and order must
-        equal the main ``var_names``.
+        equal the main ``var_names``. ``None`` picks the one source registered as natural-log1p
+        normalized in ``uns['sctidy']['sources']``: ``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize; it
+        raises when there is none or several. A source registered as raw counts (``X`` and
+        ``layers['counts']`` as loaded) raises.
     groupby : required
         ``obs`` column with the identities to test.
     route : default None
@@ -1026,6 +1030,7 @@ def find_all_markers(data, *, source, groupby, route=None, features=None, groups
         raise TypeError('data must be AnnData or sctidy_object')
     _memory_only(a)
     _validate(a)
+    source = _marker_source(a, source)
     options = {k: v for k, v in dict(given, min_pct=min_pct, random_seed=random_seed).items()
                if k in _METHOD_DEFAULTS[method] or k in ('features', 'groups', 'top_n')}
     for name, default in _METHOD_DEFAULTS[method].items():
@@ -1040,6 +1045,45 @@ def find_all_markers(data, *, source, groupby, route=None, features=None, groups
         return _seurat_markers(a, **common, **options)
     options.pop('features')
     return _scanpy_markers(a, **common, **options)
+
+
+def _marker_source(adata, source):
+    """Expression source of a marker test, from the source registry ``uns['sctidy']['sources']``.
+
+    ``None`` resolves to the one source registered as ``kind='log1p_normalized'`` (written by
+    ``normalize_log1p`` and, for a Seurat object, by the reader when the ``data`` layer reproduces
+    LogNormalize); a layer is preferred over ``X`` holding the same normalization. No such source,
+    or several layers, raise with what to pass. An explicit source registered as raw counts
+    raises; other explicit sources are used as given (the caller declares them log1p values).
+    """
+    from collections.abc import Mapping
+    root = adata.uns.get('sctidy') if isinstance(adata.uns, Mapping) else None
+    sources = root.get('sources') if isinstance(root, Mapping) else None
+    sources = sources if isinstance(sources, Mapping) else {}
+
+    def present(key):
+        return key == 'X' or (isinstance(key, str) and key.startswith('layer:')
+                              and key[6:] in adata.layers)
+
+    found = [k for k, e in sources.items()
+             if isinstance(e, Mapping) and e.get('kind') == 'log1p_normalized' and present(k)]
+    layers = [k for k in found if k != 'X']
+    found = layers or found
+    if source is not None:
+        entry = sources.get(source)
+        if isinstance(entry, Mapping) and entry.get('kind') == 'counts':
+            hint = f" (registered log1p source: {', '.join(found)})" if found else ''
+            raise ValueError(f"source {source!r} is registered as raw counts; marker tests need "
+                             f"natural-log1p normalized values{hint}")
+        return source
+    if len(found) == 1:
+        return found[0]
+    if not found:
+        raise ValueError("source=None needs one source registered as kind='log1p_normalized' in "
+                         "uns['sctidy']['sources'] and there is none; pass source explicitly "
+                         "('layer:lognorm' after normalize_log1p, 'layer:data' for a Seurat object)")
+    raise ValueError(f"several log1p-normalized sources are registered ({', '.join(found)}); "
+                     'pass source explicitly')
 
 
 def _minimump(pvalues):
@@ -1784,7 +1828,7 @@ def _long_score_markers(scores, keep_names, top_n):
 
 @sctidy_io
 @single_threaded
-def find_all_cluster_markers(data, *, source, groupby, logfc_threshold=0.1, min_pct=0.1,
+def find_all_cluster_markers(data, *, source=None, groupby, logfc_threshold=0.1, min_pct=0.1,
                              max_cells_per_ident=2000, random_seed=42,
                              adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25,
                              final_min_pct_in_group=0.1, final_min_pct_difference=0.1,
@@ -1835,9 +1879,13 @@ def find_all_cluster_markers(data, *, source, groupby, logfc_threshold=0.1, min_
     ----------
     data : required
         AnnData or ``sctidy_object`` (in memory).
-    source : required
+    source : default None
         ``'X'``, ``'layer:<key>'`` or ``'raw'`` with natural-log1p normalized values on the main
-        feature axis (Seurat ``data`` layer).
+        feature axis (Seurat ``data`` layer). ``None`` picks the one source registered as
+        natural-log1p normalized in ``uns['sctidy']['sources']``: ``'layer:lognorm'`` after
+        ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces
+        LogNormalize; it raises when there is none or several. A source registered as raw counts
+        (``X`` and ``layers['counts']`` as loaded) raises.
     groupby : required
         ``obs`` column with the groups (R ``group_column``).
     logfc_threshold : default 0.1
@@ -1912,6 +1960,7 @@ def find_all_cluster_markers(data, *, source, groupby, logfc_threshold=0.1, min_
     a = data.adata if isinstance(data, sctidy_object) else data
     if not isinstance(a, ad.AnnData):
         raise TypeError('data must be AnnData or sctidy_object')
+    source = _marker_source(a, source)
     for name, value in (('compute_score_markers', compute_score_markers),
                         ('compute_sample_consistency', compute_sample_consistency),
                         ('exclude_qc_genes', exclude_qc_genes), ('exclude_ensembl', exclude_ensembl)):

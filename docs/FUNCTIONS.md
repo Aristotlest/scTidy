@@ -4624,7 +4624,7 @@ obj = obj.rerun_umap(random_seed=7, key_added='umap_seed7')
 ##### `sctidy_object.find_all_markers`
 
 ```python
-sctidy_object.find_all_markers(*, source, groupby, route=None, features=None, groups=None, logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None, max_cells_per_ident=None, random_seed=None, min_cells_group=3, return_thresh=None, pseudocount=None, base=None, test=None, adjusted_p_value_cutoff=None, final_min_log2_fc=None, final_min_pct_in_group=None, final_min_pct_difference=None, exclude_qc_genes=None, exclude_ensembl=None, top_n=None, sample_column=None, gene_symbol_column=None)
+sctidy_object.find_all_markers(*, source=None, groupby, route=None, features=None, groups=None, logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None, max_cells_per_ident=None, random_seed=None, min_cells_group=3, return_thresh=None, pseudocount=None, base=None, test=None, adjusted_p_value_cutoff=None, final_min_log2_fc=None, final_min_pct_in_group=None, final_min_pct_difference=None, exclude_qc_genes=None, exclude_ensembl=None, top_n=None, sample_column=None, gene_symbol_column=None)
 ```
 
 route='seurat': Seurat FindAllMarkers port (test 'wilcox' via presto, 't' or 'LR'); 'scanpy': Scanpy Wilcoxon, post-ranking filters.
@@ -4633,7 +4633,7 @@ Delegates to `sctidy.annotation.markers.find_all_markers`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | Expression matrix: `'X'`, `'layer:<key>'` or `'raw'`; its feature IDs and order must equal the main `var_names`. |
+| `source` | `None` | Expression matrix: `'X'`, `'layer:<key>'` or `'raw'`; its feature IDs and order must equal the main `var_names`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']`: `'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize; it raises when there is none or several. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
 | `groupby` | — | `obs` column with the identities to test. |
 | `route` | `None` | `'seurat'` or `'scanpy'`; the two are different algorithms with non-interchangeable statistics. `None` follows the object's workflow (`set_workflow`): `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
 | `features` | `None` | Seurat only: restrict testing to these source feature IDs (default all). |
@@ -4670,7 +4670,7 @@ markers = obj.find_all_markers(source='layer:lognorm', groupby='celltype', route
 ##### `sctidy_object.find_all_cluster_markers`
 
 ```python
-sctidy_object.find_all_cluster_markers(*, source, groupby, logfc_threshold=0.1, min_pct=0.1, max_cells_per_ident=2000, random_seed=42, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25, final_min_pct_in_group=0.1, final_min_pct_difference=0.1, exclude_qc_genes=True, exclude_ensembl=True, qc_gene_pattern=r'^(?:MT-|RPL|RPS|HSP(?!G))|^MALAT1$', top_n=50, plot_top_n=10, compute_score_markers=False, score_source=None, top_score_n=None, compute_sample_consistency=False, sample_column=None, min_cells_per_sample_group=3, min_positive_sample_fraction=None, scaled_source=None, facet_column=None)
+sctidy_object.find_all_cluster_markers(*, source=None, groupby, logfc_threshold=0.1, min_pct=0.1, max_cells_per_ident=2000, random_seed=42, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25, final_min_pct_in_group=0.1, final_min_pct_difference=0.1, exclude_qc_genes=True, exclude_ensembl=True, qc_gene_pattern=r'^(?:MT-|RPL|RPS|HSP(?!G))|^MALAT1$', top_n=50, plot_top_n=10, compute_score_markers=False, score_source=None, top_score_n=None, compute_sample_consistency=False, sample_column=None, min_cells_per_sample_group=3, min_positive_sample_fraction=None, scaled_source=None, facet_column=None)
 ```
 
 find_all_cluster_markers.R in one call: filtered markers, top/plot markers, optional scoreMarkers and sample consistency, DotPlot/DoHeatmap data.
@@ -4679,7 +4679,7 @@ Delegates to `sctidy.annotation.markers.find_all_cluster_markers`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `source` | — | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p normalized values on the main feature axis (Seurat `data` layer). |
+| `source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p normalized values on the main feature axis (Seurat `data` layer). `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']`: `'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize; it raises when there is none or several. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
 | `groupby` | — | `obs` column with the groups (R `group_column`). |
 | `logfc_threshold` | `0.1` | `FindAllMarkers` pre-test log2 fold-change filter (R `marker_test_logfc_threshold`). |
 | `min_pct` | `0.1` | `FindAllMarkers` pre-test detection filter (R `marker_test_min_pct`). |
@@ -9140,7 +9140,7 @@ Cluster marker tables: one-vs-rest markers by a Seurat port or the Scanpy method
 #### `find_all_markers`
 
 ```python
-find_all_markers(data, *, source, groupby, route=None, features=None, groups=None, logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None, max_cells_per_ident=None, random_seed=None, min_cells_group=3, return_thresh=None, pseudocount=None, base=None, test=None, adjusted_p_value_cutoff=None, final_min_log2_fc=None, final_min_pct_in_group=None, final_min_pct_difference=None, exclude_qc_genes=None, exclude_ensembl=None, top_n=None, sample_column=None, gene_symbol_column=None)
+find_all_markers(data, *, source=None, groupby, route=None, features=None, groups=None, logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None, max_cells_per_ident=None, random_seed=None, min_cells_group=3, return_thresh=None, pseudocount=None, base=None, test=None, adjusted_p_value_cutoff=None, final_min_log2_fc=None, final_min_pct_in_group=None, final_min_pct_difference=None, exclude_qc_genes=None, exclude_ensembl=None, top_n=None, sample_column=None, gene_symbol_column=None)
 ```
 
 One-vs-rest markers for every identity of `groupby`. `route='seurat'` ports Seurat `FindAllMarkers` (Seurat 6.0.1) with thresholds applied before the test; `route='scanpy'` uses Scanpy `rank_genes_groups` (Wilcoxon, BH) with all thresholds applied after ranking and returns positive markers only. The source must be finite, non-negative, natural-log1p normalised values on the main feature axis; the input is never modified. Parameters marked as belonging to the other method raise `ValueError` when passed; `None` resolves to the per-method default.
@@ -9148,7 +9148,7 @@ One-vs-rest markers for every identity of `groupby`. `route='seurat'` ports Seur
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object` (in memory). |
-| `source` | — | Expression matrix: `'X'`, `'layer:<key>'` or `'raw'`; its feature IDs and order must equal the main `var_names`. |
+| `source` | `None` | Expression matrix: `'X'`, `'layer:<key>'` or `'raw'`; its feature IDs and order must equal the main `var_names`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']`: `'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize; it raises when there is none or several. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
 | `groupby` | — | `obs` column with the identities to test. |
 | `route` | `None` | `'seurat'` or `'scanpy'`; the two are different algorithms with non-interchangeable statistics. `None` follows the object's workflow (`set_workflow`): `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
 | `features` | `None` | Seurat only: restrict testing to these source feature IDs (default all). |
@@ -9305,7 +9305,7 @@ consistency = summarize_marker_consistency(adata, source='layer:lognorm', groupb
 #### `find_all_cluster_markers`
 
 ```python
-find_all_cluster_markers(data, *, source, groupby, logfc_threshold=0.1, min_pct=0.1, max_cells_per_ident=2000, random_seed=42, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25, final_min_pct_in_group=0.1, final_min_pct_difference=0.1, exclude_qc_genes=True, exclude_ensembl=True, qc_gene_pattern=r'^(?:MT-|RPL|RPS|HSP(?!G))|^MALAT1$', top_n=50, plot_top_n=10, compute_score_markers=False, score_source=None, top_score_n=None, compute_sample_consistency=False, sample_column=None, min_cells_per_sample_group=3, min_positive_sample_fraction=None, scaled_source=None, facet_column=None)
+find_all_cluster_markers(data, *, source=None, groupby, logfc_threshold=0.1, min_pct=0.1, max_cells_per_ident=2000, random_seed=42, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25, final_min_pct_in_group=0.1, final_min_pct_difference=0.1, exclude_qc_genes=True, exclude_ensembl=True, qc_gene_pattern=r'^(?:MT-|RPL|RPS|HSP(?!G))|^MALAT1$', top_n=50, plot_top_n=10, compute_score_markers=False, score_source=None, top_score_n=None, compute_sample_consistency=False, sample_column=None, min_cells_per_sample_group=3, min_positive_sample_fraction=None, scaled_source=None, facet_column=None)
 ```
 
 Runs the whole `find_all_cluster_markers.R` script in one call and returns its eleven list elements: `find_all_markers(route='seurat', only_pos=True)`, the script's gene-name exclusion and strict final filters (`filter_all_markers`), per-group top and plot markers, optional scran `scoreMarkers` rankings and within-sample detection-direction consistency, and the DotPlot / DoHeatmap data of the plot genes. Rendered figures and R's legacy aliases are not returned. Read-only.
@@ -9313,7 +9313,7 @@ Runs the whole `find_all_cluster_markers.R` script in one call and returns its e
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object` (in memory). |
-| `source` | — | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p normalized values on the main feature axis (Seurat `data` layer). |
+| `source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` with natural-log1p normalized values on the main feature axis (Seurat `data` layer). `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']`: `'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize; it raises when there is none or several. A source registered as raw counts (`X` and `layers['counts']` as loaded) raises. |
 | `groupby` | — | `obs` column with the groups (R `group_column`). |
 | `logfc_threshold` | `0.1` | `FindAllMarkers` pre-test log2 fold-change filter (R `marker_test_logfc_threshold`). |
 | `min_pct` | `0.1` | `FindAllMarkers` pre-test detection filter (R `marker_test_min_pct`). |
