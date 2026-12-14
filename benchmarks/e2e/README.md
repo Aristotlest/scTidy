@@ -113,6 +113,8 @@ come from two further scripts:
 
 ### Scaling
 
+The 0.6.1 results per size and route are in [docs/scaling_results_v0.6.1.csv](../../docs/scaling_results_v0.6.1.csv);
+[`scripts/readme_scaling_figure.py`](../../scripts/readme_scaling_figure.py) draws the README figure from it.
 `build_subsets.py` builds nested random subsets (10k, 25k, 50k, 100k, 200k cells; `default_rng(20261129)`)
 as 10x MTX directories. `run_one.py` runs one route and records external wall time and maximum RSS. Each route
 (`scaling_r.R`, `scaling_py.py`) runs the D1 workflow. `evaluate.py` reports:
@@ -200,14 +202,16 @@ use `01 ... all`, a separate `REPRO`-style data directory, and the optional `out
 
 ## Expected runtime and memory (order of magnitude, single-threaded, from the recorded runs)
 
+D1, D2 and Scaling: scTidy 0.6.1 against the November 2026 R runs, package imports excluded (medians of five seeds for D1 and D2).
+
 | Study | Per run | Peak RSS |
 | --- | --- | --- |
-| D1 PBMC3k | Py ~25 s, R ~50-80 s | Py ~1.4 GiB, R ~1.8 GiB |
-| D2 ifnb | Py ~5 min, R ~6 min | Py ~2.9 GiB, R ~5.1 GiB |
+| D1 PBMC3k | Py ~18 s, R ~50 s | Py ~0.8 GiB, R ~1.8 GiB |
+| D2 ifnb | Py ~4 min, R ~6 min | Py ~2.0 GiB, R ~5.1 GiB |
 | D3 Visium | ~65 min per route, dominated by RCTD (Py `--full-diag` adds ~40 min) | Py ~9 GiB, R ~22 GB |
 | Doublet truth | ~1.5-2 min per library and seed (both routes) | not recorded |
 | Kang 2018 | pseudobulk 8 s; R 8 configurations ~8 min; scTidy 4 routes ~3-10 min | ~0.5-1.3 GB |
-| Scaling | 200k cells: Py ~53 min, R ~72 min | Py ~35 GiB, R ~41 GiB at 200k |
+| Scaling | 200k cells: Py ~42 min, R ~72 min | Py ~29 GiB, R ~41 GiB at 200k |
 | Invariance | ~D1 Py per run (9 runs, two phases in parallel) | ~D1 Py |
 
 ## Reference environments

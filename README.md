@@ -9,11 +9,30 @@ and its tolerance). You do not need R to use it.
 
 > Status: pre-release (0.6.1). Linux, Python 3.12.
 
-## How closely do the Python ports match R?
+## Validation at a glance
 
-[All eight functions checked](docs/REFERENCE_RESULTS.md) met their test criteria on
-stored R outputs at scTidy commit `37f8ed6`. Three examples from Seurat 6.0.1
-show what matched and where the results differed.
+Every port is tested against one pinned reference release (R 4.6.2, Bioconductor 3.24, Seurat 6.0.1).
+All scTidy numbers below come from release 0.6.1; the scripts that produce them are in
+[benchmarks/e2e](benchmarks/e2e/README.md) and the [tests](docs/VALIDATION.md#reference-table).
+
+**Complete workflows on public data.** The R workflow and the matching scTidy calls were each run with
+five seeds. R is itself stochastic (scDblFinder, irlba PCA, Annoy neighbour search), so agreement is judged
+against the spread of 15 R runs that differ in seed, neighbour search or PCA solver.
+
+| Dataset | Median scTidy–R ARI at resolution 0.5 | Lowest ARI between two R runs | Deterministic stages |
+| --- | ---: | ---: | --- |
+| PBMC3k (2,700 cells) | 0.962 | 0.931 | LogNormalize bitwise identical; same variable genes; markers on R's labels within 5.8e-13 |
+| ifnb (two conditions, Harmony) | 0.960 | 0.938 | LogNormalize bitwise identical; same variable genes; markers on R's labels within 4e-13 |
+| Visium mouse brain (SCTransform, RCTD) | 0.998 | 0.980 | SCTransform within 3.5e-13; RCTD weights within 9.6e-11, same cell types for every spot |
+
+At all nine clustering resolutions in all three datasets, the median scTidy–R ARI was no lower than the
+lowest R–R value. Run on R's PCA or Harmony embedding, scTidy's SNN graph and Louvain clustering reproduced
+R's labels exactly. On the interferon-β study of Kang et al. (2018), the native DESeq2 port called the same
+differentially expressed genes as R DESeq2 1.54.0 in every cell type (5,328 of 5,328 on the singlet
+pseudobulks), with log2 fold changes within 6.2e-15.
+
+**Single functions on fixed inputs.** The tests contain 71 reference comparisons; in 40 of them every
+deterministic quantity must match exactly or within 1e-10. Three Seurat 6.0.1 examples:
 
 | scTidy function | Observed agreement | Test criterion |
 | --- | --- | --- |
@@ -21,30 +40,25 @@ show what matched and where the results differed.
 | `select_highly_variable` | Same 200 genes, 183 in the same rank position | Same set and at least 180 matching positions |
 | `find_all_markers` | All 1,126 rows in the same order, maximum relative error 7.99e-13 | Exact identities and order, relative error at most 1e-12 |
 
-[Reproduce the checks](docs/REFERENCE_RESULTS.md#reproduce-the-eight-checks) · [Explore 71 comparison results from release 0.5.0](docs/REFERENCE_RESULTS.md#release-050-comparison-results) · [Download the data](docs/reference_results_v0.5.0.tsv)
+[Eight checks you can rerun](docs/REFERENCE_RESULTS.md#reproduce-the-eight-checks) · [All 71 comparisons at release 0.6.1](docs/REFERENCE_RESULTS.md#release-061-comparison-results) · [Download the table](docs/reference_results_v0.6.1.tsv)
 
-## Architecture and workflows
+**Speed and memory.** On nested subsets of the 10x Genomics 1.3-million-cell mouse brain data, the same
+workflow (scDblFinder, LogNormalize, variable genes, scaling, PCA, SNN clustering at nine resolutions, UMAP,
+markers) ran 1.4–1.7 times as fast as R and used less peak memory at every size; time grew linearly with
+the number of cells in both. Clustering agreement with R stayed at the level of agreement between R seeds
+(median ARI over nine resolutions 0.80 against 0.80 at 200,000 cells).
 
-![scTidy architecture: the inputs (10x matrices, h5ad, Seurat .rds, Visium, Visium HD, Stereo-seq) feed the tidy core (layer 0: sctidy_object and sctidy_dict, whose methods return new objects so calls chain, with the optional >>> pipe) on AnnData/Scanpy; above the core, from left to right, the spatial layer (3), the single-cell layer (2) and the analysis and plotting layer (1); outputs are h5ad files with history, tables, figures and the Methods text](docs/images/architecture.png)
+![Compute time and peak memory of the same workflow in R 4.6.2 with Seurat 6.0.1 and in scTidy 0.6.1 on 10,000 to 200,000 cells, both single-threaded. At 200,000 cells R took 72 min and 41.1 GiB, scTidy 42 min and 29.5 GiB; scTidy was 1.4 to 1.7 times as fast at each size](docs/images/scaling.png)
 
-![scTidy routes: the separate FASTQ module (run_omics_workflow with Cell Ranger, STARsolo, Space Ranger or SAW) makes count matrices, and step 1 reads these or existing count matrices (filtered; raw for SoupX); the 13 step-by-step calls with the Seurat route and the scanpy route drawn as two lanes and shared steps spanning both; the workflow set once with set_workflow (sctidy, the default: Seurat route with Leiden clustering; seurat_default: Seurat route with Louvain; scanpy_default: scanpy route); the 7 integrated calls, where run_samples_integration, run_samples_clustering and find_all_markers follow the workflow; the spatial layer, which skips doublet and SoupX removal and then uses the same routes plus spatial-only calls](docs/images/workflow_routes.png)
+Both sides ran single-threaded on one host (BLAS and OpenMP limited to one thread), with scTidy under
+`set_workflow('seurat_default')` (Louvain, as in Seurat); package import time is excluded. The R runs date
+from November 2026 and the scTidy runs from release 0.6.1 on the same host. Details and the per-stage times:
+[benchmarks/e2e](benchmarks/e2e/README.md#scaling).
 
-![Single-cell workflow as one method chain from load_samples and set_workflow to run_samples_clustering, then markers, a UMAP plot and the Methods text; each line carries its step number, the Seurat route (default) and the scanpy route, with the optional SoupX line dashed and the downstream analyses (trajectory, velocity, cell typing, cell-cell communication, pseudobulk DE) after it](docs/images/workflow_chain.png)
+**Full test suite.** At release 0.6.1, with the R reference environment installed, 9,656 of 9,664 tests
+passed and none failed; the other 8 were skipped because they do not apply to their test data.
 
-Seurat and Scanpy run as two parallel routes. Choose one per analysis with `set_workflow` ([Choose the route](#choose-the-route-set_workflow)); [ROUTES](docs/ROUTES.md) lists both routes per step and the spatial layer.
-
-| What you get | Why it matters |
-| --- | --- |
-| R methods without R | Seurat, Monocle, CellChat and other R workflows run natively in Python, each checked by tests against one pinned R release (R 4.6.2, Bioconductor 3.24, Seurat 6.0.1). |
-| Native data and explicit results | Object workflows chain on AnnData or its `sctidy_object` wrapper. Analysis functions can also take tables and return a DataFrame or a named collection of results. |
-| Written for R and Python users | Seurat-ordered workflows with one snake_case name per step, written as a method chain: `obj.find_all_markers(...)` is `find_all_markers(obj, ...)`. dplyr-style verbs on cell metadata chain the same way; a `>>>` pipe is available as an optional form. |
-| One sample or many, step by step or in one chain | The same calls handle one sample and many (a dict `{sample_id: object}`). Run the 13 steps one by one to inspect every result, or chain one method per stage ([quick start](#quick-start)). |
-| FASTQ to velocity in one pass | With STARsolo, spliced/unspliced counts are made during alignment and stored as layers of the object; velocity analysis never re-reads the BAM file. |
-| Maintained ports of older tools | Scrublet, arboreto and pySCENIC (no PyPI release since 2020–2022) run in-process on Python 3.12 without their old dependencies; Monocle 2 runs without R. All are checked against the original code. |
-| Clear method scope | The guides state what a method is for and what it is not evidence of (e.g. cell-level marker ranking vs replicate-level pseudobulk tests); inputs and platforms are named explicitly, never guessed from file names or `X`. |
-| Tested reproducibility | The [PBMC3k benchmark](benchmarks/e2e/README.md#invariance) gave bitwise-identical results across the thread settings, hash seeds and numba caches tested. |
-| Analysis history | Returned objects carry history into h5ad. Calls returning only tables appear in the bounded session log. Use `methods_text(session=True)` to include those calls. |
-| Donor sensitivity | [Compare deletions across analyses](docs/SAMPLE_INFERENCE.md#compare-deletions-across-analyses) with explicit support, unavailable estimates and source rows. Independent control panels can put joint changes in context. |
+A paper describing scTidy and these benchmarks is in preparation.
 
 ## Install
 
@@ -69,6 +83,29 @@ One command installs every feature; there are no per-module installs to
 remember. The PyPI wheel is prebuilt for Linux x86_64 with glibc 2.34 or newer
 (Ubuntu 22.04, RHEL 9 and later). On other systems, and when installing from
 GitHub, pip builds a small bundled C++ extension, so a C++ compiler is needed.
+
+## Architecture and workflows
+
+![scTidy architecture: the inputs (10x matrices, h5ad, Seurat .rds, Visium, Visium HD, Stereo-seq) feed the tidy core (layer 0: sctidy_object and sctidy_dict, whose methods return new objects so calls chain, with the optional >>> pipe) on AnnData/Scanpy; above the core, from left to right, the spatial layer (3), the single-cell layer (2) and the analysis and plotting layer (1); outputs are h5ad files with history, tables, figures and the Methods text](docs/images/architecture.png)
+
+![scTidy routes: the separate FASTQ module (run_omics_workflow with Cell Ranger, STARsolo, Space Ranger or SAW) makes count matrices, and step 1 reads these or existing count matrices (filtered; raw for SoupX); the 13 step-by-step calls with the Seurat route and the scanpy route drawn as two lanes and shared steps spanning both; the workflow set once with set_workflow (sctidy, the default: Seurat route with Leiden clustering; seurat_default: Seurat route with Louvain; scanpy_default: scanpy route); the 7 integrated calls, where run_samples_integration, run_samples_clustering and find_all_markers follow the workflow; the spatial layer, which skips doublet and SoupX removal and then uses the same routes plus spatial-only calls](docs/images/workflow_routes.png)
+
+![Single-cell workflow as one method chain from load_samples and set_workflow to run_samples_clustering, then markers, a UMAP plot and the Methods text; each line carries its step number, the Seurat route (default) and the scanpy route, with the optional SoupX line dashed and the downstream analyses (trajectory, velocity, cell typing, cell-cell communication, pseudobulk DE) after it](docs/images/workflow_chain.png)
+
+Seurat and Scanpy run as two parallel routes. Choose one per analysis with `set_workflow` ([Choose the route](#choose-the-route-set_workflow)); [ROUTES](docs/ROUTES.md) lists both routes per step and the spatial layer.
+
+| What you get | Why it matters |
+| --- | --- |
+| R methods without R | Seurat, Monocle, CellChat and other R workflows run natively in Python, each checked by tests against one pinned R release (R 4.6.2, Bioconductor 3.24, Seurat 6.0.1). |
+| Native data and explicit results | Object workflows chain on AnnData or its `sctidy_object` wrapper. Analysis functions can also take tables and return a DataFrame or a named collection of results. |
+| Written for R and Python users | Seurat-ordered workflows with one snake_case name per step, written as a method chain: `obj.find_all_markers(...)` is `find_all_markers(obj, ...)`. dplyr-style verbs on cell metadata chain the same way; a `>>>` pipe is available as an optional form. |
+| One sample or many, step by step or in one chain | The same calls handle one sample and many (a dict `{sample_id: object}`). Run the 13 steps one by one to inspect every result, or chain one method per stage ([quick start](#quick-start)). |
+| FASTQ to velocity in one pass | With STARsolo, spliced/unspliced counts are made during alignment and stored as layers of the object; velocity analysis never re-reads the BAM file. |
+| Maintained ports of older tools | Scrublet, arboreto and pySCENIC (no PyPI release since 2020–2022) run in-process on Python 3.12 without their old dependencies; Monocle 2 runs without R. All are checked against the original code. |
+| Clear method scope | The guides state what a method is for and what it is not evidence of (e.g. cell-level marker ranking vs replicate-level pseudobulk tests); inputs and platforms are named explicitly, never guessed from file names or `X`. |
+| Tested reproducibility | The [PBMC3k benchmark](benchmarks/e2e/README.md#invariance) gave bitwise-identical results across the thread settings, hash seeds and numba caches tested. |
+| Analysis history | Returned objects carry history into h5ad. Calls returning only tables appear in the bounded session log. Use `methods_text(session=True)` to include those calls. |
+| Donor sensitivity | [Compare deletions across analyses](docs/SAMPLE_INFERENCE.md#compare-deletions-across-analyses) with explicit support, unavailable estimates and source rows. Independent control panels can put joint changes in context. |
 
 ## Quick start
 
@@ -399,7 +436,7 @@ methods (`clustered.plot_embedding(...)`, `plot_feature`, `plot_qc_overview`,
 drawn by name; on a table result `.plot` stays the pandas plot accessor. Dict results come back as `sctidy_plot_dict`, tables as
 `sctidy_plot_table` (a `pandas.DataFrame`), so the data can be inspected before drawing; a plot
 method that does not fit the data raises an error naming the one that does
-([`sctidy.core.plot_data`](docs/FUNCTIONS.md#sctidyplot_data)). For example, after the quick start:
+([`sctidy.core.plot_data`](docs/FUNCTIONS.md#sctidycoreplot_data)). For example, after the quick start:
 
 ```python
 filtered["donorA"].plot_qc_overview().save("qc_donorA.png", dpi=150)
@@ -439,8 +476,9 @@ scTidy builds on [Scanpy](https://doi.org/10.1186/s13059-017-1382-0) and
 ## Citing
 
 A paper describing scTidy is in preparation. Until then, please cite this
-repository (https://github.com/Aristotlest/scTidy, with the version you used)
-**and** the original papers of the methods you ran, listed in the table above.
+repository with the version you used (GitHub's "Cite this repository" button
+reads [CITATION.cff](CITATION.cff)) **and** the original papers of the methods
+you ran, listed in the table above.
 
 ## For developers
 

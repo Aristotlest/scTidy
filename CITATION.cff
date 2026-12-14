@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: >-
+  If you use scTidy, please cite this software with the version you used, and
+  the original papers of the methods you ran (listed in the README).
+  A paper describing scTidy is in preparation.
+title: scTidy
+abstract: >-
+  Python toolkit for single-cell and spatial transcriptomics on AnnData, with
+  native implementations of widely used R methods (Seurat, SoupX, scDblFinder,
+  Monocle, CellChat, limma, DESeq2, RCTD and others), each tested against a
+  pinned reference release.
+type: software
+authors:
+  - name: scTidy contributors
+version: 0.6.1
+date-released: 2026-12-13
+license: GPL-3.0-or-later
+repository-code: https://github.com/Aristotlest/scTidy
+url: https://github.com/Aristotlest/scTidy
+keywords:
+  - single-cell RNA-seq
+  - spatial transcriptomics
+  - AnnData
+  - Seurat
+  - Python
