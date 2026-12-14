@@ -15,6 +15,15 @@ Every port is tested against one pinned reference release (R 4.6.2, Bioconductor
 All scTidy numbers below come from release 0.6.1; the scripts that produce them are in
 [benchmarks/e2e](benchmarks/e2e/README.md) and the [tests](docs/VALIDATION.md#reference-table).
 
+![Top: adjusted Rand index between scTidy and R clusterings at nine resolutions on PBMC3k, ifnb and Visium mouse brain, with the range between R seeds as a grey band and the lowest agreement among 15 R runs as a dashed line; the median scTidy–R agreement stays above the dashed line at every resolution. Bottom: for each reference comparison in the tests, the largest observed difference as a fraction of its tolerance, from identical to just below the limit of 1, grouped by area](docs/images/agreement.png)
+
+*Top:* scTidy against R at nine clustering resolutions (median and range over 5 × 5 seed pairs), with the
+agreement between R seeds (grey band, median line) and the lowest agreement among 15 R runs that differ in
+seed, neighbour search or PCA solver (dashed). *Bottom:* the largest difference in each reference comparison of
+the tests as a fraction of its tolerance; 1 is the limit. Of the other 15 comparisons, 3 are equality checks
+on a set or order, 2 are seed benchmarks of scDblFinder and 10 have no numerical record. Data:
+[docs/e2e_ari_v0.6.1.tsv](docs/e2e_ari_v0.6.1.tsv), [docs/reference_results_v0.6.1.tsv](docs/reference_results_v0.6.1.tsv).
+
 **Complete workflows on public data.** The R workflow and the matching scTidy calls were each run with
 five seeds. R is itself stochastic (scDblFinder, irlba PCA, Annoy neighbour search), so agreement is judged
 against the spread of 15 R runs that differ in seed, neighbour search or PCA solver.
@@ -25,8 +34,8 @@ against the spread of 15 R runs that differ in seed, neighbour search or PCA sol
 | ifnb (two conditions, Harmony) | 0.960 | 0.938 | LogNormalize bitwise identical; same variable genes; markers on R's labels within 4e-13 |
 | Visium mouse brain (SCTransform, RCTD) | 0.998 | 0.980 | SCTransform within 3.5e-13; RCTD weights within 9.6e-11, same cell types for every spot |
 
-At all nine clustering resolutions in all three datasets, the median scTidy–R ARI was no lower than the
-lowest R–R value. Run on R's PCA or Harmony embedding, scTidy's SNN graph and Louvain clustering reproduced
+Resolution 0.5 is the primary resolution fixed in the benchmark protocol before the runs. At all nine
+clustering resolutions in all three datasets, the median scTidy–R ARI was no lower than the lowest R–R value. Run on R's PCA or Harmony embedding, scTidy's SNN graph and Louvain clustering reproduced
 R's labels exactly. On the interferon-β study of Kang et al. (2018), the native DESeq2 port called the same
 differentially expressed genes as R DESeq2 1.54.0 in every cell type (5,328 of 5,328 on the singlet
 pseudobulks), with log2 fold changes within 6.2e-15.
