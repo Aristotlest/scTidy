@@ -241,7 +241,8 @@ def prepare_dotplot(data, *, source, cell_type_column, features=None,
 
 @single_threaded
 def plot_dotplot(table, *, point_size=10, legend_position='right',
-        x_axis_text_angle=45, title=None, color_values=('#D3D3D3','#0000FF')):
+        x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7,
+        title=None, color_values=('#D3D3D3','#0000FF')):
     """Plot a prepared table with Seurat DotPlot's scales (R plot_dotplot).
 
     No aggregation or scientific inference occurs here. The x axis shows the
@@ -262,6 +263,13 @@ def plot_dotplot(table, *, point_size=10, legend_position='right',
         ``'left'``, ``'right'``, ``'top'``, ``'bottom'`` or ``'none'``.
     x_axis_text_angle : default 45
         Rotation of x-axis feature labels in degrees.
+    x_axis_text_size : default 12
+        Positive font size (points) of the x-axis feature labels.
+    y_axis_text_size : default 12
+        Positive font size (points) of the y-axis group labels.
+    strip_text_size : default 11.7
+        Positive font size (points) of the facet strip labels: the feature-group strips on top and,
+        with ``facet_column``, the row strips.
     title : default None
         Optional plot title string.
     color_values : default ('#D3D3D3', '#0000FF')
@@ -282,6 +290,9 @@ def plot_dotplot(table, *, point_size=10, legend_position='right',
         raise ValueError('table must be a nonempty prepared dotplot table')
     point_size = _real(point_size,'point_size',positive=True)
     angle = _real(x_axis_text_angle,'x_axis_text_angle')
+    x_size = _real(x_axis_text_size,'x_axis_text_size',positive=True)
+    y_size = _real(y_axis_text_size,'y_axis_text_size',positive=True)
+    strip_size = _real(strip_text_size,'strip_text_size',positive=True)
     if legend_position not in ('left','right','top','bottom','none'):
         raise ValueError('invalid legend_position')
     if title is not None and not isinstance(title,str):
@@ -302,8 +313,9 @@ def plot_dotplot(table, *, point_size=10, legend_position='right',
         + scale_color_r_gradientn(list(color_values),name='Average Expression',na_value=R_GREY50)
         + labs(x=None,y=None,title=title) + theme_sctidy(base_size=13)
         + theme(legend_position=legend_position,axis_title=element_blank(),
-            axis_text_y=element_text(size=12,color=INK),
-            axis_text_x=element_text(size=12,color=INK,rotation=angle,ha='right' if angle else 'center'),
+            axis_text_y=element_text(size=y_size,color=INK),
+            axis_text_x=element_text(size=x_size,color=INK,rotation=angle,ha='right' if angle else 'center'),
+            strip_text=element_text(size=strip_size,color=INK,weight='bold'),
             panel_grid_major=element_line(color='#ececec',size=0.3,linetype='dotted'),
             panel_spacing=0.004))
     if 'plot_facet' in frame:

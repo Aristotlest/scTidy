@@ -27,6 +27,9 @@ FutureWarning.
 - `plot_umap(count_size=3.2)` and `obj.plot_umap(count_size=...)` set the text size of the
   count/percent block at the top left (ggplot2 mm units, as `geom_text(size=)`). The default is
   the former size, so existing figures do not change.
+- `plot_dotplot` and `obj.plot_dotplot` take `x_axis_text_size=12`, `y_axis_text_size=12` and
+  `strip_text_size=11.7`, the font sizes (points) of the x-axis labels, the y-axis labels and the
+  facet strips. The defaults are the former sizes.
 
 ### Changed
 

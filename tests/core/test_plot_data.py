@@ -329,6 +329,17 @@ def test_one_step_umap_with_several_features_returns_the_composition(adata):
     assert type(fig) is type(expected) and len(fig) == len(expected)
 
 
+def test_one_step_dotplot_passes_font_sizes(adata):
+    kw = dict(source='layer:lognorm', cell_type_column='cl', features=['A'])
+    sizes = dict(x_axis_text_size=7, y_axis_text_size=15, strip_text_size=9)
+    fig = sctidy_object(adata).plot_dotplot(**kw, **sizes)
+    expected = plot_dotplot(prepare_dotplot(adata, **kw), **sizes)
+    for name in ('axis_text_x', 'axis_text_y', 'strip_text'):
+        assert fig.theme.themeables[name].properties['size'] == \
+            expected.theme.themeables[name].properties['size']
+    assert fig.theme.themeables['axis_text_x'].properties['size'] == 7
+
+
 def test_one_step_umap_passes_count_size(adata):
     fig = sctidy_object(adata).plot_umap(cell_type_column='cl', label_repel=False, count_size=5)
     expected = plot_umap(prepare_umap(adata, cell_type_column='cl'), label_repel=False, count_size=5)

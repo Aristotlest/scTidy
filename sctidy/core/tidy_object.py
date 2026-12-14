@@ -1994,7 +1994,9 @@ class sctidy_object:
                            group_order=None, input_scale='log1p', scale=True, scale_min=0,
                            scale_max=2.5, sort_by_percent=True, facet_column=None,
                            feature_label=None, point_size=10, legend_position='right',
-                           x_axis_text_angle=45, title=None, color_values=('#D3D3D3', '#0000FF')):
+                           x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12,
+                           strip_text_size=11.7, title=None,
+                           color_values=('#D3D3D3', '#0000FF')):
         """Seurat-style dot plot of this object in one call: ``prepare_dotplot`` then
         ``plot_dotplot``; returns the figure.
 
@@ -2037,6 +2039,13 @@ class sctidy_object:
             ``'left'``, ``'right'``, ``'top'``, ``'bottom'`` or ``'none'``.
         x_axis_text_angle : default 45
             Rotation of x-axis feature labels in degrees.
+        x_axis_text_size : default 12
+            Positive font size (points) of the x-axis feature labels.
+        y_axis_text_size : default 12
+            Positive font size (points) of the y-axis group labels.
+        strip_text_size : default 11.7
+            Positive font size (points) of the facet strip labels: the feature-group strips on top
+            and, with ``facet_column``, the row strips.
         title : default None
             Optional plot title string.
         color_values : default ('#D3D3D3', '#0000FF')
@@ -2060,7 +2069,9 @@ class sctidy_object:
                                    sort_by_percent=sort_by_percent, facet_column=facet_column,
                                    feature_label=feature_label)
         figure = plot_dotplot(prepared, point_size=point_size, legend_position=legend_position,
-                              x_axis_text_angle=x_axis_text_angle, title=title,
+                              x_axis_text_angle=x_axis_text_angle,
+                              x_axis_text_size=x_axis_text_size, y_axis_text_size=y_axis_text_size,
+                              strip_text_size=strip_text_size, title=title,
                               color_values=color_values)
         figure.prepared = _make_plot_data(prepared, 'prepare_dotplot')   # data behind the figure
         return figure

@@ -91,6 +91,30 @@ def test_named_feature_panels_render():
         f=Path(d)/'panels.png';p.save(f,dpi=70,verbose=False);assert f.stat().st_size>1000
 
 
+def _drawn_sizes(p, strips):
+    from matplotlib.text import Text
+    fig=p.draw();ax=fig.axes[0]
+    return ({l.get_fontsize() for l in ax.get_xticklabels()},
+            {l.get_fontsize() for l in ax.get_yticklabels()},
+            {t.get_fontsize() for t in fig.findobj(Text) if t.get_text() in strips})
+
+
+def test_axis_and_strip_font_sizes():
+    t=prepare(data(),source='X',cell_type_column='celltype',
+        features={'Signal':['g1'],'Background':['constant']},additional_features=['zero'])
+    # Defaults are the former fixed sizes (strips: theme_sctidy(base_size=13) * 0.9).
+    assert _drawn_sizes(plot(t),{'Signal','Background'})==({12.0},{12.0},{11.7})
+    p=plot(t,x_axis_text_size=7,y_axis_text_size=15,strip_text_size=20)
+    assert _drawn_sizes(p,{'Signal','Background'})==({7.0},{15.0},{20.0})
+    a=data();a.obs['batch']=['x','y']*3
+    rows=prepare(a,source='X',cell_type_column='celltype',features={'Signal':['g1']},facet_column='batch')
+    assert _drawn_sizes(plot(rows,strip_text_size=9),{'Signal','x','y'})[2]=={9.0}
+    for name in ('x_axis_text_size','y_axis_text_size','strip_text_size'):
+        for bad in (0,-1,float('inf'),True,'9'):
+            with pytest.raises(ValueError,match=name):
+                plot(t,**{name:bad})
+
+
 def test_sort_by_percent_is_global_within_panel_and_ties_keep_input_order():
     a=data()
     a.X[:,0]=np.log1p([0,1,1,1,0,0])

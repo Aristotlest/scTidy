@@ -2173,7 +2173,7 @@ fig = obj.plot_umap(cell_type_column='seurat_leiden_igraph_res_0_5', point_size=
 ##### `sctidy_object.plot_dotplot`
 
 ```python
-sctidy_object.plot_dotplot(*, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, title=None, color_values=('#D3D3D3', '#0000FF'))
+sctidy_object.plot_dotplot(*, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'))
 ```
 
 Seurat-style dot plot of this object in one call: `prepare_dotplot` then `plot_dotplot`; returns the figure. The figure carries the data it was drawn from as `figure.prepared` (the `prepare_dotplot` result as plot data, so `figure.prepared.plot_dotplot(...)` redraws it).
@@ -2185,6 +2185,9 @@ Delegates to `sctidy.plotting.dotplot.prepare_dotplot`.
 | `point_size` | `10` | Positive maximum dot radius (`scale_radius(range = c(0, point_size))`). |
 | `legend_position` | `'right'` | `'left'`, `'right'`, `'top'`, `'bottom'` or `'none'`. |
 | `x_axis_text_angle` | `45` | Rotation of x-axis feature labels in degrees. |
+| `x_axis_text_size` | `12` | Positive font size (points) of the x-axis feature labels. |
+| `y_axis_text_size` | `12` | Positive font size (points) of the y-axis group labels. |
+| `strip_text_size` | `11.7` | Positive font size (points) of the facet strip labels: the feature-group strips on top and, with `facet_column`, the row strips. |
 | `title` | `None` | Optional plot title string. |
 | `color_values` | `('#D3D3D3', '#0000FF')` | At least two valid colours for the gradient (low to high). |
 
@@ -10204,7 +10207,7 @@ table = prepare_dotplot(adata, source='layer:lognorm', cell_type_column='celltyp
 #### `plot_dotplot`
 
 ```python
-plot_dotplot(table, *, point_size=10, legend_position='right', x_axis_text_angle=45, title=None, color_values=('#D3D3D3', '#0000FF'))
+plot_dotplot(table, *, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'))
 ```
 
 Plots a prepared table with Seurat `DotPlot` scales: dot radius from `pct_exp` over its observed range, colour gradient over `avg_exp_scaled` (NA in grey50), legends "Percent Expressed" / "Average Expression". Facets by `plot_facet` and/or `feature_panel` when present. No aggregation occurs.
@@ -10215,6 +10218,9 @@ Plots a prepared table with Seurat `DotPlot` scales: dot radius from `pct_exp` o
 | `point_size` | `10` | Positive maximum dot radius (`scale_radius(range = c(0, point_size))`). |
 | `legend_position` | `'right'` | `'left'`, `'right'`, `'top'`, `'bottom'` or `'none'`. |
 | `x_axis_text_angle` | `45` | Rotation of x-axis feature labels in degrees. |
+| `x_axis_text_size` | `12` | Positive font size (points) of the x-axis feature labels. |
+| `y_axis_text_size` | `12` | Positive font size (points) of the y-axis group labels. |
+| `strip_text_size` | `11.7` | Positive font size (points) of the facet strip labels: the feature-group strips on top and, with `facet_column`, the row strips. |
 | `title` | `None` | Optional plot title string. |
 | `color_values` | `('#D3D3D3', '#0000FF')` | At least two valid colours for the gradient (low to high). |
 
