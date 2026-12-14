@@ -892,6 +892,10 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
 
 - Rule: `plot_dotplot` and `sctidy_object.plot_dotplot` take `x_axis_text_size=12`, `y_axis_text_size=12` and `strip_text_size=11.7`, font sizes in points of the x-axis feature labels, the y-axis group labels and the facet strips (feature-group strips on top and, with `facet_column`, the row strips). The defaults are the sizes used so far (strips: `theme_sctidy(base_size=13)` gives 0.9 x 13), so existing figures do not change. Each must be positive and finite. Names follow `x_axis_text_angle`; one `strip_text_size` covers top and side strips because a dot plot has at most one strip of each kind.
 
+### `plot_cell_type_percentage` font sizes and label angle (2026-12-14, user request)
+
+- Rule: `plot_cell_type_percentage` and `sctidy_object.plot_cell_type_percentage` take `y_axis_title_size=13`, `y_axis_text_size=11.7`, `x_axis_text_size=12` (points), `x_axis_text_angle=30` (degrees; 0 centres the labels) and `value_size=3` (the percentage/count labels on the bars, ggplot2 mm units as `geom_text(size=)`, like `count_size` of `plot_umap`). The defaults are the values used so far, so existing figures do not change. Names follow `plot_dotplot`; `value_size` pairs with `show_value`. Sizes must be positive and finite, the angle finite.
+
 ### `remove_ambient_rna` on a `sctidy_dict` (2026-12-08, user request)
 
 - Rule: `remove_ambient_rna(data, raw, ...)` (new module `sctidy.workflows.ambient_workflow`, top-level `st.remove_ambient_rna`) replaces the helper defined in README quick start 3. It accepts one object or a `{sample_id: object}` mapping and processes every sample separately (one profile and one `rho` per sample), returning a `sctidy_dict` in input order. It only composes `estimate_ambient_profile`, `auto_estimate_ambient_contamination`, `correct_ambient_counts` and the quick clustering of the README (Seurat LogNormalize, 2000 Seurat HVGs, `max_value=10` scaling, 30 PCs, SNN, Louvain 0.5); the clean-room module is unchanged.
@@ -2083,7 +2087,7 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `sc_composition_plotting.prepare_cell_type_percentage` | `metadata` [K], `groupby` [R], `cell_type_column` [K], `*`, `group_order` [K], `cell_type_order` [K], `facet_column` [K] |
-| `sc_composition_plotting.plot_cell_type_percentage` | `prepared` [K], `*`, `color_values` [K], `show_value` [K], `show_line` [K], `bar_width` [K], `legend_position` [K], `title` [K] |
+| `sc_composition_plotting.plot_cell_type_percentage` | `prepared` [K], `*`, `color_values` [K], `show_value` [K], `show_line` [K], `bar_width` [K], `legend_position` [K], `title` [K], `y_axis_title_size` [K], `y_axis_text_size` [K], `x_axis_text_size` [K], `x_axis_text_angle` [K], `value_size` [K] |
 
 ### `plotting/dotplot.py`
 

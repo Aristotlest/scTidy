@@ -2261,7 +2261,7 @@ fig = obj.plot_spatial(coordinate_key='spatial', cell_type_column='seurat_leiden
 ##### `sctidy_object.plot_cell_type_percentage`
 
 ```python
-sctidy_object.plot_cell_type_percentage(groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None)
+sctidy_object.plot_cell_type_percentage(groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3)
 ```
 
 Stacked cell-type percentage bars from this object's `obs` in one call: `prepare_cell_type_percentage` then `plot_cell_type_percentage`; returns the figure. The figure carries the data it was drawn from as `figure.prepared` (the `prepare_cell_type_percentage` result as plot data, so `figure.prepared.plot_cell_type_percentage(...)` redraws it).
@@ -2276,6 +2276,11 @@ Delegates to `sctidy.stats.composition_plotting.prepare_cell_type_percentage`.
 | `bar_width` | `0.6` | Finite bar width in (0, 1]. |
 | `legend_position` | `'right'` | One of `'right'`, `'left'`, `'top'`, `'bottom'`, `'none'`. |
 | `title` | `None` | Optional plot title string. |
+| `y_axis_title_size` | `13` | Positive font size (points) of the y-axis title. |
+| `y_axis_text_size` | `11.7` | Positive font size (points) of the y-axis percentage labels. |
+| `x_axis_text_size` | `12` | Positive font size (points) of the x-axis group labels. |
+| `x_axis_text_angle` | `30` | Finite rotation of the x-axis group labels in degrees (0: horizontal, centred). |
+| `value_size` | `3` | Positive text size of the percentage and count labels on the bars (ggplot2 mm units, as `geom_text(size=)`; 3 is about 8.5 pt). |
 
 **Returns:** plotnine `ggplot`, with the `prepare_cell_type_percentage` result attached as `.prepared`; the attribute is kept by `+` (e.g. `fig + theme_bw()`).
 
@@ -10736,7 +10741,7 @@ prepared = prepare_cell_type_percentage(adata.obs, groupby='sample', cell_type_c
 #### `plot_cell_type_percentage`
 
 ```python
-plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None)
+plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3)
 ```
 
 Draws stacked percentage bars with black outlines, optional boundary segments joining adjacent bars and optional `'%.1f% (n=…)'` labels for non-zero segments; the y axis is 0-100% with 25% breaks and the legend is titled `'Cell Type'`. Unlike R, a stack whose cumulative sum ends slightly above 100 is squished to 100 rather than censored.
@@ -10750,6 +10755,11 @@ Draws stacked percentage bars with black outlines, optional boundary segments jo
 | `bar_width` | `0.6` | Finite bar width in (0, 1]. |
 | `legend_position` | `'right'` | One of `'right'`, `'left'`, `'top'`, `'bottom'`, `'none'`. |
 | `title` | `None` | Optional plot title string. |
+| `y_axis_title_size` | `13` | Positive font size (points) of the y-axis title. |
+| `y_axis_text_size` | `11.7` | Positive font size (points) of the y-axis percentage labels. |
+| `x_axis_text_size` | `12` | Positive font size (points) of the x-axis group labels. |
+| `x_axis_text_angle` | `30` | Finite rotation of the x-axis group labels in degrees (0: horizontal, centred). |
+| `value_size` | `3` | Positive text size of the percentage and count labels on the bars (ggplot2 mm units, as `geom_text(size=)`; 3 is about 8.5 pt). |
 
 **Returns:** plotnine `ggplot`.
 

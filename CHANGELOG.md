@@ -30,6 +30,9 @@ FutureWarning.
 - `plot_dotplot` and `obj.plot_dotplot` take `x_axis_text_size=12`, `y_axis_text_size=12` and
   `strip_text_size=11.7`, the font sizes (points) of the x-axis labels, the y-axis labels and the
   facet strips. The defaults are the former sizes.
+- `plot_cell_type_percentage` and `obj.plot_cell_type_percentage` take `y_axis_title_size=13`,
+  `y_axis_text_size=11.7`, `x_axis_text_size=12`, `x_axis_text_angle=30` and `value_size=3`
+  (the labels on the bars, ggplot2 mm units). The defaults are the former values.
 
 ### Changed
 

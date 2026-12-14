@@ -340,6 +340,16 @@ def test_one_step_dotplot_passes_font_sizes(adata):
     assert fig.theme.themeables['axis_text_x'].properties['size'] == 7
 
 
+def test_one_step_cell_type_percentage_passes_sizes(adata):
+    sizes = dict(y_axis_title_size=20, y_axis_text_size=6, x_axis_text_size=16, x_axis_text_angle=90)
+    fig = sctidy_object(adata).plot_cell_type_percentage('cl', 'cl', value_size=5, **sizes)
+    themed = fig.theme.themeables
+    assert [themed[k].properties['size'] for k in ('axis_title_y', 'axis_text_y', 'axis_text_x')] == [20, 6, 16]
+    assert themed['axis_text_x'].properties['rotation'] == 90
+    default = sctidy_object(adata).plot_cell_type_percentage('cl', 'cl')
+    assert fig.layers[-1].geom.aes_params['size'] == pytest.approx(5 / 3 * default.layers[-1].geom.aes_params['size'])
+
+
 def test_one_step_umap_passes_count_size(adata):
     fig = sctidy_object(adata).plot_umap(cell_type_column='cl', label_repel=False, count_size=5)
     expected = plot_umap(prepare_umap(adata, cell_type_column='cl'), label_repel=False, count_size=5)

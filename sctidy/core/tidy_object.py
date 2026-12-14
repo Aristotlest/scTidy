@@ -2248,7 +2248,9 @@ class sctidy_object:
     def plot_cell_type_percentage(self, groupby='sample_id', cell_type_column='celltype', *,
                                         group_order=None, cell_type_order=None, facet_column=None,
                                         color_values=None, show_value=True, show_line=True,
-                                        bar_width=0.6, legend_position='right', title=None):
+                                        bar_width=0.6, legend_position='right', title=None,
+                                        y_axis_title_size=13, y_axis_text_size=11.7,
+                                        x_axis_text_size=12, x_axis_text_angle=30, value_size=3):
         """Stacked cell-type percentage bars from this object's ``obs`` in one call:
         ``prepare_cell_type_percentage`` then ``plot_cell_type_percentage``; returns the figure.
 
@@ -2281,6 +2283,17 @@ class sctidy_object:
             One of ``'right'``, ``'left'``, ``'top'``, ``'bottom'``, ``'none'``.
         title : default None
             Optional plot title string.
+        y_axis_title_size : default 13
+            Positive font size (points) of the y-axis title.
+        y_axis_text_size : default 11.7
+            Positive font size (points) of the y-axis percentage labels.
+        x_axis_text_size : default 12
+            Positive font size (points) of the x-axis group labels.
+        x_axis_text_angle : default 30
+            Finite rotation of the x-axis group labels in degrees (0: horizontal, centred).
+        value_size : default 3
+            Positive text size of the percentage and count labels on the bars (ggplot2 mm units, as
+            ``geom_text(size=)``; 3 is about 8.5 pt).
 
         Returns
         -------
@@ -2301,7 +2314,11 @@ class sctidy_object:
         figure = plot_cell_type_percentage(prepared, color_values=color_values,
                                            show_value=show_value, show_line=show_line,
                                            bar_width=bar_width, legend_position=legend_position,
-                                           title=title)
+                                           title=title, y_axis_title_size=y_axis_title_size,
+                                           y_axis_text_size=y_axis_text_size,
+                                           x_axis_text_size=x_axis_text_size,
+                                           x_axis_text_angle=x_axis_text_angle,
+                                           value_size=value_size)
         figure.prepared = _make_plot_data(prepared, 'prepare_cell_type_percentage')   # data behind the figure
         return figure
 

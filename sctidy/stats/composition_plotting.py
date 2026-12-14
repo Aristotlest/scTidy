@@ -221,7 +221,9 @@ def _boundaries(frame, faceted, groups, bar_width):
 
 @single_threaded
 def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, show_line=True,
-                                     bar_width=.6, legend_position='right', title=None):
+                                     bar_width=.6, legend_position='right', title=None,
+                                     y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12,
+                                     x_axis_text_angle=30, value_size=3):
     """Stacked percentage bars (R plot_cell_type_percentage plot part).
 
     Layers follow R: geom_col (black outline, position_stack(reverse=True)),
@@ -254,6 +256,17 @@ def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, s
         One of ``'right'``, ``'left'``, ``'top'``, ``'bottom'``, ``'none'``.
     title : default None
         Optional plot title string.
+    y_axis_title_size : default 13
+        Positive font size (points) of the y-axis title.
+    y_axis_text_size : default 11.7
+        Positive font size (points) of the y-axis percentage labels.
+    x_axis_text_size : default 12
+        Positive font size (points) of the x-axis group labels.
+    x_axis_text_angle : default 30
+        Finite rotation of the x-axis group labels in degrees (0: horizontal, centred).
+    value_size : default 3
+        Positive text size of the percentage and count labels on the bars (ggplot2 mm units, as
+        ``geom_text(size=)``; 3 is about 8.5 pt).
 
     Returns
     -------
@@ -277,6 +290,12 @@ def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, s
         raise ValueError('legend_position must be one of right, left, top, bottom, none')
     if title is not None and not isinstance(title, str):
         raise ValueError('title must be NULL or one non-missing character value.')
+    from sctidy._utils.checks import _real
+    y_title_size = _real(y_axis_title_size, 'y_axis_title_size', positive=True)
+    y_size = _real(y_axis_text_size, 'y_axis_text_size', positive=True)
+    x_size = _real(x_axis_text_size, 'x_axis_text_size', positive=True)
+    angle = _real(x_axis_text_angle, 'x_axis_text_angle')
+    value_size = _real(value_size, 'value_size', positive=True)
     frame = prepared['table'].copy(deep=True)
     groups = list(prepared['group_levels'])
     types = list(prepared['cell_type_levels'])
@@ -297,14 +316,18 @@ def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, s
         fmt = '{:.1f}%\n(n={})' if faceted else '{:.1f}% (n={})'
         text = frame.loc[frame.percentage > 0].copy()
         text['label'] = [fmt.format(v, int(k)) for v, k in zip(text.percentage, text.n)]
-        p = p + geom_text(text, aes(label='label'), position=position_stack(vjust=.5, reverse=True), size=3 * _PT)
+        p = p + geom_text(text, aes(label='label'), position=position_stack(vjust=.5, reverse=True),
+                         size=value_size * _PT)
     p = (p + scale_fill_manual(values=fill_values, breaks=types, drop=False, name='Cell Type',
                                guide=guide_legend(reverse=True))
          + scale_y_continuous(limits=(0, 100), breaks=[0, 25, 50, 75, 100],
                               labels=['0%', '25%', '50%', '75%', '100%'], expand=(0, 0), oob=squish)
          + labs(x=None, y='Cell proportion', title=title) + theme_sctidy(base_size=13, frame=False)
          + theme(legend_position=legend_position,
-                 axis_text_x=element_text(size=12, color=INK, rotation=30, ha='right'),
+                 axis_text_x=element_text(size=x_size, color=INK, rotation=angle,
+                                          ha='right' if angle else 'center'),
+                 axis_text_y=element_text(size=y_size, color=INK),
+                 axis_title_y=element_text(size=y_title_size, color=INK),
                  axis_title_x=element_blank()))     # R labs(x = NULL): no x title
     if faceted:
         p = p + facet_wrap('plot_facet')
