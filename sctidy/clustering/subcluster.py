@@ -18,7 +18,7 @@ from sctidy.integration.harmony import run_harmony as _harmony
 from sctidy.core._adata_utils import _copy_uns
 from sctidy._utils.checks import _mapping
 from sctidy.clustering.scanpy_clustering import _name
-from sctidy.core.single_cell import subset, _shared_copy, _writable
+from sctidy.core.single_cell import subset_by_ids, _shared_copy, _writable
 from sctidy.core._threads import single_threaded
 from sctidy._utils.typing import Data
 from sctidy.core._adata_utils import _detach
@@ -180,7 +180,7 @@ def find_subclusters(data: Data, *, groupby, groups, resolutions, route=None, cl
         raise ValueError('find_subclusters requires at least two selected cells')
     with warnings.catch_warnings():
         warnings.filterwarnings('ignore', message='subset inherits', category=UserWarning)
-        child = subset(a, obs_ids=ids)
+        child = subset_by_ids(a, obs_ids=ids)
     # Drop inherited obs columns so every column find_clusters writes is detected, including
     # names that already exist on the parent.
     child.obs = child.obs.iloc[:, :0]
@@ -368,7 +368,7 @@ def rerun_subclustering(data, *, groupby, groups, counts_source, resolutions,
     if scale: names.append(scaled)
     if integration_method == 'harmony': names.append(harmony)
     _outputs(a, names)
-    child = _detach(subset(a, obs_ids=ids))
+    child = _detach(subset_by_ids(a, obs_ids=ids))
     child = _prep.normalize_log1p(child, source=counts_source, target_sum=target_sum,
         layer=log, set_x=False, route='scanpy', inplace=True)
     # Isolate the native HVG family, then install namespaced flags/statistics.

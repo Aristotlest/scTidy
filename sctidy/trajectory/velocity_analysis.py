@@ -500,7 +500,7 @@ def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
     >>> from sctidy.trajectory.velocity_analysis import prepare_velocity_input
     >>> velocity_input = prepare_velocity_input(adata, loom_adata, source='layer:counts', spliced_source='layer:spliced', unspliced_source='layer:unspliced')
     """
-    from sctidy.core.single_cell import _validate, _ids, _select, subset
+    from sctidy.core.single_cell import _validate, _ids, _select, subset_by_ids
     from sctidy._utils.tidy_table import _metadata_columns as _columns
     from sctidy.core.tidy_object import sctidy_object
     for label, flag in (('overwrite', overwrite), ('inplace', inplace)):
@@ -558,7 +558,7 @@ def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
     counts = _preparation_counts(target_matrix, rows, cols, 'target source')
     spliced = _preparation_counts(splice_matrix, donor_rows, donor_cols, 'spliced source')
     unspliced = _preparation_counts(unsplice_matrix, donor_rows, donor_cols, 'unspliced source')
-    result = subset(target, obs_ids=target.obs_names[rows], feature_ids=target.var_names[cols])
+    result = subset_by_ids(target, obs_ids=target.obs_names[rows], feature_ids=target.var_names[cols])
     result.uns = _preparation_metadata(target.uns)
     for slot in ('obsm', 'varm'):
         for key, value in list(getattr(result, slot).items()):

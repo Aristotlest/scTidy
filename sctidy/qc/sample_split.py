@@ -5,7 +5,7 @@ import warnings
 
 import numpy as np
 import pandas as pd
-from sctidy.core.single_cell import subset, _shared_copy, _writable
+from sctidy.core.single_cell import subset_by_ids, _shared_copy, _writable
 from sctidy.core._adata_utils import _detach
 from sctidy.core._adata_utils import _copy_uns
 from sctidy.core._species import DEFAULT_SPECIES, resolve_species
@@ -107,7 +107,7 @@ def split_by_sample(data, *, sample_column, missing='error', keep_metadata_colum
     with warnings.catch_warnings():
         warnings.filterwarnings('ignore', message='subset inherits representations and induced graphs;', category=UserWarning)
         for positions in groups.values():
-            child = _detach_split(subset(a, obs_ids=a.obs_names[positions]), a, positions)
+            child = _detach_split(subset_by_ids(a, obs_ids=a.obs_names[positions]), a, positions)
             if keep_metadata_columns is not None:
                 # Preserve explicit identity while restricting metadata on request.
                 drop = [c for c in child.obs.columns if c not in keep_metadata_columns]
@@ -371,7 +371,7 @@ def split_by_ident(data, *, source, identity_column='sample_id', species=DEFAULT
         warnings.filterwarnings('ignore', message='subset inherits representations and induced graphs;',
                                 category=UserWarning)
         for label, positions in groups.items():
-            child = _detach_split(subset(a, obs_ids=a.obs_names[positions]), a, positions)
+            child = _detach_split(subset_by_ids(a, obs_ids=a.obs_names[positions]), a, positions)
             child = rename_cells_to_barcode(child)
             child = add_qc_metrics(child, source=source, species=species,
                                           preserve_existing_mitochondrial=preserve_existing_mitochondrial)
@@ -517,7 +517,7 @@ def subtract_cells_from_samples(samples, subsets, *, sample_column='sample_id', 
         else:
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore', UserWarning)
-                child = subset(a, obs_ids=a.obs_names[keep])
+                child = subset_by_ids(a, obs_ids=a.obs_names[keep])
         result[sample_id] = child
     unmatched = [c for c in subset_cells if c not in matched]
     if unmatched:

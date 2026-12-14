@@ -35,7 +35,7 @@ def test_submodule_functions_become_bare_names(loaded):
 
 def test_table_lists_every_name_once_per_module(loaded):
     namespace, table = loaded
-    assert list(table.columns) == ['name', 'module', 'kind', 'loaded', 'reason']
+    assert list(table.columns) == ['name', 'module', 'kind', 'loaded', 'reason', 'note']
     assert isinstance(table.index, pd.RangeIndex)
     assert not table.duplicated(['name', 'module']).any()
     assert not any(part.startswith('_') for module in table['module'] for part in module.split('.'))
@@ -46,16 +46,53 @@ def test_table_lists_every_name_once_per_module(loaded):
     assert (table['loaded'] == (table['reason'] == '')).all()
 
 
-def test_ambiguous_names_and_builtins_are_left_out(loaded):
+def test_filter_masks_the_builtin_and_subset_is_the_verb(loaded, capsys):
+    from sctidy.core import verbs
+    from sctidy.core.single_cell import subset_by_ids
     namespace, table = loaded
-    rows = table.set_index(['name', 'module'])
-    assert 'subset' not in namespace
-    assert set(table.loc[table['name'] == 'subset', 'module']) == {'sctidy.core.single_cell',
-                                                                   'sctidy.core.verbs'}
-    assert 'more than one module' in rows.loc[('subset', 'sctidy.core.verbs'), 'reason']
-    assert 'filter' not in namespace
-    assert 'builtin' in rows.loc[('filter', 'sctidy.core.verbs'), 'reason']
-    assert not any(hasattr(builtins, name) for name in namespace)
+    assert namespace['filter'] is verbs.filter
+    assert namespace['subset'] is verbs.subset
+    assert namespace['subset_by_ids'] is subset_by_ids
+    row = table.set_index('name').loc['filter']
+    assert row['loaded'] and 'builtins.filter' in row['note']
+    assert (table.loc[table['name'] != 'filter', 'note'] == '').all()
+    assert [name for name in namespace if hasattr(builtins, name)] == ['filter']
+    public_functions.load_all_functions({})
+    assert 'masks builtin: filter (the Python builtin is builtins.filter)' in capsys.readouterr().out
+
+
+def test_builtin_style_filter_call_names_the_builtin():
+    from sctidy.core.verbs import filter
+    for first in (lambda value: value > 1, None):
+        with pytest.raises(TypeError, match='builtins.filter'):
+            filter(first, [0, 1, 2])
+
+
+def test_old_single_cell_subset_name_warns_and_resolves():
+    from sctidy.core import single_cell
+    assert 'subset' not in vars(single_cell)
+    with pytest.warns(FutureWarning, match='subset_by_ids'):
+        from sctidy.core.single_cell import subset
+    assert subset is single_cell.subset_by_ids
+    with pytest.raises(AttributeError):
+        single_cell.not_a_function
+
+
+def test_names_defined_twice_are_left_out(monkeypatch):
+    from sctidy.core import records, verbs
+
+    def mutate(data):
+        return data
+    mutate.__module__ = records.__name__
+    monkeypatch.setattr(records, 'mutate', mutate, raising=False)
+    namespace = {}
+    table = public_functions.load_all_functions(namespace)
+    assert 'mutate' not in namespace
+    rows = table[table['name'] == 'mutate']
+    assert set(rows['module']) == {'sctidy.core.records', 'sctidy.core.verbs'}
+    assert not rows['loaded'].any()
+    assert rows['reason'].str.contains('more than one module').all()
+    assert namespace['case_when'] is verbs.case_when
 
 
 def test_existing_names_are_not_overwritten(capsys):

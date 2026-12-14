@@ -434,10 +434,13 @@ def fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None,
 
 @sctidy_io(wrap='input')
 @single_threaded
-def subset(adata, *, obs_ids=None, feature_ids=None):
+def subset_by_ids(adata, *, obs_ids=None, feature_ids=None):
     """Returns an independent AnnData restricted to the given IDs, keeping complete categorical levels
     and their colour palettes. Emits a warning that inherited representations, induced graphs and
-    uns results are retained, not recomputed; raw keeps its own feature axis.
+    uns results are retained, not recomputed; raw keeps its own feature axis. It takes exact IDs
+    only; the Seurat-style ``subset`` (``sctidy.core.verbs.subset``, ``obj.subset``) takes
+    conditions, ID lists or masks. Named ``subset`` up to 0.6.1; the old name still resolves here
+    with a ``FutureWarning``.
 
     Parameters
     ----------
@@ -454,8 +457,8 @@ def subset(adata, *, obs_ids=None, feature_ids=None):
 
     Examples
     --------
-    >>> from sctidy.core.single_cell import subset
-    >>> t_cells = subset(adata, obs_ids=adata.obs_names[adata.obs['celltype'] == 'T cell'])
+    >>> from sctidy.core.single_cell import subset_by_ids
+    >>> t_cells = subset_by_ids(adata, obs_ids=adata.obs_names[adata.obs['celltype'] == 'T cell'])
     """
     _validate(adata)
     oi = _select(adata.obs_names, obs_ids, 'obs_ids')
@@ -765,3 +768,14 @@ def _csr_selected(block, columns, n_cols):
     indices = np.tile(np.asarray(columns, dtype=dtype), n_obs)
     indptr = np.arange(n_obs + 1, dtype=dtype) * dtype(k)
     return sparse.csr_matrix((data, indices, indptr), shape=(n_obs, n_cols), copy=False)
+
+
+def __getattr__(name):
+    # ``subset`` was renamed ``subset_by_ids`` after 0.6.1; the old name resolves for one more
+    # cycle. It is not a module attribute, so it never clashes with ``sctidy.core.verbs.subset``.
+    if name == 'subset':
+        warnings.warn('sctidy.core.single_cell.subset is now subset_by_ids (exact IDs only); use '
+                      'subset_by_ids, or sctidy.core.verbs.subset / obj.subset for conditions. The '
+                      'old name will be removed in a later version.', FutureWarning, stacklevel=2)
+        return subset_by_ids
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')

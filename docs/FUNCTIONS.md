@@ -5500,7 +5500,7 @@ table = grouped.ungroup()
 filter(data, /, *conditions, drop_levels=False, inplace=False)
 ```
 
-Keeps cells (rows) satisfying all conditions; a missing (NA) condition value drops the cell. String conditions are evaluated on a nullable-dtype view so that comparisons with missing values give NA.
+Keeps cells (rows) satisfying all conditions; a missing (NA) condition value drops the cell. String conditions are evaluated on a nullable-dtype view so that comparisons with missing values give NA. A function or `None` as `data` (the Python builtin's `filter(function, iterable)`) raises `TypeError` naming `builtins.filter`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -6474,13 +6474,13 @@ Every public scTidy function and class as a bare name in a notebook or script. `
 load_all_functions(namespace)
 ```
 
-Binds every public scTidy function and class in `namespace` and prints how many were loaded, listing each name that was not. A name is not loaded when two submodules define different objects under it (`subset` in `core.single_cell` and `core.verbs`), when it would hide a Python builtin (`filter`; call `sctidy.core.verbs.filter`), or when `namespace` already binds it to a different object, so no existing variable is overwritten. A submodule that cannot be imported because an optional dependency is missing is skipped and listed.
+Binds every public scTidy function and class in `namespace` and prints how many were loaded, listing each name that was not. The tidy verb `filter` is bound over the Python builtin of the same name, as `library(dplyr)` masks `stats::filter` in R; the printout says so, the builtin stays `builtins.filter`, and a builtin-style call `filter(function, iterable)` raises a `TypeError` naming it. A name is not loaded when two submodules define different objects under it, when it would hide any other Python builtin, or when `namespace` already binds it to a different object, so no existing variable is overwritten. A submodule that cannot be imported because an optional dependency is missing is skipped and listed.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `namespace` | — | Dict the names are written to, normally `globals()` of the notebook or script; anything else raises `TypeError`. |
 
-**Returns:** `pandas.DataFrame` with one row per public name and submodule and a `RangeIndex`: `name`, `module` (the public submodule it was found in; a name re-exported by several submodules is listed under the first), `kind` (`'function'`, `'class'` or `'object'`), `loaded` (bool: bound in `namespace`) and `reason` (why the name was not loaded; empty when loaded). `attrs['skipped_modules']` maps each submodule that could not be imported to its error.
+**Returns:** `pandas.DataFrame` with one row per public name and submodule and a `RangeIndex`: `name`, `module` (the public submodule it was found in; a name re-exported by several submodules is listed under the first), `kind` (`'function'`, `'class'` or `'object'`), `loaded` (bool: bound in `namespace`), `reason` (why the name was not loaded; empty when loaded) and `note` (for `filter`, the builtin it masks; otherwise empty). `attrs['skipped_modules']` maps each submodule that could not be imported to its error.
 
 **Example:**
 
@@ -8908,13 +8908,13 @@ from sctidy.core.single_cell import fetch_data
 table = fetch_data(adata, obs_columns=['celltype'], feature_ids=['CD3E', 'MS4A1'], source='layer:lognorm', embeddings=['X_umap'])
 ```
 
-#### `subset`
+#### `subset_by_ids`
 
 ```python
-subset(adata, *, obs_ids=None, feature_ids=None)
+subset_by_ids(adata, *, obs_ids=None, feature_ids=None)
 ```
 
-Returns an independent AnnData restricted to the given IDs, keeping complete categorical levels and their colour palettes. Emits a warning that inherited representations, induced graphs and uns results are retained, not recomputed; raw keeps its own feature axis.
+Returns an independent AnnData restricted to the given IDs, keeping complete categorical levels and their colour palettes. Emits a warning that inherited representations, induced graphs and uns results are retained, not recomputed; raw keeps its own feature axis. It takes exact IDs only; the Seurat-style `subset` (`sctidy.core.verbs.subset`, `obj.subset`) takes conditions, ID lists or masks. Named `subset` up to 0.6.1; `sctidy.core.single_cell.subset` still resolves to this function with a `FutureWarning` and will be removed in a later version.
 
 | Parameter | Default | Description |
 |---|---|---|
@@ -8927,8 +8927,8 @@ Returns an independent AnnData restricted to the given IDs, keeping complete cat
 **Example:**
 
 ```python
-from sctidy.core.single_cell import subset
-t_cells = subset(adata, obs_ids=adata.obs_names[adata.obs['celltype'] == 'T cell'])
+from sctidy.core.single_cell import subset_by_ids
+t_cells = subset_by_ids(adata, obs_ids=adata.obs_names[adata.obs['celltype'] == 'T cell'])
 ```
 
 #### `set_metadata`

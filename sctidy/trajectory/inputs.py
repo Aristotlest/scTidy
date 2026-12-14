@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from sctidy.core.single_cell import subset
+from sctidy.core.single_cell import subset_by_ids
 from sctidy.core.tidy_object import sctidy_object
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy._utils.tidy_table import _rows_by_code
@@ -277,7 +277,7 @@ def downsample_cells(data, *, groupby, target_cells=None, fraction=None,
         for (_, indices), n in zip(groups, alloc):
             selected.extend(rng_numpy.choice(indices, size=n, replace=False).tolist())
     selected = sorted(selected)
-    result = subset(adata, obs_ids=adata.obs_names[selected].tolist())
+    result = subset_by_ids(adata, obs_ids=adata.obs_names[selected].tolist())
     record = _record(result)
     record.setdefault('schema_version', '1.0')
     record.setdefault('sources', {})
@@ -431,7 +431,7 @@ def build_trajectory_input(data, *, source, groupby, min_cells_expressed=20, min
     features = adata.var_names[keep].tolist()
     if not features:
         raise ValueError("no genes passed trajectory input filtering")
-    result = subset(adata, feature_ids=features)
+    result = subset_by_ids(adata, feature_ids=features)
     record = _record(result)
     record.setdefault("schema_version", "1.0")
     record.setdefault("sources", {})
@@ -503,7 +503,7 @@ def prepare_trajectory_input(data, *, source, groupby, target_cells=None, fracti
         if balance_samples:
             raise ValueError("balance_samples requires target_cells")
         _valid_labels(_column(adata, groupby), groupby)
-        sampled_adata = subset(adata, obs_ids=adata.obs_names.tolist())
+        sampled_adata = subset_by_ids(adata, obs_ids=adata.obs_names.tolist())
         sampled = _out(data, sampled_adata)
         record = _record(sampled_adata)
         record.setdefault('schema_version', '1.0')

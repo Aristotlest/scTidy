@@ -751,8 +751,8 @@ def _drop_levels_adata(adata):
 
 
 def _subset_object(obj, obs_ids, feature_ids, inplace, drop_levels=False):
-    from sctidy.core.single_cell import subset as subset_adata
-    result = subset_adata(obj._adata, obs_ids=obs_ids, feature_ids=feature_ids)
+    from sctidy.core.single_cell import subset_by_ids
+    result = subset_by_ids(obj._adata, obs_ids=obs_ids, feature_ids=feature_ids)
     if drop_levels:
         _drop_levels_adata(result)
     if inplace:
@@ -857,7 +857,7 @@ def _arrange_object(obj, keys, inplace, na_position='last'):
         raise ValueError('arrange() reorders the matrices; call to_memory() on a backed AnnData first')
     order = _arrange_order(adata.obs, keys, na_position)
     result = adata[order].copy()
-    # Keep complete categorical levels and colours, as single_cell.subset does.
+    # Keep complete categorical levels and colours, as single_cell.subset_by_ids does.
     result.obs = _copy_metadata(adata.obs.iloc[order])
     _detach_target_metadata(result)
     _restore_category_colors(adata, result)
@@ -1104,6 +1104,11 @@ def filter(data, /, *conditions, drop_levels=False, inplace=False):
     >>> from sctidy.core.verbs import filter
     >>> obj = filter(obj, 'pct_mt < 20', "celltype != 'Doublet'", drop_levels=True)
     """
+    if data is None or callable(data):
+        # A builtin-style call, filter(function, iterable), after this filter was bound over it.
+        raise TypeError('scTidy filter(data, *conditions) keeps cells or rows of a sctidy_object, '
+                        f'AnnData or DataFrame, not {type(data).__name__}; the Python builtin '
+                        'filter(function, iterable) is builtins.filter')
     env = _caller_env(1)
     if _frame_input(data, 'filter', inplace):
         result = _detached(data.loc[_conditions(data, conditions, env)])

@@ -879,7 +879,9 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
 ### `load_all_functions`: every public function by its bare name (2026-12-14, user request)
 
 - Rule: new public `sctidy.core.public_functions.load_all_functions(namespace)`, exported as `st.load_all_functions`. `functions = st.load_all_functions(globals())` imports every public submodule and binds its public functions and classes (defined there, re-exported from a private module, or in `__all__`) in the namespace; it prints the count and every name it left out and returns one row per name and module (`name`, `module`, `kind`, `loaded`, `reason`).
-- Left out: a name two submodules define differently (`subset`), a name that would hide a Python builtin (`filter`) and a name the namespace already binds to another object; a submodule whose optional dependency is missing is skipped and listed. Nothing is overwritten silently.
+- Left out: a name two submodules define differently, a name that would hide a Python builtin other than `filter`, and a name the namespace already binds to another object; a submodule whose optional dependency is missing is skipped and listed. Nothing is overwritten silently.
+- `filter` (same day, user approved): kept as `filter`, not renamed `Filter` (CapWords marks classes; methods `obj.filter`/`df.f_filter` and dplyr use `filter`). `load_all_functions` binds it over the builtin and says so, as `library(dplyr)` masks `stats::filter`; the table's `note` column records it. `filter(function_or_None, ...)` raises `TypeError` naming `builtins.filter`.
+- `subset` (same day, user approved): `sctidy.core.single_cell.subset` is renamed `subset_by_ids`. Both subsets act on single-cell objects, so `sc_subset`/`df_subset` would not describe the difference; the difference is exact IDs (`subset_by_ids`, the primitive the verbs and four analysis modules call) versus Seurat-style conditions, ID lists or masks (`sctidy.core.verbs.subset`, `obj.subset`). The old name resolves through the module `__getattr__` with a `FutureWarning` for one cycle; as it is not a module attribute, `load_all_functions` binds `subset` to the verb without a clash.
 - Not taken: a top-level `sctidy/api.py` for `from sctidy.api import *`. Every module sits in a layered subpackage (`tests/test_module_layers.py`), a star import overwrites existing names and builtins without notice, and it would load the whole package on import. The root stays the mainline (`import sctidy` loads no scientific stack).
 
 ### `remove_ambient_rna` on a `sctidy_dict` (2026-12-08, user request)
@@ -2382,7 +2384,7 @@ No top-level public (non-underscore) functions.
 | `single_cell.get_embedding` | `adata` [K], `key` [K] |
 | `single_cell.get_expression` | `adata` [K], `*`, `source` [B], `obs_ids` [K], `feature_ids` [U], `order` [K], `copy` [B] |
 | `single_cell.fetch_data` | `adata` [K], `*`, `obs_columns` [K], `feature_ids` [U], `source` [B], `embeddings` [K], `max_values` [K] |
-| `single_cell.subset` | `adata` [K], `*`, `obs_ids` [K], `feature_ids` [U] |
+| `single_cell.subset_by_ids` | `adata` [K], `*`, `obs_ids` [K], `feature_ids` [U] |
 | `single_cell.set_metadata` | `adata` [K], `table` [K], `*`, `columns` [K], `id_column` [K], `overwrite` [B], `allow_partial` [K], `inplace` [B] |
 | `single_cell.map_annotations` | `adata` [K], `*`, `groupby` [U], `mapping` [K], `column` [K], `overwrite` [B], `unmapped` [K], `inplace` [B] |
 | `single_cell.transfer_annotations` | `parent` [K], `child` [K], `*`, `columns` [K], `overwrite` [B], `inplace` [B] |

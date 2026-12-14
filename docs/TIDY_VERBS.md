@@ -3,7 +3,7 @@
 `sctidy_object` provides dplyr/Seurat-style verbs on cell metadata
 (`adata.obs`, the equivalent of Seurat `obj@meta.data`). They are thin wrappers
 over pandas (`DataFrame.eval`, column selection) and the existing
-`single_cell.subset`; no new storage format. Conditions are query strings or
+`single_cell.subset_by_ids`; no new storage format. Conditions are query strings or
 deferred column expressions built from `col` ([below](#column-expressions-col)). The same verbs
 chain as methods (`obj.filter(...).mutate(...).count(...)`); they also exist as
 functions in `sctidy.core.verbs` for the optional `>>>` pipeline
@@ -314,7 +314,7 @@ dropped. One deliberate difference from R: `x not in [...]` (and `x in
 `!(x %in% ...)` keeps it; write `"x not in [...] | x.isna()"` to keep missing
 values. Nullable-boolean `<NA>` returned by a callable or Series also drops
 the cell. Implemented via
-`single_cell.subset`, so categorical levels (including unused levels) and
+`single_cell.subset_by_ids`, so categorical levels (including unused levels) and
 ordered flags are preserved, obsm/layers/obsp are sliced, and the
 `subset inherits representations ... require reassessment` warning is emitted.
 Selecting zero cells raises `ValueError`.

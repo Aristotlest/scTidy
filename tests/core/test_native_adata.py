@@ -312,9 +312,9 @@ def test_native_accepts_functions_returning_an_anndata_and_inplace_calls():
 
 def test_native_rejects_scTidy_functions_and_non_anndata_results():
     obj = _lognorm()
-    from sctidy.core.single_cell import subset
+    from sctidy.core.single_cell import subset_by_ids
     with pytest.raises(ValueError, match='call scTidy functions directly'):
-        obj.native(subset, obs_ids=['c0'])
+        obj.native(subset_by_ids, obs_ids=['c0'])
     with pytest.raises(TypeError, match='returned DataFrame'):
         obj.native(lambda a: a.obs)
     with pytest.raises(TypeError, match='inplace must be bool'):

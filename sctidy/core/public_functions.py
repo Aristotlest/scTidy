@@ -17,6 +17,10 @@ import pkgutil
 
 __all__ = ['load_all_functions']
 
+#: Tidy verbs named after dplyr that are bound over the Python builtin of the same name, as
+#: ``library(dplyr)`` masks ``stats::filter`` in R; the builtin stays ``builtins.<name>``.
+_MASK_BUILTINS = frozenset({'filter'})
+
 
 def _private(dotted):
     return any(part.startswith('_') for part in dotted.split('.')[1:])
@@ -51,8 +55,9 @@ def load_all_functions(namespace):
     ``pandas.DataFrame`` with one row per public name and submodule and a ``RangeIndex``: ``name``,
     ``module`` (the public submodule it was found in; a name re-exported by several submodules is
     listed under the first), ``kind`` (``'function'``, ``'class'`` or ``'object'``), ``loaded``
-    (bool: bound in ``namespace``) and ``reason`` (why the name was not loaded; empty when loaded).
-    ``attrs['skipped_modules']`` maps each submodule that could not be imported to its error.
+    (bool: bound in ``namespace``), ``reason`` (why the name was not loaded; empty when loaded) and
+    ``note`` (for ``filter``, the builtin it masks; otherwise empty). ``attrs['skipped_modules']``
+    maps each submodule that could not be imported to its error.
 
     Examples
     --------
@@ -84,23 +89,28 @@ def load_all_functions(namespace):
     for name, entries in found.items():
         paths = ' and '.join(f'{module}.{name}' for module, _ in entries)
         value = entries[0][1]
+        note = ''
         if len(entries) > 1:
             reason = f'defined in more than one module: {paths}'
-        elif hasattr(builtins, name):
+        elif hasattr(builtins, name) and name not in _MASK_BUILTINS:
             reason = f'would hide the Python builtin {name}; use {paths}'
         elif name in namespace and namespace[name] is not value:
             reason = f'name already used in this namespace; use {paths}'
         else:
             namespace[name] = value
             reason = ''
+            if hasattr(builtins, name):
+                note = f'masks the Python builtin {name}; the builtin is builtins.{name}'
         for module, item in entries:
             kind = ('class' if inspect.isclass(item) else 'function' if callable(item) else 'object')
-            rows.append((name, module, kind, not reason, reason))
-    table = pd.DataFrame(rows, columns=['name', 'module', 'kind', 'loaded', 'reason'])
+            rows.append((name, module, kind, not reason, reason, note))
+    table = pd.DataFrame(rows, columns=['name', 'module', 'kind', 'loaded', 'reason', 'note'])
     table.attrs['skipped_modules'] = dict(skipped_modules)
 
     names = table.drop_duplicates('name')
     lines = [f'{int(names["loaded"].sum())} scTidy functions and classes loaded']
+    lines += [f'  masks builtin: {row.name} (the Python builtin is builtins.{row.name})'
+              for row in names.itertuples() if row.note]
     lines += [f'  not loaded: {row.name} ({row.reason})'
               for row in names.itertuples() if not row.loaded]
     lines += [f'  module not imported: {module} ({error})' for module, error in skipped_modules.items()]
