@@ -903,10 +903,19 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
 - Assumption: LogNormalize does not change when a cell's counts are multiplied by a constant, so the smallest count of each cell being 1 cannot be tested from the values; it holds for cells with a few hundred UMIs or more. Stated in the warning and the import record.
 - Not reconstructed (raise as before, naming why): SCTransform corrected counts and Pearson residuals (depth replaced, rounded and clipped), scaled or centred values, batch-corrected values, other pseudocounts that do not reduce to the form above, non-integer ambient-corrected counts. h5ad, 10x and delimited inputs are unchanged (the user limited the scope to R objects with LogNormalize, log2 and log10).
 
+### `prepare_clustree` / `plot_clustree`: the clustree tree (2026-12-14, user request)
+
+- Rule: `prepare_clustree(data, *, prefix, resolutions, prop_filter=0.1, count_filter=0)` and `plot_clustree(prepared, ...)` port `clustree::clustree` (clustree 0.5.1, ggraph 2.2.2, igraph 2.3.4) with its defaults: layout `'tree'`, `use_core_edges=True`, edge colour = count (viridis), edge alpha = in_prop, node colour = resolution, node size = cell count (`node_size_range=(4, 15)`), cluster numbers in the nodes, `theme_graph`. `sctidy_object.prepare_clustree` and the one-step `sctidy_object.plot_clustree` (prepare arguments then plot arguments, written out) wrap them.
+- `prop_filter` and `count_filter` are prepare arguments, not plot arguments as in `plot_clustree_overlay`: clustree filters edges before choosing core edges and computing the layout, so they change node positions. Defaults are clustree's (0.1 and 0), not the overlay's 0.05.
+- Layout: python-igraph `layout_reingold_tilford(mode='out')` on the core edges, flipped as `layout_as_tree(flip.y = TRUE)`, plus ggraph's per-component x shift. Against R `clustree(return = 'layout'/'graph')` on three synthetic clusterings with `prop_filter` 0.1 and 0: node names, sizes, edges, counts, in_prop and core flags equal, coordinates within 4e-15.
+- Drawing: nodes use `fill` (edges use `colour` for the count scale; plotnine has no separate edge scales), sized so a point has ggplot2's `shape = 19` diameter; ggraph `end_cap`/`start_cap` (1.5 x mean node size points at the arrow end, 0.1 at the other) and the open grid arrowheads (`edge_width` x 5 points, 30 degrees) are computed from the final axes transform when the figure is drawn, so both keep their page size for any figure size or aspect. `show_axis=True` raises when filtered edges leave a node without a parent (tree depth then differs from resolution; R mislabels or errors).
+- Not ported: node colour/size/alpha from metadata aggregates (`node_colour = 'gene'`, `node_colour_aggr`), `node_label`, `scale_node_text`, `layout = 'sugiyama'`, sc3 stability, `return = 'graph'/'layout'` (the prepared dict holds the graph and layout). Column naming, `resolutions` and missing-assignment rules are those of `prepare_clustree_overlay`.
+
 ### `prepare_clustree_overlay(resolutions=)` (2026-12-14, user request)
 
 - Rule: `prepare_clustree_overlay`, `sctidy_object.prepare_clustree_overlay` and `sctidy_object.plot_clustree_overlay` take `resolutions=None`, one number or a sequence of unique numbers. Only the `<prefix><r>` columns whose resolution token parses to one of them are used; edges then join each kept resolution to the next kept one, which is what `clustree::clustree_overlay` draws when given only those columns. One resolution is allowed and gives nodes without edges. A value with no column raises and lists the available resolutions. `None` keeps every matching column and the former rule of at least two, so existing figures do not change.
 - The selection is a data choice, so it belongs to the prepare step (prefix, reduction and library are chosen there too); `plot_clustree_overlay(prepared, ...)` is unchanged. Name: `resolutions`, as in `find_clusters(resolutions=)`.
+- Rule (2026-12-14, user request): fixed colours. The palette (hcl `Dark 3` for the overlay, ggplot2 hue for `plot_clustree`) is spread over every matching `<prefix><r>` column, and each selected resolution takes its slot there, so a resolution has the same colour in any selection and figures of different selections compare directly. The colours are the `color` column of `prepared['resolutions']` (editable; a table without it falls back to the palette over the listed resolutions). This departs from R run on the selected columns only, which recolours them; with `resolutions=None` nothing changes, so the R oracles are unaffected.
 
 ### `remove_ambient_rna` on a `sctidy_dict` (2026-12-08, user request)
 
@@ -2093,6 +2102,8 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 | --- | --- |
 | `sc_clustree_plotting.prepare_clustree_overlay` | `data` [K], `*`, `prefix` [K], `reduction` [K], `components` [K], `library_column` [U], `resolutions` [K] |
 | `sc_clustree_plotting.plot_clustree_overlay` | `prepared` [K], `*`, `point_alpha` [K], `point_size` [K], `prop_filter` [K], `label_nodes` [K], `label_size` [K], `node_size_range` [K], `edge_width` [K], `title` [K], `base_size` [K], `stretch` [K] |
+| `sc_clustree_plotting.prepare_clustree` | `data` [K], `*`, `prefix` [K], `resolutions` [K], `prop_filter` [K], `count_filter` [K] |
+| `sc_clustree_plotting.plot_clustree` | `prepared` [K], `*`, `node_size_range` [K], `node_text_size` [K], `edge_width` [K], `edge_arrow` [K], `edge_arrow_ends` [K], `highlight_core` [K], `show_axis` [K], `title` [K], `base_size` [K] |
 
 ### `stats/composition_plotting.py`
 

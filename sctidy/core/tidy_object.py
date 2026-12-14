@@ -1603,7 +1603,9 @@ class sctidy_object:
         resolutions : default None
             Resolutions to draw: one number or a sequence of unique numbers, each matching a
             ``<prefix><r>`` column (``0.8`` selects ``<prefix>0_8``); an unknown value raises and
-            lists the available ones. ``None`` uses every matching column (at least two).
+            lists the available ones. ``None`` uses every matching column (at least two). Each
+            resolution keeps the colour it has among all matching columns, so a selection does not
+            recolour it.
         **plot_options
             Forwarded to ``plot_clustree_overlay``.
 
@@ -1620,6 +1622,71 @@ class sctidy_object:
                                             components=components, library_column=library_column,
                                             resolutions=resolutions)
         return plot_clustree_overlay(prepared, **plot_options)
+
+    @single_threaded
+    def plot_clustree(self, *, prefix='seurat_leiden_igraph_res_', resolutions=None,
+                      prop_filter=0.1, count_filter=0, node_size_range=(4, 15), node_text_size=3,
+                      edge_width=1.5, edge_arrow=True, edge_arrow_ends='last',
+                      highlight_core=False, show_axis=False, title=None, base_size=11):
+        """Clustree tree of this object's clusterings in one call (``clustree::clustree``):
+        ``prepare_clustree`` then ``plot_clustree``; returns the figure.
+
+        Parameters
+        ----------
+        prefix : default 'seurat_leiden_igraph_res_'
+            Prefix of clustering columns ``<prefix><r>`` with a scTidy resolution token (default
+            matches ``find_clusters(route='seurat')`` under the ``'sctidy'`` workflow;
+            ``'seurat_louvain_res_'`` for Louvain or imported Seurat clusters,
+            ``'scanpy_leiden_res_'`` for the Scanpy route).
+        resolutions : default None
+            Resolutions to draw: one number or a sequence of unique numbers, each matching a
+            ``<prefix><r>`` column (``0.8`` selects ``<prefix>0_8``); an unknown value raises and
+            lists the available ones. ``None`` uses every matching column (at least two). Each
+            resolution keeps the colour it has among all matching columns, so a selection does not
+            recolour it.
+        prop_filter : default 0.1
+            Value in [0, 1]; edges are kept only when ``incoming_proportion`` is strictly greater
+            (as clustree). It changes the core edges and so the layout.
+        count_filter : default 0
+            Nonnegative number; edges are kept only when the overlap ``n`` is strictly greater.
+        node_size_range : default (4, 15)
+            Positive increasing ``(min, max)`` node size range.
+        node_text_size : default 3
+            Positive size of the cluster label in each node (ggplot2 mm units).
+        edge_width : default 1.5
+            Positive edge line width.
+        edge_arrow : default True
+            Bool; draw arrowheads on the edges.
+        edge_arrow_ends : default 'last'
+            ``'last'``, ``'first'`` or ``'both'``: which end of an edge gets the arrowhead.
+        highlight_core : default False
+            Bool; draw core edges twice as wide.
+        show_axis : default False
+            Bool; show the resolutions on the y axis, titled with the prefix.
+        title : default None
+            Optional plot title.
+        base_size : default 11
+            Positive base font size of ``theme_graph``.
+
+        Returns
+        -------
+        plotnine ``ggplot``, with the ``prepare_clustree`` result attached as ``.prepared``.
+
+        Examples
+        --------
+        >>> fig = obj.plot_clustree(prefix='seurat_louvain_res_', resolutions=[0.2, 0.4, 0.8])
+        """
+        from sctidy.core.plot_data import _make_plot_data
+        from sctidy.clustering.clustree_plotting import plot_clustree, prepare_clustree
+        prepared = prepare_clustree(self, prefix=prefix, resolutions=resolutions,
+                                    prop_filter=prop_filter, count_filter=count_filter)
+        figure = plot_clustree(prepared, node_size_range=node_size_range,
+                               node_text_size=node_text_size, edge_width=edge_width,
+                               edge_arrow=edge_arrow, edge_arrow_ends=edge_arrow_ends,
+                               highlight_core=highlight_core, show_axis=show_axis, title=title,
+                               base_size=base_size)
+        figure.prepared = _make_plot_data(prepared, 'prepare_clustree')   # data behind the figure
+        return figure
 
     @single_threaded
     def prepare_umap(self, *, reduction='umap', cell_type_column=None, features=None,
@@ -1853,7 +1920,9 @@ class sctidy_object:
         resolutions : default None
             Resolutions to draw: one number or a sequence of unique numbers, each matching a
             ``<prefix><r>`` column (``0.8`` selects ``<prefix>0_8``); an unknown value raises and
-            lists the available ones. ``None`` uses every matching column (at least two).
+            lists the available ones. ``None`` uses every matching column (at least two). Each
+            resolution keeps the colour it has among all matching columns, so a selection does not
+            recolour it.
 
         Returns
         -------
@@ -1868,6 +1937,44 @@ class sctidy_object:
         return make_plot_data(prepare_clustree_overlay(
             self, prefix=prefix, reduction=reduction, components=components,
             library_column=library_column, resolutions=resolutions), 'prepare_clustree_overlay')
+
+    @single_threaded
+    def prepare_clustree(self, *, prefix='seurat_leiden_igraph_res_', resolutions=None,
+                         prop_filter=0.1, count_filter=0):
+        """Clustree graph and tree layout for this object; draw it with ``.plot_clustree()``.
+
+        Parameters
+        ----------
+        prefix : default 'seurat_leiden_igraph_res_'
+            Prefix of clustering columns ``<prefix><r>`` with a scTidy resolution token (default
+            matches ``find_clusters(route='seurat')`` under the ``'sctidy'`` workflow;
+            ``'seurat_louvain_res_'`` for Louvain or imported Seurat clusters,
+            ``'scanpy_leiden_res_'`` for the Scanpy route).
+        resolutions : default None
+            Resolutions to draw: one number or a sequence of unique numbers, each matching a
+            ``<prefix><r>`` column (``0.8`` selects ``<prefix>0_8``); an unknown value raises and
+            lists the available ones. ``None`` uses every matching column (at least two). Each
+            resolution keeps the colour it has among all matching columns, so a selection does not
+            recolour it.
+        prop_filter : default 0.1
+            Value in [0, 1]; edges are kept only when ``incoming_proportion`` is strictly greater
+            (as clustree). It changes the core edges and so the layout.
+        count_filter : default 0
+            Nonnegative number; edges are kept only when the overlap ``n`` is strictly greater.
+
+        Returns
+        -------
+        ``sctidy_plot_dict`` (the ``prepare_clustree`` result).
+
+        Examples
+        --------
+        >>> fig = obj.prepare_clustree(prefix='seurat_louvain_res_').plot_clustree()
+        """
+        from sctidy.core.plot_data import _make_plot_data as make_plot_data
+        from sctidy.clustering.clustree_plotting import prepare_clustree
+        return make_plot_data(prepare_clustree(
+            self, prefix=prefix, resolutions=resolutions, prop_filter=prop_filter,
+            count_filter=count_filter), 'prepare_clustree')
 
     @single_threaded
     def prepare_cell_type_percentage(self, groupby='sample_id', cell_type_column='celltype',

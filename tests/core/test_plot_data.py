@@ -278,6 +278,8 @@ _ONE_STEP = {  # object method -> (module, call arguments: prepare part, plot pa
                 dict(y_direction='down', point_size=2)),
     'cell_type_percentage': ('stats.composition_plotting', dict(groupby='sample_id', cell_type_column='cl'),
                              dict(show_value=False, bar_width=0.5)),
+    'clustree': ('clustering.clustree_plotting', dict(prefix='cl_res_', prop_filter=0),
+                 dict(edge_width=1, show_axis=True)),
 }
 
 
@@ -289,6 +291,8 @@ def _layers(plot):
 def test_one_step_object_plot_methods_draw_the_prepare_then_plot_result(adata, name):
     module, prep, plot = _ONE_STEP[name]
     adata.obsm['spatial'] = np.random.default_rng(1).uniform(0, 100, (adata.n_obs, 2))
+    adata.obs['cl_res_0_1'] = adata.obs['cl'].astype(str)
+    adata.obs['cl_res_0_2'] = np.random.default_rng(2).choice(['x', 'y', 'z'], adata.n_obs)
     mod = importlib.import_module(f'sctidy.{module}')
     data = adata.obs if name == 'cell_type_percentage' else adata
     expected = getattr(mod, f'plot_{name}')(getattr(mod, f'prepare_{name}')(data, **prep), **plot)

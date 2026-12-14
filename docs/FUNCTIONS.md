@@ -1067,7 +1067,7 @@ Core methods:
 Analysis methods: each has the name of the function it delegates to, with the object as `data` (`obj.filter_qc(...)` is `filter_qc(obj, ...)`). The Seurat name of the corresponding R function is given in parentheses where it differs:
 - Input and QC: `check_sc_input`, `annotate_sc_features`, `calculate_qc`, `calculate_gene_qc`, `calculate_qc_metrics`, `preview_qc`, `filter_qc`, `flag_sc_qc`, `filter_flagged_cells`, `summarize_cell_retention`, `call_droplet_cells`, `run_scrublet`, `run_scdblfinder`, `remove_doublets`.
 - Normalisation, features and reductions: `normalize_log1p` (NormalizeData), `mark_low_expression`, `select_highly_variable` (FindVariableFeatures), `scale_data` (ScaleData), `run_sctransform` (SCTransform), `add_module_score` (AddModuleScore), `score_cell_cycle` (CellCycleScoring), `run_pca` (RunPCA), `build_neighbors` (FindNeighbors), `run_scanpy_umap` (RunUMAP), `run_seurat_umap` (RunUMAP), `rerun_umap`.
-- Integration and clustering: `run_harmony` (RunHarmony), `run_seurat_integration` (IntegrateLayers), `run_samples_clustering`, `build_neighbors(route='seurat')` (FindNeighbors SNN), `find_clusters(route='seurat')` (FindClusters), `find_subclusters` (FindSubCluster), `rerun_subclustering`, `summarize_cluster_transitions`, `plot_clustree_overlay`.
+- Integration and clustering: `run_harmony` (RunHarmony), `run_seurat_integration` (IntegrateLayers), `run_samples_clustering`, `build_neighbors(route='seurat')` (FindNeighbors SNN), `find_clusters(route='seurat')` (FindClusters), `find_subclusters` (FindSubCluster), `rerun_subclustering`, `summarize_cluster_transitions`, `plot_clustree` (clustree::clustree), `plot_clustree_overlay`.
 - Markers and annotation: `find_all_markers` (FindAllMarkers), `find_all_cluster_markers` (find_all_cluster_markers.R), `annotate_cells_manual`, `summarize_celltype_qc`, `transfer_cell_labels`, `predict_cell_labels`, `find_transfer_anchors` (FindTransferAnchors), `apply_cell_label_prediction`, `calculate_gene_score_correlation`, `summarize_celltype_state_expression`, `summarize_state_expression`.
 - Sample handling: `split_by_sample`, `split_by_ident`, `rename_cells_to_barcode`, `remove_cell_prefix`.
 - Trajectories: `preprocess_monocle3_cds`, `align_monocle3_cds`, `reduce_monocle3_dimension`, `cluster_monocle3_cells`, `learn_monocle3_graph`, `order_monocle3_cells` (Monocle 3), `downsample_cells`, `build_trajectory_input`, `prepare_trajectory_input`, `run_paga`, `run_dpt`, `select_pseudotime_composition_bins`, `compare_pseudotime_composition_bin_sensitivity`, `apply_pseudotime_composition_bins`.
@@ -2028,6 +2028,40 @@ Delegates to `sctidy.clustering.clustree_plotting.prepare_clustree_overlay`.
 plot = obj.plot_clustree_overlay(prefix='seurat_leiden_igraph_res_', reduction='umap', label_nodes=False)
 ```
 
+##### `sctidy_object.plot_clustree`
+
+```python
+sctidy_object.plot_clustree(*, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11)
+```
+
+Clustree tree of this object's clusterings in one call (`clustree::clustree`): `prepare_clustree` then `plot_clustree`; returns the figure, with the `prepare_clustree` result attached as `.prepared`.
+
+Delegates to `sctidy.clustering.clustree_plotting.prepare_clustree`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `prefix` | `'seurat_leiden_igraph_res_'` | Prefix of clustering columns `<prefix><r>` with a scTidy resolution token (default matches `find_clusters(route='seurat')` under the `'sctidy'` workflow; `'seurat_louvain_res_'` for Louvain or imported Seurat clusters, `'scanpy_leiden_res_'` for the Scanpy route). |
+| `resolutions` | `None` | Resolutions to draw: one number or a sequence of unique numbers, each matching a `<prefix><r>` column (`0.8` selects `<prefix>0_8`); an unknown value raises and lists the available ones. `None` uses every matching column (at least two). Each resolution keeps the colour it has among all matching columns, so a selection does not recolour it. |
+| `prop_filter` | `0.1` | Value in [0, 1]; edges are kept only when `incoming_proportion` is strictly greater (as clustree). It changes the core edges and so the layout. |
+| `count_filter` | `0` | Nonnegative number; edges are kept only when the overlap `n` is strictly greater. |
+| `node_size_range` | `(4, 15)` | Positive increasing `(min, max)` node size range. |
+| `node_text_size` | `3` | Positive size of the cluster label in each node (ggplot2 mm units). |
+| `edge_width` | `1.5` | Positive edge line width. |
+| `edge_arrow` | `True` | Bool; draw arrowheads on the edges. |
+| `edge_arrow_ends` | `'last'` | `'last'`, `'first'` or `'both'`: which end of an edge gets the arrowhead. |
+| `highlight_core` | `False` | Bool; draw core edges twice as wide. |
+| `show_axis` | `False` | Bool; show the resolutions on the y axis, titled with the prefix. |
+| `title` | `None` | Optional plot title. |
+| `base_size` | `11` | Positive base font size of `theme_graph`. |
+
+**Returns:** plotnine `ggplot`, with the `prepare_clustree` result attached as `.prepared`.
+
+**Example:**
+
+```python
+fig = obj.plot_clustree(prefix='seurat_louvain_res_', resolutions=[0.2, 0.4, 0.8])
+```
+
 ##### `sctidy_object.prepare_umap`
 
 ```python
@@ -2116,6 +2150,24 @@ Delegates to `sctidy.clustering.clustree_plotting.prepare_clustree_overlay`.
 
 ```python
 fig = obj.prepare_clustree_overlay(prefix='seurat_leiden_igraph_res_').plot_clustree_overlay()
+```
+
+##### `sctidy_object.prepare_clustree`
+
+```python
+sctidy_object.prepare_clustree(*, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0)
+```
+
+Clustree graph and tree layout for this object, drawn with `.plot_clustree()`.
+
+Delegates to `sctidy.clustering.clustree_plotting.prepare_clustree`.
+
+**Returns:** `sctidy_plot_dict` (the `prepare_clustree` result).
+
+**Example:**
+
+```python
+fig = obj.prepare_clustree(prefix='seurat_louvain_res_').plot_clustree()
 ```
 
 ##### `sctidy_object.prepare_cell_type_percentage`
@@ -5048,6 +5100,7 @@ Plot data that knows its plot functions, so a figure is one chain: `prepare_umap
 | `prepare_bulk_violin` | `plot_bulk_violin` |
 | `prepare_spatial` | `plot_spatial` |
 | `prepare_clustree_overlay` | `plot_clustree_overlay` |
+| `prepare_clustree` | `plot_clustree` |
 | `prepare_cell_type_percentage` | `plot_cell_type_percentage` |
 | `prepare_qc_plots` | `plot_qc_metrics`, `plot_qc_scatter` |
 | `prepare_preranked_gsea_curve` | `plot_preranked_gsea_gene` |
@@ -5067,7 +5120,7 @@ Plot data that knows its plot functions, so a figure is one chain: `prepare_umap
 | `summarize_pyscenic_auc` (`level='sample'` only) | `plot_pyscenic_sample_diagnostics` |
 | `learn_monocle3_graph` (DataFrame input: the graph dict) | `plot_monocle3_graph` |
 
-`prepare_ligand_target_visualization` is not in the table: it returns targets x ligands, while `plot_nichenet_ligand_target_heatmap` draws ligands x targets (as `run_nichenet` stores it, so `run_nichenet(...).plot_nichenet_ligand_target_heatmap()` draws it). `sctidy_object` has the object-level functions as methods returning the same plot data (`obj.prepare_umap(...).plot_umap()`, `obj.summarize_composition(...).plot_composition()`, `obj.run_nichenet(...)`, `obj.calculate_gene_score_correlation(...)`), the prepare-and-draw pairs as one-step methods that return the figure (`obj.plot_umap(...)`, `obj.plot_dotplot(...)`, `obj.plot_sc_violin(...)`, `obj.plot_spatial(...)`, `obj.plot_cell_type_percentage(...)`, `obj.plot_clustree_overlay(...)`), and the plot functions that draw an object directly as methods (`obj.plot_qc_overview()`, `obj.plot_embedding(...)`, `obj.plot_feature(...)`, `obj.plot_annotated_heatmap(...)`, `obj.plot_expression_violin(...)`). `plot_mfuzz_fpc` and `plot_monocle2_gene_trends` take expression tables and stay functions.
+`prepare_ligand_target_visualization` is not in the table: it returns targets x ligands, while `plot_nichenet_ligand_target_heatmap` draws ligands x targets (as `run_nichenet` stores it, so `run_nichenet(...).plot_nichenet_ligand_target_heatmap()` draws it). `sctidy_object` has the object-level functions as methods returning the same plot data (`obj.prepare_umap(...).plot_umap()`, `obj.summarize_composition(...).plot_composition()`, `obj.run_nichenet(...)`, `obj.calculate_gene_score_correlation(...)`), the prepare-and-draw pairs as one-step methods that return the figure (`obj.plot_umap(...)`, `obj.plot_dotplot(...)`, `obj.plot_sc_violin(...)`, `obj.plot_spatial(...)`, `obj.plot_cell_type_percentage(...)`, `obj.plot_clustree(...)`, `obj.plot_clustree_overlay(...)`), and the plot functions that draw an object directly as methods (`obj.plot_qc_overview()`, `obj.plot_embedding(...)`, `obj.plot_feature(...)`, `obj.plot_annotated_heatmap(...)`, `obj.plot_expression_violin(...)`). `plot_mfuzz_fpc` and `plot_monocle2_gene_trends` take expression tables and stay functions.
 
 #### `sctidy_plot_dict`
 
@@ -10613,7 +10666,7 @@ transitions = summarize_cluster_transitions(adata, prefix='seurat_leiden_igraph_
 
 ### `sctidy.clustering.clustree_plotting`
 
-Clustering-resolution overlay on an existing single-library embedding, with plot data following the R wrapper `plot_clustree_overlay.R`, which calls `clustree::clustree_overlay` (clustree 0.5.1).
+Clustering-resolution overlay on an existing single-library embedding, with plot data following the R wrapper `plot_clustree_overlay.R`, which calls `clustree::clustree_overlay` (clustree 0.5.1). `prepare_clustree`/`plot_clustree` draw the clustree tree itself (`clustree::clustree`, clustree 0.5.1), with nodes, edges and layout equal to R's.
 
 #### `prepare_clustree_overlay`
 
@@ -10630,7 +10683,7 @@ Builds the clustree node and edge tables: one node per cluster and resolution (m
 | `reduction` | `'umap'` | Embedding name (`'umap'` reads `obsm['X_umap']`). |
 | `components` | `(0, 1)` | Two zero-based embedding components used as x and y. |
 | `library_column` | `None` | Optional `obs` column checked to contain exactly one non-missing library; `None` means the caller asserts a single library. |
-| `resolutions` | `None` | Resolutions to draw: one number or a sequence of unique numbers, each matching a `<prefix><r>` column (`0.8` selects `<prefix>0_8`); an unknown value raises and lists the available ones. `None` uses every matching column (at least two). |
+| `resolutions` | `None` | Resolutions to draw: one number or a sequence of unique numbers, each matching a `<prefix><r>` column (`0.8` selects `<prefix>0_8`); an unknown value raises and lists the available ones. `None` uses every matching column (at least two). Each resolution keeps the colour it has among all matching columns, so a selection does not recolour it. |
 
 **Returns:** `dict` with `'cells'`, `'nodes'`, `'edges'`, `'resolutions'`, `'reduction'`, `'components'` and `'library_column'`. For a user call it is a `sctidy_plot_dict` or `sctidy_plot_table` (see `sctidy.core.plot_data`) with its plot functions as methods.
 
@@ -10671,6 +10724,61 @@ Draws grey background cells, then per resolution (highest first) the nodes (fill
 from sctidy.clustering.clustree_plotting import prepare_clustree_overlay, plot_clustree_overlay
 prepared = prepare_clustree_overlay(adata, prefix='seurat_leiden_igraph_res_')
 fig = plot_clustree_overlay(prepared, prop_filter=0.1)
+```
+
+#### `prepare_clustree`
+
+```python
+prepare_clustree(data, *, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0)
+```
+
+Port of `clustree::clustree` (clustree 0.5.1, layout `'tree'`, `use_core_edges=True`). Nodes are the clusters of each resolution (`n` cells), in ascending resolution and R `sort(unique())` cluster order. Edges join adjacent resolutions and are kept when the overlap `n > count_filter` and `incoming_proportion = n / destination size > prop_filter`; the kept edge with the largest incoming proportion into a node is its core edge (ties are all core). The layout is igraph Reingold-Tilford (`layout_as_tree`) of the core edges, with ggraph's shift of each connected component by its index; the lowest resolution is on top. Columns, resolution tokens and `resolutions` follow `prepare_clustree_overlay`; no embedding is used. Read-only.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | In-memory AnnData or `sctidy_object`. |
+| `prefix` | `'seurat_leiden_igraph_res_'` | Prefix of clustering columns `<prefix><r>` with a scTidy resolution token (default matches `find_clusters(route='seurat')` under the `'sctidy'` workflow; `'seurat_louvain_res_'` for Louvain or imported Seurat clusters, `'scanpy_leiden_res_'` for the Scanpy route). |
+| `resolutions` | `None` | Resolutions to draw: one number or a sequence of unique numbers, each matching a `<prefix><r>` column (`0.8` selects `<prefix>0_8`); an unknown value raises and lists the available ones. `None` uses every matching column (at least two). Each resolution keeps the colour it has among all matching columns, so a selection does not recolour it. |
+| `prop_filter` | `0.1` | Value in [0, 1]; edges are kept only when `incoming_proportion` is strictly greater (as clustree). It changes the core edges and so the layout. |
+| `count_filter` | `0` | Nonnegative number; edges are kept only when the overlap `n` is strictly greater. |
+
+**Returns:** `dict` with `'nodes'`, `'edges'`, `'resolutions'` and `'prefix'`. For a user call it is a `sctidy_plot_dict` (see `sctidy.core.plot_data`) with `plot_clustree` as a method.
+
+**Example:**
+
+```python
+from sctidy.clustering.clustree_plotting import prepare_clustree
+prepared = prepare_clustree(adata, prefix='seurat_louvain_res_')
+```
+
+#### `plot_clustree`
+
+```python
+plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11)
+```
+
+Draws the `clustree::clustree` default plot: edges (colour = overlap `n` on viridis, alpha = incoming proportion in [0, 1], arrows capped before the nodes as ggraph `end_cap`), nodes (fill = resolution with the ggplot2 hue palette, size = cell count, at ggplot2 point diameters) and the cluster label in each node, on ggraph's `theme_graph`. Node colour by metadata (`node_colour`/`node_label` aggregates) and the `'sugiyama'` layout are not ported.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `prepared` | — | Dict returned by `prepare_clustree`. |
+| `node_size_range` | `(4, 15)` | Positive increasing `(min, max)` node size range. |
+| `node_text_size` | `3` | Positive size of the cluster label in each node (ggplot2 mm units). |
+| `edge_width` | `1.5` | Positive edge line width. |
+| `edge_arrow` | `True` | Bool; draw arrowheads on the edges. |
+| `edge_arrow_ends` | `'last'` | `'last'`, `'first'` or `'both'`: which end of an edge gets the arrowhead. |
+| `highlight_core` | `False` | Bool; draw core edges twice as wide. |
+| `show_axis` | `False` | Bool; show the resolutions on the y axis, titled with the prefix. |
+| `title` | `None` | Optional plot title. |
+| `base_size` | `11` | Positive base font size of `theme_graph`. |
+
+**Returns:** plotnine `ggplot`.
+
+**Example:**
+
+```python
+from sctidy.clustering.clustree_plotting import prepare_clustree, plot_clustree
+fig = plot_clustree(prepare_clustree(adata, prefix='seurat_louvain_res_'))
 ```
 
 ### `sctidy.annotation.annotated_heatmap`

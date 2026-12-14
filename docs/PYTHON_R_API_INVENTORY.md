@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **227** modules and **739** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **227** modules and **741** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -724,6 +724,8 @@ Source: [clustering/clustree_plotting.py](../sctidy/clustering/clustree_plotting
 ```python
 prepare_clustree_overlay(data, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None)
 plot_clustree_overlay(prepared, *, point_alpha=0.5, point_size=1, prop_filter=0.05, label_nodes=True, label_size=3, node_size_range=(3, 9), edge_width=0.5, title='Clustering resolution overlay', base_size=12, stretch=True)
+prepare_clustree(data, *, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0)
+plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11)
 ```
 
 ### `clustering/graph_clusters.py`
@@ -1296,11 +1298,13 @@ Class (not a top-level function): `sctidy_object`
     "summarize_state_expression": "self, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000",
     "summarize_cluster_transitions": "self, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None, leave_one_out=False",
     "plot_clustree_overlay": "self, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None, **plot_options",
+    "plot_clustree": "self, *, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11",
     "prepare_umap": "self, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None",
     "prepare_dotplot": "self, *, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None",
     "prepare_sc_violin": "self, *, source, features, groupby, group_order=None, facet_column=None",
     "prepare_spatial": "self, *, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None",
     "prepare_clustree_overlay": "self, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None",
+    "prepare_clustree": "self, *, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0",
     "prepare_cell_type_percentage": "self, groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None",
     "plot_umap": "self, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None",
     "plot_dotplot": "self, *, source, cell_type_column, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF')",

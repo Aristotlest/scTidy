@@ -36,6 +36,7 @@ _PLOTS = {
     'prepare_bulk_violin': ('plotting.expression_violin.plot_bulk_violin',),
     'prepare_spatial': ('spatial.spatial_plots.plot_spatial',),
     'prepare_clustree_overlay': ('clustering.clustree_plotting.plot_clustree_overlay',),
+    'prepare_clustree': ('clustering.clustree_plotting.plot_clustree',),
     'prepare_cell_type_percentage': ('stats.composition_plotting.plot_cell_type_percentage',),
     'prepare_qc_plots': ('qc.plotting.plot_qc_metrics', 'qc.plotting.plot_qc_scatter'),
     'prepare_preranked_gsea_curve': ('stats.gsea_plotting.plot_preranked_gsea_gene',),

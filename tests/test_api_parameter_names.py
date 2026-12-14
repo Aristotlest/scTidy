@@ -255,7 +255,7 @@ METHOD_SIGNATURE_EXCEPTIONS = {
     ('sctidy_object', 'methods_text'): 'describes the object; session=True is function-only',
     **{('sctidy_object', name): 'prepare + plot: the prepare parameters and the plot options'
        for name in ('plot_umap', 'plot_dotplot', 'plot_sc_violin', 'plot_spatial',
-                    'plot_cell_type_percentage')},
+                    'plot_cell_type_percentage', 'plot_clustree')},
 }
 
 

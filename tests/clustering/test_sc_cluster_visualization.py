@@ -153,8 +153,30 @@ class OverlayTests(unittest.TestCase):
         expected = prepare_clustree_overlay(only, prefix='r')
         for chosen in ([0.3, 0.1], (0.1, 0.3), np.array([0.1, 0.3])):
             got = prepare_clustree_overlay(a, prefix='r', resolutions=chosen)
-            for key in ('cells', 'nodes', 'edges', 'resolutions'):
+            for key in ('cells', 'nodes', 'edges'):
                 pd.testing.assert_frame_equal(got[key], expected[key], check_exact=True)
+            pd.testing.assert_frame_equal(got['resolutions'].drop(columns='color'),
+                                          expected['resolutions'].drop(columns='color'))
+        # Colours are fixed per resolution: the Dark 3 slots among all three columns, not the
+        # two-colour palette the object holding only those columns gets.
+        from matplotlib.colors import to_hex
+        from sctidy.plotting._rplot_scales import r_hcl_colors
+        full = prepare_clustree_overlay(a, prefix='r')['resolutions'].set_index('label').color
+        self.assertEqual(full.tolist(), list(r_hcl_colors(3, 'Dark 3')))
+        self.assertEqual(got['resolutions'].color.tolist(), full[['0.1', '0.3']].tolist())
+        self.assertEqual(expected['resolutions'].color.tolist(), list(r_hcl_colors(2, 'Dark 3')))
+        self.assertNotEqual(expected['resolutions'].color.tolist(), got['resolutions'].color.tolist())
+        fig = plot_clustree_overlay(got, label_nodes=False).draw()
+        fig.canvas.draw()
+        from matplotlib.collections import LineCollection, PathCollection
+        drawn = fig.axes[0].collections
+        edge_rgb = {to_hex(c, keep_alpha=False) for coll in drawn if isinstance(coll, LineCollection)
+                    for c in coll.get_edgecolor()}
+        node_rgb = {to_hex(c, keep_alpha=False) for coll in drawn[1:] if isinstance(coll, PathCollection)
+                    for c in coll.get_facecolor() if c[3] > 0}   # open arrowheads: no fill
+        self.assertEqual(edge_rgb, {full['0.1'].lower()})       # edges take the source resolution
+        self.assertEqual(node_rgb, {full['0.1'].lower(), full['0.3'].lower()})
+        plt.close(fig)
         self.assertEqual(list(zip(got['edges'].source_node, got['edges'].target_node)),
                          [('r0.1CA', 'r0.3Cp'), ('r0.1CB', 'r0.3Cp'), ('r0.1CA', 'r0.3Cq'),
                           ('r0.1CB', 'r0.3Cq'), ('r0.1CC', 'r0.3Cq')])

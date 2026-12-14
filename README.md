@@ -381,7 +381,7 @@ The plotting functions are imported from their modules:
 | Violin plots | `plot_expression_violin`, `plot_sc_violin`, `plot_bulk_violin` | `sctidy.plotting.expression_violin` |
 | Annotated expression heatmap | `plot_annotated_heatmap` | `sctidy.annotation.annotated_heatmap` |
 | Cell-type percentages per sample | `prepare_cell_type_percentage` → `plot_cell_type_percentage` | `sctidy.stats.composition_plotting` |
-| Clustering across resolutions (clustree) | `plot_clustree_overlay` | `sctidy.clustering.clustree_plotting` |
+| Clustering across resolutions (clustree) | `plot_clustree`, `plot_clustree_overlay` | `sctidy.clustering.clustree_plotting` |
 | Spatial spots and features | `prepare_spatial` → `plot_spatial` | `sctidy.spatial.spatial_plots` |
 | Monocle 2 / 3 trajectories | `plot_monocle_trajectory`, `plot_monocle2_trajectory`, `plot_monocle3_trajectory` | `sctidy.trajectory.monocle_trajectory_plotting` |
 | Monocle 3 principal graph | `plot_monocle3_graph` | `sctidy.trajectory.monocle3_trajectory` |

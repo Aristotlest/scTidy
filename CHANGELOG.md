@@ -43,6 +43,14 @@ FutureWarning.
   take `resolutions`, one or several resolutions to draw (`resolutions=[0.4, 0.8]`) instead of
   every `<prefix><r>` column; edges join each drawn resolution to the next drawn one, and one
   resolution draws its cluster nodes without edges. The default draws all of them, as before.
+  A resolution keeps its colour in every selection (the palette is spread over all matching
+  columns), so figures of different selections can be compared side by side; the same holds for
+  `plot_clustree`.
+- `plot_clustree` draws the clustree tree, as `clustree::clustree(obj, prefix = 'RNA_snn_res.')`
+  in R: one row of nodes per resolution (size = cells), edges coloured by the number of shared
+  cells with alpha = incoming proportion, on the same tree layout as R. Use
+  `obj.plot_clustree(prefix='seurat_louvain_res_')`, or `prepare_clustree` then `plot_clustree`;
+  `resolutions`, `prop_filter` (0.1) and `count_filter` (0) select columns and edges as in R.
 
 ### Changed
 
