@@ -903,6 +903,11 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
 - Assumption: LogNormalize does not change when a cell's counts are multiplied by a constant, so the smallest count of each cell being 1 cannot be tested from the values; it holds for cells with a few hundred UMIs or more. Stated in the warning and the import record.
 - Not reconstructed (raise as before, naming why): SCTransform corrected counts and Pearson residuals (depth replaced, rounded and clipped), scaled or centred values, batch-corrected values, other pseudocounts that do not reduce to the form above, non-integer ambient-corrected counts. h5ad, 10x and delimited inputs are unchanged (the user limited the scope to R objects with LogNormalize, log2 and log10).
 
+### `prepare_clustree_overlay(resolutions=)` (2026-12-14, user request)
+
+- Rule: `prepare_clustree_overlay`, `sctidy_object.prepare_clustree_overlay` and `sctidy_object.plot_clustree_overlay` take `resolutions=None`, one number or a sequence of unique numbers. Only the `<prefix><r>` columns whose resolution token parses to one of them are used; edges then join each kept resolution to the next kept one, which is what `clustree::clustree_overlay` draws when given only those columns. One resolution is allowed and gives nodes without edges. A value with no column raises and lists the available resolutions. `None` keeps every matching column and the former rule of at least two, so existing figures do not change.
+- The selection is a data choice, so it belongs to the prepare step (prefix, reduction and library are chosen there too); `plot_clustree_overlay(prepared, ...)` is unchanged. Name: `resolutions`, as in `find_clusters(resolutions=)`.
+
 ### `remove_ambient_rna` on a `sctidy_dict` (2026-12-08, user request)
 
 - Rule: `remove_ambient_rna(data, raw, ...)` (new module `sctidy.workflows.ambient_workflow`, top-level `st.remove_ambient_rna`) replaces the helper defined in README quick start 3. It accepts one object or a `{sample_id: object}` mapping and processes every sample separately (one profile and one `rho` per sample), returning a `sctidy_dict` in input order. It only composes `estimate_ambient_profile`, `auto_estimate_ambient_contamination`, `correct_ambient_counts` and the quick clustering of the README (Seurat LogNormalize, 2000 Seurat HVGs, `max_value=10` scaling, 30 PCs, SNN, Louvain 0.5); the clean-room module is unchanged.
@@ -2086,7 +2091,7 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sc_clustree_plotting.prepare_clustree_overlay` | `data` [K], `*`, `prefix` [K], `reduction` [K], `components` [K], `library_column` [U] |
+| `sc_clustree_plotting.prepare_clustree_overlay` | `data` [K], `*`, `prefix` [K], `reduction` [K], `components` [K], `library_column` [U], `resolutions` [K] |
 | `sc_clustree_plotting.plot_clustree_overlay` | `prepared` [K], `*`, `point_alpha` [K], `point_size` [K], `prop_filter` [K], `label_nodes` [K], `label_size` [K], `node_size_range` [K], `edge_width` [K], `title` [K], `base_size` [K], `stretch` [K] |
 
 ### `stats/composition_plotting.py`

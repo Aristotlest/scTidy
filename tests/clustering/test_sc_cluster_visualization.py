@@ -139,6 +139,52 @@ class OverlayTests(unittest.TestCase):
         p=plot_clustree_overlay(prepare_clustree_overlay(b,prefix=prefix),prop_filter=.1)
         self.assertEqual(len(p.layers),len(sctidy_object(b).plot_clustree_overlay(prefix=prefix,prop_filter=.1).layers))
 
+    def test_overlay_resolutions_select_columns(self):
+        from sctidy.clustering.clustree_plotting import plot_clustree_overlay, prepare_clustree_overlay
+        from sctidy.core.tidy_object import sctidy_object
+        a = fixture()
+        a.obs['r0_1'] = ['B', 'A', 'A', 'C', 'B', 'C']
+        a.obs['r0_2'] = ['z', 'y', 'z', 'x', 'y', 'x']
+        a.obs['r0_3'] = ['p', 'q', 'p', 'q', 'q', 'q']
+        old = a.copy()
+        # Oracle: the selection equals the overlay of an object holding only those columns.
+        only = a.copy()
+        del only.obs['r0_2']
+        expected = prepare_clustree_overlay(only, prefix='r')
+        for chosen in ([0.3, 0.1], (0.1, 0.3), np.array([0.1, 0.3])):
+            got = prepare_clustree_overlay(a, prefix='r', resolutions=chosen)
+            for key in ('cells', 'nodes', 'edges', 'resolutions'):
+                pd.testing.assert_frame_equal(got[key], expected[key], check_exact=True)
+        self.assertEqual(list(zip(got['edges'].source_node, got['edges'].target_node)),
+                         [('r0.1CA', 'r0.3Cp'), ('r0.1CB', 'r0.3Cp'), ('r0.1CA', 'r0.3Cq'),
+                          ('r0.1CB', 'r0.3Cq'), ('r0.1CC', 'r0.3Cq')])
+        unchanged(self, a, old)
+        # One resolution: its nodes, no edges; it still draws.
+        one = prepare_clustree_overlay(a, prefix='r', resolutions=0.2)
+        self.assertEqual(one['resolutions'].label.tolist(), ['0.2'])
+        self.assertEqual(one['nodes'].node.tolist(), ['r0.2Cx', 'r0.2Cy', 'r0.2Cz'])
+        self.assertEqual(len(one['edges']), 0)
+        fig = plot_clustree_overlay(one).draw(); fig.canvas.draw(); plt.close(fig)
+        # The default keeps every column; the object methods pass the selection through.
+        self.assertEqual(prepare_clustree_overlay(a, prefix='r')['resolutions'].label.tolist(),
+                         ['0.1', '0.2', '0.3'])
+        w = sctidy_object(a)
+        pd.testing.assert_frame_equal(
+            w.prepare_clustree_overlay(prefix='r', resolutions=[0.1, 0.3])['edges'], expected['edges'])
+        p = w.plot_clustree_overlay(prefix='r', resolutions=[0.2], label_nodes=False)
+        # Background cells, then one node layer and one edge layer per drawn resolution.
+        self.assertEqual(len(p.layers), 3)
+        self.assertEqual(len(w.plot_clustree_overlay(prefix='r', label_nodes=False).layers), 7)
+        fig = p.draw(); fig.canvas.draw(); plt.close(fig)
+        for bad, error, text in ((0.5, ValueError, 'available: 0.1, 0.2, 0.3'),
+                                 ([], ValueError, 'at least one'),
+                                 ([0.1, 0.1], ValueError, 'unique'),
+                                 ('0.1', TypeError, 'sequence of numbers'),
+                                 ([True], TypeError, 'contain numbers'),
+                                 ([np.nan], ValueError, 'finite')):
+            with self.subTest(bad=bad), self.assertRaisesRegex(error, text):
+                prepare_clustree_overlay(a, prefix='r', resolutions=bad)
+
     def test_explicit_axes_selected_dimensions_and_label_keys(self):
         from sctidy.clustering.cluster_plots import summarize_cluster_transitions as s
         a=fixture()

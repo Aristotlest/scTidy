@@ -2103,7 +2103,7 @@ fig = obj.prepare_spatial(cell_type_column='seurat_louvain_res_0_5').plot_spatia
 ##### `sctidy_object.prepare_clustree_overlay`
 
 ```python
-sctidy_object.prepare_clustree_overlay(*, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None)
+sctidy_object.prepare_clustree_overlay(*, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None)
 ```
 
 Clustree overlay data for this object, drawn with `.plot_clustree_overlay()`.
@@ -10618,10 +10618,10 @@ Clustering-resolution overlay on an existing single-library embedding, with plot
 #### `prepare_clustree_overlay`
 
 ```python
-prepare_clustree_overlay(data, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None)
+prepare_clustree_overlay(data, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None)
 ```
 
-Builds the clustree node and edge tables: one node per cluster and resolution (mean embedding position and cell count), and edges between adjacent resolutions with overlap > 0 and `incoming_proportion = overlap / destination size`. Resolutions ascend numerically; clusters follow R `sort(unique())`. Missing assignments are rejected. Read-only.
+Builds the clustree node and edge tables: one node per cluster and resolution (mean embedding position and cell count), and edges between adjacent resolutions with overlap > 0 and `incoming_proportion = overlap / destination size`. Resolutions ascend numerically; clusters follow R `sort(unique())`. `resolutions` keeps only the named resolutions, and edges then join each kept resolution to the next kept one (clustree run on those columns); one resolution gives nodes without edges. Missing assignments are rejected. Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -10630,6 +10630,7 @@ Builds the clustree node and edge tables: one node per cluster and resolution (m
 | `reduction` | `'umap'` | Embedding name (`'umap'` reads `obsm['X_umap']`). |
 | `components` | `(0, 1)` | Two zero-based embedding components used as x and y. |
 | `library_column` | `None` | Optional `obs` column checked to contain exactly one non-missing library; `None` means the caller asserts a single library. |
+| `resolutions` | `None` | Resolutions to draw: one number or a sequence of unique numbers, each matching a `<prefix><r>` column (`0.8` selects `<prefix>0_8`); an unknown value raises and lists the available ones. `None` uses every matching column (at least two). |
 
 **Returns:** `dict` with `'cells'`, `'nodes'`, `'edges'`, `'resolutions'`, `'reduction'`, `'components'` and `'library_column'`. For a user call it is a `sctidy_plot_dict` or `sctidy_plot_table` (see `sctidy.core.plot_data`) with its plot functions as methods.
 

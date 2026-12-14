@@ -104,11 +104,35 @@ def _cluster_matrix(obs, columns):
         yield codes, labels
 
 
+def _wanted_resolutions(value):
+    """None, or the requested resolutions as a list of unique finite nonnegative floats."""
+    if value is None:
+        return None
+    values = [value] if np.ndim(value) == 0 and not isinstance(value, (str, bytes)) else value
+    if isinstance(values, (str, bytes, dict)) or not hasattr(values, '__iter__'):
+        raise TypeError('resolutions must be None, a number or a sequence of numbers')
+    values = list(values)
+    if not values:
+        raise ValueError('resolutions must name at least one resolution')
+    out = []
+    for v in values:
+        if (isinstance(v, (bool, np.bool_, str, bytes))
+                or not isinstance(v, (int, float, np.integer, np.floating))):
+            raise TypeError('resolutions must contain numbers')
+        v = float(v)
+        if not np.isfinite(v) or v < 0:
+            raise ValueError('resolutions must be finite and nonnegative')
+        out.append(v)
+    if len(set(out)) != len(out):
+        raise ValueError('resolutions must be unique')
+    return out
+
+
 @plot_data
 @sctidy_io
 @single_threaded
 def prepare_clustree_overlay(data, *, prefix='seurat_leiden_igraph_res_', reduction='umap',
-                             components=(0, 1), library_column=None):
+                             components=(0, 1), library_column=None, resolutions=None):
     """Return cells/nodes/edges/resolutions without modifying the input.
 
     Mirrors clustree's ``get_tree_nodes`` / ``get_tree_edges``: resolutions
@@ -128,7 +152,10 @@ def prepare_clustree_overlay(data, *, prefix='seurat_leiden_igraph_res_', reduct
     suffixes are ignored. The default prefix matches ``find_clusters(route='seurat')``
     under the ``'sctidy'`` workflow (Leiden, ``leiden_method='igraph'``); pass
     ``'seurat_louvain_res_'`` for Louvain or imported Seurat clusters and
-    ``'scanpy_leiden_res_'`` for the scanpy route.
+    ``'scanpy_leiden_res_'`` for the scanpy route. ``resolutions`` keeps only
+    the named resolutions; edges then join each kept resolution to the next
+    kept one, as clustree run on those columns. One resolution gives nodes
+    without edges.
 
     Parameters
     ----------
@@ -146,6 +173,10 @@ def prepare_clustree_overlay(data, *, prefix='seurat_leiden_igraph_res_', reduct
     library_column : default None
         Optional ``obs`` column checked to contain exactly one non-missing library; ``None`` means
         the caller asserts a single library.
+    resolutions : default None
+        Resolutions to draw: one number or a sequence of unique numbers, each matching a
+        ``<prefix><r>`` column (``0.8`` selects ``<prefix>0_8``); an unknown value raises and lists
+        the available ones. ``None`` uses every matching column (at least two).
 
     Returns
     -------
@@ -168,13 +199,23 @@ def prepare_clustree_overlay(data, *, prefix='seurat_leiden_igraph_res_', reduct
         if lib.isna().any() or lib.nunique() != 1:
             raise ValueError('overlay requires one nonmissing library')
     xy = _coordinates(a, reduction, components)
+    wanted = _wanted_resolutions(resolutions)
     columns = [c for c in a.obs if isinstance(c, str) and c.startswith(prefix)
                and parse_resolution(c[len(prefix):]) is not None]
     resolutions = np.array([parse_resolution(c[len(prefix):]) for c in columns])
-    if len(columns) < 2:
+    if wanted is None and len(columns) < 2:
         raise ValueError('require at least two cluster columns matching prefix and numeric suffix')
     if not np.isfinite(resolutions).all() or len(set(resolutions)) != len(columns):
         raise ValueError('matching cluster column suffixes must be unique numeric resolutions')
+    if wanted is not None:
+        # Exact match after the shared token parsing: 0.8 selects '<prefix>0_8'.
+        absent = [w for w in wanted if w not in set(resolutions)]
+        if absent:
+            available = ', '.join(_r_num(r) for r in sorted(resolutions)) or 'none'
+            raise ValueError(f'no cluster column {prefix}<r> for resolutions '
+                             f'{", ".join(_r_num(w) for w in absent)} (available: {available})')
+        keep = [i for i, r in enumerate(resolutions) if r in set(wanted)]
+        columns, resolutions = [columns[i] for i in keep], resolutions[keep]
     missing = [c for c in columns if a.obs[c].isna().any()]
     if missing:
         raise ValueError('missing cluster assignments in: ' + ', '.join(missing))

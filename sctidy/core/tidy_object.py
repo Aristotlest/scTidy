@@ -1582,7 +1582,8 @@ class sctidy_object:
 
     @single_threaded
     def plot_clustree_overlay(self, *, prefix='seurat_leiden_igraph_res_', reduction='umap',
-                                  components=(0, 1), library_column=None, **plot_options):
+                                  components=(0, 1), library_column=None, resolutions=None,
+                                  **plot_options):
         """prepare_clustree_overlay then plot_clustree_overlay; returns the plot.
 
         Parameters
@@ -1599,6 +1600,10 @@ class sctidy_object:
         library_column : default None
             Optional ``obs`` column checked to contain exactly one non-missing library; ``None``
             means the caller asserts a single library.
+        resolutions : default None
+            Resolutions to draw: one number or a sequence of unique numbers, each matching a
+            ``<prefix><r>`` column (``0.8`` selects ``<prefix>0_8``); an unknown value raises and
+            lists the available ones. ``None`` uses every matching column (at least two).
         **plot_options
             Forwarded to ``plot_clustree_overlay``.
 
@@ -1612,7 +1617,8 @@ class sctidy_object:
         """
         from sctidy.clustering.clustree_plotting import plot_clustree_overlay, prepare_clustree_overlay
         prepared = prepare_clustree_overlay(self, prefix=prefix, reduction=reduction,
-                                            components=components, library_column=library_column)
+                                            components=components, library_column=library_column,
+                                            resolutions=resolutions)
         return plot_clustree_overlay(prepared, **plot_options)
 
     @single_threaded
@@ -1827,7 +1833,7 @@ class sctidy_object:
 
     @single_threaded
     def prepare_clustree_overlay(self, *, prefix='seurat_leiden_igraph_res_', reduction='umap',
-                                 components=(0, 1), library_column=None):
+                                 components=(0, 1), library_column=None, resolutions=None):
         """Clustree overlay data for this object; draw it with ``.plot_clustree_overlay()``.
 
         Parameters
@@ -1844,6 +1850,10 @@ class sctidy_object:
         library_column : default None
             Optional ``obs`` column checked to contain exactly one non-missing library; ``None``
             means the caller asserts a single library.
+        resolutions : default None
+            Resolutions to draw: one number or a sequence of unique numbers, each matching a
+            ``<prefix><r>`` column (``0.8`` selects ``<prefix>0_8``); an unknown value raises and
+            lists the available ones. ``None`` uses every matching column (at least two).
 
         Returns
         -------
@@ -1857,7 +1867,7 @@ class sctidy_object:
         from sctidy.clustering.clustree_plotting import prepare_clustree_overlay
         return make_plot_data(prepare_clustree_overlay(
             self, prefix=prefix, reduction=reduction, components=components,
-            library_column=library_column), 'prepare_clustree_overlay')
+            library_column=library_column, resolutions=resolutions), 'prepare_clustree_overlay')
 
     @single_threaded
     def prepare_cell_type_percentage(self, groupby='sample_id', cell_type_column='celltype',

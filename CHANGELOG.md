@@ -39,6 +39,10 @@ FutureWarning.
   `obs['nCount_<assay>']` are rebuilt from them, and a warning and
   `uns['sctidy']['import']['counts_reconstructed']` record it. Objects with raw counts are read as
   before; other non-integer counts still raise, now with the reason.
+- `prepare_clustree_overlay`, `obj.prepare_clustree_overlay` and `obj.plot_clustree_overlay`
+  take `resolutions`, one or several resolutions to draw (`resolutions=[0.4, 0.8]`) instead of
+  every `<prefix><r>` column; edges join each drawn resolution to the next drawn one, and one
+  resolution draws its cluster nodes without edges. The default draws all of them, as before.
 
 ### Changed
 
