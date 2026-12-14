@@ -76,6 +76,20 @@ def test_count_labels_one_multiline_block_per_panel():
     assert counts.label.tolist()==['2: 50.00% 0.00k\n10: 50.00% 0.00k']*2
 
 
+def test_count_size_sets_the_count_text_size():
+    # count_size is in ggplot2 mm (geom_text size); the default 3.2 keeps the former size.
+    from sctidy.plotting.embedding_plotting import _PT
+    n=prepare(data(),cell_type_column='celltype')
+    default=plot(n,label_repel=False)
+    larger=plot(n,label_repel=False,count_size=6)
+    assert default.layers[1].geom.aes_params['size']==pytest.approx(3.2*_PT)
+    assert larger.layers[1].geom.aes_params['size']==pytest.approx(6*_PT)
+    larger.draw()
+    for bad in (0,-1,float('nan'),True,'6'):
+        with pytest.raises(ValueError,match='count_size'):
+            plot(n,count_size=bad)
+
+
 def test_continuous_legend_squish_does_not_change_values():
     n=prepare(data(),features='gene',source='X',split_by='patient')
     p=plot(n,expression_range=(1,3),expression_colors=['black','yellow'])

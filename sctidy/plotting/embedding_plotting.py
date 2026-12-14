@@ -218,7 +218,7 @@ def _embedding_xy(adata, reduction):
 @single_threaded
 def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
         color_values=None, expression_range=None, expression_colors=None,
-        label_repel=True, show_counts=True, count_position=25,
+        label_repel=True, show_counts=True, count_position=25, count_size=3.2,
         axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None):
     """Plot prepared coordinates with R plot_umap's layers and scales.
 
@@ -255,6 +255,9 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
         Bool; draw one multi-line count/percent block per panel (categorical).
     count_position : default 25
         Offset subtracted from the maximum x coordinate to place the count block.
+    count_size : default 3.2
+        Positive text size of the count/percent block (ggplot2 mm units, as ``geom_text(size=)``;
+        3.2 is about 9 pt).
     axis_labels : default True
         Bool; show axis titles from ``dim_names``.
     facet_n_columns : default None
@@ -281,7 +284,7 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
         from plotnine import ggtitle
         panels=[plot_umap(panel,point_size=point_size,point_alpha=point_alpha,
             color_values=color_values,expression_range=expression_range,expression_colors=expression_colors,
-            label_repel=label_repel,show_counts=show_counts,count_position=count_position,
+            label_repel=label_repel,show_counts=show_counts,count_position=count_position,count_size=count_size,
             axis_labels=axis_labels,facet_n_columns=facet_n_columns,legend_position=legend_position)
             +ggtitle(name) for name,panel in prepared['feature_panels'].items()]
         from plotnine.composition import Beside, Stack
@@ -291,6 +294,7 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
         if not isinstance(value,(bool,np.bool_)):raise ValueError('display flags must be boolean')
     size=_real(point_size,'point_size');alpha=_real(point_alpha,'point_alpha')
     count_position=_real(count_position,'count_position')
+    count_size=_real(count_size,'count_size',positive=True)
     if size<0 or not 0<alpha<=1:raise ValueError('invalid point size/alpha')
     if legend_position not in ('top','bottom','left','right','none'):raise ValueError('invalid legend_position')
     if facet_n_columns is not None:
@@ -372,7 +376,7 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
             blocks['_x']=float(drawn[xcol].max())-count_position
             blocks['_y']=float(drawn[ycol].max())
             p=p+geom_text(blocks,aes('_x','_y',label='label'),inherit_aes=False,ha='left',va='top',
-                          size=3.2*_PT,lineheight=1.25,color='#333333')
+                          size=count_size*_PT,lineheight=1.25,color='#333333')
         p=p+guides(color=guide_legend(override_aes={'size':4,'alpha':1}))
     if prepared['split_by'] is not None:
         p=p+facet_wrap('~Split',ncol=facet_n_columns or min(4,frame.Split.nunique()))

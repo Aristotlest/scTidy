@@ -24,6 +24,9 @@ FutureWarning.
   [FUNCTIONS.md](docs/FUNCTIONS.md#sctidycorepublic_functions).
 - `read_sc_object` caches `.RData` and `.rda` reads as it caches `.rds` reads; for these files
   `object_name` is part of the cache key.
+- `plot_umap(count_size=3.2)` and `obj.plot_umap(count_size=...)` set the text size of the
+  count/percent block at the top left (ggplot2 mm units, as `geom_text(size=)`). The default is
+  the former size, so existing figures do not change.
 
 ### Changed
 
@@ -31,6 +34,11 @@ FutureWarning.
   next to the R file. Caches written next to the R file by earlier versions are not read.
 - `filter(function, iterable)`, the builtin's call form, raises a TypeError naming
   `builtins.filter` instead of a generic type error.
+
+### Fixed
+
+- In Jupyter, `a.peek(), b.peek()` on one line and `obj.peek()` on a `sctidy_object` showed the
+  value again under the printed tables; now only the tables show.
 
 ## 0.6.1
 

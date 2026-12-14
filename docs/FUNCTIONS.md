@@ -2139,7 +2139,7 @@ fig = obj.prepare_cell_type_percentage('sample_id', 'seurat_louvain_res_0_5').pl
 ##### `sctidy_object.plot_umap`
 
 ```python
-sctidy_object.plot_umap(*, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None)
+sctidy_object.plot_umap(*, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None)
 ```
 
 UMAP (or another two-dimensional reduction) of this object in one call: `prepare_umap` then `plot_umap`; returns the figure. The figure carries the data it was drawn from as `figure.prepared` (the `prepare_umap` result as plot data, so `figure.prepared.plot_umap(...)` redraws it).
@@ -2156,6 +2156,7 @@ Delegates to `sctidy.plotting.embedding_plotting.prepare_umap`.
 | `label_repel` | `True` | Bool; draw median group labels (categorical; skipped for `reduction='spatial'`). |
 | `show_counts` | `True` | Bool; draw one multi-line count/percent block per panel (categorical). |
 | `count_position` | `25` | Offset subtracted from the maximum x coordinate to place the count block. |
+| `count_size` | `3.2` | Positive text size of the count/percent block (ggplot2 mm units, as `geom_text(size=)`; 3.2 is about 9 pt). |
 | `axis_labels` | `True` | Bool; show axis titles from `dim_names`. |
 | `facet_n_columns` | `None` | Positive integer columns for split panels (default `min(4, n_panels)`). |
 | `legend_position` | `'top'` | `'top'`, `'bottom'`, `'left'`, `'right'` or `'none'`. |
@@ -10264,7 +10265,7 @@ prepared = prepare_umap(adata, cell_type_column='celltype', split_by='condition'
 #### `plot_umap`
 
 ```python
-plot_umap(prepared, *, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None)
+plot_umap(prepared, *, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None)
 ```
 
 Plots prepared coordinates with the R wrapper's layers and scales: ggplot hue palette or custom colours, median labels and count/percent annotations for categorical values; viridis or a custom gradient for continuous values. Warns when cells were removed as invalid.
@@ -10280,6 +10281,7 @@ Plots prepared coordinates with the R wrapper's layers and scales: ggplot hue pa
 | `label_repel` | `True` | Bool; draw median group labels (categorical; skipped for `reduction='spatial'`). |
 | `show_counts` | `True` | Bool; draw one multi-line count/percent block per panel (categorical). |
 | `count_position` | `25` | Offset subtracted from the maximum x coordinate to place the count block. |
+| `count_size` | `3.2` | Positive text size of the count/percent block (ggplot2 mm units, as `geom_text(size=)`; 3.2 is about 9 pt). |
 | `axis_labels` | `True` | Bool; show axis titles from `dim_names`. |
 | `facet_n_columns` | `None` | Positive integer columns for split panels (default `min(4, n_panels)`). |
 | `legend_position` | `'top'` | `'top'`, `'bottom'`, `'left'`, `'right'` or `'none'`. |

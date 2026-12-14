@@ -329,6 +329,14 @@ def test_one_step_umap_with_several_features_returns_the_composition(adata):
     assert type(fig) is type(expected) and len(fig) == len(expected)
 
 
+def test_one_step_umap_passes_count_size(adata):
+    fig = sctidy_object(adata).plot_umap(cell_type_column='cl', label_repel=False, count_size=5)
+    expected = plot_umap(prepare_umap(adata, cell_type_column='cl'), label_repel=False, count_size=5)
+    assert fig.layers[1].geom.aes_params['size'] == expected.layers[1].geom.aes_params['size']
+    assert fig.layers[1].geom.aes_params['size'] != plot_umap(prepare_umap(adata, cell_type_column='cl'),
+                                                         label_repel=False).layers[1].geom.aes_params['size']
+
+
 @pytest.mark.parametrize('name, kwargs', [
     ('umap', dict(features=['A', 'B'], source='layer:lognorm', plot_n_columns=1)),   # Compose
     ('sc_violin', dict(source='layer:lognorm', features=['A', 'B'], groupby='cl')),   # FacetStack

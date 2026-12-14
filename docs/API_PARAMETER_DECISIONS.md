@@ -884,6 +884,10 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
 - `subset` (same day, user approved): `sctidy.core.single_cell.subset` is renamed `subset_by_ids`. Both subsets act on single-cell objects, so `sc_subset`/`df_subset` would not describe the difference; the difference is exact IDs (`subset_by_ids`, the primitive the verbs and four analysis modules call) versus Seurat-style conditions, ID lists or masks (`sctidy.core.verbs.subset`, `obj.subset`). The old name resolves through the module `__getattr__` with a `FutureWarning` for one cycle; as it is not a module attribute, `load_all_functions` binds `subset` to the verb without a clash.
 - Not taken: a top-level `sctidy/api.py` for `from sctidy.api import *`. Every module sits in a layered subpackage (`tests/test_module_layers.py`), a star import overwrites existing names and builtins without notice, and it would load the whole package on import. The root stays the mainline (`import sctidy` loads no scientific stack).
 
+### `plot_umap(count_size=)`: size of the count block (2026-12-14, user request)
+
+- Rule: `plot_umap` and `sctidy_object.plot_umap` take `count_size=3.2`, the text size of the count/percent block at the top left (ggplot2 mm units, as `geom_text(size=)` and the `label_size` of `plot_clustree_overlay`). The default is the size used so far, so existing figures do not change; R `plot_umap.R` hard-codes `size = 5` and has no such parameter. It must be positive and finite. Name: `count_size` pairs with `count_position` and `show_counts`.
+
 ### `remove_ambient_rna` on a `sctidy_dict` (2026-12-08, user request)
 
 - Rule: `remove_ambient_rna(data, raw, ...)` (new module `sctidy.workflows.ambient_workflow`, top-level `st.remove_ambient_rna`) replaces the helper defined in README quick start 3. It accepts one object or a `{sample_id: object}` mapping and processes every sample separately (one profile and one `rho` per sample), returning a `sctidy_dict` in input order. It only composes `estimate_ambient_profile`, `auto_estimate_ambient_contamination`, `correct_ambient_counts` and the quick clustering of the README (Seurat LogNormalize, 2000 Seurat HVGs, `max_value=10` scaling, 30 PCs, SNN, Louvain 0.5); the clean-room module is unchanged.
@@ -2097,7 +2101,7 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `sc_embedding_plotting.prepare_umap` | `adata` [K], `*`, `reduction` [R], `cell_type_column` [K], `features` [U], `source` [B], `split_by` [K], `split_levels` [K], `filter_unassigned` [K], `order` [K], `facet_column` [K] |
-| `sc_embedding_plotting.plot_umap` | `prepared` [K], `*`, `point_size` [K], `point_alpha` [K], `color_values` [K], `expression_range` [K], `expression_colors` [K], `label_repel` [K], `show_counts` [K], `count_position` [K], `axis_labels` [K], `facet_n_columns` [K], `legend_position` [K], `plot_n_columns` [K] |
+| `sc_embedding_plotting.plot_umap` | `prepared` [K], `*`, `point_size` [K], `point_alpha` [K], `color_values` [K], `expression_range` [K], `expression_colors` [K], `label_repel` [K], `show_counts` [K], `count_position` [K], `count_size` [K], `axis_labels` [K], `facet_n_columns` [K], `legend_position` [K], `plot_n_columns` [K] |
 
 ### `stats/expression_comparison.py`
 

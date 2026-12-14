@@ -1901,7 +1901,7 @@ class sctidy_object:
                         split_by=None, split_levels=None, filter_unassigned=False, order=True,
                         facet_column=None, point_size=0.5, point_alpha=0.6, color_values=None,
                         expression_range=None, expression_colors=None, label_repel=True,
-                        show_counts=True, count_position=25, axis_labels=True,
+                        show_counts=True, count_position=25, count_size=3.2, axis_labels=True,
                         facet_n_columns=None, legend_position='top', plot_n_columns=None):
         """UMAP (or another two-dimensional reduction) of this object in one call: ``prepare_umap``
         then ``plot_umap``; returns the figure.
@@ -1951,6 +1951,9 @@ class sctidy_object:
             Bool; draw one multi-line count/percent block per panel (categorical).
         count_position : default 25
             Offset subtracted from the maximum x coordinate to place the count block.
+        count_size : default 3.2
+            Positive text size of the count/percent block (ggplot2 mm units, as
+            ``geom_text(size=)``; 3.2 is about 9 pt).
         axis_labels : default True
             Bool; show axis titles from ``dim_names``.
         facet_n_columns : default None
@@ -1981,7 +1984,7 @@ class sctidy_object:
                            color_values=color_values, expression_range=expression_range,
                            expression_colors=expression_colors, label_repel=label_repel,
                            show_counts=show_counts, count_position=count_position,
-                           axis_labels=axis_labels, facet_n_columns=facet_n_columns,
+                           count_size=count_size, axis_labels=axis_labels, facet_n_columns=facet_n_columns,
                            legend_position=legend_position, plot_n_columns=plot_n_columns)
         figure.prepared = _make_plot_data(prepared, 'prepare_umap')   # data behind the figure
         return figure
