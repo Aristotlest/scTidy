@@ -3475,7 +3475,7 @@ retention = obj.summarize_cell_retention(sample_column='sample')
 ##### `sctidy_object.annotate_cells_manual`
 
 ```python
-sctidy_object.annotate_cells_manual(*, groupby, mapping, column, evidence=None, unmapped='uncertain', uncertain_label='Uncertain', overwrite=True, inplace=False)
+sctidy_object.annotate_cells_manual(*, groupby, mapping, column, evidence=None, unmapped='original', uncertain_label='Uncertain', overwrite=True, inplace=False)
 ```
 
 Assigns user-declared labels to groups of an existing `obs` column and records the mapping table and evidence in `uns['sctidy']['manual_annotation'][column]`. No marker-based naming is performed; the `groupby` column is kept. Returns a new object unless `inplace=True`.
@@ -3488,7 +3488,7 @@ Delegates to `sctidy.annotation.manual_labels.annotate_cells_manual`.
 | `mapping` | — | Mapping of observed group labels to non-blank string labels; keys not present in `groupby` are rejected. |
 | `column` | — | Output `obs` column; must differ from `groupby`, `'obs_id'` and the active identity column. |
 | `evidence` | `None` | Optional evidence per group: a mapping group -> non-blank string, or a DataFrame with unique `group` and `evidence` columns. |
-| `unmapped` | `'uncertain'` | Handling of groups absent from `mapping`: `'uncertain'` (use `uncertain_label`), `'na'` (write NA), `'original'` (keep the group label) or `'error'`. |
+| `unmapped` | `'original'` | Handling of groups absent from `mapping`: `'original'` (keep the group label), `'uncertain'` (use `uncertain_label`), `'na'` (write NA) or `'error'`. |
 | `uncertain_label` | `'Uncertain'` | Non-blank label used when `unmapped='uncertain'`. |
 | `overwrite` | `True` | Python bool; required to replace an existing output column or annotation record. |
 | `inplace` | `False` | Python bool; write into the input and return it instead of a copy. |
@@ -9413,7 +9413,7 @@ adata = annotate_clusters(adata, 'seurat_louvain_res_0_5', {'0': 'T cells', '1':
 #### `annotate_cells_manual`
 
 ```python
-annotate_cells_manual(data, *, groupby, mapping, column, evidence=None, unmapped='uncertain', uncertain_label='Uncertain', overwrite=True, inplace=False)
+annotate_cells_manual(data, *, groupby, mapping, column, evidence=None, unmapped='original', uncertain_label='Uncertain', overwrite=True, inplace=False)
 ```
 
 Assigns user-declared labels to groups of an existing `obs` column and records the mapping table and evidence in `uns['sctidy']['manual_annotation'][column]`. No marker-based naming is performed; the `groupby` column is kept. Returns a new object unless `inplace=True`.
@@ -9425,7 +9425,7 @@ Assigns user-declared labels to groups of an existing `obs` column and records t
 | `mapping` | — | Mapping of observed group labels to non-blank string labels; keys not present in `groupby` are rejected. |
 | `column` | — | Output `obs` column; must differ from `groupby`, `'obs_id'` and the active identity column. |
 | `evidence` | `None` | Optional evidence per group: a mapping group -> non-blank string, or a DataFrame with unique `group` and `evidence` columns. |
-| `unmapped` | `'uncertain'` | Handling of groups absent from `mapping`: `'uncertain'` (use `uncertain_label`), `'na'` (write NA), `'original'` (keep the group label) or `'error'`. |
+| `unmapped` | `'original'` | Handling of groups absent from `mapping`: `'original'` (keep the group label), `'uncertain'` (use `uncertain_label`), `'na'` (write NA) or `'error'`. |
 | `uncertain_label` | `'Uncertain'` | Non-blank label used when `unmapped='uncertain'`. |
 | `overwrite` | `True` | Python bool; required to replace an existing output column or annotation record. |
 | `inplace` | `False` | Python bool; write into the input and return it instead of a copy. |

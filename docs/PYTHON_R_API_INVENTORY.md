@@ -654,7 +654,7 @@ Source: [annotation/manual_labels.py](../sctidy/annotation/manual_labels.py); pa
 
 ```python
 annotate_clusters(data, cluster_column, cluster_annotations, *, annotation_column='cell_type', unmatched_value='original', overwrite=True, inplace=False)
-annotate_cells_manual(data, *, groupby, mapping, column, evidence=None, unmapped='uncertain', uncertain_label='Uncertain', overwrite=True, inplace=False)
+annotate_cells_manual(data, *, groupby, mapping, column, evidence=None, unmapped='original', uncertain_label='Uncertain', overwrite=True, inplace=False)
 summarize_celltype_qc(data, *, sample_column, cell_type_column, qc_flag_column='qc_flag', qc_review_column='qc_review', qc_missing_column='qc_missing', doublet_column='scrublet_class', missing='error')
 ```
 
@@ -1355,7 +1355,7 @@ Class (not a top-level function): `sctidy_object`
     "flag_sc_qc": "self, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False",
     "filter_flagged_cells": "self, *, flag_column='qc_flag', review_column='qc_review', exclude_review=False, sample_column=None, overwrite=False, inplace=False",
     "summarize_cell_retention": "self, *, sample_column=None",
-    "annotate_cells_manual": "self, *, groupby, mapping, column, evidence=None, unmapped='uncertain', uncertain_label='Uncertain', overwrite=True, inplace=False",
+    "annotate_cells_manual": "self, *, groupby, mapping, column, evidence=None, unmapped='original', uncertain_label='Uncertain', overwrite=True, inplace=False",
     "summarize_celltype_qc": "self, *, sample_column, cell_type_column, qc_flag_column='qc_flag', qc_review_column='qc_review', qc_missing_column='qc_missing', doublet_column='scrublet_class', missing='error'",
     "check_sc_input": "self, *, source=None, sample_column=None, library_column=None, gene_symbol_column=None, species=None, cell_calling='unknown'",
     "downsample_cells": "self, *, groupby, target_cells=None, fraction=None, balance_samples=False, sample_column=None, random_seed=42, rng='numpy'",

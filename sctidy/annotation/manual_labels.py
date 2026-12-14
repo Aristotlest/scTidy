@@ -128,13 +128,13 @@ def annotate_clusters(data, cluster_column, cluster_annotations, *,
 @sctidy_io(wrap='input')
 @single_threaded
 def annotate_cells_manual(data, *, groupby, mapping, column, evidence=None,
-                          unmapped='uncertain', uncertain_label='Uncertain',
+                          unmapped='original', uncertain_label='Uncertain',
                           overwrite=True, inplace=False):
     """Assign user-declared labels while recording mapping evidence.
 
-    ``unmapped`` controls groups absent from ``mapping``: ``'uncertain'`` uses
-    ``uncertain_label``, ``'na'`` writes NA, ``'original'`` retains the source
-    label, and ``'error'`` refuses. The source
+    ``unmapped`` controls groups absent from ``mapping``: ``'original'`` (default)
+    retains the source label, ``'uncertain'`` uses ``uncertain_label``, ``'na'``
+    writes NA, and ``'error'`` refuses. The source
     ``groupby`` column is never overwritten, so the original cluster label stays
     available. No marker-based automatic naming is performed.
 
@@ -153,9 +153,9 @@ def annotate_cells_manual(data, *, groupby, mapping, column, evidence=None,
     evidence : default None
         Optional evidence per group: a mapping group -> non-blank string, or a DataFrame with
         unique ``group`` and ``evidence`` columns.
-    unmapped : default 'uncertain'
-        Handling of groups absent from ``mapping``: ``'uncertain'`` (use ``uncertain_label``),
-        ``'na'`` (write NA), ``'original'`` (keep the group label) or ``'error'``.
+    unmapped : default 'original'
+        Handling of groups absent from ``mapping``: ``'original'`` (keep the group label),
+        ``'uncertain'`` (use ``uncertain_label``), ``'na'`` (write NA) or ``'error'``.
     uncertain_label : default 'Uncertain'
         Non-blank label used when ``unmapped='uncertain'``.
     overwrite : default True

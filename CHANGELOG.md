@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `annotate_cells_manual` (function and `sctidy_object` method): groups absent from `mapping`
+  now keep their label by default (`unmapped='original'`; previously `'uncertain'`, which wrote
+  `uncertain_label`). Pass `unmapped='uncertain'` for the previous result.
+
 ## 0.6.2
 
 No result changes for existing calls. One public function is renamed; its old name still works

@@ -4146,7 +4146,7 @@ class sctidy_object:
 
     @single_threaded
     def annotate_cells_manual(self, *, groupby, mapping, column, evidence=None,
-                            unmapped='uncertain', uncertain_label='Uncertain',
+                            unmapped='original', uncertain_label='Uncertain',
                             overwrite=True, inplace=False) -> 'sctidy_object':
         """Assigns user-declared labels to groups of an existing ``obs`` column and records the
         mapping table and evidence in ``uns['sctidy']['manual_annotation'][column]``. No
@@ -4168,9 +4168,9 @@ class sctidy_object:
         evidence : default None
             Optional evidence per group: a mapping group -> non-blank string, or a DataFrame with
             unique ``group`` and ``evidence`` columns.
-        unmapped : default 'uncertain'
-            Handling of groups absent from ``mapping``: ``'uncertain'`` (use ``uncertain_label``),
-            ``'na'`` (write NA), ``'original'`` (keep the group label) or ``'error'``.
+        unmapped : default 'original'
+            Handling of groups absent from ``mapping``: ``'original'`` (keep the group label),
+            ``'uncertain'`` (use ``uncertain_label``), ``'na'`` (write NA) or ``'error'``.
         uncertain_label : default 'Uncertain'
             Non-blank label used when ``unmapped='uncertain'``.
         overwrite : default True

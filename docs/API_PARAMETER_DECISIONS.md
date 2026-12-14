@@ -1232,6 +1232,10 @@ Output shape rule for later steps (not yet applied to every function): one objec
 - Unchanged: the `prepare_*` functions and methods, `plot_*(prepared)` and `prepared.plot_*()`; use `prepare_*` when the plot data are needed.
 - Rule (same day, user approved): the returned figure stays the figure (not a dict) and carries the data it was drawn from as `figure.prepared`, the `prepare_*` result as plot data (`figure.prepared.plot_*()` redraws it). plotnine copies a figure on `+`, so the attribute is kept by `fig + theme_bw()`; for that, `copy.deepcopy` of a `sctidy_plot_table` now keeps the plot table (as pickling already did), while `.copy()` still gives a plain `DataFrame`. Each `+` copies the prepared data once (about 6 ms for 300,000 cells).
 
+## `annotate_cells_manual(unmapped='original')` by default (2026-12-14, user request)
+
+- Rule: groups of `groupby` absent from `mapping` keep their own label in the output column, so a partial mapping (e.g. subtypes to main types) leaves the other groups unchanged. `'uncertain'` (write `uncertain_label`), `'na'` and `'error'` remain available; missing group labels stay NA. Applies to the function and the `sctidy_object` method.
+
 ## Current parameters per module (AST)
 
 Each row is one function. Parameters are listed in source order. `/` is the positional-only separator and a bare `*` is the keyword-only separator; `*args` / `**kwargs` keep their prefixes. Separators are not parameters and have no status. Functions without parameters are recorded as "no parameters". This table records full parameter names without expanding defaults or annotations, and does not change the original signatures.

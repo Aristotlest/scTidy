@@ -444,9 +444,14 @@ class AnnotationTests(unittest.TestCase):
 
     def test_evidence_uncertainty_and_original_clusters(self):
         a = self.fixture()
+        default = annotate_cells_manual(a, groupby='group', mapping={'A': 'Alpha'},
+                                        column='celltype')
+        # The default keeps the label of groups absent from mapping.
+        self.assertEqual(int((default.obs['celltype'] == 'B').sum()), 20)
+        self.assertEqual(default.uns['sctidy']['manual_annotation']['celltype']['n_uncertain'], 0)
         out = annotate_cells_manual(a, groupby='group', mapping={'A': 'Alpha'},
                                     evidence={'A': 'synthetic panel A'},
-                                    column='celltype')
+                                    column='celltype', unmapped='uncertain')
         self.assertEqual(int((out.obs['celltype'] == 'Alpha').sum()), 20)
         self.assertEqual(int((out.obs['celltype'] == 'Uncertain').sum()), 20)
         self.assertIn('group', out.obs)

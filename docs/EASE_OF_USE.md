@@ -87,9 +87,9 @@ raise an error that says what to pass. See
 | Order groups in every plot | `obj.set_group_order("cell_type", [...])` | factor levels or categories set by hand |
 
 `annotate_cells_manual` writes the label column and stores the mapping table and
-the evidence for each group in the object. Groups left out of `mapping` become
-`"Uncertain"` (or NA, or keep their label, or raise), so no cluster is labelled
-silently:
+the evidence for each group in the object. Groups left out of `mapping` keep
+their label, so a partial mapping can merge subtypes into main types;
+`unmapped="uncertain"`, `"na"` or `"error"` mark, blank or refuse them instead:
 
 ```python
 annotated = clustered.annotate_cells_manual(
