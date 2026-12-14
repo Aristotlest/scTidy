@@ -5,7 +5,10 @@ It works directly on [AnnData](https://anndata.readthedocs.io) objects and
 provides Python versions of widely used R methods (Seurat, SoupX, scDblFinder,
 Monocle, CellChat, limma, ...), tested against the original R or Python
 implementations ([docs/VALIDATION.md](docs/VALIDATION.md) lists each comparison
-and its tolerance). You do not need R to use it.
+and its tolerance). You do not need R to use it. Beyond the ports, one call
+handles all samples of a study, plots come with their data, and every step is
+recorded for the Methods section: see
+[What scTidy adds for everyday analysis](docs/EASE_OF_USE.md).
 
 > Status: pre-release (0.6.2). Linux, Python 3.12.
 
