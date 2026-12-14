@@ -306,6 +306,11 @@ CI_TEST_FILES = [
     'tests/test_wheel_packaging.py',
     'tests/core/test_workflow_profiles.py',
     'tests/pp/test_zero_distance_graph.py',
+    'tests/annotation/test_marker_source_resolution.py',
+    'tests/clustering/test_clustree_tree.py',
+    'tests/core/test_public_functions.py',
+    'tests/core/test_source_auto_resolution.py',
+    'tests/io/test_counts_reconstruction.py',
 ]
 
 
