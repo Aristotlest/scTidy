@@ -159,7 +159,15 @@ def read_sc_objects(paths, *, object_names=None, assay=None, counts_layer='count
     assay : default None
         Seurat assay to read; ``None`` uses the object's default assay.
     counts_layer : default 'counts'
-        Required Seurat layer holding raw counts.
+        Required Seurat layer holding raw counts. When the counts layer (Seurat, or a
+        SingleCellExperiment ``counts`` assay) holds log-normalized values instead of integers, as
+        written by Seurat LogNormalize (``log(1 + counts / total * scale factor)``) or the same
+        with log2 or log10, the raw counts are reconstructed exactly and a warning says so: each
+        cell's smallest nonzero value is taken as a count of 1, and the base is used only when all
+        value ratios are integers and every cell gives the same scale factor. ``layers['data']``
+        then becomes LogNormalize of the reconstructed counts, ``obs['nCount_<assay>']`` their
+        totals (former values in ``nCount_<assay>_stored``), and the check results go to
+        ``uns['sctidy']['import']['counts_reconstructed']``. Other non-integer counts raise.
     data_layer : default None
         Seurat normalized layer: ``None`` imports ``'data'`` when present, ``False`` skips it, a
         name selects that layer. As in ``read_sc_object``.
@@ -1464,7 +1472,16 @@ def read_sc_object(path, *, platform='auto', format='auto', object_name=None, as
     metadata_id_column : default 'obs_id'
         Cell ID column in ``metadata_file``.
     counts_layer : default None
-        Seurat counts layer; ``None`` means ``'counts'``. Seurat only.
+        Seurat counts layer; ``None`` means ``'counts'``. Seurat only. When the counts layer
+        (Seurat, or a SingleCellExperiment ``counts`` assay) holds log-normalized values instead of
+        integers, as written by Seurat LogNormalize (``log(1 + counts / total * scale factor)``) or
+        the same with log2 or log10, the raw counts are reconstructed exactly and a warning says
+        so: each cell's smallest nonzero value is taken as a count of 1, and the base is used only
+        when all value ratios are integers and every cell gives the same scale factor.
+        ``layers['data']`` then becomes LogNormalize of the reconstructed counts,
+        ``obs['nCount_<assay>']`` their totals (former values in ``nCount_<assay>_stored``), and
+        the check results go to ``uns['sctidy']['import']['counts_reconstructed']``. Other
+        non-integer counts raise.
     data_layer : default None
         Seurat normalized layer -> ``layers['data']``. ``None`` imports ``'data'`` when present
         (registered ``log1p_normalized`` only when the assay's NormalizeData command is

@@ -33,6 +33,12 @@ FutureWarning.
 - `plot_cell_type_percentage` and `obj.plot_cell_type_percentage` take `y_axis_title_size=13`,
   `y_axis_text_size=11.7`, `x_axis_text_size=12`, `x_axis_text_angle=30` and `value_size=3`
   (the labels on the bars, ggplot2 mm units). The defaults are the former values.
+- `read_sc_object` and `read_sc_objects` read an R object whose counts layer holds log-normalized
+  values (Seurat LogNormalize, or log2/log10 of `1 + counts / total * scale factor`) instead of
+  raising: the raw counts are reconstructed exactly after two checks, `layers['data']` and
+  `obs['nCount_<assay>']` are rebuilt from them, and a warning and
+  `uns['sctidy']['import']['counts_reconstructed']` record it. Objects with raw counts are read as
+  before; other non-integer counts still raise, now with the reason.
 
 ### Changed
 

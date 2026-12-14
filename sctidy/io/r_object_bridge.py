@@ -126,6 +126,149 @@ def _is_lognormalized(data, counts, scale_factor):
     return bool(np.isfinite(diff.data).all() and (diff.nnz == 0 or np.abs(diff.data).max() <= 1e-9))
 
 
+_LOG_BASES = (('e', np.e), ('2', 2.0), ('10', 10.0))
+
+
+def _reconstruct_log_normalized(matrix, *, step=4096):
+    """Raw counts behind a counts layer that holds log_b(1 + counts / total * scale_factor).
+
+    ``matrix`` is a cells x features CSR whose values failed the integer-count check. For each
+    base (natural log as in Seurat LogNormalize, then 2, then 10) every cell's ``b**v - 1`` is
+    divided by its smallest nonzero value, taken as a count of 1. The base is accepted only when
+    every ratio is an integer (absolute 0.01 plus relative 1e-5 tolerance, for float32-stored
+    values) and every cell gives the same scale factor ``min * total`` (relative 1e-3). Returns
+    ``(counts_data, info)``: the integer values for ``matrix.data`` (same sparsity; stored zeros
+    stay 0) and a dict with the base, scale factor, totals per cell and checks. Raises
+    ValueError naming why no base fits. LogNormalize is invariant to scaling a cell's counts, so
+    the smallest count of each cell being 1 is an assumption the data cannot test.
+    """
+    matrix = sparse.csr_matrix(matrix)
+    values, indptr = matrix.data, matrix.indptr
+    if values.size == 0:
+        raise ValueError('the counts layer has no stored values')
+    if not np.isfinite(values).all() or (values < 0).any():
+        raise ValueError('it has negative or nonfinite values (scaled or centred data, not log-normalized counts)')
+    reasons = []
+    for name, base in _LOG_BASES:
+        out = np.zeros_like(values, dtype=np.float64)
+        totals = np.zeros(matrix.shape[0])
+        unit = np.full(matrix.shape[0], np.nan)          # b**v - 1 of a count of 1, per cell
+        worst = 0.0
+        failed = None
+        for start in range(0, matrix.shape[0], step):
+            stop = min(start + step, matrix.shape[0])
+            lo, hi = indptr[start], indptr[stop]
+            lengths = np.diff(indptr[start:stop + 1])
+            with np.errstate(over='ignore'):
+                y = np.expm1(values[lo:hi] * np.log(base))
+            if not np.isfinite(y).all():
+                failed = f'base {name}: values are too large for log-normalized counts'
+                break
+            positive = y > 0
+            rows = np.repeat(np.arange(stop - start), lengths)
+            low = np.full(stop - start, np.inf)
+            filled = lengths > 0
+            if filled.any():
+                # Smallest positive value per cell (stored zeros masked); empty cells stay inf.
+                starts = (indptr[start:stop] - lo)[filled]
+                low[filled] = np.minimum.reduceat(np.where(positive, y, np.inf), starts)
+            has = np.isfinite(low)
+            ratio = np.zeros_like(y)
+            ratio[positive] = y[positive] / low[rows[positive]]
+            whole = np.rint(ratio)
+            deviation = np.abs(ratio - whole)
+            if deviation.size:
+                worst = max(worst, float(deviation.max()))
+            if (deviation > 0.01 + 1e-5 * whole).any():
+                failed = f'base {name}: value ratios within a cell are not integers (deviation up to {worst:.3g})'
+                break
+            out[lo:hi] = whole
+            totals[start:stop] = np.bincount(rows, weights=whole, minlength=stop - start)
+            unit[start:stop][has] = low[has]
+        if failed is None:
+            cells = np.isfinite(unit)
+            factor = unit[cells] * totals[cells]
+            if not factor.size:
+                failed = f'base {name}: no cell has a nonzero value'
+            else:
+                middle = float(np.median(factor))
+                spread = float(np.abs(factor / middle - 1).max())
+                if spread > 1e-3:
+                    failed = (f'base {name}: cells give different scale factors (median {middle:.6g}, '
+                              f'relative spread {spread:.2g}), so the values are not one per-cell normalization')
+                else:
+                    return out, {'base': name, 'scale_factor': float(f'{middle:.6g}'), 'totals': totals,
+                                 'max_rounding_deviation': worst, 'scale_factor_spread': spread}
+        reasons.append(failed)
+    raise ValueError('no log base fits: ' + '; '.join(reasons))
+
+
+_LOG_NAMES = {'e': 'log', '2': 'log2', '10': 'log10'}
+
+
+def _log_normalize(counts, scale_factor):
+    """log1p(counts / cell total * scale_factor) with the sparsity of counts (Seurat LogNormalize)."""
+    out = sparse.csr_matrix(counts, dtype=np.float64, copy=True)
+    total = np.asarray(out.sum(axis=1)).ravel()
+    factor = np.zeros_like(total)
+    factor[total > 0] = scale_factor / total[total > 0]
+    out.data = np.log1p(np.repeat(factor, np.diff(out.indptr)) * out.data)
+    return out
+
+
+def _after_reconstruction(obj, sources, extra, info, assay, x_role):
+    """Finish an import whose counts were reconstructed by ``_reconstruct_log_normalized``.
+
+    The Seurat data layer becomes log1p(counts / total * scale_factor) of the reconstructed
+    counts (kept when it already is), ``obs['nCount_<assay>']`` the reconstructed totals, and
+    the provenance goes to the sources and ``uns['sctidy']['import']['counts_reconstructed']``.
+    Returns the warning text.
+    """
+    sf = info['scale_factor']
+    formula = f"{_LOG_NAMES[info['base']]}(1 + counts / total * {sf:g})"
+    for source in sources.values():
+        if source.get('kind') == 'counts':
+            source['reconstructed_from'] = formula
+    parts = [f'the counts layer held {formula} values, not raw counts; raw counts were reconstructed '
+             'from them, taking the smallest nonzero value of each cell as a count of 1 (value ratios '
+             f"integer within {info['max_rounding_deviation']:.2g}, scale factor equal across cells "
+             f"within {info['scale_factor_spread']:.2g})"]
+    counts = obj.layers['counts'] if 'counts' in obj.layers else obj.X
+    if 'data' in obj.layers and 'layer:data' in sources:
+        if _is_lognormalized(obj.layers['data'], counts, sf):
+            parts.append(f"layers['data'] is log1p(counts / total * {sf:g}) of them")
+        else:
+            obj.layers['data'] = _log_normalize(counts, sf)
+            if x_role == 'data':
+                obj.X = obj.layers['data'].copy()
+            parts.append(f"layers['data'] was recomputed as log1p(counts / total * {sf:g}) of them "
+                         '(the stored data layer was not that)')
+        entry = {'kind': 'log1p_normalized', 'operation': 'LogNormalize of the reconstructed counts',
+                 'target_sum': sf}
+        sources['layer:data'].update(entry)
+        if x_role == 'data':
+            sources['X'].update(entry)
+    column = f'nCount_{assay}'
+    if assay and column in obj.obs and pd.api.types.is_numeric_dtype(obj.obs[column]):
+        old = obj.obs[column].to_numpy(dtype=np.float64)
+        if not np.allclose(old, info['totals'], equal_nan=False):
+            kept = column + '_stored'
+            note = f"obs['{column}'] now holds the reconstructed totals"
+            if kept not in obj.obs:
+                obj.obs[kept] = old
+                note += f" (former values in obs['{kept}'])"
+            obj.obs[column] = info['totals']
+            parts.append(note)
+    parts.append('scale.data, reductions, graphs and clusters are those of the object, computed from '
+                 'the stored values')
+    extra['counts_reconstructed'] = {
+        'formula': formula, 'log_base': info['base'], 'scale_factor': sf,
+        'max_rounding_deviation': info['max_rounding_deviation'],
+        'scale_factor_spread': info['scale_factor_spread'],
+        'assumption': 'the smallest nonzero count of each cell is 1'}
+    return '; '.join(parts)
+
+
 def _attribute_frame(spec, folder):
     """SCTModel feature/cell attributes (exact float64 transfer) -> DataFrame; logical
     columns become bool (nullable boolean when R had NA)."""
@@ -550,7 +693,7 @@ def _read_r_adata(path, *, format='auto', object_name=None, assay=None,
         # Each transfer file is read once; X and a layer from the same file (counts, or data with
         # x='data') get independent copies in memory instead of a second read, and counts are
         # validated once.
-        loaded, handed, valid_counts = {}, set(), set()
+        loaded, handed, valid_counts, rebuilt = {}, set(), set(), {}
         def matrix(spec):
             name = _one(spec['file'])
             if name not in loaded:
@@ -565,9 +708,20 @@ def _read_r_adata(path, *, format='auto', object_name=None, assay=None,
             k = override or original
             name = _one(spec['file'])
             if k == 'counts' and name not in valid_counts:
-                v = (loaded[name] if name in loaded else matrix(spec)).data
+                held = loaded[name] if name in loaded else matrix(spec)
+                v = held.data
                 if not (np.isfinite(v).all() and (v >= 0).all() and (v == np.floor(v)).all()):
-                    raise ValueError('Counts must be finite, nonnegative integer values')
+                    # A counts layer holding log-normalized values (LogNormalize, log2, log10):
+                    # reconstruct the raw counts exactly, or keep the error. Changed in place, so
+                    # X and every layer already handed out from this file get the counts.
+                    try:
+                        values, info = _reconstruct_log_normalized(held)
+                    except ValueError as error:
+                        raise ValueError('Counts must be finite, nonnegative integer values; the counts '
+                                         'layer is not raw counts and is not log-normalized counts that '
+                                         f'can be reconstructed ({error})') from None
+                    held.data[:] = values
+                    rebuilt[name] = info
                 valid_counts.add(name)
             return k
         xs = m['X']
@@ -585,8 +739,11 @@ def _read_r_adata(path, *, format='auto', object_name=None, assay=None,
         notes = m.setdefault('warnings', [])
         if not isinstance(notes, list):
             notes = m['warnings'] = [notes]
+        if rebuilt:
+            notes.append(_after_reconstruction(obj, sources, extra, next(iter(rebuilt.values())),
+                                               _one(m.get('assay')), _one(m.get('x_role'))))
         lognorm = (m.get('layers') or {}).get('data', {}).get('lognormalize')
-        if lognorm:
+        if lognorm and not rebuilt:
             # Seurat NormalizeData(LogNormalize) is natural log1p of counts scaled to scale.factor;
             # registered only when the values reproduce it, so consumers needing log1p data can trust it.
             sf = float(_one(lognorm['scale_factor']))
