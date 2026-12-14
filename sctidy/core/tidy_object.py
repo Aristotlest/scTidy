@@ -848,6 +848,32 @@ class sctidy_object:
             warn_conversions(plan)
             write_atomic(adata, filename, plan, **kwargs)
 
+    def update_h5ad(self, filename, *, check_matrices=True):
+        """Rewrites only ``obs``, ``var`` and ``uns`` of an existing ``.h5ad`` file, after checking that
+        everything else in it equals this object; explicit save only.
+
+        Parameters
+        ----------
+        filename : required
+            Existing ``.h5ad`` file holding this object's data.
+        check_matrices : default True
+            Bool; ``True`` compares checksums of ``X``, layers, ``obsm``, ``varm``, ``obsp``,
+            ``varp`` and ``raw`` with the file; ``False`` compares only their keys and shapes
+            (faster; a same-shape change of values goes unnoticed and is not written).
+
+        Returns
+        -------
+        ``None``.
+
+        Examples
+        --------
+        >>> obj = st.read_sc_object('annotated.h5ad')
+        >>> obj = obj.annotate_cells_manual(groupby='celltype', mapping={'PT': 'Epithelial'}, column='maintype')
+        >>> obj.update_h5ad('annotated.h5ad')
+        """
+        from sctidy.core._h5ad_io import update_metadata
+        update_metadata(self._adata, filename, check_matrices=check_matrices)
+
     def validate(self, strict=False):
         """Checks the AnnData and the ``uns['sctidy']`` registry.
 

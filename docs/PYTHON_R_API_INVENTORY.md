@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **228** modules and **744** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **228** modules and **745** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -925,6 +925,7 @@ register()
 plan_h5ad(adata, label='')
 warn_conversions(plan, stacklevel=3)
 write_atomic(adata, filename, plan, **kwargs)
+update_metadata(adata, filename, *, check_matrices=True)
 write_dict(objects, directory, *, overwrite=False, **kwargs)
 read_dict_manifest(directory)
 ```
@@ -1290,6 +1291,7 @@ Class (not a top-level function): `sctidy_object`
     "copy": "self",
     "native": "self, function, /, *args, inplace=False, **kwargs",
     "write_h5ad": "self, filename, **kwargs",
+    "update_h5ad": "self, filename, *, check_matrices=True",
     "validate": "self, strict=False",
     "expression": "self, source=None, obs_ids=None, feature_ids=None, copy=True",
     "embedding": "self, name=None",

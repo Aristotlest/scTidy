@@ -1586,6 +1586,31 @@ Before writing, `uns`, `obs` and `var` are checked; the object itself is never c
 obj.write_h5ad('cleaned.h5ad')
 ```
 
+##### `sctidy_object.update_h5ad`
+
+```python
+sctidy_object.update_h5ad(filename, *, check_matrices=True)
+```
+
+Rewrites only `obs`, `var` and `uns` of an existing `.h5ad` file, after checking that everything else in it equals this object; explicit save only.
+
+Use it after changing metadata only (labels, `obs`/`var` columns, records in `uns`) of an object read from `filename`: the expression matrices are not written again, which saves most of the time of `write_h5ad` for a large compressed file. The file must hold the same cells and features in the same order, the same `X`, layers, `obsm`, `varm`, `obsp`, `varp` and `raw`; otherwise a `ValueError` lists the differences and nothing is written (use `write_h5ad` after filtering cells, normalising or computing new embeddings). `obs`, `var` and `uns` are checked and converted as in `write_h5ad`, written under temporary names with the file's compression and then moved over the old ones, so an error while writing them leaves the old metadata in place. HDF5 does not reclaim the space of the replaced metadata, so the file grows by about the size of `obs`, `var` and `uns` per call (`h5repack` compacts it). Works for any AnnData h5ad, also one not written by scTidy.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `filename` | — | Existing `.h5ad` file holding this object's data. |
+| `check_matrices` | `True` | Bool; `True` compares checksums of `X`, layers, `obsm`, `varm`, `obsp`, `varp` and `raw` with the file; `False` compares only their keys and shapes (faster; a same-shape change of values goes unnoticed and is not written). |
+
+**Returns:** `None`.
+
+**Example:**
+
+```python
+obj = st.read_sc_object('annotated.h5ad')
+obj = obj.annotate_cells_manual(groupby='celltype', mapping={'PT': 'Epithelial'}, column='maintype')
+obj.update_h5ad('annotated.h5ad')
+```
+
 ##### `sctidy_object.validate`
 
 Checks the AnnData and the `uns['sctidy']` registry.

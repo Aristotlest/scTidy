@@ -1236,6 +1236,10 @@ Output shape rule for later steps (not yet applied to every function): one objec
 
 - Rule: groups of `groupby` absent from `mapping` keep their own label in the output column, so a partial mapping (e.g. subtypes to main types) leaves the other groups unchanged. `'uncertain'` (write `uncertain_label`), `'na'` and `'error'` remain available; missing group labels stay NA. Applies to the function and the `sctidy_object` method.
 
+## `sctidy_object.update_h5ad` (2026-12-14, user request)
+
+- Rule: `update_h5ad(filename, *, check_matrices=True)` rewrites only `obs`, `var` and `uns` of an existing h5ad file and returns `None`. It first checks, read-only, that the file holds the same cells and genes in the same order and the same `X`, `layers`, `obsm`, `varm`, `obsp`, `varp` and `raw` (keys, shapes and streamed checksums; shapes only with `check_matrices=False`); any difference raises `ValueError` listing it, and unwritable metadata raises `TypeError` as in `write_h5ad`, both before anything is written. New elements are written under temporary keys and moved over the old ones; the file's compression is kept. Explicit save only; `sctidy_dict` has no counterpart. HDF5 does not reclaim the replaced space (`h5repack` or `write_h5ad` compacts the file).
+
 ## Current parameters per module (AST)
 
 Each row is one function. Parameters are listed in source order. `/` is the positional-only separator and a bare `*` is the keyword-only separator; `*args` / `**kwargs` keep their prefixes. Separators are not parameters and have no status. Functions without parameters are recorded as "no parameters". This table records full parameter names without expanding defaults or annotations, and does not change the original signatures.

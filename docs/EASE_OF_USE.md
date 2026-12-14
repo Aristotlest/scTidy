@@ -196,4 +196,5 @@ a Methods paragraph from it. See [ANALYSIS_HISTORY](ANALYSIS_HISTORY.md).
 | Cell names back to bare barcodes | `obj.rename_cells_to_barcode()`, `obj.remove_cell_prefix()` |
 | Down-sample cells per group, balanced across samples | `obj.downsample_cells(groupby="cell_type", target_cells=500, balance_samples=True, sample_column="sample_id")` |
 | Use every function by its bare name | `st.load_all_functions(globals())` |
+| Save changed labels without rewriting the matrices | `obj.update_h5ad("annotated.h5ad")` (rewrites `obs`, `var` and `uns` after checking the rest of the file equals the object) |
 | Save any Python object for later | `st.save_session(results, "work.session.gz")`, `st.load_session(...)` |

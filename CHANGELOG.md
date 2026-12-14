@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- `sctidy_object.update_h5ad(filename, *, check_matrices=True)`: rewrites only `obs`, `var`
+  and `uns` of an existing `.h5ad` file after checking that its cells, genes, `X`, layers,
+  embeddings, graphs and `raw` equal the object, so saving new annotations skips the matrices.
+
 ### Changed
 
 - `annotate_cells_manual` (function and `sctidy_object` method): groups absent from `mapping`

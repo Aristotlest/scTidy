@@ -2531,6 +2531,7 @@
       "plan_h5ad": "adata, label=''",
       "warn_conversions": "plan, stacklevel=3",
       "write_atomic": "adata, filename, plan, **kwargs",
+      "update_metadata": "adata, filename, *, check_matrices=True",
       "write_dict": "objects, directory, *, overwrite=False, **kwargs",
       "read_dict_manifest": "directory"
     },
@@ -2544,6 +2545,13 @@
       "_text",
       "_clean",
       "_plan_adata",
+      "_stream_sum",
+      "_memory_summary",
+      "_file_summary",
+      "_file_shape",
+      "_memory_shape",
+      "_file_names",
+      "_unchanged_problems",
       "_file_stem"
     ],
     "internal_from_imports": {
@@ -2560,6 +2568,7 @@
       "plan_h5ad": "plan_h5ad(adata, label='')",
       "warn_conversions": "warn_conversions(plan, stacklevel=3)",
       "write_atomic": "write_atomic(adata, filename, plan, **kwargs)",
+      "update_metadata": "update_metadata(adata, filename, *, check_matrices=True)",
       "write_dict": "write_dict(objects, directory, *, overwrite=False, **kwargs)",
       "read_dict_manifest": "read_dict_manifest(directory)"
     }
@@ -3562,6 +3571,7 @@
           "copy": "self",
           "native": "self, function, /, *args, inplace=False, **kwargs",
           "write_h5ad": "self, filename, **kwargs",
+          "update_h5ad": "self, filename, *, check_matrices=True",
           "validate": "self, strict=False",
           "expression": "self, source=None, obs_ids=None, feature_ids=None, copy=True",
           "embedding": "self, name=None",
@@ -3772,6 +3782,7 @@
       "core._h5ad_io": [
         "plan_h5ad",
         "register",
+        "update_metadata",
         "warn_conversions",
         "write_atomic"
       ],

@@ -424,6 +424,227 @@ def write_atomic(adata, filename, plan, **kwargs):
 
 
 # ---------------------------------------------------------------------------
+# Rewrite only obs, var and uns of an existing h5ad file (private)
+# ---------------------------------------------------------------------------
+#
+# ``update_metadata`` first checks that everything it does not write (cell and
+# feature names, X, layers, obsm, varm, obsp, varp and raw) equals the object,
+# so the file never pairs new metadata with old matrices. obs, var and uns are
+# then written under temporary names and moved over the old ones; a failed
+# write leaves the file as it was.
+
+_CHUNK_BYTES = 1 << 26
+_METADATA = ('obs', 'var', 'uns')
+_STAGING = '__sctidy_update_'
+_SLOT_NAMES = ('layers', 'obsm', 'varm', 'obsp', 'varp')
+
+
+def _stream_sum(array, index=False):
+    """Adler-32 of ``array`` (NumPy array or h5py dataset), read in row chunks.
+
+    Sparse index arrays are summed as int64 values: their dtype may differ between memory and file.
+    """
+    import zlib
+    import numpy as np
+    dtype = np.dtype('int64') if index else np.dtype(array.dtype).newbyteorder('=')
+    shape = tuple(array.shape)
+    if not shape:
+        return zlib.adler32(np.asarray(array[()], dtype=dtype).reshape(-1).view(np.uint8))
+    row = max(1, int(np.prod(shape[1:], dtype=np.int64)) * dtype.itemsize)
+    step = max(1, _CHUNK_BYTES // row)
+    value = 1
+    for start in range(0, shape[0], step):
+        block = np.ascontiguousarray(np.asarray(array[start:start + step], dtype=dtype))
+        value = zlib.adler32(block.reshape(-1).view(np.uint8), value)
+    return value
+
+
+def _memory_summary(value, label):
+    """Comparable summary of one in-memory element (matrix, array or table)."""
+    import numpy as np
+    import pandas as pd
+    import scipy.sparse as sp
+    from sctidy.core import _native
+    if sp.issparse(value):
+        matrix = value if value.format in ('csr', 'csc') else sp.csr_matrix(value)
+        return ('sparse', matrix.format, str(np.dtype(matrix.dtype).newbyteorder('=')),
+                [int(n) for n in matrix.shape], int(matrix.nnz), _stream_sum(matrix.data),
+                _stream_sum(matrix.indices, index=True), _stream_sum(matrix.indptr, index=True))
+    if isinstance(value, pd.DataFrame):
+        return ('table', [int(n) for n in value.shape], [str(c) for c in value.columns],
+                _native._index_hash(value.index), _native._frame_hash(value))
+    if isinstance(value, np.ndarray):
+        if value.dtype.kind in 'OSUT':
+            hashed = pd.util.hash_array(np.asarray(value, dtype=object).ravel())
+            return ('text', [int(n) for n in value.shape], _stream_sum(hashed))
+        return ('dense', str(np.dtype(value.dtype).newbyteorder('=')), [int(n) for n in value.shape],
+                _stream_sum(value))
+    raise ValueError(f'{label} is a {_qualname(value)}, which update_h5ad cannot compare with the '
+                     'file; use write_h5ad')
+
+
+def _file_summary(element, label):
+    """Summary of one h5ad element, comparable with ``_memory_summary``."""
+    import h5py
+    import numpy as np
+    from anndata.io import read_elem
+    encoding = element.attrs.get('encoding-type')
+    if isinstance(element, h5py.Group):
+        if encoding in ('csr_matrix', 'csc_matrix'):
+            data = element['data']
+            return ('sparse', encoding[:3], str(np.dtype(data.dtype).newbyteorder('=')),
+                    [int(n) for n in element.attrs['shape']], int(data.shape[0]), _stream_sum(data),
+                    _stream_sum(element['indices'], index=True),
+                    _stream_sum(element['indptr'], index=True))
+        if encoding != 'dataframe':
+            raise ValueError(f'{label} in the file is stored as {encoding!r}, which update_h5ad '
+                             'cannot compare; use write_h5ad')
+    elif element.dtype.kind not in 'OSU' and encoding != 'string-array':
+        return ('dense', str(np.dtype(element.dtype).newbyteorder('=')), [int(n) for n in element.shape],
+                _stream_sum(element))
+    return _memory_summary(read_elem(element), label)
+
+
+def _file_shape(element):
+    import h5py
+    if isinstance(element, h5py.Group):
+        if 'shape' in element.attrs:
+            return [int(n) for n in element.attrs['shape']]
+        index = element.attrs.get('_index')
+        if index is not None and index in element:
+            return [int(element[index].shape[0])]
+        return None
+    return [int(n) for n in element.shape]
+
+
+def _memory_shape(value):
+    shape = getattr(value, 'shape', None)
+    if shape is None:
+        return None
+    shape = [int(n) for n in shape]
+    import pandas as pd
+    return shape[:1] if isinstance(value, pd.DataFrame) else shape
+
+
+def _file_names(group):
+    import numpy as np
+    from anndata.io import read_elem
+    return np.asarray(read_elem(group[group.attrs['_index']]), dtype=object)
+
+
+def _unchanged_problems(f, adata, check_matrices):
+    """What in file ``f`` differs from ``adata`` outside obs, var and uns (empty if nothing)."""
+    import numpy as np
+    problems = []
+    for axis, names in (('obs', adata.obs_names), ('var', adata.var_names)):
+        if axis not in f:
+            problems.append(f'the file has no {axis}')
+            continue
+        stored = _file_names(f[axis])
+        what = 'cells' if axis == 'obs' else 'features'
+        if len(stored) != len(names):
+            problems.append(f'{len(stored)} {what} in the file, {len(names)} in the object')
+        elif not np.array_equal(stored, np.asarray(names, dtype=object)):
+            problems.append(f'{what} names or their order differ')
+    if problems:
+        return problems
+
+    def compare(label, element, value):
+        if check_matrices:
+            if _file_summary(element, label) != _memory_summary(value, label):
+                problems.append(f'{label} differs')
+        elif _file_shape(element) != _memory_shape(value):
+            problems.append(f'{label} shape differs')
+
+    def compare_slot(label, group, mapping):
+        stored = set(group) if group is not None else set()
+        held = set(mapping)
+        for key in sorted(stored - held):
+            problems.append(f'{label}[{key!r}] is in the file, not in the object')
+        for key in sorted(held - stored):
+            problems.append(f'{label}[{key!r}] is in the object, not in the file')
+        for key in sorted(stored & held):
+            compare(f'{label}[{key!r}]', group[key], mapping[key])
+
+    if ('X' in f) != (adata.X is not None):
+        problems.append('X is in only one of the file and the object')
+    elif adata.X is not None:
+        compare('X', f['X'], adata.X)
+    for name in _SLOT_NAMES:
+        compare_slot(name, f[name] if name in f else None, getattr(adata, name))
+    raw = adata.raw
+    if ('raw' in f) != (raw is not None):
+        problems.append('raw is in only one of the file and the object')
+    elif raw is not None:
+        group = f['raw']
+        compare('raw.X', group['X'], raw.X)
+        stored = _file_names(group['var'])
+        if not np.array_equal(stored, np.asarray(raw.var_names, dtype=object)):
+            problems.append('raw feature names or their order differ')
+        elif _file_summary(group['var'], 'raw.var') != _memory_summary(raw.var, 'raw.var'):
+            problems.append('raw.var differs')
+        compare_slot('raw.varm', group['varm'] if 'varm' in group else None, raw.varm)
+    return problems
+
+
+def update_metadata(adata, filename, *, check_matrices=True):
+    """Rewrite obs, var and uns of the h5ad ``filename``; everything else must equal ``adata``."""
+    from copy import copy
+    from pathlib import Path
+    import h5py
+    from anndata.io import write_elem
+    from sctidy.core import _native
+    if type(check_matrices) is not bool:
+        raise TypeError('check_matrices must be True or False')
+    path = Path(filename)
+    if not path.is_file():
+        raise FileNotFoundError(f'{path} does not exist; update_h5ad changes an existing file '
+                                '(use write_h5ad to create one)')
+    if adata.isbacked:
+        raise ValueError('update_h5ad needs an in-memory object; a backed object writes to its file '
+                         'with write_h5ad')
+    with _native.saved(adata):           # the file records native edits; the object is restored
+        plan = plan_h5ad(adata)          # TypeError before anything is written
+        if adata.is_view and plan.swaps:
+            adata = adata.copy()
+            plan = plan_h5ad(adata)
+        warn_conversions(plan)
+        with plan.applied():
+            out = copy(adata)
+            if plan.swaps:                # the file's baseline must describe the converted metadata
+                out._uns = dict(adata.uns)
+                _native.refresh(out)
+            with h5py.File(path, 'r+') as f:
+                if f.attrs.get('encoding-type') != 'anndata':
+                    raise ValueError(f'{path} is not an AnnData h5ad file')
+                problems = _unchanged_problems(f, out, check_matrices)
+                if problems:
+                    raise ValueError(
+                        f'{path} does not hold the data of this object outside obs, var and uns: '
+                        + '; '.join(problems[:_MAX_LISTED])
+                        + (f'; and {len(problems) - _MAX_LISTED} more' if len(problems) > _MAX_LISTED else '')
+                        + '. Nothing was written. Use write_h5ad to write the whole object.')
+                values = {'obs': out.obs, 'var': out.var, 'uns': dict(out.uns)}
+                # Keep the file's compression (that of its cell names) for the new metadata.
+                names = f['obs'][f['obs'].attrs['_index']]
+                options = ({'compression': names.compression, 'compression_opts': names.compression_opts}
+                           if names.compression else {})
+                try:
+                    for key in _METADATA:
+                        if _STAGING + key in f:
+                            del f[_STAGING + key]
+                        write_elem(f, _STAGING + key, values[key], dataset_kwargs=options)
+                    for key in _METADATA:
+                        if key in f:
+                            del f[key]
+                        f.move(_STAGING + key, key)
+                finally:
+                    for key in _METADATA:
+                        if _STAGING + key in f:
+                            del f[_STAGING + key]
+
+
+# ---------------------------------------------------------------------------
 # {key: object} dict <-> directory of h5ad files plus a JSON manifest
 # ---------------------------------------------------------------------------
 DICT_MANIFEST = 'sctidy_dict.json'
