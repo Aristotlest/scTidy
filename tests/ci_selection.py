@@ -84,6 +84,7 @@ CI_TEST_FILES = [
     'tests/_r/test_gam_large_lambda_termination.py',
     'tests/_r/test_gam_tmm_extensions.py',
     'tests/core/test_gene_positions.py',
+    'tests/core/test_gene_symbol_column_rename.py',
     'tests/stats/test_gene_score_correlation.py',
     'tests/stats/test_gene_score_correlation_facet.py',
     'tests/_kernels/test_glmgampoi_overdisp_exact.py',

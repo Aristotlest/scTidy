@@ -2657,6 +2657,12 @@
     },
     "top_level_functions": {}
   },
+  "core._mito_genes_data": {
+    "public": {},
+    "private": [],
+    "internal_from_imports": {},
+    "top_level_functions": {}
+  },
   "core._native": {
     "public": {
       "is_exposed": "adata",
@@ -3108,7 +3114,7 @@
       "build_gene_annotation_db": "source_path, db_path, *, species, source_version, overwrite=False, uniprot_path=None, uniprot_reviewed_path=None, uniprot_version=None",
       "convert_gene_ids": "ids, *, db_path=None, species=DEFAULT_SPECIES, from_type='auto', strip_ensembl_version=True, target_species=None, orthology_db_path=None",
       "map_gene_ids": "ids, *, from_type, to_type, species=DEFAULT_SPECIES, db_path=None",
-      "convert_gene_ids_to_symbol": "data, *, species=DEFAULT_SPECIES, gene_column=None, from_type='auto', ambiguous='keep', db_path=None, inplace=False, reference_policy='error'",
+      "convert_gene_ids_to_symbol": "data, *, species=DEFAULT_SPECIES, gene_column=None, from_type='auto', ambiguous='keep', db_path=None, inplace=False, reference_policy='error', gene_symbol_column=None",
       "build_gene_homology_db": "homology_path, crossrefs_path, phenotype_path, db_path, *, manifest_path, overwrite=False"
     },
     "private": [
@@ -3128,6 +3134,10 @@
       "_checked_metadata",
       "_query_native",
       "_id_list",
+      "_symbol_values",
+      "_detect_symbol_column",
+      "_resolve_symbol_column",
+      "_builtin_mito_symbols",
       "_rename_frame",
       "_feature_reference_paths",
       "_rename_anndata"
@@ -3143,6 +3153,10 @@
       "core._mgi_homology": [
         "_build",
         "_convert"
+      ],
+      "core._mito_genes_data": [
+        "MITO_GENES",
+        "MITO_GENE_SOURCES"
       ],
       "core._species": [
         "DEFAULT_SPECIES",
@@ -3166,7 +3180,7 @@
       "build_gene_annotation_db": "build_gene_annotation_db(source_path, db_path, *, species, source_version, overwrite=False, uniprot_path=None, uniprot_reviewed_path=None, uniprot_version=None)",
       "convert_gene_ids": "convert_gene_ids(ids, *, db_path=None, species=DEFAULT_SPECIES, from_type='auto', strip_ensembl_version=True, target_species=None, orthology_db_path=None)",
       "map_gene_ids": "map_gene_ids(ids, *, from_type, to_type, species=DEFAULT_SPECIES, db_path=None)",
-      "convert_gene_ids_to_symbol": "convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=None, from_type='auto', ambiguous='keep', db_path=None, inplace=False, reference_policy='error') -> Any",
+      "convert_gene_ids_to_symbol": "convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=None, from_type='auto', ambiguous='keep', db_path=None, inplace=False, reference_policy='error', gene_symbol_column=None) -> Any",
       "build_gene_homology_db": "build_gene_homology_db(homology_path, crossrefs_path, phenotype_path, db_path, *, manifest_path, overwrite=False)"
     }
   },
@@ -4764,6 +4778,10 @@
       "core._sources": [
         "COUNTS",
         "resolve_source"
+      ],
+      "core.gene_annotation_db": [
+        "_SYMBOL_COLUMNS",
+        "_detect_symbol_column"
       ],
       "io.object_io": [
         "_r_make_unique"

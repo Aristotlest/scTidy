@@ -16,6 +16,8 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
+from sctidy.core.gene_annotation_db import _SYMBOL_COLUMNS
+
 SINGLE_CELL_PLATFORMS = ('10x_chromium', 'other_single_cell')
 
 _ENSEMBL = re.compile(r'^ENS[A-Z]*G\d{6,}(\.\d+)?$')
@@ -23,8 +25,6 @@ _ENSEMBL = re.compile(r'^ENS[A-Z]*G\d{6,}(\.\d+)?$')
 _SPLIT_NAMES = ('sample_id', 'sample', 'samples', 'library_id', 'library', 'orig.ident', 'gsm',
                 'geo_accession', 'channel', 'run', 'batch', 'donor_id', 'donor', 'individual',
                 'patient_id', 'patient')
-_SYMBOL_COLUMNS = ('gene_symbols', 'gene_symbol', 'gene_name', 'gene_names', 'feature_name',
-                   'symbol', 'gene_short_name')
 _ID_COLUMNS = ('gene_ids', 'gene_id', 'ensembl_id', 'feature_id', 'gene_ensembl_id')
 _TYPE_COLUMNS = ('feature_types', 'feature_type')
 _QC_COLUMNS = ('nCount_RNA', 'nFeature_RNA', 'pct_mt', 'pct_hb', 'pct_rb')
@@ -92,14 +92,8 @@ def _gene_names(var, gene_symbol_column, feature_type_column, gene_expression_na
     index = var.index.astype(str)
     ensembl_index = np.mean([bool(_ENSEMBL.match(g)) for g in index]) >= 0.5
     if gene_symbol_column is None and ensembl_index:
-        for column in _SYMBOL_COLUMNS:
-            if column in var:
-                values = var[column].astype('string')
-                filled = values.notna() & (values.str.len() > 0) & (values != 'NA')
-                if filled.mean() > 0.5 and np.mean([bool(_ENSEMBL.match(str(v)))
-                                                    for v in values[filled]]) < 0.5:
-                    gene_symbol_column = column
-                    break
+        from sctidy.core.gene_annotation_db import _detect_symbol_column
+        gene_symbol_column = _detect_symbol_column(var)
     if gene_symbol_column is not None:
         if gene_symbol_column not in var:
             raise ValueError(f'gene_symbol_column {gene_symbol_column!r} is not a var column')

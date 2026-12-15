@@ -6819,10 +6819,10 @@ symbols = convert_gene_ids(['ENSG00000198851', 'ENSG00000156738'], species='huma
 #### `convert_gene_ids_to_symbol`
 
 ```python
-convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=None, from_type='auto', ambiguous='keep', db_path=None, inplace=False, reference_policy='error')
+convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=None, from_type='auto', ambiguous='keep', db_path=None, inplace=False, reference_policy='error', gene_symbol_column=None)
 ```
 
-Renames feature IDs to gene symbols offline (R `convert_gene_ids_to_symbol`), for a features-in-rows DataFrame or the var axis of an AnnData/sctidy_object. IDs must be unique non-blank strings; ENSEMBL versions are stripped for lookup only; unmapped and one-to-many IDs are kept unchanged; duplicate resolved symbols all become `SYMBOL_originalID`; collisions raise before anything is copied. No aggregation; expression values, layers and `raw` are preserved.
+Renames feature IDs to gene symbols offline (R `convert_gene_ids_to_symbol`), for a features-in-rows DataFrame or the var axis of an AnnData/sctidy_object. IDs must be unique non-blank strings; ENSEMBL versions are stripped for lookup only; unmapped and one-to-many IDs are kept unchanged; duplicate resolved symbols all become `SYMBOL_originalID`; collisions raise before anything is copied. No aggregation; expression values, layers and `raw` are preserved. Symbols the data already carry win over the database: when most IDs are Ensembl gene IDs, a symbol column (`gene_symbols`, `gene_symbol`, `gene_name`, `gene_names`, `feature_name`, `symbol` or `gene_short_name`, the first holding mostly non-Ensembl names) is used, or the column named by `gene_symbol_column`; its blank or `NA` values fall back to the database (status `from_column` otherwise). Ensembl IDs of the mitochondrial genome that the database does not map take the built-in chrM symbols (13 protein-coding genes of the 10x GRCh38-2024-A / GRCm39-2024-A GTFs; status `mapped_builtin`). When most IDs are Ensembl and no output name matches `^MT-` (mouse `^mt-`), a warning says that mitochondrial percentages from these names will be 0.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -6834,6 +6834,7 @@ Renames feature IDs to gene symbols offline (R `convert_gene_ids_to_symbol`), fo
 | `db_path` | `None` | Annotation SQLite path; `None` searches the default locations. |
 | `inplace` | `False` | AnnData/sctidy_object only; bool, `True` edits and returns the input. |
 | `reference_policy` | `'error'` | AnnData/sctidy_object only: `'error'` raises if `uns` contains references to IDs that would change; `'preserve'` keeps them unchanged (recorded, not migrated). |
+| `gene_symbol_column` | `None` | Var column (AnnData) or column (DataFrame, other than `gene_column`) with the data's own symbols. `None` detects one when most IDs are Ensembl gene IDs; `False` uses the database only. |
 
 **Returns:** for a DataFrame, `dict` with keys `bulk_data` (renamed copy) and `mapping` (per-ID table with `original_id`, `lookup_id`, `from_type`, `symbol`, `output_id`, `status`, `duplicate_symbol`); for AnnData/sctidy_object, the same type with renamed `var_names`, `var['original_id']` and `uns['gene_id_renaming']`.
 

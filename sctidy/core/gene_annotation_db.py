@@ -12,6 +12,7 @@ import warnings
 from collections.abc import Sequence
 from urllib.parse import quote
 
+import numpy as np
 import pandas as pd
 
 from sctidy.core._species import DEFAULT_SPECIES, check_species, kegg_code, resolve_species, species_from_code
@@ -581,8 +582,59 @@ def map_gene_ids(ids, *, from_type, to_type, species=DEFAULT_SPECIES, db_path=No
     return frame
 
 
+# Var/DataFrame columns that may carry gene symbols, in the order they are tried.
+_SYMBOL_COLUMNS = ('gene_symbols', 'gene_symbol', 'gene_name', 'gene_names', 'feature_name',
+                   'symbol', 'gene_short_name')
+_ENSEMBL_ID = re.compile(r'^ENS[A-Z]*G[0-9]{6,}(?:\.[0-9]+)?$')
+_MITO_PATTERN = {'human': '^MT-', 'mouse': '^mt-'}
+
+
+def _symbol_values(values):
+    """Column values as symbols: blank, NA, 'NA' and 'nan' become None."""
+    out = []
+    for value in values:
+        text = None if value is None or (not isinstance(value, str) and pd.isna(value)) else str(value).strip()
+        out.append(None if not text or text in ('NA', 'nan', '<NA>') else text)
+    return out
+
+
+def _detect_symbol_column(frame, exclude=()):
+    """First column of ``_SYMBOL_COLUMNS`` holding mostly non-Ensembl strings, else None."""
+    for column in _SYMBOL_COLUMNS:
+        if column not in frame.columns or column in exclude:
+            continue
+        values = [v for v in _symbol_values(frame[column]) if v is not None]
+        if (len(values) > 0.5 * len(frame)
+                and np.mean([bool(_ENSEMBL_ID.match(v)) for v in values]) < 0.5):
+            return column
+    return None
+
+
+def _resolve_symbol_column(frame, gene_symbol_column, label, ids, exclude=()):
+    """Column name or None: explicit name, ``None`` (detect, only when most ``ids`` are Ensembl
+    gene IDs) or ``False`` (do not use one)."""
+    if gene_symbol_column is False:
+        return None
+    if gene_symbol_column is None:
+        ids = [str(i) for i in ids]
+        if not ids or np.mean([bool(_ENSEMBL_ID.match(i)) for i in ids]) < 0.5:
+            return None
+        return _detect_symbol_column(frame, exclude)
+    if not isinstance(gene_symbol_column, str) or gene_symbol_column not in frame.columns:
+        raise ValueError(f'gene_symbol_column {gene_symbol_column!r} is not a {label} column')
+    if gene_symbol_column in exclude:
+        raise ValueError('gene_symbol_column must differ from gene_column')
+    return gene_symbol_column
+
+
+def _builtin_mito_symbols(species):
+    """{Ensembl gene ID: symbol} of the built-in mitochondrial-genome genes."""
+    from sctidy.core._mito_genes_data import MITO_GENES
+    return {gene_id: name for gene_id, name, _ in MITO_GENES.get(species, ())}
+
+
 def _rename_frame(data, *, species, gene_column=None, from_type='auto', ambiguous='keep',
-                  db_path=None):
+                  db_path=None, symbols=None, symbol_source=None):
     """Pure offline DataFrame ID renaming; return bulk_data and mapping.
 
     None selects the index; a string or zero-based integer selects an ID column.
@@ -650,8 +702,16 @@ def _rename_frame(data, *, species, gene_column=None, from_type='auto', ambiguou
         ens_candidates = ens.groupby(level=0, sort=False)['gene_symbol'].agg(list).to_dict()
     else:
         ens_candidates = {}
+    mito = _builtin_mito_symbols(species) if ens_keys else {}
+    if symbols is not None and len(symbols) != len(ids):
+        raise ValueError('symbols must have one value per ID')
+    given_symbols = [None] * len(ids) if symbols is None else symbols
     records = []
-    for identifier, key, kind in zip(ids, lookup, detected):
+    for identifier, key, kind, given in zip(ids, lookup, detected, given_symbols):
+        if given is not None:
+            # The data's own annotation names its reference version; it wins over the database.
+            records.append((identifier, key, kind, given, given, 'from_column'))
+            continue
         vals = ens_candidates.get(key, []) if kind == 'ENSEMBL' else candidates.get(identifier, [])
         vals = list(dict.fromkeys(v for v in vals if pd.notna(v)))
         symbol = None
@@ -663,6 +723,8 @@ def _rename_frame(data, *, species, gene_column=None, from_type='auto', ambiguou
         elif len(vals) == 1:
             symbol = vals[0]
             status = 'symbol' if kind == 'SYMBOL' and symbol == identifier else 'mapped'
+        elif kind == 'ENSEMBL' and key in mito:
+            symbol, status = mito[key], 'mapped_builtin'
         records.append((identifier, key, kind, symbol, symbol or identifier, status))
     mapping = pd.DataFrame(records, columns=['original_id', 'lookup_id', 'from_type',
                                             'symbol', 'output_id', 'status'], dtype=object)
@@ -675,6 +737,17 @@ def _rename_frame(data, *, species, gene_column=None, from_type='auto', ambiguou
         raise ValueError('Output identifier collision: suffix conflicts with an original name or duplicate output')
     mapping.attrs.update(native.attrs)
     mapping.attrs['strip_ensembl_version'] = True
+    mapping.attrs['symbol_column'] = symbol_source or ''
+    if (mapping['status'] == 'mapped_builtin').any():
+        from sctidy.core._mito_genes_data import MITO_GENE_SOURCES
+        mapping.attrs['builtin_mitochondrial_genes'] = MITO_GENE_SOURCES[species]['reference']
+    pattern = _MITO_PATTERN.get(species)
+    if (pattern and ids and np.mean([kind == 'ENSEMBL' for kind in detected]) >= 0.5
+            and not mapping['output_id'].str.contains(pattern).any()):
+        warnings.warn(f'convert_gene_ids_to_symbol: no output name matches {pattern!r}, so '
+                      'mitochondrial percentages computed from these names will be 0; the input '
+                      'may lack mitochondrial genes, or they kept IDs the database does not map',
+                      UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
     output = data.copy(deep=True)
     output_ids = mapping['output_id'].tolist()
     if output_ids != ids:
@@ -757,7 +830,7 @@ def _feature_reference_paths(value, changed):
 
 
 def _rename_anndata(adata, *, species, from_type='auto', ambiguous='keep', db_path=None,
-                    inplace=False, reference_policy='error'):
+                    inplace=False, reference_policy='error', gene_symbol_column=None):
     """Rename the current AnnData feature axis using the offline bulk rules.
 
     Accept native in-memory AnnData or sctidy_object; always return AnnData.
@@ -790,9 +863,12 @@ def _rename_anndata(adata, *, species, from_type='auto', ambiguous='keep', db_pa
     if 'gene_id_renaming' in adata.uns:
         raise ValueError("uns['gene_id_renaming'] already exists")
 
+    column = _resolve_symbol_column(adata.var, gene_symbol_column, 'var', adata.var_names)
     result = _rename_frame(
         pd.DataFrame(index=adata.var_names), species=species, from_type=from_type,
-        ambiguous=ambiguous, db_path=db_path)
+        ambiguous=ambiguous, db_path=db_path,
+        symbols=None if column is None else _symbol_values(adata.var[column]),
+        symbol_source=column)
     mapping = result['mapping']
     old, new = mapping.original_id.tolist(), mapping.output_id.tolist()
     changed = {a for a, b in zip(old, new) if a != b}
@@ -843,7 +919,7 @@ def _rename_anndata(adata, *, species, from_type='auto', ambiguous='keep', db_pa
 @single_threaded
 def convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=None,
                                from_type='auto', ambiguous='keep', db_path=None, inplace=False,
-                               reference_policy='error') -> Any:
+                               reference_policy='error', gene_symbol_column=None) -> Any:
     """Rename feature IDs to gene symbols offline (R convert_gene_ids_to_symbol).
 
     ``data`` is either a pandas DataFrame (features in rows: the index, or the
@@ -887,6 +963,10 @@ def convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=Non
     reference_policy : default 'error'
         AnnData/sctidy_object only: ``'error'`` raises if ``uns`` contains references to IDs that
         would change; ``'preserve'`` keeps them unchanged (recorded, not migrated).
+    gene_symbol_column : default None
+        Var column (AnnData) or column (DataFrame, other than ``gene_column``) with the data's own
+        symbols. ``None`` detects one when most IDs are Ensembl gene IDs; ``False`` uses the
+        database only.
 
     Returns
     -------
@@ -914,8 +994,14 @@ def convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=Non
         else:
             ids = None                       # _rename_frame raises the precise error
         species = resolve_species(species, ids, caller='convert_gene_ids_to_symbol')
+        # An invalid gene_column is reported by _rename_frame, before any symbol-column check.
+        column = None if ids is None else _resolve_symbol_column(
+            data, gene_symbol_column, 'DataFrame', ids,
+            exclude=() if gene_column is None else (ids.name,))
         return _rename_frame(data, species=species, gene_column=gene_column, from_type=from_type,
-                             ambiguous=ambiguous, db_path=db_path)
+                             ambiguous=ambiguous, db_path=db_path,
+                             symbols=None if column is None else _symbol_values(data[column]),
+                             symbol_source=column)
     if not isinstance(data, (ad.AnnData, sctidy_object)):
         raise TypeError('data must be a pandas DataFrame, AnnData or sctidy_object')
     if gene_column is not None:
@@ -923,7 +1009,8 @@ def convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=Non
     adata = data.adata if isinstance(data, sctidy_object) else data
     species = resolve_species(species, adata.var_names, caller='convert_gene_ids_to_symbol')
     result = _rename_anndata(adata, species=species, from_type=from_type, ambiguous=ambiguous,
-                             db_path=db_path, inplace=inplace, reference_policy=reference_policy)
+                             db_path=db_path, inplace=inplace, reference_policy=reference_policy,
+                             gene_symbol_column=gene_symbol_column)
     if inplace:
         return data
     return sctidy_object(result) if isinstance(data, sctidy_object) else result
