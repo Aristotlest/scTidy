@@ -100,6 +100,7 @@ CI_TEST_FILES = [
     'tests/_r/test_kernel_pls.py',
     'tests/_r/test_knncolle_kmknn.py',
     'tests/io/test_load_10x_samples.py',
+    'tests/io/test_load_samples_anndata.py',
     'tests/annotation/test_marker_methods.py',
     'tests/annotation/test_marker_similarity.py',
     'tests/core/test_methods_text.py',

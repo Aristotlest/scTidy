@@ -157,7 +157,7 @@ class sctidy_dict(dict):
     def load_samples(self, *, platform, matrix='filtered', species=DEFAULT_SPECIES, min_cells=None,
                      min_features=None, gene_expression_name='Gene Expression',
                      sample_column='sample_id', add_qc_metrics=True, reader_options=None,
-                     return_type='object'):
+                     return_type='object', split_by=None, gene_symbol_column=None):
         """load_samples on this ``{sample_id: path}`` dict, e.g. the result of ``find_sample_paths``.
 
         Parameters
@@ -197,6 +197,10 @@ class sctidy_dict(dict):
         return_type : default 'object'
             ``'object'`` wraps each sample in a ``sctidy_object``; ``'anndata'`` returns the
             ``AnnData`` objects themselves.
+        split_by : default None
+            AnnData input of ``load_samples`` only; must be ``None`` for this dict of paths.
+        gene_symbol_column : default None
+            AnnData input of ``load_samples`` only; must be ``None`` for this dict of paths.
 
         Returns
         -------
@@ -212,7 +216,8 @@ class sctidy_dict(dict):
             self, platform=platform, matrix=matrix, species=species, min_cells=min_cells,
             min_features=min_features, gene_expression_name=gene_expression_name,
             sample_column=sample_column, add_qc_metrics=add_qc_metrics,
-            reader_options=reader_options, return_type=return_type)
+            reader_options=reader_options, return_type=return_type, split_by=split_by,
+            gene_symbol_column=gene_symbol_column)
 
     def remove_doublets_scdblfinder(self, *, source='layer:counts', library_column='sample_id',
                                     unassessed='keep', expected_doublet_rate=None,

@@ -785,7 +785,8 @@ _SPATIAL_READERS = {'visium': 'read_visium', 'visium_hd': 'read_visium_hd', 'ste
 @single_threaded
 def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_SPECIES, min_cells=None,
                  min_features=None, gene_expression_name='Gene Expression', sample_column='sample_id',
-                 add_qc_metrics=True, reader_options=None, return_type='object'):
+                 add_qc_metrics=True, reader_options=None, return_type='object', split_by=None,
+                 gene_symbol_column=None):
     """Read several samples of one platform into a ``{sample_id: object}`` dict (load_10x_samples.R).
 
     ``platform`` is required and never inferred from the files. ``'10x_chromium'``: each path is
@@ -805,14 +806,32 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
     ``load_visium_spatial`` for Visium). The objects are independent and not merged; pass the dict
     to per-sample steps, or merge it with ``run_samples_integration``.
 
+    ``sample_paths`` may also be one AnnData, ``sctidy_object`` or ``.h5ad`` path holding several
+    single-cell samples (processed public data). The samples are split and laid out as on the 10x
+    route, with each choice detected, printed once and recorded in ``uns['sctidy']['import']``:
+    raw counts are the first integer-valued source among the registered counts source,
+    ``layers['counts']``, other count/UMI layers, ``raw`` and ``X`` (normalized-only data raise);
+    the sample column is ``split_by`` or, when ``None``, the finest of the sample-like obs columns
+    (``sample_id``, ``sample``, ``library``, ``orig.ident``, ``gsm``, ``batch``, ``donor``, ...)
+    that is nested in all the others (non-nested candidates raise and list them; none gives one
+    sample with a warning); with Ensembl ``var_names`` the symbols come from
+    ``gene_symbol_column`` or the first var column of symbols (``gene_symbols``, ``gene_symbol``, ``gene_name``,
+    ``feature_name``, ...) and the IDs go to ``var['gene_ids']``; a ``feature_types`` column keeps
+    ``gene_expression_name`` only. Other obs columns are kept; existing QC columns are recomputed
+    from the counts with a warning.
+
     Parameters
     ----------
     sample_paths : required
         Mapping ``sample_id -> path`` (e.g. from ``find_sample_paths``) or a sequence of paths,
-        whose basenames are then the sample IDs. IDs must be unique nonblank strings.
+        whose basenames are then the sample IDs. IDs must be unique nonblank strings. Or one
+        AnnData, ``sctidy_object`` or ``.h5ad`` path with several samples (see above).
     platform : required
         Required: ``'10x_chromium'``, ``'visium'``, ``'visium_hd'`` or ``'stereoseq'``; never
-        inferred from the files.
+        inferred from the files. For AnnData input: ``'10x_chromium'``, ``'other_single_cell'``
+        (any non-10x single-cell chemistry) or ``'auto'``, which reads the assay that CELLxGENE
+        files record in ``obs['assay']`` and raises when it is absent. The platform is stored in
+        ``uns['sctidy']['import']['platform']``, where doublet scoring reads it.
     matrix : default 'filtered'
         ``'10x_chromium'`` only: ``'filtered'`` (called cells) or ``'raw'`` (all droplets, every
         gene kept). ``'raw'`` on a matrix named as filtered raises ``ValueError``, and so does cell
@@ -844,6 +863,12 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
     return_type : default 'object'
         ``'object'`` wraps each sample in a ``sctidy_object``; ``'anndata'`` returns the
         ``AnnData`` objects themselves.
+    split_by : default None
+        AnnData input only: obs column whose values are the samples (capture libraries). ``None``
+        detects it as described above.
+    gene_symbol_column : default None
+        AnnData input only: var column with the gene symbols. ``None`` uses ``var_names`` when they
+        are symbols and otherwise detects a symbol column as described above.
 
     Returns
     -------
@@ -851,8 +876,10 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
     with raw counts in ``X`` and ``layers['counts']`` (sparse). ``'10x_chromium'``: obs
     ``sample_column``, ``nCount_RNA``, ``nFeature_RNA`` (plus the three percentages when
     ``add_qc_metrics=True``), var ``gene_ids`` (and ``feature_type``); ``uns['sctidy']['import']``
-    records the matrix path, format, layout, ``matrix``, ``min_cells`` and ``min_features``.
-    Spatial: the reader's layout plus ``sample_column``.
+    records the matrix path, format, layout, ``platform``, ``matrix``, ``min_cells`` and
+    ``min_features``; AnnData input adds the detected ``split_by``, ``counts_source``,
+    ``gene_names`` and ``platform_detection`` and keeps the other obs columns. Spatial: the
+    reader's layout plus ``sample_column``.
 
     Examples
     --------
@@ -860,10 +887,38 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
     >>> samples = load_samples(find_sample_paths('data', platform='10x_chromium'), platform='10x_chromium', species='human')
     >>> raw = load_samples({'PBMC1': 'runs/PBMC1'}, platform='10x_chromium', matrix='raw')
     >>> slides = load_samples({'A1': 'spaceranger/A1/outs'}, platform='visium')
+    >>> public = load_samples('GSE000000_processed.h5ad', platform='other_single_cell')
     """
     import numbers
     from collections.abc import Mapping
     from sctidy.qc.metrics import add_qc_metrics as _add_qc_metrics
+    from sctidy.io._anndata_samples import _is_anndata_input, _load_anndata_samples
+    if _is_anndata_input(sample_paths):
+        for name, value in (('sample_column', sample_column),
+                            ('gene_expression_name', gene_expression_name)):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f'{name} must be one nonblank string')
+        if sample_column in ('nCount_RNA', 'nFeature_RNA', 'pct_mt', 'pct_hb', 'pct_rb'):
+            raise ValueError(f'sample_column {sample_column!r} collides with a QC column')
+        if type(add_qc_metrics) is not bool:
+            raise TypeError('add_qc_metrics must be Python bool')
+        if return_type not in ('object', 'anndata'):
+            raise ValueError("return_type must be 'object' or 'anndata'")
+        if reader_options:
+            raise ValueError('reader_options applies only to spatial platforms')
+        out = _load_anndata_samples(sample_paths, platform=platform, matrix=matrix,
+                                   min_cells=min_cells, min_features=min_features,
+                                   gene_expression_name=gene_expression_name,
+                                   sample_column=sample_column, split_by=split_by,
+                                   gene_symbol_column=gene_symbol_column)
+        if add_qc_metrics:
+            out = {k: _add_qc_metrics(a, source='layer:counts', species=species) for k, a in out.items()}
+        from sctidy.core.tidy_dict import sctidy_dict
+        if return_type == 'object':
+            out = {sample_id: sctidy_object(a) for sample_id, a in out.items()}
+        return sctidy_dict(out)
+    if split_by is not None or gene_symbol_column is not None:
+        raise ValueError('split_by and gene_symbol_column apply only to AnnData or .h5ad input')
     platform = _check_platform(platform)
     if isinstance(sample_paths, pd.Series):
         items = list(sample_paths.items())
@@ -913,6 +968,7 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
                                               gene_expression_name=gene_expression_name,
                                               sample_column=sample_column, min_cells=min_cells,
                                               min_features=min_features)
+            out[sample_id].uns['sctidy']['import']['platform'] = '10x_chromium'
     else:
         if matrix != 'filtered':
             raise ValueError(f"platform={platform!r} accepts only matrix='filtered'; select another "

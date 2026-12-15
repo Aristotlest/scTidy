@@ -1,8 +1,10 @@
 # Compatibility backlog from real public data
 
 Problems met when the default workflow of the README ("Run it", workflow `sctidy`) was applied to
-processed public data sets, with the workaround used and the proposed change. Nothing on this page
-is implemented yet; each item is a candidate for a separate change with its own tests.
+processed public data sets, with the workaround used and the proposed change. The common design:
+detect what the input already states, record and print each decision, raise with the candidates
+when the input is ambiguous, and never guess what the data cannot tell (such as the chemistry).
+Each item states whether it is implemented.
 
 Source of the items: fetal-kidney public data (GEO h5ad/matrix exports of 10x, Singleron, Drop-seq,
 snRNA 10x and sci-RNA-seq3 data; scTidy 177a0b9, 2026-12-15).
@@ -26,11 +28,15 @@ each missing one failed later in the chain:
 
 **Workaround.** An external script repeats these steps around `create_sc_object`.
 
-**Proposed.** A public entry point, e.g.
-`load_samples_from_anndata(adata, *, sample_column, source='layer:counts', symbol_column=None,
-feature_type_column=None, min_cells=3, min_features=200, species='human')`, returning the same
-`sctidy_dict` as `load_samples` (same obs columns, gene naming, registry and import record), with
-a test that a 10x folder read both ways gives identical objects.
+**Implemented.** `load_samples` also takes one AnnData, `sctidy_object` or `.h5ad` path. It
+finds the integer counts (registered source, `layers['counts']`, count/UMI layers, `raw`, `X`),
+the sample column (`split_by`, or the finest sample-like obs column nested in all the others),
+the gene symbols (`gene_symbol_column`, or a symbol column when `var_names` are Ensembl IDs) and,
+with `platform='auto'`, the CELLxGENE `obs['assay']`; it prints the decisions and stores them in
+`uns['sctidy']['import']`. A test checks that 10x folders and the same data as one AnnData give
+identical objects; on the fetal-kidney data it reproduces the hand-built objects (Huang
+GSE276813 identical; Menon and Lindstrom differ only in 7 names with `_`, which the automatic
+route turns into `-` as the 10x reader does).
 
 ## 2. Symbol conversion ignores the symbols the data already carry
 

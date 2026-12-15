@@ -871,15 +871,17 @@ raw = load_samples(raw_paths, platform='10x_chromium', matrix='raw')
 #### `load_samples`
 
 ```python
-load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_SPECIES, min_cells=None, min_features=None, gene_expression_name='Gene Expression', sample_column='sample_id', add_qc_metrics=True, reader_options=None, return_type='object')
+load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_SPECIES, min_cells=None, min_features=None, gene_expression_name='Gene Expression', sample_column='sample_id', add_qc_metrics=True, reader_options=None, return_type='object', split_by=None, gene_symbol_column=None)
 ```
 
 Reads several samples of one explicitly named platform into a `{sample_id: sctidy_object}` dictionary (or `{sample_id: AnnData}` with `return_type='anndata'`), as `load_10x_samples.R`. `'10x_chromium'`: each path is a 10x matrix (MTX directory or `.h5`), a Cell Ranger run or `outs` directory, or a STARsolo run or `Solo.out` directory. Each matrix is read like Seurat `Read10X` (feature names are the symbols, `NA` replaced by the ID, made unique with R `make.unique`; underscores become dashes as in `CreateSeuratObject`; the IDs are kept in `var['gene_ids']`; when feature types are declared, `gene_expression_name` must be present and only that type is kept) and filtered like `CreateSeuratObject(min.cells, min.features)`: first cells with fewer than `min_features` detected genes are dropped, then genes detected in fewer than `min_cells` of the remaining cells. Cell IDs are the barcodes, unchanged; STARsolo barcodes get the Cell Ranger GEM suffix `-1` (`obs['original_barcode']` keeps the STARsolo value), so both backends name the same cell alike. `matrix='raw'` reads the unfiltered droplets with no cell or gene filtering, the form `remove_ambient_rna` needs for SoupX. `'visium'`, `'visium_hd'` and `'stereoseq'` read each path with `read_visium`, `read_visium_hd` or `read_stereoseq` (each object keeps its own coordinates and image; port of R `load_visium_spatial` for Visium). The objects are independent and not merged; pass the dict to per-sample steps, or merge it with `run_samples_integration`.
 
+`sample_paths` may also be one AnnData, `sctidy_object` or `.h5ad` path holding several single-cell samples (processed public data). The samples are split and laid out as on the 10x route, with each choice detected, printed once and recorded in `uns['sctidy']['import']`: raw counts are the first integer-valued source among the registered counts source, `layers['counts']`, other count/UMI layers, `raw` and `X` (normalized-only data raise); the sample column is `split_by` or, when `None`, the finest of the sample-like obs columns (`sample_id`, `sample`, `library`, `orig.ident`, `gsm`, `batch`, `donor`, ...) that is nested in all the others (non-nested candidates raise and list them; none gives one sample with a warning); with Ensembl `var_names` the symbols come from `gene_symbol_column` or the first var column of symbols (`gene_symbols`, `gene_symbol`, `gene_name`, `feature_name`, ...) and the IDs go to `var['gene_ids']`; a `feature_types` column keeps `gene_expression_name` only. Other obs columns are kept; existing QC columns are recomputed from the counts with a warning.
+
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `sample_paths` | — | Mapping `sample_id -> path` (e.g. from `find_sample_paths`) or a sequence of paths, whose basenames are then the sample IDs. IDs must be unique nonblank strings. |
-| `platform` | — | Required: `'10x_chromium'`, `'visium'`, `'visium_hd'` or `'stereoseq'`; never inferred from the files. |
+| `sample_paths` | — | Mapping `sample_id -> path` (e.g. from `find_sample_paths`) or a sequence of paths, whose basenames are then the sample IDs. IDs must be unique nonblank strings. Or one AnnData, `sctidy_object` or `.h5ad` path with several samples (see above). |
+| `platform` | — | Required: `'10x_chromium'`, `'visium'`, `'visium_hd'` or `'stereoseq'`; never inferred from the files. For AnnData input: `'10x_chromium'`, `'other_single_cell'` (any non-10x single-cell chemistry) or `'auto'`, which reads the assay that CELLxGENE files record in `obs['assay']` and raises when it is absent. The platform is stored in `uns['sctidy']['import']['platform']`, where doublet scoring reads it. |
 | `matrix` | `'filtered'` | `'10x_chromium'` only: `'filtered'` (called cells) or `'raw'` (all droplets, every gene kept). `'raw'` on a matrix named as filtered raises `ValueError`, and so does cell or gene filtering of a matrix named as raw. Spatial platforms accept only `'filtered'`; select another matrix with `reader_options={'matrix_file': ...}`. |
 | `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`; gene patterns of `add_qc_metrics`. When omitted, human is used and mouse-like gene names emit a `UserWarning`. |
 | `min_cells` | `None` | `'10x_chromium'` only. Non-negative number; genes detected in fewer cells are removed (`min.cells`). `None` uses 3 for `matrix='filtered'` and 0 for `'raw'`, which only accepts 0. |
@@ -889,8 +891,10 @@ Reads several samples of one explicitly named platform into a `{sample_id: sctid
 | `add_qc_metrics` | `True` | Python bool. `True` adds `pct_mt`, `pct_hb` and `pct_rb` with `add_qc_metrics`. |
 | `reader_options` | `None` | Spatial platforms only: dict of keyword arguments for the reader shared by all samples (`read_visium`/`read_visium_hd`: e.g. `bin_size`, `tissue_only`, `matrix_file`, `load_images`; `read_stereoseq`: `bin_size` (required), `lattice_pitch`, ...). `tissue_only` defaults to `True` here (R `filter.matrix = TRUE`); `sample_id` cannot be set. |
 | `return_type` | `'object'` | `'object'` wraps each sample in a `sctidy_object`; `'anndata'` returns the `AnnData` objects themselves. |
+| `split_by` | `None` | AnnData input only: obs column whose values are the samples (capture libraries). `None` detects it as described above. |
+| `gene_symbol_column` | `None` | AnnData input only: var column with the gene symbols. `None` uses `var_names` when they are symbols and otherwise detects a symbol column as described above. |
 
-**Returns:** `sctidy_dict` mapping sample ID -> `sctidy_object` (default) or `AnnData` (input order), with raw counts in `X` and `layers['counts']` (sparse). `'10x_chromium'`: obs `sample_column`, `nCount_RNA`, `nFeature_RNA` (plus the three percentages when `add_qc_metrics=True`), var `gene_ids` (and `feature_type`); `uns['sctidy']['import']` records the matrix path, format, layout, `matrix`, `min_cells` and `min_features`. Spatial: the reader's layout plus `sample_column`.
+**Returns:** `sctidy_dict` mapping sample ID -> `sctidy_object` (default) or `AnnData` (input order), with raw counts in `X` and `layers['counts']` (sparse). `'10x_chromium'`: obs `sample_column`, `nCount_RNA`, `nFeature_RNA` (plus the three percentages when `add_qc_metrics=True`), var `gene_ids` (and `feature_type`); `uns['sctidy']['import']` records the matrix path, format, layout, `platform`, `matrix`, `min_cells` and `min_features`; AnnData input adds the detected `split_by`, `counts_source`, `gene_names` and `platform_detection` and keeps the other obs columns. Spatial: the reader's layout plus `sample_column`.
 
 **Example:**
 
@@ -899,6 +903,7 @@ from sctidy.io.object_io import find_sample_paths, load_samples
 samples = load_samples(find_sample_paths('data', platform='10x_chromium'), platform='10x_chromium', species='human')
 raw = load_samples({'PBMC1': 'runs/PBMC1'}, platform='10x_chromium', matrix='raw')
 slides = load_samples({'A1': 'spaceranger/A1/outs'}, platform='visium')
+public = load_samples('GSE000000_processed.h5ad', platform='other_single_cell')
 ```
 
 #### `create_sc_object`
@@ -4890,7 +4895,7 @@ samples.write_h5ad('samples_h5ad')
 ##### `sctidy_dict.load_samples`
 
 ```python
-sctidy_dict.load_samples(*, platform, matrix='filtered', species=DEFAULT_SPECIES, min_cells=None, min_features=None, gene_expression_name='Gene Expression', sample_column='sample_id', add_qc_metrics=True, reader_options=None, return_type='object')
+sctidy_dict.load_samples(*, platform, matrix='filtered', species=DEFAULT_SPECIES, min_cells=None, min_features=None, gene_expression_name='Gene Expression', sample_column='sample_id', add_qc_metrics=True, reader_options=None, return_type='object', split_by=None, gene_symbol_column=None)
 ```
 
 Method form for a `{sample_id: path}` dict such as the output of `find_sample_paths` or `run_omics_workflow_batch(...)['sample_paths']`: reads every sample, as `load_samples(paths, ...)`, so the two calls chain. The dict itself is not modified.
@@ -4900,6 +4905,8 @@ Delegates to `sctidy.io.object_io.load_samples`.
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `platform` | — | Required: `'10x_chromium'`, `'visium'`, `'visium_hd'` or `'stereoseq'`; never inferred from the files (give the same platform as to `find_sample_paths`). |
+| `split_by` | `None` | AnnData input of `load_samples` only; must be `None` for this dict of paths. |
+| `gene_symbol_column` | `None` | AnnData input of `load_samples` only; must be `None` for this dict of paths. |
 
 **Returns:** `sctidy_dict` mapping sample ID -> `sctidy_object` (default) or `AnnData`, in the order of this dict.
 
