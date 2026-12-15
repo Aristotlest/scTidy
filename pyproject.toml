@@ -67,6 +67,7 @@ include = ["sctidy*"]
 
 [tool.setuptools.package-data]
 "sctidy" = ["R/*.R"]
+"sctidy.core" = ["gene_aliases_*.tsv.gz"]
 "sctidy._vendor" = ["*.LICENSE", "*.NOTICE", "NOTICE*", "*.json"]
 "sctidy._vendor.fcm" = ["LICENSE.txt", "NOTICE", "*.json"]
 "sctidy._vendor.decontx" = ["LICENSE", "NOTICE", "*.json"]

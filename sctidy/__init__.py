@@ -48,6 +48,7 @@ _LAZY_EXPORTS = {
     # Gene identifiers
     'convert_gene_ids': 'sctidy.core.gene_annotation_db',
     'convert_gene_ids_to_symbol': 'sctidy.core.gene_annotation_db',
+    'update_gene_symbols': 'sctidy.core.gene_symbol_update',
     # Doublets and QC
     'run_scdblfinder': 'sctidy.qc.doublets',
     'run_scrublet': 'sctidy.qc.doublets',
@@ -135,6 +136,7 @@ if TYPE_CHECKING:
     from sctidy.fastq.spatial_fastq import import_stereoseq_result as import_stereoseq_result
     from sctidy.core.gene_annotation_db import convert_gene_ids as convert_gene_ids
     from sctidy.core.gene_annotation_db import convert_gene_ids_to_symbol as convert_gene_ids_to_symbol
+    from sctidy.core.gene_symbol_update import update_gene_symbols as update_gene_symbols
     from sctidy.qc.doublets import run_scdblfinder as run_scdblfinder
     from sctidy.qc.doublets import run_scrublet as run_scrublet
     from sctidy.qc.doublets import remove_doublets as remove_doublets

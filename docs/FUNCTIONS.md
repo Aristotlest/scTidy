@@ -6874,6 +6874,31 @@ row_counts = build_gene_homology_db('HOM_MouseHumanSequence.rpt', 'HGNC_Alliance
                                     'mgi_homology.sqlite', manifest_path='mgi_manifest.json')
 ```
 
+### `sctidy.core.gene_symbol_update`
+
+#### `update_gene_symbols`
+
+```python
+update_gene_symbols(data, *, species=DEFAULT_SPECIES, reference_policy='error')
+```
+
+Renames outdated gene symbols (previous or alias symbols) in `var_names` to current symbols, so that studies annotated with different references share more genes when joined on symbols. Run it on each study before the join. Offline: the built-in alias table comes from the same OrgDb release as the annotation databases (`org.Hs.eg.db` / `org.Mm.eg.db` 3.24.6, NCBI Gene aliases including HGNC/MGI previous and alias symbols; rebuilt with `scripts/build_gene_alias_map.py`). Only safe one-to-one renames are made: a name that is a current symbol is never changed; an alias of several genes is kept; an alias whose current symbol is already present, or is shared with another alias in the same object, is kept. Expression values and `raw` are unchanged. `var['original_symbol']` keeps the old names, `uns['sctidy']['gene_symbol_update']` records the source, renames and kept aliases, and one line per object is printed. When most names are Ensembl IDs, the line suggests `convert_gene_ids_to_symbol` first.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | `AnnData` or `sctidy_object` with symbols as `var_names`, or a mapping of them (each updated on its own). |
+| `species` | `DEFAULT_SPECIES` | `'human'` (default) or `'mouse'`; an omitted species with mouse-like names warns. |
+| `reference_policy` | `'error'` | `'error'` raises if `uns` contains references to names that would change; `'preserve'` keeps them unchanged (recorded, not migrated). |
+
+**Returns:** the same type with updated `var_names`; a mapping gives a dict of them in input order.
+
+**Example:**
+
+```python
+from sctidy.core.gene_symbol_update import update_gene_symbols
+samples = update_gene_symbols(samples, species='human')
+```
+
 ### `sctidy.core.gene_positions`
 
 Gene chromosome, start, end and strand from a local reference GTF, gene lists by chromosome, and sex-linked genes. Nothing is downloaded; for Cell Ranger data use `genes/genes.gtf` of the reference the counts were made with (gene names change between reference releases).

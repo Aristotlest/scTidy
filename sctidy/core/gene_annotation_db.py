@@ -893,9 +893,23 @@ def _rename_anndata(adata, *, species, from_type='auto', ambiguous='keep', db_pa
     }
     from sctidy.core.single_cell import _shared_copy
     target = adata if inplace else _shared_copy(adata)  # matrices shared read-only
+    uns = dict(target.uns)
+    uns['gene_id_renaming'] = record
+    _commit_var_names(target, new, {'original_id': old}, uns)
+    return target
+
+
+def _commit_var_names(target, new, columns, uns):
+    """Rename ``target.var_names`` to ``new``, add var ``columns`` and set ``uns``; raw is untouched.
+
+    AnnData's public var setter mutates existing varm DataFrames. Commit the fully prepared
+    backing state instead, preserving raw and all matrix slots. No user setters, copying,
+    database access or validation runs after the state is prepared.
+    """
     frame = target.var.copy(deep=True)
     names = target._prep_dim_index(pd.Index(new, name=target.var_names.name), 'var')
-    frame['original_id'] = old
+    for column, values in columns.items():
+        frame[column] = values
     frame.index = names
     varm, varp = dict(target.varm), dict(target.varp)
     for value_dict, square in ((varm, False), (varp, True)):
@@ -906,13 +920,7 @@ def _rename_anndata(adata, *, species, from_type='auto', ambiguous='keep', db_pa
                 if square:
                     value.columns = names
                 value_dict[key] = value
-    uns = dict(target.uns)
-    uns['gene_id_renaming'] = record
-    # AnnData's public var setter mutates existing varm DataFrames. Commit the
-    # fully prepared backing state instead, preserving raw and all matrix slots.
-    # No user setters, copying, database access or validation runs after this point.
     target.__dict__.update(_var=frame, _varm=varm, _varp=varp, _uns=uns)
-    return target
 
 
 @sctidy_io

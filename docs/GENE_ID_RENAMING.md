@@ -113,3 +113,32 @@ uses native AnnData copy semantics, which do not recursively isolate arbitrary
 Python objects in object-valued metadata cells; such contents are not modified.
 This is a bounded AnnData current-feature-axis operation, **not full Seurat
 migration**, automatic model-reference migration, or raw-axis synchronization.
+
+## Updating outdated symbols before a cross-study join
+
+`update_gene_symbols(data, species=...)` renames previous and alias symbols in
+`var_names` to current symbols, so that studies annotated with different
+references (hg19 RefSeq, GRCh38 Ensembl, CELLxGENE `feature_name`) share more
+genes when joined on symbols. Run it on each study before the join; a mapping
+of samples is updated object by object. It works offline and needs no
+annotation database: the alias tables `sctidy/core/gene_aliases_{human,mouse}.tsv.gz`
+are built by `scripts/build_gene_alias_map.py` from the same OrgDb release as
+the annotation databases (`org.Hs.eg.db` / `org.Mm.eg.db` 3.24.6; NCBI Gene
+aliases, which include HGNC/MGI previous and alias symbols). Each table lists
+aliases that are not current symbols, with the current symbols of the genes
+that carry them.
+
+Renames are one-to-one only:
+
+- a name that is a current symbol is never changed;
+- an alias of several genes is kept (`kept_ambiguous`);
+- an alias whose current symbol is already present, or is shared with another
+  alias in the same object, is kept (`kept_target_present`).
+
+Expression values, layers and `raw` are unchanged. `var['original_symbol']`
+keeps the old names (the name before the first update when run again), and
+`uns['sctidy']['gene_symbol_update']` records the source release, the renames
+(`original`, `updated`) and the kept aliases. One line per object is printed.
+Existing `uns` references to renamed genes raise unless
+`reference_policy='preserve'`, as in `convert_gene_ids_to_symbol`. Ensembl IDs
+are not looked up; convert them first with `convert_gene_ids_to_symbol`.

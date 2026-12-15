@@ -3152,7 +3152,8 @@
       "_builtin_mito_symbols",
       "_rename_frame",
       "_feature_reference_paths",
-      "_rename_anndata"
+      "_rename_anndata",
+      "_commit_var_names"
     ],
     "internal_from_imports": {
       "_utils.paths": [
@@ -3237,6 +3238,37 @@
       "add_gene_positions": "add_gene_positions(data: Data, *, gtf, gtf_key, gene_column=None, overwrite=False, inplace=False) -> Data",
       "genes_on_chromosomes": "genes_on_chromosomes(data, chromosomes, *, column='chromosome')",
       "sex_genes": "sex_genes(*, species=DEFAULT_SPECIES, gtf=None, gene_key='gene_name')"
+    }
+  },
+  "core.gene_symbol_update": {
+    "public": {
+      "update_gene_symbols": "data, *, species=DEFAULT_SPECIES, reference_policy='error'"
+    },
+    "private": [
+      "_alias_table",
+      "_plan",
+      "_message",
+      "_update_one"
+    ],
+    "internal_from_imports": {
+      "core._boundary": [
+        "sctidy_io"
+      ],
+      "core._species": [
+        "DEFAULT_SPECIES",
+        "resolve_species"
+      ],
+      "core.gene_annotation_db": [
+        "_ENSEMBL_ID",
+        "_commit_var_names",
+        "_feature_reference_paths"
+      ],
+      "core.single_cell": [
+        "_shared_copy"
+      ]
+    },
+    "top_level_functions": {
+      "update_gene_symbols": "update_gene_symbols(data, *, species=DEFAULT_SPECIES, reference_policy='error') -> Any"
     }
   },
   "core.history": {

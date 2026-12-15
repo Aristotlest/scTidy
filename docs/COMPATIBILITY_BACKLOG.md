@@ -114,6 +114,13 @@ absent genes.
 before a cross-study join, reporting each change, usable by `run_metaneighbor` input preparation
 and by sample integration.
 
+**Implemented.** `update_gene_symbols` renames previous and alias symbols in `var_names` to
+current symbols, one-to-one only (an alias of several genes, or one whose current symbol is
+already present, is kept), and prints and records each change. Instead of a separate HGNC
+download, the alias tables are built from the same OrgDb release as the annotation databases
+(`org.Hs.eg.db` / `org.Mm.eg.db` 3.24.6, NCBI Gene aliases including HGNC/MGI previous and alias
+symbols), which also covers mouse. They are shipped with the package, so no database is needed.
+
 ## 6. Repeated and unconditional doublet warnings
 
 **Seen.** On a `sctidy_dict`, `remove_doublets_scdblfinder` emits two warnings for every

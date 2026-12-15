@@ -296,6 +296,7 @@ CI_TEST_FILES = [
     'tests/pp/test_ucell_vendored.py',
     'tests/pp/test_umap_source_protection.py',
     'tests/io/test_unified_omics_io.py',
+    'tests/core/test_update_gene_symbols.py',
     'tests/trajectory/test_velocity_analysis.py',
     'tests/trajectory/test_velocity_loom.py',
     'tests/test_vendor_env.py',

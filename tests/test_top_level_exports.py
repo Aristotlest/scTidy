@@ -66,6 +66,7 @@ MAINLINE = {
     'import_stereoseq_result': 'sctidy.fastq.spatial_fastq',
     'convert_gene_ids': 'sctidy.core.gene_annotation_db',
     'convert_gene_ids_to_symbol': 'sctidy.core.gene_annotation_db',
+    'update_gene_symbols': 'sctidy.core.gene_symbol_update',
     'aggregate_pseudobulk': 'sctidy.stats.sample_analysis',
     'run_pseudobulk_de': 'sctidy.stats.differential_expression',
     'build_pseudobulk_design': 'sctidy.stats.pseudobulk_design',
