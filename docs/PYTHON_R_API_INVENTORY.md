@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **228** modules and **745** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **229** modules and **746** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -677,6 +677,14 @@ filter_all_markers(markers, *, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0
 score_markers(data, *, source=None, groupby, features=None)
 summarize_marker_consistency(data, *, source=None, groupby, sample_column, markers, min_cells=3, leave_one_out=False)
 find_all_cluster_markers(data, *, source=None, groupby, logfc_threshold=0.1, min_pct=0.1, max_cells_per_ident=2000, random_seed=42, adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25, final_min_pct_in_group=0.1, final_min_pct_difference=0.1, exclude_qc_genes=True, exclude_ensembl=True, qc_gene_pattern='^(?:MT-|RPL|RPS|HSP(?!G))|^MALAT1$', top_n=50, plot_top_n=10, compute_score_markers=False, score_source=None, top_score_n=None, compute_sample_consistency=False, sample_column=None, min_cells_per_sample_group=3, min_positive_sample_fraction=None, scaled_source=None, facet_column=None)
+```
+
+### `annotation/metaneighbor.py`
+
+Source: [annotation/metaneighbor.py](../sctidy/annotation/metaneighbor.py); package module.
+
+```python
+run_metaneighbor(data, *, study_column, label_column, source=None, features=None, fast_version=True, one_vs_best=False, symmetric_output=True, node_degree_normalization=True, top_hits_threshold=0.95, max_dense_bytes=4294967296)
 ```
 
 ### `annotation/reference_mapping_validation.py`
@@ -1390,6 +1398,7 @@ Class (not a top-level function): `sctidy_object`
     "build_milo_nhoods": "self, *, neighbors_key, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False",
     "add_qc_metrics": "self, *, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False",
     "run_singler": "self, reference, *, label_column, source=None, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456",
+    "run_metaneighbor": "self, *, study_column, label_column, source=None, features=None, fast_version=True, one_vs_best=False, symmetric_output=True, node_degree_normalization=True, top_hits_threshold=0.95, max_dense_bytes=4294967296",
     "run_slingshot": "self, *, groupby, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False",
     "set_metadata": "self, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
     "map_annotations": "self, *, groupby, mapping, column, overwrite=False, unmapped='error', inplace=False",

@@ -8,6 +8,12 @@
   and `uns` of an existing `.h5ad` file after checking that its cells, genes, `X`, layers,
   embeddings, graphs and `raw` equal the object, so saving new annotations does not recompress
   the matrices (stored chunks are copied into a new file that replaces the old one).
+- `run_metaneighbor` (`sctidy.annotation.metaneighbor`, also a `sctidy_object` method): scores
+  how well cell-type labels replicate across studies with unsupervised MetaNeighbor
+  (`MetaNeighborUS`, `topHits`, `variableGenes`) from pyMN (gillislab, commit 6a2ef10, MIT),
+  vendored unchanged in `sctidy/_vendor/pymn` apart from a NumPy/SciPy stand-in for bottleneck.
+  Returns one dict (`auroc`, `auroc_one_vs_best`, `top_hits`, `features`, `parameters`,
+  `diagnostics`); the input is not modified. See docs/METANEIGHBOR.md.
 
 ### Changed
 

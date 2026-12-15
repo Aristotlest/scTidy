@@ -1,0 +1,32 @@
+scTidy vendors the MetaNeighborUS closure of a pinned upstream pyMN, the Python
+implementation of MetaNeighbor by the Gillis lab.
+Upstream: https://github.com/gillislab/pyMN (distribution name pyMetaNeighbor,
+setup.py version 1.0.0; not published on PyPI)
+Commit: 6a2ef103b759d8f2a70a4b9fe6db330035ebdbb6 (2026-08-28)
+Archive: https://codeload.github.com/gillislab/pyMN/tar.gz/6a2ef103b759d8f2a70a4b9fe6db330035ebdbb6
+(SHA-256 6cc00e56a827a83d19388685b4b0681218d0098c987e436e524f1656c15beb9b)
+Copyright (c) 2020 gillislab. Distributed under the MIT License; the unmodified
+licence text is in LICENSE.
+Method: Crow M, Paul A, Ballouz S, Huang ZJ, Gillis J. Characterizing the
+replicability of cell types defined by single cell RNA-sequencing data using
+MetaNeighbor. Nat Commun 9, 884 (2018). doi:10.1038/s41467-018-03282-0
+
+Source: the archive above. SOURCE_MANIFEST.json records the SHA-256 of every
+original file used, of every vendored file and of the licence, with per-file
+changes.
+
+Retained closure: pymn/MetaNeighborUS.py (MetaNeighborUS with the default and
+fast versions, one-vs-best and trained-model paths), pymn/utils.py,
+pymn/topHits.py and pymn/variableGenes.py. Numerical code is unchanged.
+
+Changes: utils.py, MetaNeighborUS.py and variableGenes.py import the scTidy file
+_bottleneck.py as ``bottleneck`` instead of the bottleneck package (one line
+each). _bottleneck.py implements the four bottleneck functions pyMN calls
+(rankdata, nanrankdata, nansum, median) with NumPy/SciPy: average ranks for
+ties as float64, NaN-skipping sums, NaN-propagating median. __init__.py is new
+and exports only MetaNeighborUS, topHits and variableGenes. Omitted:
+pymn/__init__.py (replaced), MetaNeighbor.py (supervised gene-set mode),
+trainModel.py, splitClusters.py, metaClusters.py (networkx) and plotting.py
+(matplotlib, seaborn, upsetplot). No external pymn, bottleneck, networkx,
+matplotlib, seaborn or upsetplot is imported by this runtime closure. An
+installed pyMN is a test-only independent oracle.

@@ -4164,6 +4164,20 @@ Delegates to `sctidy.annotation.singler.run_singler`.
 obj = obj.run_singler(ref, label_column='celltype', source='layer:lognorm', reference_source='layer:lognorm', groupby='seurat_louvain_res_0_5')
 ```
 
+##### `sctidy_object.run_metaneighbor`
+
+```python
+sctidy_object.run_metaneighbor(*, study_column, label_column, source=None, features=None, fast_version=True, one_vs_best=False, symmetric_output=True, node_degree_normalization=True, top_hits_threshold=0.95, max_dense_bytes=4294967296)
+```
+
+Delegates to `sctidy.annotation.metaneighbor.run_metaneighbor`.
+
+**Example:**
+
+```python
+mn = obj.run_metaneighbor(study_column='dataset', label_column='cell_type')
+```
+
 ##### `sctidy_object.run_slingshot`
 
 ```python
@@ -9832,6 +9846,41 @@ Annotates query cells (or query groups) with one labelled reference as `SingleR(
 ```python
 from sctidy.annotation.singler import run_singler
 adata = run_singler(adata, ref, label_column='celltype', source='layer:lognorm', reference_source='layer:lognorm', groupby='seurat_louvain_res_0_5')
+```
+
+### `sctidy.annotation.metaneighbor`
+
+Cross-study replicability of cell-type labels with unsupervised MetaNeighbor (`MetaNeighborUS`, `topHits` and `variableGenes`) from the pyMN source vendored in `sctidy/_vendor/pymn` (gillislab commit 6a2ef10, MIT). It scores labels; it does not correct batches or annotate cells. See [METANEIGHBOR.md](METANEIGHBOR.md).
+
+#### `run_metaneighbor`
+
+```python
+run_metaneighbor(data, *, study_column, label_column, source=None, features=None, fast_version=True, one_vs_best=False, symmetric_output=True, node_degree_normalization=True, top_hits_threshold=0.95, max_dense_bytes=4294967296)
+```
+
+Score how well each cell-type label replicates across studies (unsupervised MetaNeighbor). Runs pyMN `MetaNeighborUS` on the `study|label` groups of one object that holds cells from several studies (datasets, batches) on a shared feature axis, then `topHits`. A high AUROC between labels of two studies means their cells resemble each other more than the other labels of the test study do. Neither the expression nor the labels are corrected or changed; the input is not modified. See docs/METANEIGHBOR.md.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | AnnData or `sctidy_object` in memory with all studies concatenated. |
+| `study_column` | — | `obs` column of nonblank string study IDs (at least two studies; `'|'` not allowed, it separates study and label in the output). |
+| `label_column` | — | `obs` column of nonblank string cell-type labels, compared across studies. |
+| `source` | `None` | Expression: `'X'`, `'raw'` or `'layer:<key>'`. `None` takes the registered raw counts (`'layer:counts'`, else `X`). MetaNeighborUS ranks the features within each cell, so any per-cell monotone normalization gives the same AUROCs; the source matters for the variable-gene step (`features=None`), which upstream runs on the matrix it is given. |
+| `features` | `None` | `None` selects features with pyMN `variableGenes` (top quartile of variance within each of 10 median-expression bins, in every study, then the intersection). Otherwise a boolean `var` column name or a list of feature IDs of the source axis (all must exist). At least three features are needed; upstream warns below five. |
+| `fast_version` | `True` | Bool. `True` runs the vectorized approximation (cell-to-centroid correlations; cells constant over the features are dropped by upstream). `False` builds the exact cell-by-cell Spearman network, quadratic in the number of cells. Upstream defaults to `False`; scTidy defaults to the version that scales and allows `one_vs_best`. |
+| `one_vs_best` | `False` | Bool; also compute one-vs-best AUROCs (each train group against its best and second best test groups only; other entries are NaN). Needs `fast_version=True`. |
+| `symmetric_output` | `True` | Bool; average the AUROC matrix with its transpose. `False` keeps test groups as rows and train groups as columns. |
+| `node_degree_normalization` | `True` | Bool; normalize votes by node degree, as upstream. |
+| `top_hits_threshold` | `0.95` | Real in [0, 1]; `topHits` keeps the best cross-study pairs with AUROC at or above it. |
+| `max_dense_bytes` | `4294967296` | Positive integer bounding the estimated dense working memory before it is allocated. |
+
+**Returns:** `dict` with `'auroc'` (`DataFrame` of `study|label` groups, one-vs-all AUROCs), `'auroc_one_vs_best'` (`DataFrame` or `None` when `one_vs_best=False`), `'top_hits'` (`DataFrame` with `group_1`, `group_2`, `study_1`, `label_1`, `study_2`, `label_2`, `mean_auroc` (rounded to 2 decimals as upstream) and `match_type` (`'Reciprocal_top_hit'` or `'Above_<threshold>'`)), `'features'` (feature IDs used), `'parameters'` and `'diagnostics'` (`group_sizes` table, cell and feature counts, cells constant over the features, the dense-memory estimate and the backend).
+
+**Example:**
+
+```python
+from sctidy.annotation.metaneighbor import run_metaneighbor
+mn = run_metaneighbor(adata, study_column='dataset', label_column='cell_type')
 ```
 
 ### `sctidy.annotation.reference_mapping_validation`

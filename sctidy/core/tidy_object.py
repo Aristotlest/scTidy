@@ -5673,6 +5673,75 @@ class sctidy_object:
         return result
 
     @single_threaded
+    def run_metaneighbor(self, *, study_column, label_column, source=None, features=None,
+                         fast_version=True, one_vs_best=False, symmetric_output=True,
+                         node_degree_normalization=True, top_hits_threshold=0.95,
+                         max_dense_bytes=4294967296):
+        """Score how well each cell-type label replicates across studies (unsupervised
+        MetaNeighbor, vendored pyMN). Returns one dict; this object is not modified.
+
+        Method form of ``sctidy.annotation.metaneighbor.run_metaneighbor`` applied to this object.
+
+        Parameters
+        ----------
+        study_column : required
+            ``obs`` column of nonblank string study IDs (at least two studies; ``'|'`` not allowed,
+            it separates study and label in the output).
+        label_column : required
+            ``obs`` column of nonblank string cell-type labels, compared across studies.
+        source : default None
+            Expression: ``'X'``, ``'raw'`` or ``'layer:<key>'``. ``None`` takes the registered raw
+            counts (``'layer:counts'``, else ``X``). MetaNeighborUS ranks the features within each
+            cell, so any per-cell monotone normalization gives the same AUROCs; the source matters
+            for the variable-gene step (``features=None``), which upstream runs on the matrix it is
+            given.
+        features : default None
+            ``None`` selects features with pyMN ``variableGenes`` (top quartile of variance within
+            each of 10 median-expression bins, in every study, then the intersection). Otherwise a
+            boolean ``var`` column name or a list of feature IDs of the source axis (all must
+            exist). At least three features are needed; upstream warns below five.
+        fast_version : default True
+            Bool. ``True`` runs the vectorized approximation (cell-to-centroid correlations; cells
+            constant over the features are dropped by upstream). ``False`` builds the exact
+            cell-by-cell Spearman network, quadratic in the number of cells. Upstream defaults to
+            ``False``; scTidy defaults to the version that scales and allows ``one_vs_best``.
+        one_vs_best : default False
+            Bool; also compute one-vs-best AUROCs (each train group against its best and second
+            best test groups only; other entries are NaN). Needs ``fast_version=True``.
+        symmetric_output : default True
+            Bool; average the AUROC matrix with its transpose. ``False`` keeps test groups as rows
+            and train groups as columns.
+        node_degree_normalization : default True
+            Bool; normalize votes by node degree, as upstream.
+        top_hits_threshold : default 0.95
+            Real in [0, 1]; ``topHits`` keeps the best cross-study pairs with AUROC at or above it.
+        max_dense_bytes : default 4294967296
+            Positive integer bounding the estimated dense working memory before it is allocated.
+
+        Returns
+        -------
+        ``dict`` with ``'auroc'`` (``DataFrame`` of ``study|label`` groups, one-vs-all AUROCs),
+        ``'auroc_one_vs_best'`` (``DataFrame`` or ``None`` when ``one_vs_best=False``),
+        ``'top_hits'`` (``DataFrame`` with ``group_1``, ``group_2``, ``study_1``, ``label_1``,
+        ``study_2``, ``label_2``, ``mean_auroc`` (rounded to 2 decimals as upstream) and
+        ``match_type`` (``'Reciprocal_top_hit'`` or ``'Above_<threshold>'``)), ``'features'``
+        (feature IDs used), ``'parameters'`` and ``'diagnostics'`` (``group_sizes`` table, cell and
+        feature counts, cells constant over the features, the dense-memory estimate and the
+        backend).
+
+        Examples
+        --------
+        >>> mn = obj.run_metaneighbor(study_column='dataset', label_column='cell_type')
+        """
+        from sctidy.annotation.metaneighbor import run_metaneighbor
+        return run_metaneighbor(
+            self, study_column=study_column, label_column=label_column, source=source,
+            features=features, fast_version=fast_version, one_vs_best=one_vs_best,
+            symmetric_output=symmetric_output,
+            node_degree_normalization=node_degree_normalization,
+            top_hits_threshold=top_hits_threshold, max_dense_bytes=max_dense_bytes)
+
+    @single_threaded
     def run_slingshot(self, *, groupby, reduction, start_cluster=None, end_clusters=None,
                       n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False,
                       inplace=False) -> 'sctidy_object':

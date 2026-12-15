@@ -1,0 +1,51 @@
+{
+  "upstream": "pyMN (pyMetaNeighbor)",
+  "version": "1.0.0",
+  "commit": "6a2ef103b759d8f2a70a4b9fe6db330035ebdbb6",
+  "source_url": "https://github.com/gillislab/pyMN",
+  "archive_url": "https://codeload.github.com/gillislab/pyMN/tar.gz/6a2ef103b759d8f2a70a4b9fe6db330035ebdbb6",
+  "archive_sha256": "6cc00e56a827a83d19388685b4b0681218d0098c987e436e524f1656c15beb9b",
+  "license": "MIT",
+  "origin": "GitHub archive of the commit above (setup.py version 1.0.0; not on PyPI)",
+  "source_sha256": {
+    "pymn/__init__.py": "f73280bcd30531f49dd67f1be8e620a139f7c32fd7b43a936ceef0dd5083ec95",
+    "pymn/MetaNeighborUS.py": "f0791b28b86bfca94cbd96014156861339683c0cbc7d959ff88f0b45c265a9cc",
+    "pymn/utils.py": "dd6b1778e0a364369e14de9006c54e0d01d189e5af1cc88551bed295fed69afa",
+    "pymn/topHits.py": "d0dceb294f19aa7d8ec22bedabcdcc2522f28e6fadc7cc1591220b33067cb2e2",
+    "pymn/variableGenes.py": "e20a02f31dfd47f79e7585a75d8eb93cf17010f06e222ea571d624afc6c88eec",
+    "pymn/MetaNeighbor.py": "9e30400ea22b09533b3e45bfba6514e43c7d1c598ee061a9c498b1d3b58b1f49",
+    "pymn/trainModel.py": "ec3507d48f1867550f0c826da976f1475a5cca9f17ad6f04c28b114b6e23962a",
+    "pymn/splitClusters.py": "03df4c3b6f254a246a38112e68f478fbbd8f7212b90ba50c9aa4e50931241e31",
+    "pymn/metaClusters.py": "26c980594aebe9d21250db41885b839062d557cc542b2e175a8bae6203e69ea3",
+    "pymn/plotting.py": "5b43c17fe4a4d4c14a12f767fd62d4ca62afd0f91ee0708c91064b9fe4fa1769",
+    "LICENSE": "d3a172acb0afde7cd57b0c410eea988b86f90ff05a6e4f98d5bc64cc933bde11"
+  },
+  "license_sha256": "d3a172acb0afde7cd57b0c410eea988b86f90ff05a6e4f98d5bc64cc933bde11",
+  "vendored_from": {
+    "MetaNeighborUS.py": "pymn/MetaNeighborUS.py",
+    "utils.py": "pymn/utils.py",
+    "topHits.py": "pymn/topHits.py",
+    "variableGenes.py": "pymn/variableGenes.py",
+    "LICENSE": "LICENSE"
+  },
+  "vendored_sha256": {
+    "LICENSE": "d3a172acb0afde7cd57b0c410eea988b86f90ff05a6e4f98d5bc64cc933bde11",
+    "MetaNeighborUS.py": "9168c000d792a62579f4a02f22e8ae17c5b6c932841edf284a91c45348194aae",
+    "NOTICE": "11d0dc675ab993699e2ffe3d615a2bc4c638d40e1da58433264acb51c096968c",
+    "__init__.py": "881e0bdb72131c0e887f6e53df80280a4e6cc7a82460f4ca81765380b77eff9f",
+    "_bottleneck.py": "7f7d90b20d976524e52fc195d39121a79152f2089b98b3cd62005ec4428b330f",
+    "topHits.py": "d0dceb294f19aa7d8ec22bedabcdcc2522f28e6fadc7cc1591220b33067cb2e2",
+    "utils.py": "113651f524fc75cdd0c0af28de48114f02264847b58e464be2aa698c61d6dfd9",
+    "variableGenes.py": "1988704d264b24815077d1822f1eca5cb623f4ad06400123aaa08c97d356108d"
+  },
+  "changes": {
+    "__init__.py": "New package initializer: exports MetaNeighborUS, topHits and variableGenes, a literal pinned version and the commit; replaces pymn/__init__.py.",
+    "_bottleneck.py": "Not an upstream file: NumPy/SciPy implementations of bottleneck.rankdata, nanrankdata, nansum and median as pyMN calls them.",
+    "MetaNeighborUS.py": "One line changed: \"import bottleneck\" -> \"from . import _bottleneck as bottleneck  # scTidy: no bottleneck dependency\"; the rest is byte-identical to pymn/MetaNeighborUS.py.",
+    "utils.py": "One line changed: \"import bottleneck\" -> \"from . import _bottleneck as bottleneck  # scTidy: no bottleneck dependency\"; the rest is byte-identical to pymn/utils.py.",
+    "variableGenes.py": "One line changed: \"import bottleneck\" -> \"from . import _bottleneck as bottleneck  # scTidy: no bottleneck dependency\"; the rest is byte-identical to pymn/variableGenes.py.",
+    "topHits.py": "Byte-identical copy of pymn/topHits.py.",
+    "LICENSE": "Byte-identical copy of the upstream LICENSE.",
+    "omitted": "pymn/__init__.py (replaced), MetaNeighbor.py, trainModel.py, splitClusters.py, metaClusters.py, plotting.py."
+  }
+}

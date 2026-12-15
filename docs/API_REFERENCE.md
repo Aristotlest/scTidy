@@ -1211,6 +1211,17 @@ log-expression. Writes obs `<key>_labels`, `<key>_pruned_labels`,
 `NotImplementedError`. Rename table, reproduced behaviour, oracle and limits:
 [SINGLER.md](SINGLER.md).
 
+## MetaNeighbor label replicability (pyMN)
+
+`run_metaneighbor(data, *, study_column, label_column, source=None, features=None, ...)`
+(`sctidy.annotation.metaneighbor`; also a `sctidy_object` method): thin adapter over the
+vendored pyMN (gillislab commit 6a2ef10, MIT) `MetaNeighborUS`, `topHits` and
+`variableGenes`. Scores every `study|label` group against every other by neighbour voting
+over the chosen features (default: `variableGenes`) and returns one dict with the one-vs-all
+AUROCs, optional one-vs-best AUROCs, the `topHits` table, the features, the parameters and
+diagnostics. Never modifies the input or corrects batches. Results equal the installed pyMN
+on the synthetic oracle tests. [METANEIGHBOR.md](METANEIGHBOR.md).
+
 ## fastMNN batch correction (batches 9, 11)
 
 `sc_fastmnn.run_fastmnn(data, *, batch_column, source=None, reduction=None,
