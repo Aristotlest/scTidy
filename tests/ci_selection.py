@@ -152,6 +152,7 @@ CI_TEST_FILES = [
     'tests/trajectory/test_pseudotime_composition_plotting.py',
     'tests/regulon/test_pyscenic_monocle2_facet_column.py',
     'tests/test_python_value_names.py',
+    'tests/qc/test_qc_columns_computed.py',
     'tests/qc/test_qc_composition.py',
     'tests/qc/test_qc_list.py',
     'tests/qc/test_qc_overview_per_sample.py',

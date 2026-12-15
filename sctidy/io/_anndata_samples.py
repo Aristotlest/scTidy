@@ -21,8 +21,9 @@ from sctidy.core.gene_annotation_db import _SYMBOL_COLUMNS
 SINGLE_CELL_PLATFORMS = ('10x_chromium', 'other_single_cell')
 
 _ENSEMBL = re.compile(r'^ENS[A-Z]*G\d{6,}(\.\d+)?$')
-# Obs column names that may label a sample, library or donor (lower case).
-_SPLIT_NAMES = ('sample_id', 'sample', 'samples', 'library_id', 'library', 'orig.ident', 'gsm',
+# Obs column names that may label a sample, library or donor (lower case; '.' matches '_',
+# so Seurat's orig.ident is found as orig_ident).
+_SPLIT_NAMES = ('sample_id', 'sample', 'samples', 'library_id', 'library', 'orig_ident', 'gsm',
                 'geo_accession', 'channel', 'run', 'batch', 'donor_id', 'donor', 'individual',
                 'patient_id', 'patient')
 _ID_COLUMNS = ('gene_ids', 'gene_id', 'ensembl_id', 'feature_id', 'gene_ensembl_id')
@@ -151,7 +152,7 @@ def _split_column(obs, split_by):
         return split_by, f'obs[{split_by!r}] (argument)'
     lower = {}
     for column in obs.columns:
-        lower.setdefault(str(column).lower(), column)
+        lower.setdefault(str(column).lower().replace('.', '_'), column)
     candidates = []
     for name in _SPLIT_NAMES:
         column = lower.get(name)

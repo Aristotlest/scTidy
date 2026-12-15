@@ -6195,8 +6195,15 @@
       "_r_native",
       "_r_engine",
       "_r_columns",
+      "_mito_genes",
+      "_qc_values",
+      "_note_text",
+      "_computed_qc_columns",
+      "_record_computed",
       "_r_qc_table",
       "_r_thresholds",
+      "_filter_qc_mad",
+      "_qc_report_one",
       "_qc_summary",
       "_qc_metric_summary",
       "_qc_batch_summary",
@@ -6207,7 +6214,8 @@
       "_qc_pooled_plots",
       "_qc_group_overviews",
       "_plot_order",
-      "_qc_report_samples"
+      "_qc_report_samples",
+      "_qc_report_merged"
     ],
     "internal_from_imports": {
       "_r.stats": [
@@ -6220,6 +6228,7 @@
         "_copy_metadata"
       ],
       "core._adata_utils": [
+        "_counts",
         "_memory_only",
         "_warn_downstream"
       ],
@@ -6232,6 +6241,10 @@
       "core._boundary": [
         "sctidy_io"
       ],
+      "core._sources": [
+        "COUNTS",
+        "resolve_source"
+      ],
       "core._threads": [
         "single_threaded"
       ],
@@ -6242,6 +6255,9 @@
       ],
       "core.tidy_object": [
         "sctidy_object"
+      ],
+      "qc.metrics": [
+        "_SYMBOL_COLUMNS"
       ],
       "qc.plotting": [
         "_overview_limits",

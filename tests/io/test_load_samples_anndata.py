@@ -121,6 +121,9 @@ def test_split_detection(pair):
     with pytest.warns(UserWarning, match='one sample'):
         out = load_samples(c, **_kw())
     assert list(out) == ['sample']
+    d = a.copy()
+    d.obs = d.obs.rename(columns={'sample': 'orig.ident'})   # Seurat name; '.' matches '_'
+    assert list(load_samples(d, **_kw())) == ['S1', 'S2']
 
 
 def test_platform_auto(pair):

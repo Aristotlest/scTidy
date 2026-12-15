@@ -1,5 +1,6 @@
 """Obs-only descriptive QC filtering, with a complete pre-subset audit."""
 from collections.abc import Mapping, Sequence
+from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 import math
 import numbers
@@ -539,6 +540,97 @@ def _r_columns(a, metrics, batch_column):
     return columns
 
 
+# Default QC columns that the R workflow creates on import; computed here when absent.
+_COMPUTABLE_QC = ('nCount_RNA', 'nFeature_RNA', 'pct_mt')
+
+
+def _mito_genes(var):
+    """('human'|'mouse', mask) from the casing of the mitochondrial gene names, else (None, None).
+
+    Feature IDs first, then the gene-symbol columns that add_qc_metrics also reads; a set of
+    names with both or neither ``MT-`` and ``mt-`` genes is not used.
+    """
+    from sctidy.qc.metrics import _SYMBOL_COLUMNS
+    for names in [var.index] + [var[c] for c in _SYMBOL_COLUMNS if c in var]:
+        names = pd.Index(names.astype(str))
+        human, mouse = names.str.startswith('MT-'), names.str.startswith('mt-')
+        if human.any() != mouse.any():
+            return ('human', human) if human.any() else ('mouse', mouse)
+    return None, None
+
+
+def _qc_values(a, missing, caller):
+    """nCount_RNA / nFeature_RNA / pct_mt (those in ``missing``) from the registered raw counts."""
+    from sctidy.core._adata_utils import _counts
+    from sctidy.core._sources import COUNTS, resolve_source
+    hint = ('add them first: nCount_RNA/nFeature_RNA as the per-cell count sum and number of '
+            "detected genes, pct_mt with add_qc_metrics(source='layer:counts', species=...)")
+    try:
+        source = resolve_source(a, None, COUNTS)
+    except ValueError as exc:
+        raise ValueError(f'{caller}: obs lacks {", ".join(missing)} and no raw counts source is '
+                         f'registered to compute them ({exc}); {hint}') from exc
+    counts, var = _counts(a, source)
+    totals = np.asarray(counts.sum(axis=1), dtype=float).ravel()
+    values, note = {}, {'columns': list(missing), 'source': source}
+    if 'nCount_RNA' in missing:
+        values['nCount_RNA'] = totals
+    if 'nFeature_RNA' in missing:
+        values['nFeature_RNA'] = np.asarray((counts > 0).sum(axis=1)).ravel().astype(np.int64)
+    if 'pct_mt' in missing:
+        species, mask = _mito_genes(var)
+        if species is None:
+            raise ValueError(f"{caller}: obs lacks pct_mt and the gene names do not show the "
+                             "species (no names start with only 'MT-' or only 'mt-'); " + hint)
+        mito = np.asarray(counts[:, np.flatnonzero(mask)].sum(axis=1), dtype=float).ravel()
+        values['pct_mt'] = np.full(a.n_obs, np.nan)
+        np.divide(100. * mito, totals, out=values['pct_mt'], where=totals != 0)
+        note.update(species=species, pattern='^MT-' if species == 'human' else '^mt-',
+                    n_mitochondrial_genes=int(mask.sum()))
+    return values, note
+
+
+def _note_text(note):
+    text = f"{', '.join(note['columns'])} from {note['source']}"
+    if 'species' in note:
+        text += (f" (pct_mt: {note['n_mitochondrial_genes']} genes matching "
+                 f"{note['pattern']!r}, {note['species']})")
+    return text
+
+
+@contextmanager
+def _computed_qc_columns(a, metrics, caller, *, keep=False):
+    """Add the default QC columns that ``metrics`` need and obs lacks, for the block only.
+
+    They are computed from the registered raw counts and removed again on exit, so the input is
+    unchanged; with ``keep=True`` (in-place filtering) they stay when the block succeeds. Yields
+    a note (columns, source, species) or None when nothing was missing.
+    """
+    missing = [m for m in _COMPUTABLE_QC if m in metrics and m not in a.obs]
+    if not missing:
+        yield None
+        return
+    if a.is_view:
+        raise ValueError(f'{caller}: obs lacks {", ".join(missing)}; pass a copy of the view so '
+                         'they can be computed')
+    values, note = _qc_values(a, missing, caller)
+    for name, value in values.items():
+        a.obs[name] = value
+    done = False
+    try:
+        yield note
+        done = True
+    finally:
+        if not (keep and done):
+            a.obs.drop(columns=[c for c in missing if c in a.obs], inplace=True)
+
+
+def _record_computed(obj, note):
+    """Store the computed-columns note in the filter audit of the result."""
+    if note is not None:
+        _r_native(obj).uns['sctidy']['qc_filter']['config']['computed_qc_columns'] = note
+
+
 def _r_qc_table(frame, report, metrics):
     """R filter_qc_mad qc_table: cell_id, QC (+batch) columns, outlier_*, missing_*, is_outlier.
 
@@ -601,7 +693,8 @@ def preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', 
     on the raw scale (R ``10^t - 1`` for log10(x+1) metrics; -inf/inf when the
     side is unused), lower_n/upper_n outlier counts, missing count and the
     evaluation-scale bounds. A batch without any valid value gives NaN/NA, as
-    R prints NA. No file is written; nothing is printed.
+    R prints NA. No file is written. Absent nCount_RNA/nFeature_RNA/pct_mt are
+    computed from the registered counts for the preview only (printed).
 
     Parameters
     ----------
@@ -637,9 +730,12 @@ def preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', 
     _positive_real(n_mads, 'n_mads')
     a = _r_native(data)
     metrics, dirs, logs = _r_qc_options(qc_columns, batch_column, directions, log_columns)
-    _r_columns(a, metrics, batch_column)
-    report = _r_engine(data, metrics, batch_column, n_mads, dirs, logs,
-                       overwrite=True, inplace=False, return_type='report')
+    with _computed_qc_columns(a, metrics, 'preview_qc_mad') as note:
+        if note is not None:
+            print(f'preview_qc_mad: computed {_note_text(note)}')
+        _r_columns(a, metrics, batch_column)
+        report = _r_engine(data, metrics, batch_column, n_mads, dirs, logs,
+                           overwrite=True, inplace=False, return_type='report')
     cells = report['cells']
     batch = cells['batch'].to_numpy()
     rows = []
@@ -687,6 +783,9 @@ def filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4
     the R Seurat subset does. Returns ``{'obj_filtered', 'qc_table',
     'outlier_cells', 'thresholds'}`` (return_table=True) or the filtered object.
     The object carries the filter_qc audit in ``uns['sctidy']['qc_filter']``.
+    Absent nCount_RNA/nFeature_RNA/pct_mt are computed from the registered raw
+    counts (pct_mt from ``MT-``/``mt-`` genes), printed and recorded in
+    ``config['computed_qc_columns']``; the input gets them only with inplace=True.
 
     Parameters
     ----------
@@ -746,6 +845,17 @@ def filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4
     else:
         fixed = _r_fixed_thresholds(fixed_thresholds, batch_column)
         metrics, dirs, logs = list(fixed), None, []
+    with _computed_qc_columns(a, metrics, 'filter_qc_mad', keep=inplace) as note:
+        if note is not None:
+            print(f'filter_qc_mad: computed {_note_text(note)}')
+        result = _filter_qc_mad(data, a, metrics, batch_column, n_mads, dirs, logs, fixed,
+                                return_table, overwrite, inplace)
+    _record_computed(result['obj_filtered'] if return_table else result, note)
+    return result
+
+
+def _filter_qc_mad(data, a, metrics, batch_column, n_mads, dirs, logs, fixed, return_table,
+                   overwrite, inplace):
     frame = a.obs[_r_columns(a, metrics, batch_column)].copy(deep=True)
     args = (data, metrics, batch_column, n_mads, dirs, logs)
     # In place: decide on a read-only report first so an all-removed input stays untouched.
@@ -790,7 +900,8 @@ def run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS,
     scatter and the linear-fit scatter (display only). R's printed preview
     (``verbose``) and file outputs (output_directory/prefix/save_plot/
     save_table/plot size) are not part of this API: use preview_qc_mad and
-    save explicitly.
+    save explicitly. Absent nCount_RNA/nFeature_RNA/pct_mt are computed as in
+    filter_qc_mad and kept in obj_filtered.
 
     A mapping ``{sample_id: object}`` (e.g. the ``sctidy_dict`` from
     ``remove_doublets_scdblfinder``) is filtered sample by sample, with the
@@ -864,8 +975,6 @@ def run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS,
     >>> qc_report['plots']['after']['donorA']
     >>> qc = run_qc_report(cleaned)   # {sample_id: sctidy_object} -> obj_filtered is a sctidy_dict
     """
-    from sctidy.qc.plotting import prepare_qc_plots
-    from sctidy.core.tidy_object import sctidy_object
     if not isinstance(sample_name, str) or not sample_name:
         raise ValueError('sample_name must be one non-empty string')
     _positive_real(n_mads, 'n_mads')
@@ -889,6 +998,17 @@ def run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS,
     a = _r_native(data)
     if not a.n_obs:
         raise ValueError('data must contain at least one cell')
+    with _computed_qc_columns(a, metrics, 'run_qc_report') as note:
+        if note is not None:
+            print(f'run_qc_report: computed {_note_text(note)}')
+        out = _qc_report_one(data, a, sample_name, options, params, look, metrics, batch_column)
+    _record_computed(out['obj_filtered'], note)
+    return out
+
+
+def _qc_report_one(data, a, sample_name, options, params, look, metrics, batch_column):
+    from sctidy.qc.plotting import prepare_qc_plots
+    from sctidy.core.tidy_object import sctidy_object
     res = filter_qc_mad(data, **options)
     table, outliers, thresholds = res['qc_table'], res['outlier_cells'], res['thresholds']
     after = _r_native(res['obj_filtered'])
@@ -1039,8 +1159,6 @@ def _qc_report_samples(data, sample_name, options, params, look):
     The bounds are per ``batch_column`` level, as for the merged object; only obs is pooled
     (for the plots), the expression matrices are never concatenated.
     """
-    from sctidy.qc.plotting import prepare_qc_plots
-    from sctidy.core.tidy_object import sctidy_object
     batch_column, metrics = look['batch_column'], look['metrics']
     if not data:
         raise ValueError('data mapping must contain at least one sample')
@@ -1064,6 +1182,24 @@ def _qc_report_samples(data, sample_name, options, params, look):
             owner[str(level)] = name
         natives[name] = a
     _no_sample_named_all(owner)
+    with ExitStack() as stack:
+        notes = {n: stack.enter_context(_computed_qc_columns(natives[n], metrics, 'run_qc_report'))
+                 for n in names}
+        done = {n: v for n, v in notes.items() if v is not None}
+        if done:
+            texts = sorted({_note_text(v) for v in done.values()})
+            print(f'run_qc_report: computed {"; ".join(texts)} for {len(done)} of {len(names)} '
+                  f'samples ({", ".join(done)})')
+        out = _qc_report_merged(data, natives, names, sample_name, options, params, look)
+    for n, note in done.items():
+        _record_computed(out['obj_filtered'][n], note)
+    return out
+
+
+def _qc_report_merged(data, natives, names, sample_name, options, params, look):
+    from sctidy.qc.plotting import prepare_qc_plots
+    from sctidy.core.tidy_object import sctidy_object
+    batch_column, metrics = look['batch_column'], look['metrics']
     results, empties = {}, []
     for name in names:
         try:

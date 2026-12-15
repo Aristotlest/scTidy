@@ -77,6 +77,13 @@ is missing.
 in the report) or extend the error with the call that creates them
 (`add_qc_metrics(source='layer:counts')` plus the count columns).
 
+**Implemented.** `preview_qc_mad`, `filter_qc_mad`, `run_qc_report` (one object or a sample
+dict) compute absent `nCount_RNA`, `nFeature_RNA` and `pct_mt` from the registered raw counts;
+`pct_mt` uses the `MT-` or `mt-` genes (feature IDs, else the symbol column), and raises with
+the `add_qc_metrics` call when neither or both kinds exist. The step prints what it computed,
+the result keeps the columns and records them in
+`uns['sctidy']['qc_filter']['config']['computed_qc_columns']`; the input is unchanged.
+
 ## 4. Doublet rate for non-10x chemistries
 
 **Seen.** `remove_doublets_scdblfinder` uses the 10x heuristic
