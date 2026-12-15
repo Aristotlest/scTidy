@@ -148,7 +148,8 @@ def update_gene_symbols(data, *, species=DEFAULT_SPECIES, reference_policy='erro
 
     Returns
     -------
-    the same type with updated ``var_names``; a mapping gives a dict of them in input order.
+    ``sctidy_object`` with updated ``var_names`` (AnnData input is returned wrapped); a mapping
+    gives a dict of them in input order.
 
     Examples
     --------

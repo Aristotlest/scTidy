@@ -6895,7 +6895,7 @@ Renames outdated gene symbols (previous or alias symbols) in `var_names` to curr
 | `species` | `DEFAULT_SPECIES` | `'human'` (default) or `'mouse'`; an omitted species with mouse-like names warns. |
 | `reference_policy` | `'error'` | `'error'` raises if `uns` contains references to names that would change; `'preserve'` keeps them unchanged (recorded, not migrated). |
 
-**Returns:** the same type with updated `var_names`; a mapping gives a dict of them in input order.
+**Returns:** `sctidy_object` with updated `var_names` (AnnData input is returned wrapped); a mapping gives a dict of them in input order.
 
 **Example:**
 
