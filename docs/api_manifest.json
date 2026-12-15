@@ -3150,6 +3150,7 @@
       "_detect_symbol_column",
       "_resolve_symbol_column",
       "_builtin_mito_symbols",
+      "_mito_source_text",
       "_rename_frame",
       "_feature_reference_paths",
       "_rename_anndata",

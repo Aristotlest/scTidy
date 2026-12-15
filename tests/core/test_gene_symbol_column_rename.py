@@ -27,9 +27,25 @@ def test_builtin_mitochondrial_genes(database):
     assert out.var_names[0] == mito_name
     mapping = out.uns['gene_id_renaming']['mapping']
     assert mapping['status'][0] == 'mapped_builtin'
-    assert out.uns['gene_id_renaming']['provenance']['builtin_mitochondrial_genes'] == \
-        MITO_GENE_SOURCES[species]['reference']
+    provenance = out.uns['gene_id_renaming']['provenance']['builtin_mitochondrial_genes']
+    assert provenance.startswith(MITO_GENE_SOURCES[species]['reference'])
+    assert MITO_GENE_SOURCES[species]['supplement']['gtf_file'] in provenance
     assert list(out.var_names[1:]) == ids[1:]
+
+
+def test_builtin_mitochondrial_genes_cover_trna_and_rrna(database):
+    species, _, path = database
+    genes = MITO_GENES[species]
+    names = [name for _, name, _ in genes]
+    prefix = 'MT-' if species == 'human' else 'mt-'
+    assert len(genes) == 37 and len({g for g, _, _ in genes}) == 37
+    assert all(name.startswith(prefix) for name in names)
+    assert sum(name.startswith(prefix + 'T') for name in names) == 22          # Mt_tRNA
+    assert sum(name.startswith(prefix + ('RNR' if species == 'human' else 'Rnr')) for name in names) == 2
+    rrna = next(gene_id for gene_id, name, _ in genes if name.startswith(prefix + ('RNR' if species == 'human' else 'Rnr')))
+    out = rename(_adata(pd.DataFrame(index=[rrna] + _ids(species, 3))), species=species, db_path=path)
+    assert out.var_names[0].startswith(prefix)
+    assert out.uns['gene_id_renaming']['mapping']['status'][0] == 'mapped_builtin'
 
 
 def test_symbol_column_detected_and_preferred(database):

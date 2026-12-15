@@ -633,6 +633,15 @@ def _builtin_mito_symbols(species):
     return {gene_id: name for gene_id, name, _ in MITO_GENES.get(species, ())}
 
 
+def _mito_source_text(source):
+    """Provenance text of the built-in mitochondrial genes: the 10x reference plus any supplement."""
+    text = source['reference']
+    extra = source.get('supplement')
+    if extra:
+        text += f" + {extra['provider']} {extra['gtf_file']} ({extra['n_genes']} Mt_tRNA/Mt_rRNA genes)"
+    return text
+
+
 def _rename_frame(data, *, species, gene_column=None, from_type='auto', ambiguous='keep',
                   db_path=None, symbols=None, symbol_source=None):
     """Pure offline DataFrame ID renaming; return bulk_data and mapping.
@@ -740,7 +749,7 @@ def _rename_frame(data, *, species, gene_column=None, from_type='auto', ambiguou
     mapping.attrs['symbol_column'] = symbol_source or ''
     if (mapping['status'] == 'mapped_builtin').any():
         from sctidy.core._mito_genes_data import MITO_GENE_SOURCES
-        mapping.attrs['builtin_mitochondrial_genes'] = MITO_GENE_SOURCES[species]['reference']
+        mapping.attrs['builtin_mitochondrial_genes'] = _mito_source_text(MITO_GENE_SOURCES[species])
     pattern = _MITO_PATTERN.get(species)
     if (pattern and ids and np.mean([kind == 'ENSEMBL' for kind in detected]) >= 0.5
             and not mapping['output_id'].str.contains(pattern).any()):
