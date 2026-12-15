@@ -60,6 +60,7 @@ CI_TEST_FILES = [
     'tests/trajectory/test_ddrtree_reference.py',
     'tests/qc/test_decontx_vendor.py',
     'tests/stats/test_differential_expression.py',
+    'tests/qc/test_doublet_rate_policy.py',
     'tests/pp/test_emt_scoring.py',
     'tests/test_end_to_end.py',
     'tests/test_exact_kernels.py',

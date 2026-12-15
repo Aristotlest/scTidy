@@ -221,7 +221,7 @@ class sctidy_dict(dict):
 
     def remove_doublets_scdblfinder(self, *, source='layer:counts', library_column='sample_id',
                                     unassessed='keep', expected_doublet_rate=None,
-                                    cluster_column=None, n_features=1352, n_components=20,
+                                    doublet_rate_sd=None, cluster_column=None, n_features=1352, n_components=20,
                                     n_artificial=None, n_iter=3, min_cells=30, random_seed=42,
                                     overwrite=False):
         """remove_doublets_scdblfinder on this ``{sample_id: object}`` dict.
@@ -238,7 +238,17 @@ class sctidy_dict(dict):
         expected_doublet_rate : default None
             Rate strictly between 0 and 1, as a scalar or a mapping covering exactly the observed
             libraries of each object. ``None`` uses the 10x heuristic ``0.008 * n_library_cells /
-            1000`` and warns; other chemistries require an explicit rate.
+            1000`` (R ``dbr.per1k``) as the expected rate; how it is used follows the platform
+            recorded on import (``uns['sctidy']['import']['platform']``, set by ``load_samples``):
+            ``'10x_chromium'`` uses it as R does; another platform makes the threshold data-driven
+            (``doublet_rate_sd=1``, printed); no recorded platform uses it with a warning.
+        doublet_rate_sd : default None
+            R ``dbr.sd``: the tolerance around the expected rate within which the number of called
+            doublets is not penalised when the threshold is chosen. ``None`` uses R's ``0.5 * rate
+            + 0.025``, or ``1`` for a recorded non-10x platform without ``expected_doublet_rate``;
+            a number in (0, 1] is used as given, and ``1`` makes the threshold depend only on the
+            classification of artificial doublets (scDblFinder's advice when the rate is unknown).
+            Recorded in the audit config (``rate_sd``, ``rate_sd_mode``, ``platform``).
         cluster_column : default None
             Optional obs column of cluster labels; enables the scDblFinder cluster-based doublet
             simulation. ``None`` uses random-pair simulation.
@@ -271,7 +281,8 @@ class sctidy_dict(dict):
         from sctidy.qc.doublets import remove_doublets_scdblfinder
         return to_sctidy(remove_doublets_scdblfinder(
             self, source=source, library_column=library_column, unassessed=unassessed,
-            expected_doublet_rate=expected_doublet_rate, cluster_column=cluster_column,
+            expected_doublet_rate=expected_doublet_rate, doublet_rate_sd=doublet_rate_sd,
+            cluster_column=cluster_column,
             n_features=n_features, n_components=n_components, n_artificial=n_artificial,
             n_iter=n_iter, min_cells=min_cells, random_seed=random_seed, overwrite=overwrite))
 

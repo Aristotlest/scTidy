@@ -328,7 +328,7 @@ def _annoy_build():
 @single_cell_only
 @cells_only
 def run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=None,
-                    cluster_column=None, n_features=1352, n_components=20,
+                    doublet_rate_sd=None, cluster_column=None, n_features=1352, n_components=20,
                     n_artificial=None, n_iter=3, min_cells=30, random_seed=42,
                     n_jobs=1, overwrite=False, inplace=False):
     """Score independent capture libraries with scDblFinder-style classification.
@@ -336,8 +336,9 @@ def run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=
     Ported from R scDblFinder 1.28.0 random/cluster stages (GPL-3.0-or-later;
     see docs/SCDBLFINDER.md and licenses/scdblfinder/NOTICE.md). Expression and
     axes are unchanged; NA is unassessed, never a singlet. The default expected
-    rate is the 10x heuristic 0.008*n_library_cells/1000, and other chemistries
-    require an explicit expected_doublet_rate. Removal is a separate API.
+    rate is the 10x heuristic 0.008*n_library_cells/1000; for a recorded non-10x
+    platform the threshold is data-driven (doublet_rate_sd=1, R dbr.sd) unless
+    expected_doublet_rate is given. Removal is a separate API.
     ``n_jobs``: only 1 is supported in this release.
 
     Parameters
@@ -353,8 +354,18 @@ def run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=
         Obs column with complete capture-library labels (all strings or all integer-like).
     expected_doublet_rate : default None
         Rate strictly between 0 and 1, as a scalar or a mapping covering exactly the observed
-        libraries. ``None`` uses the 10x heuristic ``0.008 * n_library_cells / 1000`` and warns;
-        other chemistries require an explicit rate.
+        libraries. ``None`` uses the 10x heuristic ``0.008 * n_library_cells / 1000`` (R
+        ``dbr.per1k``) as the expected rate; how it is used follows the platform recorded on import
+        (``uns['sctidy']['import']['platform']``, set by ``load_samples``): ``'10x_chromium'`` uses
+        it as R does; another platform makes the threshold data-driven (``doublet_rate_sd=1``,
+        printed); no recorded platform uses it with a warning.
+    doublet_rate_sd : default None
+        R ``dbr.sd``: the tolerance around the expected rate within which the number of called
+        doublets is not penalised when the threshold is chosen. ``None`` uses R's ``0.5 * rate +
+        0.025``, or ``1`` for a recorded non-10x platform without ``expected_doublet_rate``; a
+        number in (0, 1] is used as given, and ``1`` makes the threshold depend only on the
+        classification of artificial doublets (scDblFinder's advice when the rate is unknown).
+        Recorded in the audit config (``rate_sd``, ``rate_sd_mode``, ``platform``).
     cluster_column : default None
         Optional obs column of cluster labels; enables the scDblFinder cluster-based doublet
         simulation. ``None`` uses random-pair simulation.
@@ -464,8 +475,7 @@ def run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=
     reports = {}
     if kind == 'unknown':
         warnings.warn('Selected source provenance is unknown; numeric checks do not prove raw counts.', UserWarning)
-    if expected_doublet_rate is None:
-        warnings.warn('Using 10x heuristic 0.008*n_original_library_cells/1000; other chemistry requires explicit expected_doublet_rate.', UserWarning)
+    rate_sd, platform = _rate_policy(a, expected_doublet_rate, doublet_rate_sd)
     with threadpool_limits(limits=int(n_jobs)):
         for j, (label, rows) in enumerate(groups.items()):
             valid = rows[totals[rows] > 0]
@@ -478,7 +488,8 @@ def run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=
                         clusters=None if clusters is None else clusters[valid],
                         n_features=int(n_features), n_components=int(n_components),
                         n_artificial=int(n_artificial or min(25000, max(1500, int(np.ceil(.8*len(valid))), 0 if clusters is None else 10*len(np.unique(clusters[valid]))**2))),
-                        n_iterations=int(n_iter), seed=actual_seed, n_jobs=int(n_jobs))
+                        n_iterations=int(n_iter), seed=actual_seed, n_jobs=int(n_jobs),
+                        rate_sd=rate_sd)
                     if clusters is not None and 'audit' in detail and 'simulation_json' in detail['audit']:
                         simulation = json.loads(detail['audit']['simulation_json'])
                         valid_names = np.asarray(a.obs_names, dtype=object)[valid].tolist()
@@ -522,6 +533,10 @@ def run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=
         cluster_column='' if cluster_column is None else cluster_column,
         rate_mode='10x_heuristic' if expected_doublet_rate is None
             else 'mapping' if isinstance(expected_doublet_rate, Mapping) else 'explicit',
+        rate_sd=-1. if rate_sd is None else float(rate_sd),
+        rate_sd_mode='explicit' if doublet_rate_sd is not None
+            else 'data_driven_non_10x' if rate_sd is not None else 'r_default',
+        platform='' if platform is None else platform,
         n_features=int(n_features), n_components=int(n_components),
         n_artificial=-1 if n_artificial is None else int(n_artificial),
         n_iter=int(n_iter), min_cells=int(min_cells), seed=int(random_seed), n_jobs=int(n_jobs))
@@ -673,9 +688,41 @@ def remove_doublets(data, *, method='auto', unassessed='keep', inplace=False) ->
     return sctidy_object(target, validate=False) if wrapper else target
 
 
+def _rate_policy(a, expected_doublet_rate, doublet_rate_sd):
+    """(rate sd or None for R's default 0.5 * rate + 0.025, recorded platform) of run_scdblfinder.
+
+    Without expected_doublet_rate and doublet_rate_sd, the platform recorded on import decides:
+    10x Chromium uses the 10x heuristic rate (R's default); another recorded platform makes the
+    threshold data-driven (R dbr.sd = 1, as scDblFinder advises when the rate is unknown); no
+    recorded platform keeps the 10x heuristic with a warning.
+    """
+    root = a.uns.get('sctidy')
+    record = root.get('import') if isinstance(root, Mapping) else None
+    platform = record.get('platform') if isinstance(record, Mapping) else None
+    platform = platform if isinstance(platform, str) and platform else None
+    if doublet_rate_sd is not None:
+        if (isinstance(doublet_rate_sd, (bool, np.bool_)) or not isinstance(doublet_rate_sd, numbers.Real)
+                or not 0 < doublet_rate_sd <= 1):
+            raise ValueError('doublet_rate_sd must be None or a number in (0, 1]')
+        return float(doublet_rate_sd), platform
+    if expected_doublet_rate is not None or platform == '10x_chromium':
+        return None, platform
+    if platform is not None:
+        print(f"run_scdblfinder: platform {platform!r} is not 10x Chromium, so the doublet "
+              'threshold is data-driven (doublet_rate_sd=1, R dbr.sd = 1); pass '
+              'expected_doublet_rate for a known chemistry-specific rate')
+        return 1., platform
+    warnings.warn("run_scdblfinder: no platform recorded in uns['sctidy']['import']; using the 10x "
+                  'heuristic 0.008*n_library_cells/1000. For another chemistry pass '
+                  'expected_doublet_rate, or doublet_rate_sd=1 for a data-driven threshold.',
+                  UserWarning, stacklevel=3)
+    return None, platform
+
+
 @sctidy_io
 def remove_doublets_scdblfinder(data, *, source='layer:counts', library_column='sample_id',
-                                unassessed='keep', expected_doublet_rate=None, cluster_column=None,
+                                unassessed='keep', expected_doublet_rate=None, doublet_rate_sd=None,
+                                cluster_column=None,
                                 n_features=1352, n_components=20, n_artificial=None, n_iter=3,
                                 min_cells=30, random_seed=42, overwrite=False):
     """Score with scDblFinder and drop doublets for one sample or a mapping of samples.
@@ -702,7 +749,17 @@ def remove_doublets_scdblfinder(data, *, source='layer:counts', library_column='
     expected_doublet_rate : default None
         Rate strictly between 0 and 1, as a scalar or a mapping covering exactly the observed
         libraries of each object. ``None`` uses the 10x heuristic ``0.008 * n_library_cells /
-        1000`` and warns; other chemistries require an explicit rate.
+        1000`` (R ``dbr.per1k``) as the expected rate; how it is used follows the platform recorded
+        on import (``uns['sctidy']['import']['platform']``, set by ``load_samples``):
+        ``'10x_chromium'`` uses it as R does; another platform makes the threshold data-driven
+        (``doublet_rate_sd=1``, printed); no recorded platform uses it with a warning.
+    doublet_rate_sd : default None
+        R ``dbr.sd``: the tolerance around the expected rate within which the number of called
+        doublets is not penalised when the threshold is chosen. ``None`` uses R's ``0.5 * rate +
+        0.025``, or ``1`` for a recorded non-10x platform without ``expected_doublet_rate``; a
+        number in (0, 1] is used as given, and ``1`` makes the threshold depend only on the
+        classification of artificial doublets (scDblFinder's advice when the rate is unknown).
+        Recorded in the audit config (``rate_sd``, ``rate_sd_mode``, ``platform``).
     cluster_column : default None
         Optional obs column of cluster labels; enables the scDblFinder cluster-based doublet
         simulation. ``None`` uses random-pair simulation.
@@ -734,7 +791,8 @@ def remove_doublets_scdblfinder(data, *, source='layer:counts', library_column='
     >>> cleaned = remove_doublets_scdblfinder(samples, expected_doublet_rate=0.06, random_seed=1)
     """
     from sctidy.core.tidy_object import sctidy_object
-    scoring = dict(expected_doublet_rate=expected_doublet_rate, cluster_column=cluster_column,
+    scoring = dict(expected_doublet_rate=expected_doublet_rate, doublet_rate_sd=doublet_rate_sd,
+                   cluster_column=cluster_column,
                    n_features=n_features, n_components=n_components, n_artificial=n_artificial,
                    n_iter=n_iter, min_cells=min_cells, random_seed=random_seed, overwrite=overwrite)
 

@@ -95,6 +95,14 @@ part of the loaded cells, so `n_cells` no longer reflects the loading.
 **Proposed.** A `platform=` argument (or a per-platform table) that sets the documented default
 rate, recorded in the scoring audit; keep the explicit `expected_doublet_rate` as the override.
 
+**Implemented.** No per-platform rate table: published rates for these chemistries are not
+reliable enough to hard-code. `run_scdblfinder` (and `remove_doublets_scdblfinder`) read the
+platform recorded on import instead. 10x Chromium keeps the heuristic and R's default band. Any
+other recorded platform makes the threshold data-driven (`doublet_rate_sd=1`, R `dbr.sd = 1`, as
+scDblFinder advises when the rate is unknown) and prints that choice. No recorded platform keeps
+the heuristic and warns once. `doublet_rate_sd=` sets R's `dbr.sd` directly. The scoring config
+records `rate_sd`, `rate_sd_mode` and `platform`.
+
 ## 5. Gene-name harmonisation across studies
 
 **Seen.** Joining studies annotated with different references (hg19 RefSeq symbols, GRCh38

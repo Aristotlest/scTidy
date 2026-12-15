@@ -418,17 +418,17 @@ def _brent_fmin(f, ax, bx, tol=_R_OPTIMIZE_TOL):
 
 
 def _threshold(scores, nreal, rate, include, importance=1., stringency=.5, *, raw_rate=None,
-               sd_rate_fraction=SD_RATE_FRACTION, strict=False, expected_fn=0.):
+               sd_rate_fraction=SD_RATE_FRACTION, strict=False, expected_fn=0., sd=None):
     """scDblFinder 1.28.0 ``.optimThreshold`` (ths = NULL): R ``optimize`` over [0, 1].
 
     ``scores``: reals first, then artificials; ``include``: include.in.training.
     totfn(x) = importance*prop.dev^2 + 2(1-stringency)*FNR + FPR*2*stringency,
     dev against [max(0, rate-sd), min(1, rate+sd)]*nreal with
-    sd = fraction*raw rate + .025, evaluated in R's operation order and
-    minimised with the exact Brent_fmin port (local minimum possible, as in R).
+    sd = fraction*raw rate + .025 (or the given ``sd``, R ``dbr.sd``), evaluated in R's
+    operation order and minimised with the exact Brent_fmin port (local minimum possible, as in R).
     """
     sd_rate = float(rate if raw_rate is None else raw_rate)
-    sd = sd_rate_fraction*sd_rate + .025
+    sd = sd_rate_fraction*sd_rate + .025 if sd is None else float(sd)
     expected = np.array([max(0., rate-sd), min(1., rate+sd)])*nreal + 1  # .prop.dev adds 1
     importance, stringency, expected_fn = float(importance), float(stringency), float(expected_fn)
     scores = np.asarray(scores, dtype=float)
@@ -466,7 +466,8 @@ def _threshold(scores, nreal, rate, include, importance=1., stringency=.5, *, ra
     cost, fnr, fpr, squared_deviation = parts(th)
     return th, dict(cost=cost, fnr=fnr, fpr=fpr, squared_deviation=squared_deviation,
                     expected_lower=float(expected[0]-1), expected_upper=float(expected[1]-1),
-                    sd_rate_fraction=float(sd_rate_fraction), strict_exclusion=bool(strict),
+                    sd_rate_fraction=float(sd_rate_fraction), rate_sd=float(sd),
+                    strict_exclusion=bool(strict),
                     original_real_training_count=int(include[:nreal].sum()),
                     search=THRESHOLD_SEARCH, evaluations=len(evaluations))
 
@@ -535,7 +536,8 @@ def _pca_scores(z, dims, seed):
 
 
 def _score_library(x, *, rate, clusters, n_features, n_components, n_artificial,
-                   n_iterations, seed, n_jobs):
+                   n_iterations, seed, n_jobs, rate_sd=None):
+    """``rate_sd``: R ``dbr.sd``; None uses 0.5 * rate + 0.025 (1.28.0 .scDblscore)."""
     import xgboost as xgb
     rng = np.random.default_rng(seed)
     features = _select_features(x, n_features, clusters)
@@ -611,6 +613,7 @@ def _score_library(x, *, rate, clusters, n_features, n_components, n_artificial,
         audit['origins_json'] = json.dumps(dict(known=known, inferred=inferred, ambiguous=ambiguous,
             initial_difficulty=initial_difficulty.tolist()))
     raw_rate = float(rate)
+    raw_sd = SD_RATE_FRACTION*raw_rate + .025 if rate_sd is None else float(rate_sd)
     rate_trace = {}
     for iteration in range(n_iterations):
         importance = .5**iteration  # 1.28.0 decayDbr: dbr.importance halves each iteration
@@ -618,7 +621,7 @@ def _score_library(x, *, rate, clusters, n_features, n_components, n_artificial,
             artificial_scores=None if clusters is not None else scores[nreal:], n_real=nreal)
         sd_fraction = SD_RATE_FRACTION
         rate_trace[str(iteration + 1)] = dict(raw_rate=raw_rate, corrected_rate=corrected_rate,
-                                              raw_rate_sd=sd_fraction*raw_rate+.025,
+                                              raw_rate_sd=raw_sd,
                                               unidentifiable_fraction=hhat)
         active = ~origin_removed
         threshold_indices = np.r_[np.arange(nreal), nreal + np.flatnonzero(active)]
@@ -629,7 +632,8 @@ def _score_library(x, *, rate, clusters, n_features, n_components, n_artificial,
             from sctidy.qc._scdblfinder_cluster import expected_fn
             fn_kwargs['expected_fn'] = expected_fn(np.asarray(simulation['artificial_ids'])[active], clusters)
         th, threshold_diag = _threshold(threshold_scores, nreal, corrected_rate, threshold_include,
-            importance, .7, raw_rate=raw_rate, sd_rate_fraction=sd_fraction, strict=True, **fn_kwargs)
+            importance, .7, raw_rate=raw_rate, sd_rate_fraction=sd_fraction, strict=True, sd=rate_sd,
+            **fn_kwargs)
         real_exclude, art_exclude = _training_exclusions(scores, nreal, th, importance, unidentifiable_cutoff)
         if origin_removed.any():
             art_exclude = np.union1d(art_exclude, nreal + np.flatnonzero(origin_removed))
@@ -665,7 +669,7 @@ def _score_library(x, *, rate, clusters, n_features, n_components, n_artificial,
                 scores, nreal, inferred, postfit=True, active=~origin_removed
             ).tolist()
         trace[str(iteration+1)] = dict(seed=model_seed, rounds=rounds,
-            cv_rounds=cv_rounds, raw_rate_sd=sd_fraction*raw_rate+.025,
+            cv_rounds=cv_rounds, raw_rate_sd=raw_sd,
             excluded_real=len(real_exclude), excluded_artificial=len(art_exclude),
             prior_importance=importance, threshold=th, threshold_diagnostics=threshold_diag,
             included_real_training=int(train_include[:nreal].sum()),
@@ -693,9 +697,10 @@ def _score_library(x, *, rate, clusters, n_features, n_components, n_artificial,
         from sctidy.qc._scdblfinder_cluster import expected_fn
         fn_kwargs['expected_fn'] = expected_fn(np.asarray(simulation['artificial_ids'])[active], clusters)
     th, diagnostics = _threshold(scores[final_indices], nreal, corrected_rate,
-        train_include[final_indices], raw_rate=raw_rate, sd_rate_fraction=final_sd_fraction, **fn_kwargs)
+        train_include[final_indices], raw_rate=raw_rate, sd_rate_fraction=final_sd_fraction,
+        sd=rate_sd, **fn_kwargs)
     diagnostics.update(raw_rate=raw_rate, corrected_rate=corrected_rate,
-                       raw_rate_sd=final_sd_fraction*raw_rate+.025,
+                       raw_rate_sd=raw_sd,
                        final_unidentifiable_fraction=final_hhat)
     audit['final_threshold'] = float(th)
     audit['final_threshold_diagnostics'] = diagnostics

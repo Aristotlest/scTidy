@@ -137,8 +137,14 @@ additional native option, not the R path.
   threshold/rate diagnostics; frozen benchmark worker exports safe JSON.
   Frozen S5 did not serialize per-cell masks/intermediate scores.
 
-Use explicit expected rates for non-10x chemistry; None uses native heuristic
-`.008*n_original_library_cells/1000`. **Intentional deviation:** every expected
+Without `expected_doublet_rate` the platform recorded on import
+(`uns['sctidy']['import']['platform']`) decides: 10x Chromium uses the native
+heuristic `.008*n_original_library_cells/1000` with R's default band
+`dbr.sd = 0.5*rate + 0.025`; any other recorded platform makes the threshold
+data-driven (`doublet_rate_sd=1`, R `dbr.sd = 1`, as scDblFinder advises when
+the rate is unknown) and prints that choice; no recorded platform keeps the
+10x heuristic and warns. `doublet_rate_sd` sets R's `dbr.sd` explicitly
+(0 < sd <= 1). The config records `rate_sd`, `rate_sd_mode` and `platform`. **Intentional deviation:** every expected
 rate must lie strictly between 0 and 1, including a rate computed by this 10x
 heuristic. A library of 125000 or more cells therefore raises and needs an
 explicit rate, whereas R uses the heuristic value without a range check (only
