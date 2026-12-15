@@ -496,7 +496,7 @@ def _assessable(x, features):
         return 'fewer_than_three_variable_features'
     z = _normalize(x[:, features])
     # Collinear normalized expression profiles cannot support a manifold call.
-    from scipy.sparse.linalg import LinearOperator, svds
+    from scipy.sparse.linalg import ArpackError, LinearOperator, svds
     mean = np.asarray(z.mean(axis=0)).ravel()
     # scipy may pass (n, 1) columns; flatten so the centring term cannot broadcast to a matrix
     # (the adjoint path is used when the library has fewer cells than selected features).
@@ -504,7 +504,15 @@ def _assessable(x, features):
         matvec=lambda v: z@np.ravel(v)-mean@np.ravel(v),
         rmatvec=lambda u: z.T@np.ravel(u)-mean*np.ravel(u).sum(),
         matmat=lambda v: z@v-np.ones((z.shape[0], 1))@(mean@v)[None, :])
-    s = svds(op, k=2, return_singular_vectors=False, v0=np.ones(min(z.shape)))
+    # Not a constant v0: on the adjoint path the centred columns sum to zero, so ones can map to
+    # an exactly zero vector (ARPACK error -9); a fixed-seed vector keeps the check deterministic.
+    v0 = np.random.default_rng(0).uniform(.5, 1.5, min(z.shape))
+    try:
+        s = svds(op, k=2, return_singular_vectors=False, v0=v0)
+    except ArpackError:
+        # e.g. identical normalized profiles: the centred matrix is zero, so is every Krylov vector
+        c = z.toarray() - mean if sparse.issparse(z) else np.asarray(z) - mean
+        s = np.sort(np.linalg.svd(c, compute_uv=False))[-2:]
     if s[0] <= max(s[-1], 1)*1e-8:
         return 'normalized_expression_rank_below_two'
     return ''

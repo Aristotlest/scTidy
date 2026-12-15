@@ -28,6 +28,8 @@ _SPLIT_NAMES = ('sample_id', 'sample', 'samples', 'library_id', 'library', 'orig
                 'patient_id', 'patient')
 _ID_COLUMNS = ('gene_ids', 'gene_id', 'ensembl_id', 'feature_id', 'gene_ensembl_id')
 _TYPE_COLUMNS = ('feature_types', 'feature_type')
+_MODALITY_TYPES = {'Gene Expression', 'Antibody Capture', 'CRISPR Guide Capture',
+                   'Multiplexing Capture', 'Custom', 'Peaks'}   # 10x feature types
 _QC_COLUMNS = ('nCount_RNA', 'nFeature_RNA', 'pct_mt', 'pct_hb', 'pct_rb')
 _SPATIAL_ASSAYS = ('visium', 'slide-seq', 'stereo-seq', 'xenium', 'merfish', 'cosmx', 'spatial')
 
@@ -123,6 +125,11 @@ def _gene_names(var, gene_symbol_column, feature_type_column, gene_expression_na
             raise ValueError(f'feature_type column {type_column!r} is not a var column')
         types = var[type_column].astype(str).to_numpy()
         levels = sorted(set(types))
+        if (feature_type_column is None and gene_expression_name not in levels
+                and not set(levels) & _MODALITY_TYPES):
+            # CELLxGENE-style var['feature_type'] holds gene biotypes, not 10x feature types
+            described += f'; var[{type_column!r}] holds gene biotypes, not feature types (all kept)'
+            types, levels = None, []
         if len(levels) > 1:
             if gene_expression_name not in levels:
                 raise ValueError(f'var[{type_column!r}] holds {", ".join(levels)} without '

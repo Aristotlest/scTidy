@@ -892,6 +892,7 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
     import numbers
     from collections.abc import Mapping
     from sctidy.qc.metrics import add_qc_metrics as _add_qc_metrics
+    from sctidy._utils.sample_warnings import _once_per_sample
     from sctidy.io._anndata_samples import _is_anndata_input, _load_anndata_samples
     if _is_anndata_input(sample_paths):
         for name, value in (('sample_column', sample_column),
@@ -912,7 +913,8 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
                                    sample_column=sample_column, split_by=split_by,
                                    gene_symbol_column=gene_symbol_column)
         if add_qc_metrics:
-            out = {k: _add_qc_metrics(a, source='layer:counts', species=species) for k, a in out.items()}
+            out = _once_per_sample(out.items(), lambda k, a: _add_qc_metrics(
+                a, source='layer:counts', species=species))
         from sctidy.core.tidy_dict import sctidy_dict
         if return_type == 'object':
             out = {sample_id: sctidy_object(a) for sample_id, a in out.items()}
@@ -990,7 +992,8 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
             a.obs[sample_column] = sample_id
             out[sample_id] = a
     if add_qc_metrics:
-        out = {k: _add_qc_metrics(a, source='layer:counts', species=species) for k, a in out.items()}
+        out = _once_per_sample(out.items(), lambda k, a: _add_qc_metrics(
+            a, source='layer:counts', species=species))
     from sctidy.core.tidy_dict import sctidy_dict
     if return_type == 'object':
         out = {sample_id: sctidy_object(a) for sample_id, a in out.items()}

@@ -169,3 +169,15 @@ def test_assessable_library_with_fewer_cells_than_features():
     x = sparse.csr_matrix(rng.poisson(rng.lognormal(0, 1, (40, 120))).astype(float))
     assert _assessable(x, np.arange(120)) == ''
     assert _assessable(sparse.csr_matrix(x.toarray().T), np.arange(40)) == ''
+
+
+def test_assessable_small_library_does_not_start_from_a_null_vector():
+    # Regression (2026-12-15, GSE325829 chip of 256 cells): on the adjoint path the centred
+    # columns sum to zero, so a ones start vector was mapped to zero (ARPACK error -9).
+    from sctidy.qc._scdblfinder import _assessable
+    for seed in range(5):
+        rng = np.random.default_rng(seed)
+        x = sparse.csr_matrix(rng.poisson(rng.lognormal(0, 1, (8, 60))).astype(float))
+        assert _assessable(x, np.arange(60)) == ''
+    same = sparse.csr_matrix(np.repeat(np.random.default_rng(0).poisson(2, (1, 50)), 6, 0).astype(float))
+    assert _assessable(same, np.arange(50)) == 'normalized_expression_rank_below_two'

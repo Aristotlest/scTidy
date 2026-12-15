@@ -4963,6 +4963,9 @@
       "_utils.paths": [
         "SKIP_PACKAGE_FRAMES"
       ],
+      "_utils.sample_warnings": [
+        "_once_per_sample"
+      ],
       "_utils.tidy_table": [
         "_copy_metadata",
         "_duplicate_names"

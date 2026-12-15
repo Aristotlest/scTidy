@@ -157,6 +157,34 @@ def test_existing_qc_columns_recomputed_and_symbol_column(pair):
     assert out['S1'].adata.var['gene_ids'].iloc[0] == 'ENSG00000000000'
 
 
+def test_gene_biotype_column_is_not_a_feature_type(pair):
+    # Regression (2026-12-15, CELLxGENE Cao2020): var['feature_type'] holds gene biotypes; it was
+    # read as 10x feature types and raised for lack of 'Gene Expression'.
+    _, a = pair
+    b = a.copy()
+    b.var = b.var.drop(columns='feature_types')
+    b.var['feature_type'] = np.where(np.arange(b.n_vars) % 2, 'lncRNA', 'protein_coding')
+    out = load_samples(b, **_kw())
+    assert out['S1'].adata.n_vars == 40 and 'feature_type' not in out['S1'].adata.var
+    assert 'gene biotypes' in out['S1'].adata.uns['sctidy']['import']['gene_names']
+    c = a.copy()
+    c.var['feature_types'] = c.var['feature_types'].replace('Gene Expression', 'GEX')
+    with pytest.raises(ValueError, match='without'):
+        load_samples(c, **_kw())
+
+
+def test_qc_metric_warning_once_with_sample_names(pair):
+    # Wang2018 has no MT genes: the add_qc_metrics warning was printed once per library.
+    import warnings
+    _, a = pair
+    b = a[:, a.var['gene_symbols'].fillna('') != 'MT-CO1'].copy()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        load_samples(b, **_kw())
+    mt = [str(w.message) for w in caught if "no feature matches '^MT-'" in str(w.message)]
+    assert len(mt) == 1 and mt[0].endswith('[samples: S1, S2]')
+
+
 def test_anndata_options_rejected_for_folders(pair):
     root, _ = pair
     with pytest.raises(ValueError, match='split_by and gene_symbol_column'):
