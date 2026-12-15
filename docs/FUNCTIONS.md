@@ -3402,7 +3402,7 @@ obj = obj.run_scdblfinder(source='layer:counts', library_column='sample', expect
 sctidy_object.remove_doublets(*, method='auto', unassessed='keep', inplace=False)
 ```
 
-Removes the cells called `doublet` by one backend's own recorded scoring, after re-verifying the obs scores and classes against the stored audit. The removal policy is recorded under the backend record's `removal` key; a warning notes that inherited graphs and representations are not recomputed.
+Removes the cells called `doublet` by one backend's own recorded scoring, after re-verifying the obs scores and classes against the stored audit. The removal policy is recorded under the backend record's `removal` key; when cells are removed from an object that already has embeddings, graphs or clusterings, a warning names them, as they are not recomputed.
 
 Delegates to `sctidy.qc.doublets.remove_doublets`.
 
@@ -7185,7 +7185,7 @@ fixed = filter_qc_mad(adata, fixed_thresholds={'nFeature_RNA': (200, 6000), 'pct
 run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, fixed_thresholds=None, overwrite=False, return_table=False)
 ```
 
-Port of R `run_qc_list`: applies `filter_qc_mad` to every sample of one named list, so each sample gets its own MAD bounds instead of pooled thresholds. A sample that loses every cell is named after all samples have been tried, and no partial result is returned; inputs are unchanged.
+Port of R `run_qc_list`: applies `filter_qc_mad` to every sample of one named list, so each sample gets its own MAD bounds instead of pooled thresholds. A sample that loses every cell is named after all samples have been tried, and no partial result is returned; each distinct warning is issued once with the sample names; inputs are unchanged.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -7215,7 +7215,7 @@ filtered = qc['datasets']
 run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False)
 ```
 
-Returns the list produced by R `run_qc_report` as one dict: it runs `filter_qc_mad`, builds summary tables, three plotnine plots and before/after `plot_qc_overview` figures on shared axes, so the change made by QC can be compared directly. `plots['before']` and `plots['after']` are dicts: `'all'` pools all samples as in R, and one more overview per sample (`{sample_id: figure}`) is drawn with that sample's own cutoffs; before and after of a sample share axes. For one object (AnnData included) `obj_filtered` is a `sctidy_object`; it keeps every `obs` column of the input, such as `scDblFinder_score` and `scDblFinder_class`. Each overview is one row: nFeature_RNA, nCount_RNA and pct_mt on the raw scale, the QC scatter and the linear-fit scatter; the pct_mt x axis is cut to the bulk of cells (max(Q3 + 3 IQR, cutoffs) plus 5%, shared by before and after), so a few high values do not squeeze the curve against zero; this is display only, cutoffs and filtering stay on the raw scale. The input is unchanged. R's printed preview and file outputs are not part of this API. A mapping `{sample_id: object}`, e.g. the `sctidy_dict` from `remove_doublets_scdblfinder`, is filtered sample by sample with the same per-sample MAD bounds as the merged object with `batch_column` (the expression matrices are never concatenated); `obj_filtered` is then a `sctidy_dict` that can go straight to `run_samples_integration`. Absent `nCount_RNA`, `nFeature_RNA` and `pct_mt` are computed as in `filter_qc_mad` (one printed line for a mapping) and kept in `obj_filtered`; the input is unchanged.
+Returns the list produced by R `run_qc_report` as one dict: it runs `filter_qc_mad`, builds summary tables, three plotnine plots and before/after `plot_qc_overview` figures on shared axes, so the change made by QC can be compared directly. `plots['before']` and `plots['after']` are dicts: `'all'` pools all samples as in R, and one more overview per sample (`{sample_id: figure}`) is drawn with that sample's own cutoffs; before and after of a sample share axes. For one object (AnnData included) `obj_filtered` is a `sctidy_object`; it keeps every `obs` column of the input, such as `scDblFinder_score` and `scDblFinder_class`. Each overview is one row: nFeature_RNA, nCount_RNA and pct_mt on the raw scale, the QC scatter and the linear-fit scatter; the pct_mt x axis is cut to the bulk of cells (max(Q3 + 3 IQR, cutoffs) plus 5%, shared by before and after), so a few high values do not squeeze the curve against zero; this is display only, cutoffs and filtering stay on the raw scale. The input is unchanged. R's printed preview and file outputs are not part of this API. A mapping `{sample_id: object}`, e.g. the `sctidy_dict` from `remove_doublets_scdblfinder`, is filtered sample by sample with the same per-sample MAD bounds as the merged object with `batch_column` (the expression matrices are never concatenated); `obj_filtered` is then a `sctidy_dict` that can go straight to `run_samples_integration`; each distinct warning of the per-sample filtering is issued once with the sample names. Absent `nCount_RNA`, `nFeature_RNA` and `pct_mt` are computed as in `filter_qc_mad` (one printed line for a mapping) and kept in `obj_filtered`; the input is unchanged.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -7751,7 +7751,7 @@ obj = run_scdblfinder(adata, source='layer:counts', library_column='sample', exp
 remove_doublets(data, *, method='auto', unassessed='keep', inplace=False)
 ```
 
-Removes the cells called `doublet` by one backend's own recorded scoring, after re-verifying the obs scores and classes against the stored audit. The removal policy is recorded under the backend record's `removal` key; a warning notes that inherited graphs and representations are not recomputed.
+Removes the cells called `doublet` by one backend's own recorded scoring, after re-verifying the obs scores and classes against the stored audit. The removal policy is recorded under the backend record's `removal` key; when cells are removed from an object that already has embeddings, graphs or clusterings, a warning names them, as they are not recomputed.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -7775,7 +7775,7 @@ obj = remove_doublets(obj, method='scrublet', unassessed='keep')
 remove_doublets_scdblfinder(data, *, source='layer:counts', library_column='sample_id', unassessed='keep', expected_doublet_rate=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, overwrite=False)
 ```
 
-Runs `run_scdblfinder` and `remove_doublets(method='scdblfinder')` in one call, for one object or for a mapping `{sample_id: object}` such as the output of `load_samples` (returned as a `sctidy_dict`). Each mapping entry is processed on its own, in input order, and each object is scored per `library_column` level exactly as `run_scdblfinder` does, so the result equals the two-step chain. The scoring parameters and their defaults are those of `run_scdblfinder` (scDblFinder 1.28.0 defaults; `n_jobs` is fixed at 1). Inputs are not modified; the `scDblFinder_score` and `scDblFinder_class` columns and the scoring audit stay on the returned objects. Spatial spots and bins (`obs['observation_unit']` `'spot'`/`'square_bin'`) are not cells and raise `ValueError` (docs/ROUTES.md).
+Runs `run_scdblfinder` and `remove_doublets(method='scdblfinder')` in one call, for one object or for a mapping `{sample_id: object}` such as the output of `load_samples` (returned as a `sctidy_dict`). Each mapping entry is processed on its own, in input order (each distinct warning is issued once, naming the samples), and each object is scored per `library_column` level exactly as `run_scdblfinder` does, so the result equals the two-step chain. The scoring parameters and their defaults are those of `run_scdblfinder` (scDblFinder 1.28.0 defaults; `n_jobs` is fixed at 1). Inputs are not modified; the `scDblFinder_score` and `scDblFinder_class` columns and the scoring audit stay on the returned objects. Spatial spots and bins (`obs['observation_unit']` `'spot'`/`'square_bin'`) are not cells and raise `ValueError` (docs/ROUTES.md).
 
 | Parameter | Default | Description |
 | --- | --- | --- |

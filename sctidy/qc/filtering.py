@@ -18,6 +18,7 @@ from sctidy.core._boundary import sctidy_io
 from sctidy.core._threads import single_threaded
 from sctidy._r.stats import r_mean
 from sctidy._utils.facets import _r_levels
+from sctidy._utils.sample_warnings import _once_per_sample
 
 # Defaults follow the object's assay: nFeature_<assay>, nCount_<assay>, pct_mt.
 _COUNT_PREFIXES = ('nFeature_', 'nCount_')
@@ -1200,14 +1201,16 @@ def _qc_report_merged(data, natives, names, sample_name, options, params, look):
     from sctidy.qc.plotting import prepare_qc_plots
     from sctidy.core.tidy_object import sctidy_object
     batch_column, metrics = look['batch_column'], look['metrics']
-    results, empties = {}, []
-    for name in names:
+    empties = []
+
+    def step(name, a):
         try:
-            results[name] = filter_qc_mad(natives[name], **options)
+            return filter_qc_mad(a, **options)
         except ValueError as exc:
             if not str(exc).startswith('QC filtering removed all cells'):
                 raise
             empties.append(name)
+    results = _once_per_sample(natives.items(), step)
     if empties:
         raise ValueError('QC removed all cells from sample(s): ' + ', '.join(empties))
     filtered = {n: _r_native(results[n]['obj_filtered']) for n in names}
@@ -1313,8 +1316,9 @@ def run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads
         if _r_native(obj).n_obs == 0:
             raise ValueError(f'datasets[{name!r}] has no cells')
     filtered, tables, totals, empties = {}, {}, {}, []
-    for name, obj in items:
-        total = _r_native(obj).n_obs
+
+    def step(name, obj):
+        totals[name] = _r_native(obj).n_obs
         try:
             result = filter_qc_mad(obj, qc_columns=qc_columns, batch_column=batch_column,
                                    n_mads=n_mads, directions=directions,
@@ -1323,11 +1327,12 @@ def run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads
         except ValueError as exc:
             if str(exc).startswith('QC filtering removed all cells'):
                 empties.append(name)
-                continue
+                return
             raise
         filtered[name] = result['obj_filtered']
         tables[name] = result['qc_table']
-        totals[name] = total
+    # Each distinct warning (e.g. MAD=0) is issued once with the sample names.
+    _once_per_sample(items, step)
     if empties:
         raise ValueError('QC removed all cells from sample(s): ' + ', '.join(empties))
     if not return_table:

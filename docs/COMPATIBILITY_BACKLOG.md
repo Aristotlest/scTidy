@@ -118,6 +118,11 @@ carry two messages.
 **Proposed.** Warn about inherited results only when `obsp`, `obsm` or clustering columns are
 present, and emit each message once per call with the affected sample names.
 
+**Implemented.** `remove_doublets` warns about inherited results only when it removes cells from
+an object with embeddings, graphs or clusterings, and names them (the check `filter_qc` already
+used). `remove_doublets_scdblfinder`, `run_qc_report` and `run_qc_list` on a sample dict issue
+each distinct warning once, followed by `[samples: ...]`.
+
 ## 7. MAD cutoff on pct_mt collapses for single-nucleus data
 
 **Seen.** In the default workflow on Kim2024 snRNA (GSE232479), the median `pct_mt` per sample is

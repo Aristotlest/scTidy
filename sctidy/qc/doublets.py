@@ -15,6 +15,8 @@ import pandas as pd
 
 from sctidy.core._adata_utils import _counts
 from sctidy.core._adata_utils import _memory_only
+from sctidy.core._adata_utils import _warn_downstream
+from sctidy._utils.sample_warnings import _once_per_sample
 from sctidy.qc.metrics import _registry as _qc_registry
 from sctidy._utils.checks import _is_source_name as _source_name
 from sctidy.core.single_cell import _validate, _detach_target_metadata, _shared_copy
@@ -648,7 +650,10 @@ def remove_doublets(data, *, method='auto', unassessed='keep', inplace=False) ->
     target.uns['sctidy'][spec['key']]['removal'] = dict(unassessed=unassessed, method=method,
         input_cells=a.n_obs, retained_cells=target.n_obs,
         audit_scope='all_scoring_input_cells; current object may be a subset')
-    warnings.warn('remove_doublets inherits induced graphs and representations; reassess old analysis results. Scoring audit retains all original input cells.', UserWarning)
+    if not keep.all():
+        # Only when graphs, embeddings or clusterings exist that were computed on the removed cells.
+        _warn_downstream(a, change='filter', context='remove_doublets: the scoring audit retains '
+                         'all original input cells.')
     if inplace:
         if wrapper:
             data._adata = target
@@ -748,6 +753,6 @@ def remove_doublets_scdblfinder(data, *, source='layer:counts', library_column='
             raise ValueError('data mapping is empty')
         for obj in data.values():  # check every sample before scoring any
             require_cells(obj, 'remove_doublets_scdblfinder')
-        return {name: one(obj, f'sample {name!r}') for name, obj in data.items()}
+        return _once_per_sample(data.items(), lambda name, obj: one(obj, f'sample {name!r}'))
     require_cells(data, 'remove_doublets_scdblfinder')
     return one(data, 'data')

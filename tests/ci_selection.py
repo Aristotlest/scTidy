@@ -175,6 +175,7 @@ CI_TEST_FILES = [
     'tests/core/test_routes_doc.py',
     'tests/stats/test_sample_analysis.py',
     'tests/stats/test_sample_differential_abundance.py',
+    'tests/qc/test_sample_warnings.py',
     'tests/stats/test_leave_one_out.py',
     'tests/stats/test_unit_sensitivity.py',
     'tests/stats/test_joint_sensitivity.py',

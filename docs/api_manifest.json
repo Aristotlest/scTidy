@@ -932,6 +932,18 @@
     "internal_from_imports": {},
     "top_level_functions": {}
   },
+  "_utils.sample_warnings": {
+    "public": {},
+    "private": [
+      "_once_per_sample"
+    ],
+    "internal_from_imports": {
+      "_utils.paths": [
+        "SKIP_PACKAGE_FRAMES"
+      ]
+    },
+    "top_level_functions": {}
+  },
   "_utils.tidy_table": {
     "public": {},
     "private": [
@@ -6116,13 +6128,17 @@
       "_utils.checks": [
         "_is_source_name"
       ],
+      "_utils.sample_warnings": [
+        "_once_per_sample"
+      ],
       "_utils.tidy_table": [
         "_copy_metadata",
         "_library_rows"
       ],
       "core._adata_utils": [
         "_counts",
-        "_memory_only"
+        "_memory_only",
+        "_warn_downstream"
       ],
       "core._api_utils": [
         "cells_only",
@@ -6223,6 +6239,9 @@
       ],
       "_utils.facets": [
         "_r_levels"
+      ],
+      "_utils.sample_warnings": [
+        "_once_per_sample"
       ],
       "_utils.tidy_table": [
         "_copy_metadata"
