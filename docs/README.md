@@ -145,6 +145,7 @@ Index of the pages in `docs/`. Every public function, its parameters and its ret
 
 ## Implementation records
 
+- [Compatibility backlog from real public data](COMPATIBILITY_BACKLOG.md)
 - [Module layers](MODULE_LAYERS.md)
 - [Internal dependencies and stability boundaries](INTERNAL_DEPENDENCIES.md)
 - [Built-in FCM backend](INTERNAL_FCM.md)
