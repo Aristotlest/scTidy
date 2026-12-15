@@ -3586,7 +3586,7 @@
           "load_samples": "self, *, platform, matrix='filtered', species=DEFAULT_SPECIES, min_cells=None, min_features=None, gene_expression_name='Gene Expression', sample_column='sample_id', add_qc_metrics=True, reader_options=None, return_type='object', split_by=None, gene_symbol_column=None",
           "remove_doublets_scdblfinder": "self, *, source='layer:counts', library_column='sample_id', unassessed='keep', expected_doublet_rate=None, doublet_rate_sd=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, overwrite=False",
           "remove_ambient_rna": "self, raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_variable_features=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=DEFAULT_SPECIES, estimate_arguments=None, decontx_arguments=None, overwrite=False",
-          "run_qc_report": "self, *, sample_name='sample', qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column='sample_id', n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False",
+          "run_qc_report": "self, *, sample_name='sample', qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column='sample_id', n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto'",
           "set_workflow": "self, workflow, *, inplace=False",
           "get_workflow": "self",
           "run_seurat_umap": "self, *, reduction='pca', dims=None, n_neighbors=30, n_components=2, metric='cosine', n_epochs=None, learning_rate=1.0, min_dist=0.3, spread=1.0, set_op_mix_ratio=1.0, local_connectivity=1, repulsion_strength=1.0, negative_sample_rate=5, a=None, b=None, random_seed=42, reduction_name='umap', overwrite=False, inplace=False",
@@ -3705,7 +3705,7 @@
           "find_transfer_anchors": "self, reference, *, features=None, reference_source, query_source, normalization_method='LogNormalize', reduction='pcaproject', expression_scale, n_pcs=30, k_anchor=5, k_score=30, k_filter=None, l2_norm=True, nn_method='exact', approx_pca=False, max_dense_bytes=268435456",
           "apply_cell_label_prediction": "self, predictions, *, prefix='label_prediction_', overwrite=False, inplace=False",
           "split_by_sample": "self, *, sample_column, missing='error', keep_metadata_columns=None",
-          "split_by_ident": "self, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False",
+          "split_by_ident": "self, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False, min_diff='auto'",
           "rename_cells_to_barcode": "self",
           "remove_cell_prefix": "self, *, prefix=None, identity_column='sample_id'",
           "find_subclusters": "self, *, groupby, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, inplace=False",
@@ -3725,13 +3725,13 @@
           "calculate_qc": "self, *, source=None, overwrite=False, inplace=False",
           "calculate_gene_qc": "self, *, source=None, overwrite=False, inplace=False",
           "calculate_qc_metrics": "self, *, source=None, overwrite=False, inplace=False",
-          "preview_qc": "self, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop'",
-          "filter_qc": "self, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object'",
+          "preview_qc": "self, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', min_diff='auto'",
+          "filter_qc": "self, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object', min_diff='auto'",
           "call_droplet_cells": "self, *, raw_droplets, source, library_column, lower=100, retain=float('inf'), null_model='multinomial', n_iter=10000, random_seed=42, batch_size=256, test_ambient=False",
           "run_scrublet": "self, *, source=None, library_column, n_prin_comps=30, n_neighbors=None, sim_doublet_ratio=2.0, expected_doublet_rate=0.1, threshold=None, min_cells=30, random_seed=42, overwrite=False, inplace=False",
           "run_scdblfinder": "self, *, source=None, library_column, expected_doublet_rate=None, doublet_rate_sd=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, n_jobs=1, overwrite=False, inplace=False",
           "remove_doublets": "self, *, method='auto', unassessed='keep', inplace=False",
-          "flag_sc_qc": "self, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False",
+          "flag_sc_qc": "self, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False, min_diff='auto'",
           "filter_flagged_cells": "self, *, flag_column='qc_flag', review_column='qc_review', exclude_review=False, sample_column=None, overwrite=False, inplace=False",
           "summarize_cell_retention": "self, *, sample_column=None",
           "annotate_cells_manual": "self, *, groupby, mapping, column, evidence=None, unmapped='original', uncertain_label='Uncertain', overwrite=True, inplace=False",
@@ -6220,11 +6220,11 @@
   },
   "qc.filtering": {
     "public": {
-      "filter_qc": "data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object'",
-      "preview_qc_mad": "data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS",
-      "filter_qc_mad": "data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False",
-      "run_qc_report": "data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False",
-      "run_qc_list": "datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, fixed_thresholds=None, overwrite=False, return_table=False"
+      "filter_qc": "data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object', min_diff='auto'",
+      "preview_qc_mad": "data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, min_diff='auto'",
+      "filter_qc_mad": "data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto'",
+      "run_qc_report": "data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto'",
+      "run_qc_list": "datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, fixed_thresholds=None, overwrite=False, return_table=False, min_diff='auto'"
     },
     "private": [
       "_default_metrics",
@@ -6235,6 +6235,9 @@
       "_batches",
       "_options",
       "_log10p1",
+      "_min_diffs",
+      "_floored_bounds",
+      "_min_diff_note",
       "_mad_bounds",
       "_raw_bound",
       "_candidate",
@@ -6273,6 +6276,9 @@
       ],
       "_utils.facets": [
         "_r_levels"
+      ],
+      "_utils.paths": [
+        "SKIP_PACKAGE_FRAMES"
       ],
       "_utils.sample_warnings": [
         "_once_per_sample"
@@ -6323,16 +6329,16 @@
       ]
     },
     "top_level_functions": {
-      "filter_qc": "filter_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object')",
-      "preview_qc_mad": "preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS)",
-      "filter_qc_mad": "filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False)",
-      "run_qc_report": "run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False)",
-      "run_qc_list": "run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, fixed_thresholds=None, overwrite=False, return_table=False)"
+      "filter_qc": "filter_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object', min_diff='auto')",
+      "preview_qc_mad": "preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, min_diff='auto')",
+      "filter_qc_mad": "filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto')",
+      "run_qc_report": "run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto')",
+      "run_qc_list": "run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, fixed_thresholds=None, overwrite=False, return_table=False, min_diff='auto')"
     }
   },
   "qc.flags": {
     "public": {
-      "flag_sc_qc": "data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False",
+      "flag_sc_qc": "data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False, min_diff='auto'",
       "filter_flagged_cells": "data: Data, *, flag_column='qc_flag', review_column='qc_review', exclude_review=False, sample_column=None, overwrite=False, inplace=False",
       "summarize_cell_retention": "data, *, sample_column=None"
     },
@@ -6383,8 +6389,10 @@
       "qc.filtering": [
         "_batches",
         "_candidate",
+        "_floored_bounds",
         "_log10p1",
-        "_mad_bounds",
+        "_min_diff_note",
+        "_min_diffs",
         "_names",
         "_numeric",
         "_options",
@@ -6393,7 +6401,7 @@
       ]
     },
     "top_level_functions": {
-      "flag_sc_qc": "flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False)",
+      "flag_sc_qc": "flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False, min_diff='auto')",
       "filter_flagged_cells": "filter_flagged_cells(data: Data, *, flag_column='qc_flag', review_column='qc_review', exclude_review=False, sample_column=None, overwrite=False, inplace=False) -> Data",
       "summarize_cell_retention": "summarize_cell_retention(data, *, sample_column=None)"
     }
@@ -6403,7 +6411,7 @@
       "calculate_qc": "data: Data, *, source=None, overwrite=False, inplace=False",
       "calculate_gene_qc": "data: Data, *, source=None, overwrite=False, inplace=False",
       "calculate_qc_metrics": "data: Data, *, source=None, overwrite=False, inplace=False",
-      "preview_qc": "data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop'",
+      "preview_qc": "data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', min_diff='auto'",
       "add_qc_metrics": "data, *, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False"
     },
     "private": [
@@ -6471,7 +6479,7 @@
       "calculate_qc": "calculate_qc(data: Data, *, source=None, overwrite=False, inplace=False) -> Data",
       "calculate_gene_qc": "calculate_gene_qc(data: Data, *, source=None, overwrite=False, inplace=False) -> Data",
       "calculate_qc_metrics": "calculate_qc_metrics(data: Data, *, source=None, overwrite=False, inplace=False) -> Data",
-      "preview_qc": "preview_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop')",
+      "preview_qc": "preview_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', min_diff='auto')",
       "add_qc_metrics": "add_qc_metrics(data, *, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False)"
     }
   },
@@ -6538,7 +6546,7 @@
       "split_by_sample": "data, *, sample_column, missing='error', keep_metadata_columns=None",
       "rename_cells_to_barcode": "data: Data",
       "remove_cell_prefix": "data: Data, *, prefix=None, identity_column='sample_id'",
-      "split_by_ident": "data, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False",
+      "split_by_ident": "data, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False, min_diff='auto'",
       "subtract_cells_from_samples": "samples, subsets, *, sample_column='sample_id', separator='_', source='layer:counts', rebuild_from_counts=True, drop_empty=True"
     },
     "private": [
@@ -6598,7 +6606,7 @@
       "split_by_sample": "split_by_sample(data, *, sample_column, missing='error', keep_metadata_columns=None)",
       "rename_cells_to_barcode": "rename_cells_to_barcode(data: Data) -> Data",
       "remove_cell_prefix": "remove_cell_prefix(data: Data, *, prefix=None, identity_column='sample_id') -> Data",
-      "split_by_ident": "split_by_ident(data, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False)",
+      "split_by_ident": "split_by_ident(data, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False, min_diff='auto')",
       "subtract_cells_from_samples": "subtract_cells_from_samples(samples, subsets, *, sample_column='sample_id', separator='_', source='layer:counts', rebuild_from_counts=True, drop_empty=True)"
     }
   },

@@ -2714,7 +2714,7 @@ class sctidy_object:
                      keep_metadata_columns=None, preserve_existing_mitochondrial=False,
                      run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4,
                      directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'),
-                     return_qc_report=False):
+                     return_qc_report=False, min_diff='auto'):
         """Return a dict of R split_seurat_by_ident-style sample wrappers.
 
         ``obs`` must hold the Seurat columns ``orig_ident``, ``nCount_RNA`` and ``nFeature_RNA``
@@ -2753,6 +2753,14 @@ class sctidy_object:
             Metrics transformed with log10(x + 1) before MAD bounds.
         return_qc_report : default False
             Bool; ``True`` returns both objects and per-sample QC reports.
+        min_diff : default 'auto'
+            Used when ``run_qc=True``. Minimum distance of a MAD bound from the batch median, on
+            the evaluation scale (scuttle ``isOutlier(min.diff)``). ``'auto'`` sets 1 percentage
+            point for ``pct_mt`` when it is selected: in single-nucleus data most nuclei have
+            ``pct_mt`` near 0, so the plain MAD upper bound collapses to about 0 and removes many
+            nuclei. ``None`` keeps the plain MAD bounds (scuttle default); a dict ``{metric:
+            value}`` (finite, >= 0) sets it per selected metric. Widened bounds are marked
+            ``min_diff_applied`` in the audit thresholds and reported in one warning.
 
         Returns
         -------
@@ -2768,7 +2776,8 @@ class sctidy_object:
                               keep_metadata_columns=keep_metadata_columns,
                               preserve_existing_mitochondrial=preserve_existing_mitochondrial,
                               run_qc=run_qc, qc_columns=qc_columns, n_mads=n_mads, directions=directions,
-                              log_columns=log_columns, return_qc_report=return_qc_report)
+                              log_columns=log_columns, return_qc_report=return_qc_report,
+                              min_diff=min_diff)
 
     @single_threaded
     def rename_cells_to_barcode(self) -> 'sctidy_object':
@@ -3680,7 +3689,7 @@ class sctidy_object:
     @single_threaded
     def preview_qc(self, *, method='mad', thresholds=None, qc_columns=None,
                   batch_column=None, n_mads=4, directions=None, log_columns=None,
-                  min_cells=3, missing='drop'):
+                  min_cells=3, missing='drop', min_diff='auto'):
         """Read-only preview that runs exactly the ``filter_qc`` decision engine with
         ``return_type='report'`` on existing obs metrics; no expression data is read and the input
         is not modified. Parameters have the same meaning as in ``sc_qc_filter.filter_qc``.
@@ -3716,6 +3725,14 @@ class sctidy_object:
         missing : default 'drop'
             Handling of missing metric values: ``'drop'`` (cell is removed), ``'keep'`` (cell kept
             unless it is an outlier on another metric) or ``'error'`` (raise).
+        min_diff : default 'auto'
+            MAD method only. Minimum distance of a MAD bound from the batch median, on the
+            evaluation scale (scuttle ``isOutlier(min.diff)``). ``'auto'`` sets 1 percentage point
+            for ``pct_mt`` when it is selected: in single-nucleus data most nuclei have ``pct_mt``
+            near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei.
+            ``None`` keeps the plain MAD bounds (scuttle default); a dict ``{metric: value}``
+            (finite, >= 0) sets it per selected metric. Widened bounds are marked
+            ``min_diff_applied`` in the audit thresholds and reported in one warning.
 
         Returns
         -------
@@ -3732,12 +3749,13 @@ class sctidy_object:
         from sctidy.qc.metrics import preview_qc
         return preview_qc(self, method=method, thresholds=thresholds, qc_columns=qc_columns,
             batch_column=batch_column, n_mads=n_mads, directions=directions,
-            log_columns=log_columns, min_cells=min_cells, missing=missing)
+            log_columns=log_columns, min_cells=min_cells, missing=missing, min_diff=min_diff)
 
     @single_threaded
     def filter_qc(self, *, method='mad', thresholds=None, qc_columns=None,
                  batch_column=None, n_mads=4, directions=None, log_columns=None,
-                 min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object'):
+                 min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object',
+                 min_diff='auto'):
         """Removes cells whose obs QC metrics fall outside fixed inclusive bounds or outside per-batch
         MAD bounds (median +/- ``n_mads`` x 1.4826 x MAD; cells strictly beyond the bound are
         outliers). QC metrics are not computed here. The audit (config, thresholds table, per-cell
@@ -3788,6 +3806,14 @@ class sctidy_object:
             ``return_type='report'``.
         return_type : default 'object'
             ``'object'`` (filtered data), ``'report'`` (audit dict only; read-only) or ``'both'``.
+        min_diff : default 'auto'
+            MAD method only. Minimum distance of a MAD bound from the batch median, on the
+            evaluation scale (scuttle ``isOutlier(min.diff)``). ``'auto'`` sets 1 percentage point
+            for ``pct_mt`` when it is selected: in single-nucleus data most nuclei have ``pct_mt``
+            near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei.
+            ``None`` keeps the plain MAD bounds (scuttle default); a dict ``{metric: value}``
+            (finite, >= 0) sets it per selected metric. Widened bounds are marked
+            ``min_diff_applied`` in the audit thresholds and reported in one warning.
 
         Returns
         -------
@@ -3804,7 +3830,7 @@ class sctidy_object:
             self, method=method, thresholds=thresholds, qc_columns=qc_columns,
             batch_column=batch_column, n_mads=n_mads, directions=directions,
             log_columns=log_columns, min_cells=min_cells, missing=missing,
-            overwrite=overwrite, inplace=inplace, return_type=return_type,
+            overwrite=overwrite, inplace=inplace, return_type=return_type, min_diff=min_diff,
         )
         return result
 
@@ -4042,7 +4068,7 @@ class sctidy_object:
     def flag_sc_qc(self, *, method='mad', thresholds=None, qc_columns=None,
                  batch_column=None, n_mads=4, directions=None, log_columns=None,
                  min_cells=3, missing='error', review_metrics=None,
-                 overwrite=False, inplace=False) -> 'sctidy_object':
+                 overwrite=False, inplace=False, min_diff='auto') -> 'sctidy_object':
         """Marks each cell's QC status from existing obs metrics without subsetting. For each metric a
         categorical ``qc_flag_<metric>`` column (``ok``/``low``/``high``/``review``/``missing``) is
         written, plus ``qc_flag`` (non-review failure), ``qc_review`` (high value on a review
@@ -4088,6 +4114,14 @@ class sctidy_object:
             are then dropped first; other ``qc_flag_*`` columns are kept).
         inplace : default False
             Python bool. ``True`` writes into the input and returns it.
+        min_diff : default 'auto'
+            MAD method only. Minimum distance of a MAD bound from the batch median, on the
+            evaluation scale (scuttle ``isOutlier(min.diff)``). ``'auto'`` sets 1 percentage point
+            for ``pct_mt`` when it is selected: in single-nucleus data most nuclei have ``pct_mt``
+            near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei.
+            ``None`` keeps the plain MAD bounds (scuttle default); a dict ``{metric: value}``
+            (finite, >= 0) sets it per selected metric. Widened bounds are marked
+            ``min_diff_applied`` in the audit thresholds and reported in one warning.
 
         Returns
         -------
@@ -4103,7 +4137,7 @@ class sctidy_object:
             self, method=method, thresholds=thresholds, qc_columns=qc_columns,
             batch_column=batch_column, n_mads=n_mads, directions=directions,
             log_columns=log_columns, min_cells=min_cells, missing=missing,
-            review_metrics=review_metrics, overwrite=overwrite, inplace=inplace,
+            review_metrics=review_metrics, overwrite=overwrite, inplace=inplace, min_diff=min_diff,
         )
 
     @single_threaded

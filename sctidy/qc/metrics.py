@@ -430,7 +430,7 @@ def calculate_qc_metrics(data: Data, *, source=None, overwrite=False, inplace=Fa
 @single_cell_only
 def preview_qc(data, *, method='mad', thresholds=None, qc_columns=None,
                batch_column=None, n_mads=4, directions=None, log_columns=None,
-               min_cells=3, missing='drop'):
+               min_cells=3, missing='drop', min_diff='auto'):
     """Return a read-only QC report using exactly the filtering decision engine.
 
     Reads explicit obs metrics only; no expression source or scale is inferred.
@@ -467,6 +467,14 @@ def preview_qc(data, *, method='mad', thresholds=None, qc_columns=None,
     missing : default 'drop'
         Handling of missing metric values: ``'drop'`` (cell is removed), ``'keep'`` (cell kept
         unless it is an outlier on another metric) or ``'error'`` (raise).
+    min_diff : default 'auto'
+        MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation
+        scale (scuttle ``isOutlier(min.diff)``). ``'auto'`` sets 1 percentage point for ``pct_mt``
+        when it is selected: in single-nucleus data most nuclei have ``pct_mt`` near 0, so the
+        plain MAD upper bound collapses to about 0 and removes many nuclei. ``None`` keeps the
+        plain MAD bounds (scuttle default); a dict ``{metric: value}`` (finite, >= 0) sets it per
+        selected metric. Widened bounds are marked ``min_diff_applied`` in the audit thresholds and
+        reported in one warning.
 
     Returns
     -------
@@ -484,7 +492,7 @@ def preview_qc(data, *, method='mad', thresholds=None, qc_columns=None,
     return filter_qc(data, method=method, thresholds=thresholds, qc_columns=qc_columns,
                      batch_column=batch_column, n_mads=n_mads, directions=directions,
                      log_columns=log_columns, min_cells=min_cells, missing=missing,
-                     overwrite=True, return_type='report')
+                     overwrite=True, return_type='report', min_diff=min_diff)
 
 
 _SYMBOL_COLUMNS = ('gene_name', 'gene_symbols', 'gene_symbol', 'feature_name')

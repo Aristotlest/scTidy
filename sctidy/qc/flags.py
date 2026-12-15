@@ -21,7 +21,9 @@ from sctidy.qc.filtering import (
     _batches,
     _candidate,
     _log10p1,
-    _mad_bounds,
+    _floored_bounds,
+    _min_diff_note,
+    _min_diffs,
     _names,
     _numeric,
     _options,
@@ -96,7 +98,7 @@ def _review_set(metrics, review_metrics):
 def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
                batch_column=None, n_mads=4, directions=None, log_columns=None,
                min_cells=3, missing='error', review_metrics=None,
-               overwrite=False, inplace=False):
+               overwrite=False, inplace=False, min_diff='auto'):
     """Mark per-cell QC status without subsetting or changing expression.
 
     ``qc_flag`` means a non-review fail; ``qc_review`` means a review-only flag
@@ -142,6 +144,14 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
         then dropped first; other ``qc_flag_*`` columns are kept).
     inplace : default False
         Python bool. ``True`` writes into the input and returns it.
+    min_diff : default 'auto'
+        MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation
+        scale (scuttle ``isOutlier(min.diff)``). ``'auto'`` sets 1 percentage point for ``pct_mt``
+        when it is selected: in single-nucleus data most nuclei have ``pct_mt`` near 0, so the
+        plain MAD upper bound collapses to about 0 and removes many nuclei. ``None`` keeps the
+        plain MAD bounds (scuttle default); a dict ``{metric: value}`` (finite, >= 0) sets it per
+        selected metric. Widened bounds are marked ``min_diff_applied`` in the audit thresholds and
+        reported in one warning.
 
     Returns
     -------
@@ -168,6 +178,7 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
     metrics, dirs, logs, fixed = _options(method, thresholds, qc_columns, directions, log_columns,
                                           qc_assay(data))
     review = _review_set(metrics, review_metrics)
+    diffs = _min_diffs(min_diff, metrics) if method == 'mad' else {}
     wrapper = isinstance(data, sctidy_object)
     a = data.adata if wrapper else data
     if not isinstance(a, ad.AnnData):
@@ -195,7 +206,7 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
     if missing == 'error' and any(np.isnan(v).any() for v in values.values()):
         raise ValueError('missing QC values with missing=error')
     status = {m: np.full(a.n_obs, 'ok', dtype=object) for m in metrics}
-    rows, collapsed = [], []
+    rows, collapsed, floored = [], [], {}
     batches = list(pd.unique(batch))
     for m in metrics:
         raw = values[m]
@@ -208,20 +219,22 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
             valid = mask & ~na
             n = int(valid.sum())
             med = mad = np.nan
+            floor = False
             if method == 'fixed':
                 lo, hi = fixed[m]
             else:
                 if n < min_cells:
                     raise ValueError(f'batch {b!r}, metric {m!r}: valid n={n} < min_cells={min_cells}')
-                med, mad, lo, hi = _mad_bounds(ev[valid], n_mads, dirs[m])
-                if mad == 0:
+                med, mad, lo, hi, floor = _floored_bounds(ev[valid], n_mads, dirs[m], m, diffs, floored)
+                if mad == 0 and not floor:
                     collapsed.append((b, m))
             lower[valid] = ev[valid] < lo
             upper[valid] = ev[valid] > hi
             rows.append(dict(batch=b, metric=m, scale='log10p1' if m in logs else 'raw',
                              direction=dirs[m], n_valid=n, n_missing=int((mask & na).sum()),
                              eval_median=med, eval_mad=mad, eval_lower=lo, eval_upper=hi,
-                             raw_lower=_raw_bound(lo, m in logs), raw_upper=_raw_bound(hi, m in logs)))
+                             raw_lower=_raw_bound(lo, m in logs), raw_upper=_raw_bound(hi, m in logs),
+                             min_diff=diffs.get(m, 0.), min_diff_applied=bool(floor)))
         status[m][na] = 'missing'
         status[m][lower & ~na] = 'low'
         status[m][upper & ~na] = 'review' if m in review else 'high'
@@ -273,7 +286,8 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
     if batch_column is not None:
         config['batch_column'] = batch_column
     if method == 'mad':
-        config.update(nmads=float(n_mads), min_cells=int(min_cells), mad_consistency=1.4826)
+        config.update(nmads=float(n_mads), min_cells=int(min_cells), mad_consistency=1.4826,
+                      min_diff=dict(diffs))
     record = dict(config=config, thresholds=pd.DataFrame(rows), summary=summary)
     target = a if inplace else _shared_copy(a)          # matrices shared read-only
     if not inplace:
@@ -286,6 +300,7 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
     if collapsed:
         warnings.warn(f'MAD=0 for {len(collapsed)} batch/metric pairs; collapsed cutoffs are '
                       'sensitive, not statistical significance.', UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
+    _min_diff_note(floored)
     target.obs = obs
     target.uns['sctidy'] = new_root
     if inplace:

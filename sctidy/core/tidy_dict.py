@@ -395,7 +395,7 @@ class sctidy_dict(dict):
                       n_mads=4, directions=('both', 'both', 'higher'),
                       log_columns=('nFeature_RNA', 'nCount_RNA'), scatter_x='nCount_RNA',
                       scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None,
-                      overwrite=False):
+                      overwrite=False, min_diff='auto'):
         """run_qc_report on this ``{sample_id: object}`` dict.
 
         Parameters
@@ -430,6 +430,15 @@ class sctidy_dict(dict):
         overwrite : default False
             Forwarded to ``filter_qc_mad``; must be ``True`` when a ``qc_filter`` record already
             exists.
+        min_diff : default 'auto'
+            MAD bounds only (ignored with ``fixed_thresholds``). Minimum distance of a MAD bound
+            from the batch median, on the evaluation scale (scuttle ``isOutlier(min.diff)``).
+            ``'auto'`` sets 1 percentage point for ``pct_mt`` when it is selected: in
+            single-nucleus data most nuclei have ``pct_mt`` near 0, so the plain MAD upper bound
+            collapses to about 0 and removes many nuclei. ``None`` keeps the plain MAD bounds
+            (scuttle default); a dict ``{metric: value}`` (finite, >= 0) sets it per selected
+            metric. Widened bounds are marked ``min_diff_applied`` in the audit thresholds and
+            reported in one warning.
 
         Returns
         -------
@@ -445,7 +454,7 @@ class sctidy_dict(dict):
             self, sample_name=sample_name, qc_columns=qc_columns, batch_column=batch_column,
             n_mads=n_mads, directions=directions, log_columns=log_columns, scatter_x=scatter_x,
             scatter_y=scatter_y, facet_column=facet_column, fixed_thresholds=fixed_thresholds,
-            overwrite=overwrite))
+            overwrite=overwrite, min_diff=min_diff))
 
     def set_workflow(self, workflow, *, inplace=False):
         """set_workflow on every sample of this ``{sample_id: object}`` dict.

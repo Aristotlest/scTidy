@@ -2668,7 +2668,7 @@ children = obj.split_by_sample(sample_column='sample')
 ##### `sctidy_object.split_by_ident`
 
 ```python
-sctidy_object.split_by_ident(*, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False)
+sctidy_object.split_by_ident(*, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False, min_diff='auto')
 ```
 
 Return a dict of R split_seurat_by_ident-style sample wrappers.
@@ -2688,6 +2688,7 @@ Delegates to `sctidy.qc.sample_split.split_by_ident`.
 | `directions` | `('both', 'both', 'higher')` | Per-metric outlier direction (`'both'`, `'lower'` or `'higher'`), length 1 (recycled) or `len(qc_columns)`. |
 | `log_columns` | `('nFeature_RNA', 'nCount_RNA')` | Metrics transformed with log10(x + 1) before MAD bounds. |
 | `return_qc_report` | `False` | Bool; `True` returns both objects and per-sample QC reports. |
+| `min_diff` | `'auto'` | Used when `run_qc=True`. Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** dict `{sample_label: child}`; with `return_qc_report=True`, dict with `objects` (that dict) and `qc_reports` (per-sample reports, or `None` without `run_qc`).
 
@@ -3239,7 +3240,7 @@ obj = obj.calculate_qc_metrics(source='layer:counts')
 ##### `sctidy_object.preview_qc`
 
 ```python
-sctidy_object.preview_qc(*, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop')
+sctidy_object.preview_qc(*, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', min_diff='auto')
 ```
 
 Read-only preview that runs exactly the `filter_qc` decision engine with `return_type='report'` on existing obs metrics; no expression data is read and the input is not modified. Parameters have the same meaning as in `sc_qc_filter.filter_qc`.
@@ -3257,6 +3258,7 @@ Delegates to `sctidy.qc.metrics.preview_qc`.
 | `log_columns` | `None` | For `'mad'`: subset of metrics evaluated on the `log10(x + 1)` scale. `None` uses the count metrics among the selected ones. |
 | `min_cells` | `3` | Integer >= 1: minimum number of non-missing values per batch and metric for MAD bounds; fewer raises an error. |
 | `missing` | `'drop'` | Handling of missing metric values: `'drop'` (cell is removed), `'keep'` (cell kept unless it is an outlier on another metric) or `'error'` (raise). |
+| `min_diff` | `'auto'` | MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** `dict` report with keys `config` (settings and counts before/kept/removed), `thresholds` (DataFrame of per-batch, per-metric bounds on the evaluation and raw scales), `cells` (per-cell DataFrame with metric values, lower/upper/missing flags, `keep`, `is_outlier`, `has_missing`, `reasons`) and `summary` (per-batch before/kept/removed counts).
 
@@ -3269,7 +3271,7 @@ qc_report = obj.preview_qc(method='mad', batch_column='sample', n_mads=4)
 ##### `sctidy_object.filter_qc`
 
 ```python
-sctidy_object.filter_qc(*, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object')
+sctidy_object.filter_qc(*, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object', min_diff='auto')
 ```
 
 Removes cells whose obs QC metrics fall outside fixed inclusive bounds or outside per-batch MAD bounds (median +/- `n_mads` x 1.4826 x MAD; cells strictly beyond the bound are outliers). QC metrics are not computed here. The audit (config, thresholds table, per-cell table and per-batch summary) is stored in `uns['sctidy']['qc_filter']`. Existing graphs are only subset, not recomputed; a warning is issued when cells are removed and downstream results are inherited.
@@ -3290,6 +3292,7 @@ Delegates to `sctidy.qc.filtering.filter_qc`.
 | `overwrite` | `False` | Python bool. Must be `True` when a `qc_filter` record already exists. |
 | `inplace` | `False` | Python bool. `True` subsets the input (a wrapper's internal `adata` is replaced by the subset; a native AnnData is subset in place) and returns it. Not allowed with `return_type='report'`. |
 | `return_type` | `'object'` | `'object'` (filtered data), `'report'` (audit dict only; read-only) or `'both'`. |
+| `min_diff` | `'auto'` | MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** For `'object'`, the filtered `AnnData`/`sctidy_object`. For `'report'`, a `dict` with keys `config`, `thresholds`, `cells` and `summary`. For `'both'`, a `dict` with keys `object` and `report`.
 
@@ -3424,7 +3427,7 @@ obj = obj.remove_doublets(method='scrublet', unassessed='keep')
 ##### `sctidy_object.flag_sc_qc`
 
 ```python
-sctidy_object.flag_sc_qc(*, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False)
+sctidy_object.flag_sc_qc(*, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False, min_diff='auto')
 ```
 
 Marks each cell's QC status from existing obs metrics without subsetting. For each metric a categorical `qc_flag_<metric>` column (`ok`/`low`/`high`/`review`/`missing`) is written, plus `qc_flag` (non-review failure), `qc_review` (high value on a review metric; never removed here), `qc_missing`, `qc_flag_severity` (`pass`/`review`/`fail`) and `qc_flag_reasons`. Bounds are computed as in `filter_qc` (fixed inclusive bounds or per-batch MAD with constant 1.4826); the record is stored in `uns['sctidy']['qc_flags']`.
@@ -3445,6 +3448,7 @@ Delegates to `sctidy.qc.flags.flag_sc_qc`.
 | `review_metrics` | `None` | Subset of the selected metrics whose high outliers are review-only instead of failures. `None` uses the `nCount_*`/`nFeature_*` metrics among them. |
 | `overwrite` | `False` | Python bool. Must be `True` when flag output columns or a `qc_flags` record already exist (this run's flag columns and the per-metric columns of the recorded previous run are then dropped first; other `qc_flag_*` columns are kept). |
 | `inplace` | `False` | Python bool. `True` writes into the input and returns it. |
+| `min_diff` | `'auto'` | MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** Same type as `data` with the flag columns in `obs` and `uns['sctidy']['qc_flags']` (keys `config`, `thresholds`, `summary`).
 
@@ -4994,7 +4998,7 @@ decontaminated = filtered.remove_ambient_rna(method='decontx')
 ##### `sctidy_dict.run_qc_report`
 
 ```python
-sctidy_dict.run_qc_report(*, sample_name='sample', qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column='sample_id', n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False)
+sctidy_dict.run_qc_report(*, sample_name='sample', qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column='sample_id', n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto')
 ```
 
 Method form for a `{sample_id: object}` dict such as the output of `remove_doublets_scdblfinder`: per-sample MAD thresholds, outlier flags and before/after plots, as `run_qc_report(samples, ...)`. The dict itself is not modified.
@@ -5023,6 +5027,7 @@ Delegates to `sctidy.workflows.samples_workflow.set_workflow`.
 | --- | --- | --- |
 | `workflow` | — | `'sctidy'`, `'seurat_default'` or `'scanpy_default'`. |
 | `inplace` | `False` | Bool; write into the samples of this dict and return it. |
+| `min_diff` | `'auto'` | MAD bounds only (ignored with `fixed_thresholds`). Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** `sctidy_dict` of the samples with the workflow recorded (this dict when `inplace=True`).
 
@@ -7056,7 +7061,7 @@ adata = calculate_qc_metrics(adata, source='layer:counts')
 #### `preview_qc`
 
 ```python
-preview_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop')
+preview_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', min_diff='auto')
 ```
 
 Read-only preview that runs exactly the `filter_qc` decision engine with `return_type='report'` on existing obs metrics; no expression data is read and the input is not modified. Parameters have the same meaning as in `sc_qc_filter.filter_qc`.
@@ -7073,6 +7078,7 @@ Read-only preview that runs exactly the `filter_qc` decision engine with `return
 | `log_columns` | `None` | For `'mad'`: subset of metrics evaluated on the `log10(x + 1)` scale. `None` uses the count metrics among the selected ones. |
 | `min_cells` | `3` | Integer >= 1: minimum number of non-missing values per batch and metric for MAD bounds; fewer raises an error. |
 | `missing` | `'drop'` | Handling of missing metric values: `'drop'` (cell is removed), `'keep'` (cell kept unless it is an outlier on another metric) or `'error'` (raise). |
+| `min_diff` | `'auto'` | MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** `dict` report with keys `config` (settings and counts before/kept/removed), `thresholds` (DataFrame of per-batch, per-metric bounds on the evaluation and raw scales), `cells` (per-cell DataFrame with metric values, lower/upper/missing flags, `keep`, `is_outlier`, `has_missing`, `reasons`) and `summary` (per-batch before/kept/removed counts).
 
@@ -7119,7 +7125,7 @@ Cell filtering on QC metrics already stored in `obs` (fixed inclusive bounds or 
 #### `filter_qc`
 
 ```python
-filter_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object')
+filter_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object', min_diff='auto')
 ```
 
 Removes cells whose obs QC metrics fall outside fixed inclusive bounds or outside per-batch MAD bounds (median +/- `n_mads` x 1.4826 x MAD; cells strictly beyond the bound are outliers). QC metrics are not computed here. The audit (config, thresholds table, per-cell table and per-batch summary) is stored in `uns['sctidy']['qc_filter']`. Existing graphs are only subset, not recomputed; a warning is issued when cells are removed and downstream results are inherited.
@@ -7139,6 +7145,7 @@ Removes cells whose obs QC metrics fall outside fixed inclusive bounds or outsid
 | `overwrite` | `False` | Python bool. Must be `True` when a `qc_filter` record already exists. |
 | `inplace` | `False` | Python bool. `True` subsets the input (a wrapper's internal `adata` is replaced by the subset; a native AnnData is subset in place) and returns it. Not allowed with `return_type='report'`. |
 | `return_type` | `'object'` | `'object'` (filtered data), `'report'` (audit dict only; read-only) or `'both'`. |
+| `min_diff` | `'auto'` | MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** For `'object'`, the filtered `AnnData`/`sctidy_object`. For `'report'`, a `dict` with keys `config`, `thresholds`, `cells` and `summary`. For `'both'`, a `dict` with keys `object` and `report`.
 
@@ -7152,7 +7159,7 @@ adata = filter_qc(adata, method='fixed', thresholds={'nFeature_RNA': (200, None)
 #### `preview_qc_mad`
 
 ```python
-preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS)
+preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, min_diff='auto')
 ```
 
 Returns the R `preview_qc_mad` summary as a table instead of printed text; read-only and writes no file. Uses the `filter_qc` MAD engine (scuttle `isOutlier` bounds) without a `min_cells` requirement; a batch without valid values gives NaN/NA. When `qc_columns` include `nCount_RNA`, `nFeature_RNA` or `pct_mt` and `obs` lacks them, they are computed from the registered raw counts (per-cell count sum, number of detected genes, percentage of counts in genes starting with `MT-`, or `mt-` when only those exist; with no such genes, or both kinds, it raises naming the call to make) and the step prints what it computed. The input is unchanged.
@@ -7165,6 +7172,7 @@ Returns the R `preview_qc_mad` summary as a table instead of printed text; read-
 | `n_mads` | `4` | Finite positive number of scaled MADs. |
 | `directions` | `_R_DIRECTIONS` | Per-metric `'both'`/`'lower'`/`'higher'`; length 1 (or a string) is recycled, otherwise length must equal `qc_columns`. Default `('both', 'both', 'higher')`. |
 | `log_columns` | `_R_LOG_COLUMNS` | Subset of `qc_columns` evaluated on `log10(x + 1)`; default `('nFeature_RNA', 'nCount_RNA')`. Duplicates are rejected. |
+| `min_diff` | `'auto'` | MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** `pandas.DataFrame` with one row per metric x batch and columns `metric`, `direction`, `scale`, `batch`, `min`, `median`, `mean`, `max`, `lower`, `lower_n`, `upper`, `upper_n`, `missing`, `eval_lower`, `eval_upper` (bounds shown on the raw scale in `lower`/`upper`, on the evaluation scale in `eval_*`).
 
@@ -7178,7 +7186,7 @@ qc_preview = preview_qc_mad(adata, batch_column='sample', n_mads=4)
 #### `filter_qc_mad`
 
 ```python
-filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False)
+filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto')
 ```
 
 Port of R `filter_qc_mad`: per-batch scuttle MAD filtering on existing obs metrics with strict bounds (cells exactly on a bound are kept). A missing metric value removes the cell; a batch whose metric is entirely missing is removed instead of raising. With `fixed_thresholds`, cells outside inclusive raw-scale bounds are removed instead (values equal to a bound are kept; missing values are removed). Removing every cell raises an error. The filtered object carries the `filter_qc` audit in `uns['sctidy']['qc_filter']`. When `qc_columns` include `nCount_RNA`, `nFeature_RNA` or `pct_mt` and `obs` lacks them, they are computed from the registered raw counts (per-cell count sum, number of detected genes, percentage of counts in genes starting with `MT-`, or `mt-` when only those exist; with no such genes, or both kinds, it raises naming the call to make) and the step prints what it computed. The filtered object keeps them (the input only with `inplace=True`), and `uns['sctidy']['qc_filter']['config']['computed_qc_columns']` records the columns, counts source and, for `pct_mt`, the species, pattern and number of genes.
@@ -7195,6 +7203,7 @@ Port of R `filter_qc_mad`: per-batch scuttle MAD filtering on existing obs metri
 | `fixed_thresholds` | `None` | `None` uses MAD outliers. A nonempty mapping `{metric: (min, max)}` on the raw scale (`None`/NaN for an open side, at least one finite bound, `min <= max`) switches to inclusive fixed thresholds for those columns only; `qc_columns`, `n_mads`, `directions` and `log_columns` are then ignored, as in R. |
 | `overwrite` | `False` | Must be `True` when a `qc_filter` record already exists. |
 | `inplace` | `False` | When `True`, the input is filtered in place (checked first on a read-only report so an all-removed result leaves it untouched). |
+| `min_diff` | `'auto'` | MAD bounds only (ignored with `fixed_thresholds`). Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** With `return_table=True`, a `dict` with keys `obj_filtered` (filtered object), `qc_table` (DataFrame: `cell_id`, the QC and batch columns, `outlier_<metric>` (outlier or missing), `missing_<metric>`, `is_outlier`), `outlier_cells` (list of cell IDs) and `thresholds` (DataFrame: `metric`, `batch` (`None` without batch or for fixed thresholds), `method` (`'mad'`/`'fixed'`), `scale`, `lower`, `upper` on the raw scale; NaN = no bound, or a batch without valid values). Otherwise the filtered object.
 
@@ -7209,7 +7218,7 @@ fixed = filter_qc_mad(adata, fixed_thresholds={'nFeature_RNA': (200, 6000), 'pct
 #### `run_qc_list`
 
 ```python
-run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, fixed_thresholds=None, overwrite=False, return_table=False)
+run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, fixed_thresholds=None, overwrite=False, return_table=False, min_diff='auto')
 ```
 
 Port of R `run_qc_list`: applies `filter_qc_mad` to every sample of one named list, so each sample gets its own MAD bounds instead of pooled thresholds. A sample that loses every cell is named after all samples have been tried, and no partial result is returned; each distinct warning is issued once with the sample names; inputs are unchanged.
@@ -7225,6 +7234,7 @@ Port of R `run_qc_list`: applies `filter_qc_mad` to every sample of one named li
 | `fixed_thresholds` | `None` | Nonempty `{metric: (min, max)}` mapping for inclusive fixed raw-scale bounds instead of MADs, as in `filter_qc_mad`. |
 | `overwrite` | `False` | Must be `True` when a sample already carries a `qc_filter` record. |
 | `return_table` | `False` | Python bool. `False` returns only the filtered objects; `True` also returns the per-sample QC tables and the summary table. |
+| `min_diff` | `'auto'` | MAD bounds only (ignored with `fixed_thresholds`). Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 Without `return_table`, the result is `{sample: obj_filtered}` in input order. With it, a dict with `datasets` (the same mapping), `qc_tables` (`{sample: qc_table}`) and `summary_table` (`sample`, `total_cells`, `kept_cells`, `removed_cells`, `removed_fraction`).
 
@@ -7239,7 +7249,7 @@ filtered = qc['datasets']
 #### `run_qc_report`
 
 ```python
-run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False)
+run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto')
 ```
 
 Returns the list produced by R `run_qc_report` as one dict: it runs `filter_qc_mad`, builds summary tables, three plotnine plots and before/after `plot_qc_overview` figures on shared axes, so the change made by QC can be compared directly. `plots['before']` and `plots['after']` are dicts: `'all'` pools all samples as in R, and one more overview per sample (`{sample_id: figure}`) is drawn with that sample's own cutoffs; before and after of a sample share axes. For one object (AnnData included) `obj_filtered` is a `sctidy_object`; it keeps every `obs` column of the input, such as `scDblFinder_score` and `scDblFinder_class`. Each overview is one row: nFeature_RNA, nCount_RNA and pct_mt on the raw scale, the QC scatter and the linear-fit scatter; the pct_mt x axis is cut to the bulk of cells (max(Q3 + 3 IQR, cutoffs) plus 5%, shared by before and after), so a few high values do not squeeze the curve against zero; this is display only, cutoffs and filtering stay on the raw scale. The input is unchanged. R's printed preview and file outputs are not part of this API. A mapping `{sample_id: object}`, e.g. the `sctidy_dict` from `remove_doublets_scdblfinder`, is filtered sample by sample with the same per-sample MAD bounds as the merged object with `batch_column` (the expression matrices are never concatenated); `obj_filtered` is then a `sctidy_dict` that can go straight to `run_samples_integration`; each distinct warning of the per-sample filtering is issued once with the sample names. Absent `nCount_RNA`, `nFeature_RNA` and `pct_mt` are computed as in `filter_qc_mad` (one printed line for a mapping) and kept in `obj_filtered`; the input is unchanged.
@@ -7258,8 +7268,9 @@ Returns the list produced by R `run_qc_report` as one dict: it runs `filter_qc_m
 | `facet_column` | `None` | Optional categorical obs column used as an additional facet in all three plots. |
 | `fixed_thresholds` | `None` | `None` keeps MAD filtering. A mapping `{metric: (min, max)}` switches to inclusive fixed thresholds (see `filter_qc_mad`); `qc_columns` then become its names, `log_columns` empty and `directions` `'both'`, as in R. |
 | `overwrite` | `False` | Forwarded to `filter_qc_mad`; must be `True` when a `qc_filter` record already exists. |
+| `min_diff` | `'auto'` | MAD bounds only (ignored with `fixed_thresholds`). Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
-**Returns:** `sctidy_dict` with keys `sample_name`, `params` (`qc_cols`, `batch_col`, `n_mads`, `directions`, `log_cols`, `fixed_thresholds`: `None` or `{metric: (min, max)}` with `None` for an open side), `obj_filtered` (a `sctidy_object` for one object, AnnData included; a `sctidy_dict` for a mapping, see below; all `obs` columns kept), `qc_table`, `outlier_cells`, `thresholds` (as in `filter_qc_mad`), `summary_table`, `metric_summary_table`, `batch_summary_table` (`None` without `batch_column`) and `plots`: plotnine `scatter`, `violin`, `density`; `before` and `after`, each a dict of `plot_qc_overview` figures: `'all'` pools all samples on shared axes, followed by one entry per `batch_column` level as `str` (one entry keyed `sample_name` when `batch_column` is `None`; `after[sample_id]` is `None` for a sample with no cells left), drawn with that sample's cutoffs and with before/after on shared axes. A sample named `'all'` raises `ValueError`. Each overview is one row of panels; the `pct_mt` distribution x axis is cut to the bulk of cells and `pct_mt` is on a square-root axis in the scatter. For a mapping: `obj_filtered` is a `sctidy_dict` `{sample_id: sctidy_object}` in input order, `outlier_cells` a `sctidy_dict` `{sample_id: [cell IDs]}`, `summary_table` has one row per sample, `qc_table`/`thresholds`/`batch_summary_table` are the per-sample tables stacked in input order (cell IDs as in each sample), `metric_summary_table` counts all cells, and the plots are those of the merged object: `'all'` overviews and the `scatter`/`violin`/`density` plots pool every sample. A sample that QC empties raises `ValueError` naming it.
+**Returns:** `sctidy_dict` with keys `sample_name`, `params` (`qc_cols`, `batch_col`, `n_mads`, `directions`, `log_cols`, `fixed_thresholds`: `None` or `{metric: (min, max)}` with `None` for an open side, `min_diff`: the resolved `{metric: value}`, `None` with fixed thresholds), `obj_filtered` (a `sctidy_object` for one object, AnnData included; a `sctidy_dict` for a mapping, see below; all `obs` columns kept), `qc_table`, `outlier_cells`, `thresholds` (as in `filter_qc_mad`), `summary_table`, `metric_summary_table`, `batch_summary_table` (`None` without `batch_column`) and `plots`: plotnine `scatter`, `violin`, `density`; `before` and `after`, each a dict of `plot_qc_overview` figures: `'all'` pools all samples on shared axes, followed by one entry per `batch_column` level as `str` (one entry keyed `sample_name` when `batch_column` is `None`; `after[sample_id]` is `None` for a sample with no cells left), drawn with that sample's cutoffs and with before/after on shared axes. A sample named `'all'` raises `ValueError`. Each overview is one row of panels; the `pct_mt` distribution x axis is cut to the bulk of cells and `pct_mt` is on a square-root axis in the scatter. For a mapping: `obj_filtered` is a `sctidy_dict` `{sample_id: sctidy_object}` in input order, `outlier_cells` a `sctidy_dict` `{sample_id: [cell IDs]}`, `summary_table` has one row per sample, `qc_table`/`thresholds`/`batch_summary_table` are the per-sample tables stacked in input order (cell IDs as in each sample), `metric_summary_table` counts all cells, and the plots are those of the merged object: `'all'` overviews and the `scatter`/`violin`/`density` plots pool every sample. A sample that QC empties raises `ValueError` naming it.
 
 **Example:**
 
@@ -7277,7 +7288,7 @@ Non-destructive per-cell QC flags, explicit filtering on those flags, and a cell
 #### `flag_sc_qc`
 
 ```python
-flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False)
+flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='error', review_metrics=None, overwrite=False, inplace=False, min_diff='auto')
 ```
 
 Marks each cell's QC status from existing obs metrics without subsetting. For each metric a categorical `qc_flag_<metric>` column (`ok`/`low`/`high`/`review`/`missing`) is written, plus `qc_flag` (non-review failure), `qc_review` (high value on a review metric; never removed here), `qc_missing`, `qc_flag_severity` (`pass`/`review`/`fail`) and `qc_flag_reasons`. Bounds are computed as in `filter_qc` (fixed inclusive bounds or per-batch MAD with constant 1.4826); the record is stored in `uns['sctidy']['qc_flags']`.
@@ -7297,6 +7308,7 @@ Marks each cell's QC status from existing obs metrics without subsetting. For ea
 | `review_metrics` | `None` | Subset of the selected metrics whose high outliers are review-only instead of failures. `None` uses the `nCount_*`/`nFeature_*` metrics among them. |
 | `overwrite` | `False` | Python bool. Must be `True` when flag output columns or a `qc_flags` record already exist (this run's flag columns and the per-metric columns of the recorded previous run are then dropped first; other `qc_flag_*` columns are kept). |
 | `inplace` | `False` | Python bool. `True` writes into the input and returns it. |
+| `min_diff` | `'auto'` | MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** Same type as `data` with the flag columns in `obs` and `uns['sctidy']['qc_flags']` (keys `config`, `thresholds`, `summary`).
 
@@ -16219,7 +16231,7 @@ renamed = remove_cell_prefix(adata, identity_column='sample')
 #### `split_by_ident`
 
 ```python
-split_by_ident(data, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False)
+split_by_ident(data, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False, min_diff='auto')
 ```
 
 Ports R `split_seurat_by_ident`: for each label of `identity_column` (first-appearance order) subsets the cells, renames them to their terminal barcode, computes `pct_mt`/`pct_hb`/`pct_rb` with `sc_qc.add_qc_metrics` on `source` counts, sets `sample`, optionally applies MAD QC filtering, and crops `obs` to `orig_ident`, `nCount_RNA`, `nFeature_RNA`, `pct_mt` plus kept columns. The input must already contain `orig_ident`, `nCount_RNA` and `nFeature_RNA`. Not modified in place.
@@ -16238,6 +16250,7 @@ Ports R `split_seurat_by_ident`: for each label of `identity_column` (first-appe
 | `directions` | `('both', 'both', 'higher')` | Per-metric outlier direction (`'both'`, `'lower'` or `'higher'`), length 1 (recycled) or `len(qc_columns)`. |
 | `log_columns` | `('nFeature_RNA', 'nCount_RNA')` | Metrics transformed with log10(x + 1) before MAD bounds. |
 | `return_qc_report` | `False` | Bool; `True` returns both objects and per-sample QC reports. |
+| `min_diff` | `'auto'` | Used when `run_qc=True`. Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** dict `{sample_label: child}`; with `return_qc_report=True`, dict with `objects` (that dict) and `qc_reports` (per-sample reports, or `None` without `run_qc`).
 

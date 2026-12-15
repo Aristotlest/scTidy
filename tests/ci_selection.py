@@ -156,6 +156,7 @@ CI_TEST_FILES = [
     'tests/qc/test_qc_columns_computed.py',
     'tests/qc/test_qc_composition.py',
     'tests/qc/test_qc_list.py',
+    'tests/qc/test_qc_min_diff.py',
     'tests/qc/test_qc_overview_per_sample.py',
     'tests/qc/test_qc_report_sample_dict.py',
     'tests/_r/test_qvalue_r_oracle.py',

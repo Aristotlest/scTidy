@@ -253,7 +253,7 @@ def split_by_ident(data, *, source=None, identity_column='sample_id', species=DE
                    keep_metadata_columns=None, preserve_existing_mitochondrial=False,
                    run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4,
                    directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'),
-                   return_qc_report=False):
+                   return_qc_report=False, min_diff='auto'):
     """R split_seurat_by_ident composition on AnnData.
 
     For each label of ``identity_column`` (R ``as.character``; first-appearance
@@ -309,6 +309,14 @@ def split_by_ident(data, *, source=None, identity_column='sample_id', species=DE
         Metrics transformed with log10(x + 1) before MAD bounds.
     return_qc_report : default False
         Bool; ``True`` returns both objects and per-sample QC reports.
+    min_diff : default 'auto'
+        Used when ``run_qc=True``. Minimum distance of a MAD bound from the batch median, on the
+        evaluation scale (scuttle ``isOutlier(min.diff)``). ``'auto'`` sets 1 percentage point for
+        ``pct_mt`` when it is selected: in single-nucleus data most nuclei have ``pct_mt`` near 0,
+        so the plain MAD upper bound collapses to about 0 and removes many nuclei. ``None`` keeps
+        the plain MAD bounds (scuttle default); a dict ``{metric: value}`` (finite, >= 0) sets it
+        per selected metric. Widened bounds are marked ``min_diff_applied`` in the audit thresholds
+        and reported in one warning.
 
     Returns
     -------
@@ -348,7 +356,7 @@ def split_by_ident(data, *, source=None, identity_column='sample_id', species=DE
             raise ValueError('directions must have length 1 or len(qc_columns)')
         qc_options = dict(method='mad', qc_columns=qc_columns, n_mads=n_mads,
                           directions=dict(zip(qc_columns, directions)), log_columns=log_columns,
-                          batch_column=None, min_cells=1, missing='drop')
+                          batch_column=None, min_cells=1, missing='drop', min_diff=min_diff)
     output = list(SEURAT_OUTPUT_COLUMNS)
     missing = [c for c in output[:3] if c not in a.obs]
     if missing:

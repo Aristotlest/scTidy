@@ -147,6 +147,14 @@ removed by `pct_mt` alone; three samples (15.6Wk_F2, 15.6Wk_F3, 17.1Wk_F5) have 
 42-47 % of their nuclei. Losses are larger in later samples. The behaviour matches R scuttle
 (`isOutlier` on `pct_mt`), which is designed for cells, where mitochondrial reads are common.
 
-**Proposed.** Not decided. Options include a minimum absolute floor for the `pct_mt` upper cutoff
-(`min.diff` in scuttle `isOutlier`), or skipping the MAD rule on `pct_mt` when the sample
-median is near zero (single-nucleus data), reported in the QC table either way.
+**Proposed.** A minimum absolute distance of the `pct_mt` bound from the median (`min.diff` in
+scuttle `isOutlier`), reported in the QC table, rather than skipping the MAD rule: a floor still
+removes nuclei with clearly raised mitochondrial fractions.
+
+**Implemented.** The MAD QC functions (`filter_qc`, `preview_qc`, `flag_sc_qc`,
+`preview_qc_mad`, `filter_qc_mad`, `run_qc_report`, `run_qc_list`, `split_by_ident(run_qc=True)`)
+take `min_diff`; the default `'auto'` keeps the `pct_mt` bound at least 1 percentage point from
+the median, `None` restores the scuttle default and a dict sets other metrics. Widened bounds are
+marked `min_diff_applied` in the thresholds table and reported in one warning. With `n_mads=4`
+the `pct_mt` removal fell from 17.2 % to 0.2 % on Kim2024 and was unchanged to one decimal on
+seven single-cell kidney studies (0.9-9.5 %).

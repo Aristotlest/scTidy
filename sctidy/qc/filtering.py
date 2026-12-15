@@ -19,6 +19,7 @@ from sctidy.core._threads import single_threaded
 from sctidy._r.stats import r_mean
 from sctidy._utils.facets import _r_levels
 from sctidy._utils.sample_warnings import _once_per_sample
+from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 
 # Defaults follow the object's assay: nFeature_<assay>, nCount_<assay>, pct_mt.
 _COUNT_PREFIXES = ('nFeature_', 'nCount_')
@@ -153,17 +154,63 @@ def _log10p1(values):
     return out
 
 
-def _mad_bounds(ev, nmads, direction):
+# min_diff='auto': the pct_mt bound stays at least 1 percentage point from the median. Calibrated on
+# nine fetal-kidney studies: it changes no single-cell sample and stops the collapse in
+# single-nucleus data (median pct_mt ~0.02 %, MAD ~0), where the MAD bound removed 17 % of nuclei.
+_AUTO_MIN_DIFF = {'pct_mt': 1.}
+
+
+def _min_diffs(min_diff, metrics):
+    """{metric: minimum distance of a MAD bound from the median} for ``min_diff``."""
+    if isinstance(min_diff, str) and min_diff == 'auto':
+        return {m: v for m, v in _AUTO_MIN_DIFF.items() if m in metrics}
+    if min_diff is None:
+        return {}
+    if not isinstance(min_diff, Mapping):
+        raise ValueError("min_diff must be 'auto', None or a dict {metric: non-negative number}")
+    out = {}
+    for m, v in min_diff.items():
+        if m not in metrics:
+            raise ValueError(f'min_diff: {m!r} is not a selected QC metric')
+        if (isinstance(v, (bool, np.bool_)) or not isinstance(v, numbers.Real)
+                or not np.isfinite(v) or v < 0):
+            raise ValueError(f'min_diff[{m!r}] must be a finite non-negative number')
+        out[m] = float(v)
+    return out
+
+
+def _floored_bounds(ev, nmads, direction, metric, diffs, floored):
+    """_mad_bounds with the metric's min_diff; counts (floored, total) batches per metric."""
+    v = diffs.get(metric, 0.)
+    med, mad, lo, hi = _mad_bounds(ev, nmads, direction, v)
+    floor = v > float(nmads) * (1.4826 * mad)
+    if metric in diffs:
+        k, n, _ = floored.get(metric, (0, 0, v))
+        floored[metric] = (k + int(floor), n + 1, v)
+    return med, mad, lo, hi, floor
+
+
+def _min_diff_note(floored):
+    """One warning per metric whose MAD bound was widened to min_diff in some batches."""
+    for m, (k, n, v) in floored.items():
+        if k:
+            warnings.warn(f'QC MAD bounds: n_mads*MAD of {m} is below min_diff={v:g} in {k} of {n} '
+                          f'batches, so those bounds are median +/- {v:g} (scuttle min.diff; '
+                          'typical of single-nucleus data). min_diff=None keeps the MAD bounds.',
+                          UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
+
+
+def _mad_bounds(ev, nmads, direction, min_diff=0.):
     """scuttle::isOutlier bounds for one batch of non-missing values.
 
-    stats::mad = 1.4826 * median(|x - median(x)|); diff = nmads * mad;
+    stats::mad = 1.4826 * median(|x - median(x)|); diff = max(min_diff, nmads * mad);
     bounds = median -/+ diff, with the unused side at -Inf/Inf. Operation
     order follows R so boundary cells compare identically. Returns
     (median, unscaled MAD, lower, upper).
     """
     med = float(np.median(ev))
     raw_mad = float(np.median(np.abs(ev - med)))
-    width = float(nmads) * (1.4826 * raw_mad)
+    width = max(float(nmads) * (1.4826 * raw_mad), min_diff)
     lo = med - width if direction in ('both', 'lower') else -np.inf
     hi = med + width if direction in ('both', 'higher') else np.inf
     return med, raw_mad, lo, hi
@@ -208,7 +255,7 @@ def _candidate(a, keep, record):
 def filter_qc(data, *, method='mad', thresholds=None, qc_columns=None,
               batch_column=None, n_mads=4, directions=None, log_columns=None,
               min_cells=3, missing='drop', overwrite=False, inplace=False,
-              return_type='object'):
+              return_type='object', min_diff='auto'):
     """Filter cells by inclusive fixed or per-batch MAD bounds; preserve all features.
 
     See docs/FILTER_QC.md for audit schema, missing policy and the dependency on
@@ -255,6 +302,14 @@ def filter_qc(data, *, method='mad', thresholds=None, qc_columns=None,
         ``return_type='report'``.
     return_type : default 'object'
         ``'object'`` (filtered data), ``'report'`` (audit dict only; read-only) or ``'both'``.
+    min_diff : default 'auto'
+        MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation
+        scale (scuttle ``isOutlier(min.diff)``). ``'auto'`` sets 1 percentage point for ``pct_mt``
+        when it is selected: in single-nucleus data most nuclei have ``pct_mt`` near 0, so the
+        plain MAD upper bound collapses to about 0 and removes many nuclei. ``None`` keeps the
+        plain MAD bounds (scuttle default); a dict ``{metric: value}`` (finite, >= 0) sets it per
+        selected metric. Widened bounds are marked ``min_diff_applied`` in the audit thresholds and
+        reported in one warning.
 
     Returns
     -------
@@ -270,11 +325,13 @@ def filter_qc(data, *, method='mad', thresholds=None, qc_columns=None,
     return _filter_qc(data, method=method, thresholds=thresholds, qc_columns=qc_columns,
                       batch_column=batch_column, nmads=n_mads, directions=directions,
                       log_columns=log_columns, min_cells=min_cells, missing=missing,
-                      overwrite=overwrite, inplace=inplace, return_type=return_type, min_floor=1)
+                      overwrite=overwrite, inplace=inplace, return_type=return_type, min_floor=1,
+                      min_diff=min_diff)
 
 
 def _filter_qc(data, *, method, thresholds, qc_columns, batch_column, nmads, directions,
-               log_columns, min_cells, missing, overwrite, inplace, return_type, min_floor):
+               log_columns, min_cells, missing, overwrite, inplace, return_type, min_floor,
+               min_diff=None):
     """filter_qc engine. ``min_floor=0`` (R wrappers only) lets a batch without
     any valid value pass: its cells are all missing, as scuttle + R TRUE-fill."""
     from sctidy.core.tidy_object import sctidy_object
@@ -293,6 +350,7 @@ def _filter_qc(data, *, method, thresholds, qc_columns, batch_column, nmads, dir
         raise ValueError(f'min_cells must be integer >={min_floor}, not bool')
     metrics, dirs, logs, fixed = _options(method, thresholds, qc_columns, directions, log_columns,
                                           qc_assay(data))
+    diffs = _min_diffs(min_diff, metrics) if method == 'mad' else {}
     wrapper = isinstance(data, sctidy_object)
     a = data.adata if wrapper else data
     if not isinstance(a, ad.AnnData):
@@ -329,6 +387,7 @@ def _filter_qc(data, *, method, thresholds, qc_columns, batch_column, nmads, dir
     has_missing = np.zeros(a.n_obs, dtype=bool)
     rows = []
     collapsed = []
+    floored = {}
     batches = pd.unique(batch)
     for m in metrics:
         cells['metric:' + m] = a.obs[m].array.copy()
@@ -342,6 +401,7 @@ def _filter_qc(data, *, method, thresholds, qc_columns, batch_column, nmads, dir
             valid = mask & ~na
             n = int(valid.sum())
             med = mad = np.nan
+            floor = False
             if method == 'fixed':
                 lo, hi = fixed[m]
             elif n < min_cells:
@@ -351,15 +411,16 @@ def _filter_qc(data, *, method, thresholds, qc_columns, batch_column, nmads, dir
                 lo = np.nan if dirs[m] in ('both', 'lower') else -np.inf
                 hi = np.nan if dirs[m] in ('both', 'higher') else np.inf
             else:
-                med, mad, lo, hi = _mad_bounds(ev[valid], nmads, dirs[m])
-                if mad == 0:
+                med, mad, lo, hi, floor = _floored_bounds(ev[valid], nmads, dirs[m], m, diffs, floored)
+                if mad == 0 and not floor:
                     collapsed.append((b, m))
             lower[valid] = ev[valid] < lo
             upper[valid] = ev[valid] > hi
             rows.append(dict(batch=b, metric=m, scale='log10p1' if m in logs else 'raw',
                              direction=dirs[m], n_valid=n, n_missing=int((mask & na).sum()),
                              eval_median=med, eval_mad=mad, eval_lower=lo, eval_upper=hi,
-                             raw_lower=_raw_bound(lo, m in logs), raw_upper=_raw_bound(hi, m in logs)))
+                             raw_lower=_raw_bound(lo, m in logs), raw_upper=_raw_bound(hi, m in logs),
+                             min_diff=diffs.get(m, 0.), min_diff_applied=bool(floor)))
         for flag, prefix in ((lower, 'lower'), (upper, 'upper'), (na, 'missing')):
             cells[f'{prefix}:{m}'] = flag
             for i in np.flatnonzero(flag):
@@ -382,8 +443,10 @@ def _filter_qc(data, *, method, thresholds, qc_columns, batch_column, nmads, dir
     if batch_column is not None:
         config['batch_column'] = batch_column
     if method == 'mad':
-        config.update(nmads=float(nmads), min_cells=int(min_cells), mad_consistency=1.4826)
+        config.update(nmads=float(nmads), min_cells=int(min_cells), mad_consistency=1.4826,
+                      min_diff=dict(diffs))
     record = dict(config=config, thresholds=pd.DataFrame(rows), cells=cells, summary=summary)
+    _min_diff_note(floored)          # also for read-only reports: a deviation from scuttle
     if return_type == 'report':
         if inplace:
             raise ValueError('report is read-only; inplace must be False')
@@ -519,7 +582,7 @@ def _r_native(data):
 
 
 def _r_engine(data, metrics, batch_column, nmads, dirs, logs, *, overwrite, inplace, return_type,
-              fixed=None):
+              fixed=None, min_diff=None):
     if fixed is not None:
         # R fixed thresholds: inclusive raw-scale bounds; nmads/directions/log_columns unused.
         return _filter_qc(data, method='fixed', thresholds=fixed, qc_columns=None,
@@ -529,7 +592,7 @@ def _r_engine(data, metrics, batch_column, nmads, dirs, logs, *, overwrite, inpl
     return _filter_qc(data, method='mad', thresholds=None, qc_columns=metrics,
                       batch_column=batch_column, nmads=nmads, directions=dirs, log_columns=logs,
                       min_cells=0, missing='drop', overwrite=overwrite, inplace=inplace,
-                      return_type=return_type, min_floor=0)
+                      return_type=return_type, min_floor=0, min_diff=min_diff)
 
 
 def _r_columns(a, metrics, batch_column):
@@ -685,7 +748,7 @@ def _r_thresholds(report, logs, batch_column, fixed):
 @single_threaded
 @single_cell_only
 def preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4,
-                      directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS):
+                      directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, min_diff='auto'):
     """R preview_qc_mad as a table instead of printed text; read-only.
 
     One row per metric x batch (metrics in qc_columns order, batches in
@@ -715,6 +778,14 @@ def preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', 
     log_columns : default _R_LOG_COLUMNS
         Subset of ``qc_columns`` evaluated on ``log10(x + 1)``; default ``('nFeature_RNA',
         'nCount_RNA')``. Duplicates are rejected.
+    min_diff : default 'auto'
+        MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation
+        scale (scuttle ``isOutlier(min.diff)``). ``'auto'`` sets 1 percentage point for ``pct_mt``
+        when it is selected: in single-nucleus data most nuclei have ``pct_mt`` near 0, so the
+        plain MAD upper bound collapses to about 0 and removes many nuclei. ``None`` keeps the
+        plain MAD bounds (scuttle default); a dict ``{metric: value}`` (finite, >= 0) sets it per
+        selected metric. Widened bounds are marked ``min_diff_applied`` in the audit thresholds and
+        reported in one warning.
 
     Returns
     -------
@@ -736,7 +807,7 @@ def preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', 
             print(f'preview_qc_mad: computed {_note_text(note)}')
         _r_columns(a, metrics, batch_column)
         report = _r_engine(data, metrics, batch_column, n_mads, dirs, logs,
-                           overwrite=True, inplace=False, return_type='report')
+                           overwrite=True, inplace=False, return_type='report', min_diff=min_diff)
     cells = report['cells']
     batch = cells['batch'].to_numpy()
     rows = []
@@ -773,7 +844,7 @@ def preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', 
 @single_cell_only
 def filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4,
                      directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, return_table=True,
-                     fixed_thresholds=None, overwrite=False, inplace=False):
+                     fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto'):
     """R filter_qc_mad: per-batch scuttle MAD filter (or fixed thresholds) on obs metrics.
 
     log10(x+1) for log_columns; strict bounds (boundary cells kept); a missing
@@ -818,6 +889,14 @@ def filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4
     inplace : default False
         When ``True``, the input is filtered in place (checked first on a read-only report so an
         all-removed result leaves it untouched).
+    min_diff : default 'auto'
+        MAD bounds only (ignored with ``fixed_thresholds``). Minimum distance of a MAD bound from
+        the batch median, on the evaluation scale (scuttle ``isOutlier(min.diff)``). ``'auto'``
+        sets 1 percentage point for ``pct_mt`` when it is selected: in single-nucleus data most
+        nuclei have ``pct_mt`` near 0, so the plain MAD upper bound collapses to about 0 and
+        removes many nuclei. ``None`` keeps the plain MAD bounds (scuttle default); a dict
+        ``{metric: value}`` (finite, >= 0) sets it per selected metric. Widened bounds are marked
+        ``min_diff_applied`` in the audit thresholds and reported in one warning.
 
     Returns
     -------
@@ -850,24 +929,27 @@ def filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4
         if note is not None:
             print(f'filter_qc_mad: computed {_note_text(note)}')
         result = _filter_qc_mad(data, a, metrics, batch_column, n_mads, dirs, logs, fixed,
-                                return_table, overwrite, inplace)
+                                return_table, overwrite, inplace, min_diff)
     _record_computed(result['obj_filtered'] if return_table else result, note)
     return result
 
 
 def _filter_qc_mad(data, a, metrics, batch_column, n_mads, dirs, logs, fixed, return_table,
-                   overwrite, inplace):
+                   overwrite, inplace, min_diff=None):
     frame = a.obs[_r_columns(a, metrics, batch_column)].copy(deep=True)
     args = (data, metrics, batch_column, n_mads, dirs, logs)
     # In place: decide on a read-only report first so an all-removed input stays untouched.
-    report = (_r_engine(*args, overwrite=overwrite, inplace=False, return_type='report', fixed=fixed)
+    report = (_r_engine(*args, overwrite=overwrite, inplace=False, return_type='report', fixed=fixed,
+                        min_diff=min_diff)
               if inplace else None)
     if report is not None and report['config']['n_kept'] == 0:
         raise ValueError('QC filtering removed all cells (R subset: No cells found).')
     if inplace:
-        obj = _r_engine(*args, overwrite=overwrite, inplace=True, return_type='object', fixed=fixed)
+        obj = _r_engine(*args, overwrite=overwrite, inplace=True, return_type='object', fixed=fixed,
+                        min_diff=min_diff)
     else:
-        both = _r_engine(*args, overwrite=overwrite, inplace=False, return_type='both', fixed=fixed)
+        both = _r_engine(*args, overwrite=overwrite, inplace=False, return_type='both', fixed=fixed,
+                         min_diff=min_diff)
         obj, report = both['object'], both['report']
         if report['config']['n_kept'] == 0:
             raise ValueError('QC filtering removed all cells (R subset: No cells found).')
@@ -885,11 +967,11 @@ def _filter_qc_mad(data, a, metrics, batch_column, n_mads, dirs, logs, fixed, re
 def run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS,
                          batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS,
                          log_columns=_R_LOG_COLUMNS, scatter_x='nCount_RNA', scatter_y='nFeature_RNA',
-                         facet_column=None, fixed_thresholds=None, overwrite=False):
+                         facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto'):
     """R run_qc_report's returned list as one dict; input unchanged.
 
     Keys: sample_name, params (qc_cols, batch_col, nmads, directions as given,
-    log_cols, fixed_thresholds), obj_filtered (a sctidy_object for one object,
+    log_cols, fixed_thresholds, min_diff), obj_filtered (a sctidy_object for one object,
     AnnData included; a sctidy_dict for a mapping; all obs columns kept, e.g.
     scDblFinder_score/scDblFinder_class), qc_table,
     outlier_cells, thresholds, summary_table, metric_summary_table,
@@ -945,13 +1027,22 @@ def run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS,
     overwrite : default False
         Forwarded to ``filter_qc_mad``; must be ``True`` when a ``qc_filter`` record already
         exists.
+    min_diff : default 'auto'
+        MAD bounds only (ignored with ``fixed_thresholds``). Minimum distance of a MAD bound from
+        the batch median, on the evaluation scale (scuttle ``isOutlier(min.diff)``). ``'auto'``
+        sets 1 percentage point for ``pct_mt`` when it is selected: in single-nucleus data most
+        nuclei have ``pct_mt`` near 0, so the plain MAD upper bound collapses to about 0 and
+        removes many nuclei. ``None`` keeps the plain MAD bounds (scuttle default); a dict
+        ``{metric: value}`` (finite, >= 0) sets it per selected metric. Widened bounds are marked
+        ``min_diff_applied`` in the audit thresholds and reported in one warning.
 
     Returns
     -------
     ``sctidy_dict`` with keys ``sample_name``, ``params`` (``qc_cols``, ``batch_col``, ``n_mads``,
     ``directions``, ``log_cols``, ``fixed_thresholds``: ``None`` or ``{metric: (min, max)}`` with
-    ``None`` for an open side), ``obj_filtered`` (a ``sctidy_object`` for one object, AnnData
-    included; a ``sctidy_dict`` for a mapping, see below; all ``obs`` columns kept), ``qc_table``,
+    ``None`` for an open side, ``min_diff``: the resolved ``{metric: value}``, ``None`` with fixed
+    thresholds), ``obj_filtered`` (a ``sctidy_object`` for one object, AnnData included; a
+    ``sctidy_dict`` for a mapping, see below; all ``obs`` columns kept), ``qc_table``,
     ``outlier_cells``, ``thresholds`` (as in ``filter_qc_mad``), ``summary_table``,
     ``metric_summary_table``, ``batch_summary_table`` (``None`` without ``batch_column``) and
     ``plots``: plotnine ``scatter``, ``violin``, ``density``; ``before`` and ``after``, each a dict
@@ -987,10 +1078,11 @@ def run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS,
     given_dirs = [directions] if isinstance(directions, str) else list(directions)
     options = dict(qc_columns=qc_columns, batch_column=batch_column, n_mads=n_mads,
                    directions=directions, log_columns=log_columns, return_table=True,
-                   fixed_thresholds=fixed, overwrite=overwrite)
+                   fixed_thresholds=fixed, overwrite=overwrite, min_diff=min_diff)
     metrics = list(qc_columns)
     params = {'qc_cols': metrics, 'batch_col': batch_column, 'nmads': n_mads,
-              'directions': given_dirs, 'log_cols': list(log_columns), 'fixed_thresholds': fixed}
+              'directions': given_dirs, 'log_cols': list(log_columns), 'fixed_thresholds': fixed,
+              'min_diff': None if fixed is not None else _min_diffs(min_diff, metrics)}
     look = dict(metrics=metrics, log_columns=log_columns, batch_column=batch_column,
                 scatter_x=scatter_x, scatter_y=scatter_y, facet_column=facet_column)
     if isinstance(data, Mapping):
@@ -1254,7 +1346,7 @@ def _qc_report_merged(data, natives, names, sample_name, options, params, look):
 @single_threaded
 def run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4,
                 directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, fixed_thresholds=None,
-                overwrite=False, return_table=False):
+                overwrite=False, return_table=False, min_diff='auto'):
     """R run_qc_list: the same MAD QC applied to every sample of one named list.
 
     Each sample goes through ``filter_qc_mad`` with the same options, so the
@@ -1286,6 +1378,14 @@ def run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads
     return_table : default False
         Python bool. ``False`` returns only the filtered objects; ``True`` also returns the
         per-sample QC tables and the summary table.
+    min_diff : default 'auto'
+        MAD bounds only (ignored with ``fixed_thresholds``). Minimum distance of a MAD bound from
+        the batch median, on the evaluation scale (scuttle ``isOutlier(min.diff)``). ``'auto'``
+        sets 1 percentage point for ``pct_mt`` when it is selected: in single-nucleus data most
+        nuclei have ``pct_mt`` near 0, so the plain MAD upper bound collapses to about 0 and
+        removes many nuclei. ``None`` keeps the plain MAD bounds (scuttle default); a dict
+        ``{metric: value}`` (finite, >= 0) sets it per selected metric. Widened bounds are marked
+        ``min_diff_applied`` in the audit thresholds and reported in one warning.
 
     Examples
     --------
@@ -1323,7 +1423,8 @@ def run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads
             result = filter_qc_mad(obj, qc_columns=qc_columns, batch_column=batch_column,
                                    n_mads=n_mads, directions=directions,
                                    log_columns=log_columns, return_table=True,
-                                   fixed_thresholds=fixed_thresholds, overwrite=overwrite)
+                                   fixed_thresholds=fixed_thresholds, overwrite=overwrite,
+                                   min_diff=min_diff)
         except ValueError as exc:
             if str(exc).startswith('QC filtering removed all cells'):
                 empties.append(name)

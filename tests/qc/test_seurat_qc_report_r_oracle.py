@@ -526,7 +526,10 @@ def test_run_seurat_qc_report_matches_r(oracle, name):
                          'summary_table', 'metric_summary_table', 'batch_summary_table', 'plots']
     assert got['sample_name'] == w['sample_name'][0]
     params = got['params']
-    assert list(params) == list(w['params'])
+    # min_diff (resolved pct_mt floor, scTidy addition; R has no min.diff) follows the R keys.
+    assert list(params) == list(w['params']) + ['min_diff']
+    assert params['min_diff'] == (None if w['params']['fixed_thresholds'] != ['NULL']
+                                  else {'pct_mt': 1.} if 'pct_mt' in params['qc_cols'] else {})
     for key in ('qc_cols', 'directions', 'log_cols'):
         assert params[key] == w['params'][key], key
     assert (params['batch_col'] or 'NULL') == R_COLS.get(w['params']['batch_col'][0], w['params']['batch_col'][0])
