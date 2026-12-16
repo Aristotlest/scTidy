@@ -125,9 +125,9 @@ session log instead. Exactly one of the two sources must be given.
   | | `route='scanpy'` | `scanpy.pp.normalize_total` + `log1p` | Scanpy |
   | `scale_data` | `route='seurat'` (default) | native port of Seurat 6.0.1 `ScaleData` | Seurat 6.0.1 port, Seurat references |
   | | `route='scanpy'` | `scanpy.pp.scale` | Scanpy |
-  | `select_highly_variable` | `route='seurat'` (default; records before 2026-12-09 say `'seurat_v3'`) | `scanpy.pp.highly_variable_genes(flavor='seurat_v3')` (vst) with scikit-misc LOESS | Scanpy, scikit-misc |
+  | `select_highly_variable` | `route='seurat'` (default) | `scanpy.pp.highly_variable_genes(flavor='seurat_v3')` (vst) with scikit-misc LOESS | Seurat vst method, Scanpy, scikit-misc; cites Stuart et al. 2019 and Scanpy |
   | | `route='scanpy'` | `scanpy.pp.highly_variable_genes(flavor='seurat')` (dispersion) | Scanpy |
-  | | `batch_combine='seurat'` (default) with `batch_column` | per-batch Scanpy vst + native port of the Seurat 6.0.1 split-layer consensus | consensus port, Scanpy, scikit-misc, Seurat references |
+  | | `batch_combine='seurat'` (default) with `batch_column` | per-batch Scanpy vst + native port of the Seurat 6.0.1 split-layer consensus | vst method, consensus port, Scanpy, scikit-misc; cites Stuart et al. 2019, Scanpy and Seurat 6 |
   | `run_pca` | (no flavour) | Scanpy | Scanpy |
   | `build_neighbors` | `route='scanpy'` / `'seurat'` | Scanpy `pp.neighbors` / port of Seurat `FindNeighbors` | Scanpy / Seurat references |
   | `find_all_markers` | `route='seurat'` (default) / `'scanpy'` | port of Seurat `FindAllMarkers` / Scanpy `rank_genes_groups` | Seurat port / Scanpy |

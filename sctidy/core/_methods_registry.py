@@ -174,7 +174,7 @@ TEMPLATES = {
                            'regression; principal component analysis) and integrated across samples '
                            'with a native port of R harmony 2.1.0 RunHarmony with Seurat '
                            'HarmonyIntegration settings', ('scanpy', 'scikit-misc'),
-                           SEURAT + ('harmony_korsunsky2019',)),
+                           ('seurat_stuart2019',) + SEURAT + ('harmony_korsunsky2019',)),
     'samples_clustering': ('Cells were clustered with ports of Seurat FindNeighbors (shared-nearest-'
                           'neighbour graph) and FindClusters (Louvain modularity optimisation over a '
                           'grid of resolutions), and a UMAP embedding was computed following Seurat '
@@ -545,15 +545,19 @@ SCALING_SEURAT = ('Expression values were scaled per gene with a native port of 
                   'ScaleData', (), SEURAT)
 # Both HVG flavours run scanpy.pp.highly_variable_genes; seurat_v3 needs
 # scikit-misc (LOESS), whose version is recorded for both flavours.
-# Scanpy's seurat_v3 flavour is Scanpy code (scikit-misc vst), so it cites Scanpy only,
-# like the default flavour and PCA.
-HVG_SEURAT_V3 = ('Highly variable genes were selected', ('scanpy', 'scikit-misc'),
-                 ('scanpy_wolf2018',))
-# batch_combine='seurat': per-batch Scanpy seurat_v3 rankings merged by a
-# native port of Seurat's split-layer consensus, so both lineages are cited.
-HVG_SEURAT_CONSENSUS = ('Highly variable genes were selected per batch and combined with a '
-                        'native port of the Seurat 6.0.1 FindVariableFeatures split-layer consensus',
-                        ('scanpy', 'scikit-misc'), ('scanpy_wolf2018',) + SEURAT)
+# Scanpy's seurat_v3 flavour implements the vst method of Seurat v3, so the text
+# names the method and cites both its publication (Stuart et al. 2019) and Scanpy,
+# whose implementation runs.
+HVG_SEURAT_V3 = ('Highly variable genes were selected with the Seurat vst method',
+                 ('scanpy', 'scikit-misc'), ('seurat_stuart2019', 'scanpy_wolf2018'))
+# batch_combine='seurat': per-batch Scanpy seurat_v3 (vst) rankings merged by a
+# native port of Seurat's split-layer consensus, so the vst method, Scanpy and
+# the Seurat edition of the consensus are cited.
+HVG_SEURAT_CONSENSUS = ('Highly variable genes were selected per batch with the Seurat vst method '
+                        'and combined with a native port of the Seurat 6.0.1 FindVariableFeatures '
+                        'split-layer consensus',
+                        ('scanpy', 'scikit-misc'),
+                        ('seurat_stuart2019', 'scanpy_wolf2018') + SEURAT)
 AMBIENT_REMOVAL_FIXED = ('Ambient RNA was removed per sample with an independent implementation of '
                          'the SoupX method: the ambient profile was estimated from the empty '
                          'droplets of the raw matrix and the expected ambient counts for the given '

@@ -346,20 +346,27 @@ def test_seurat_flavour_names_the_seurat_port_not_scanpy(function, opening, port
 
 def test_hvg_names_scanpy_and_scikit_misc_for_seurat_vst_and_the_consensus_port():
     opening = registry.TEMPLATES['hvg'][0]
+    stuart = registry.REFERENCES['seurat_stuart2019'][0] + '.'
     v3, refs = _one('select_highly_variable', {'route': 'seurat', 'n_top_genes': 20})
-    assert v3.startswith(f'{opening} (scTidy select_highly_variable; Scanpy 9.9, scikit-misc 7.7) ')
-    # Scanpy's seurat_v3 flavour is Scanpy code: it cites Scanpy, not the Seurat edition.
-    assert registry.REFERENCES['scanpy_wolf2018'][0] + '.' in refs and not _cites_seurat(refs)
+    assert v3.startswith(f'{opening} with the Seurat vst method '
+                         '(scTidy select_highly_variable; Scanpy 9.9, scikit-misc 7.7) ')
+    assert v3.endswith(' [1, 2].')
+    # Scanpy's seurat_v3 flavour implements Seurat v3 vst: it cites the vst publication
+    # (Stuart et al. 2019) and Scanpy, not the Seurat edition of the ported functions.
+    assert f'[1] {stuart}' in refs
+    assert '[2] ' + registry.REFERENCES['scanpy_wolf2018'][0] + '.' in refs
+    assert not _cites_seurat(refs)
     dispersion, refs = _one('select_highly_variable', {'route': 'scanpy', 'n_top_genes': 20})
     assert dispersion.startswith(f'{opening} (scTidy select_highly_variable; Scanpy 9.9) ')
     assert 'scikit-misc' not in dispersion  # recorded for both flavours, used by seurat_v3 only
-    assert registry.REFERENCES['scanpy_wolf2018'][0] + '.' in refs
+    assert registry.REFERENCES['scanpy_wolf2018'][0] + '.' in refs and stuart not in refs
     consensus, refs = _one('sctidy_object.select_highly_variable',
                            {'route': 'seurat', 'n_top_genes': 20, 'batch_column': 'b',
                             'batch_combine': 'seurat'})
     assert consensus.startswith(registry.HVG_SEURAT_CONSENSUS[0] + ' (scTidy ')
     assert 'Seurat 6.0.1 FindVariableFeatures split-layer consensus' in consensus
-    assert 'Scanpy 9.9, scikit-misc 7.7' in consensus and _cites_seurat(refs)
+    assert 'Scanpy 9.9, scikit-misc 7.7' in consensus and _cites_seurat(refs) and stuart in refs
+
 
 
 def test_pca_and_neighbours_always_name_scanpy():

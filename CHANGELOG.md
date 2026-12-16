@@ -17,6 +17,7 @@
 
 ### Changed
 
+- `methods_text`: the Seurat-route variable-gene step (`select_highly_variable(route='seurat')`, which runs Scanpy's `flavor='seurat_v3'`) now names the Seurat vst method and cites its publication (Stuart et al. 2019) as well as Scanpy; the batch consensus (`batch_combine='seurat'`) and `run_samples_integration` add the same reference. Previously the step cited Scanpy only. Only the generated text changes; selected genes are unchanged.
 - `annotate_cells_manual` (function and `sctidy_object` method): groups absent from `mapping`
   now keep their label by default (`unmapped='original'`; previously `'uncertain'`, which wrote
   `uncertain_label`). Pass `unmapped='uncertain'` for the previous result.

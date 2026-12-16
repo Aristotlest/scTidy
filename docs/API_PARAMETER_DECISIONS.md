@@ -683,9 +683,7 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
   result. `rerun_subclustering` keeps its dispersion default under the new name
   (`hvg_route='scanpy'`): the function is a scanpy-route chain (Scanpy normalisation and Leiden).
 - `uns['hvg']` records the user value as `flavor` and the Scanpy value as `scanpy_flavor`.
-  `methods_text` reads `'seurat'` and the former `'seurat_v3'` as vst. History records written
-  before the rename with `flavor='seurat'` (dispersion) are now described as vst; only the
-  scikit-misc version and the opening sentence differ.
+  `methods_text` reads the route from the history key `route` (see the 2026-12-10 entry below).
 
 ### Route parameters default to the Seurat route (2026-12-09, user request)
 
