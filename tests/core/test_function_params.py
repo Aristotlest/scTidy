@@ -2,6 +2,7 @@
 
 Synthetic checks only; nothing is computed on data.
 """
+import ast
 import importlib
 import inspect
 import json
@@ -14,7 +15,7 @@ import pandas as pd
 import pytest
 
 import sctidy as st
-from sctidy.core.function_params import _descriptions, params
+from sctidy.core.function_params import _descriptions, _example, params
 from sctidy.core.tidy_dict import sctidy_dict
 from sctidy.core.tidy_object import sctidy_object
 
@@ -155,6 +156,65 @@ def test_display_shows_signature_and_full_descriptions():
     assert table['description'].iloc[2][-40:].replace("'", '&#x27;') in html or table['description'].iloc[2][-40:] in html
     # Derived tables are plain DataFrames.
     assert type(table[table['required']]) is pd.DataFrame
+
+
+def _doctest_code(function):
+    """The prompt-free code of the docstring Examples section of ``function``."""
+    doc = inspect.getdoc(getattr(function, '__func__', function)) or ''
+    section = doc.split('\nExamples\n--------\n', 1)[1]
+    return '\n'.join(line.strip()[4:] for line in section.splitlines()
+                     if line.strip().startswith(('>>>', '...')))
+
+
+def test_every_public_function_and_method_has_a_runnable_example():
+    for label, function in _public_callables():
+        example = function.params().attrs['example']
+        assert example, label
+        # Layout only: the code is the docstring example, statement for statement.
+        assert ast.dump(ast.parse(example)) == ast.dump(ast.parse(_doctest_code(function))), label
+        assert '>>>' not in example, label
+
+
+def test_example_layout():
+    doc = """Summary.
+
+    Parameters
+    ----------
+    x : required
+        Input.
+
+    Examples
+    --------
+    >>> from mod import f
+    >>> result = f(data, source='layer:counts', sample_column='sample', cell_type_column='cell_type', n=3)
+    >>> out = g(a,
+    ...         b=1)
+    >>> short = f(x)   # a note
+    >>> fig = obj.prepare(source='layer:lognorm', cell_type_column='seurat_louvain_res_0_5', n=100).plot()
+    """
+    assert _example(inspect.cleandoc(doc)) == (
+        "from mod import f\n"
+        "result = f(\n    data,\n    source='layer:counts',\n    sample_column='sample',\n"
+        "    cell_type_column='cell_type',\n    n=3,\n)\n"
+        "out = g(a,\n        b=1)\n"
+        "short = f(x)   # a note\n"
+        "fig = obj.prepare(\n    source='layer:lognorm',\n    cell_type_column='seurat_louvain_res_0_5',\n"
+        "    n=100,\n).plot()")
+    assert _example('Summary only.') == ''
+
+
+def test_display_shows_the_example():
+    table = st.run_pca.params('n_comps')
+    example = table.attrs['example']
+    assert 'run_pca(' in example
+    text = repr(table)
+    assert '\nExample:\n' in text and text.rstrip().endswith(example.splitlines()[-1])
+    assert text.index('n_comps:') < text.index('Example:')
+    html = table._repr_html_()
+    assert html.startswith('<pre>run_pca(') and '<b>Example</b>' in html
+    assert 'mask_var=&#x27;highly_variable&#x27;' in html
+    # The selection keeps the whole example; a derived table drops the display.
+    assert st.run_pca.params().attrs['example'] == example
 
 
 def test_attribute_and_import_hook_keep_modules_ordinary():

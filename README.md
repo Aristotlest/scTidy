@@ -459,7 +459,8 @@ Arguments of every plotting function: [docs/FUNCTIONS.md](docs/FUNCTIONS.md).
 
 Every public function, its parameters and its return value:
 [docs/FUNCTIONS.md](docs/FUNCTIONS.md). In a session, `.params()` on any function or method
-lists its parameters, defaults, the values each workflow fills in and the descriptions:
+lists its parameters, defaults, the values each workflow fills in, the descriptions and a
+usage example:
 `st.find_clusters.params()`, `obj.run_pca.params("route")`. `import sctidy as st` exposes the
 mainline functions; `functions = st.load_all_functions(globals())` makes every public function
 and class callable by its bare name (`rerun_subclustering`, `case_when`, ...).

@@ -2,7 +2,7 @@
 
 ``params`` lists the parameters of a function with their defaults, whether they are required,
 the values the workflow profiles (``set_workflow``) fill in for route arguments left ``None``,
-and the description from the docstring. Every public function and every public method of a
+the description from the docstring and, when printed, the documented usage example. Every public function and every public method of a
 scTidy class carries the same query as an attribute, so ``st.find_clusters.params()``,
 ``obj.run_pca.params('route')`` and ``df.f_filter.params()`` work without importing this module.
 Nothing is computed and nothing is recorded in the analysis history.
@@ -51,8 +51,9 @@ def params(function, parameter=None):
     required or starred), ``required`` (bool), then ``sctidy``, ``seurat_default`` and
     ``scanpy_default`` for the routed functions (the value the profile fills in for the parameter
     left ``None``; ``None`` where the profile sets nothing; ``batch_combine`` as filled when
-    ``batch_column`` is given), and ``description``. ``attrs['function']`` and
-    ``attrs['signature']`` hold the name and signature.
+    ``batch_column`` is given), and ``description``. ``attrs['function']``, ``attrs['signature']``
+    and ``attrs['example']`` hold the name, the signature and the example code (``''`` when the
+    docstring has none).
 
     Examples
     --------
@@ -66,7 +67,8 @@ def params(function, parameter=None):
     entries = list(signature.parameters.values())
     if drop_first and entries:
         entries = entries[1:]
-    described = _descriptions(inspect.getdoc(target) or '')
+    doc = inspect.getdoc(target) or ''
+    described = _descriptions(doc)
     workflow = _workflow_values(name)
     rows = []
     for entry in entries:
@@ -95,6 +97,7 @@ def params(function, parameter=None):
     result = _params_table(table.reset_index(drop=True))
     result.attrs['function'] = name
     result.attrs['signature'] = _signature_text(name, entries)
+    result.attrs['example'] = _example(doc)
     return result
 
 
@@ -200,6 +203,104 @@ def _descriptions(doc):
     return out
 
 
+def _example(doc):
+    """The ``Examples`` section of ``doc`` as runnable code ('' when there is none).
+
+    Doctest prompts (``>>>``, ``...``) are removed and a call longer than ``_EXAMPLE_WIDTH``
+    is laid out one argument per line.
+    """
+    lines = doc.splitlines()
+    start = next((i + 2 for i, line in enumerate(lines[:-1])
+                  if line.strip() == 'Examples' and set(lines[i + 1].strip()) == {'-'}), None)
+    if start is None:
+        return ''
+    body = []
+    for i in range(start, len(lines)):
+        line = lines[i]
+        if (line and not line[0].isspace() and i + 1 < len(lines)
+                and lines[i + 1].strip() and set(lines[i + 1].strip()) == {'-'}):
+            break                                        # next section
+        body.append(line)
+    code = []
+    for line in body:
+        stripped = line.strip()
+        if stripped.startswith('>>>') or stripped.startswith('...'):
+            code.append(stripped[4:] if len(stripped) > 3 else '')
+        elif stripped:
+            code.append('# ' + stripped)                 # printed output: kept as a comment
+    while code and not code[-1].strip():
+        code.pop()
+    return '\n'.join(_statements(code)).strip('\n')
+
+
+def _statements(code):
+    """``code`` lines grouped into statements; a statement written over several lines is
+    joined into one line when that is a valid statement (then laid out by :func:`_wrap_call`)."""
+    import ast
+    out, buffer = [], []
+    for line in code:
+        buffer.append(line)
+        text = '\n'.join(buffer)
+        try:
+            ast.parse(text)
+        except SyntaxError:
+            continue
+        if len(buffer) > 1:
+            joined = ' '.join(part.strip() for part in buffer)
+            joined = joined.replace('( ', '(').replace(' )', ')')
+            try:
+                same = ast.dump(ast.parse(joined)) == ast.dump(ast.parse(text))
+            except SyntaxError:
+                same = False
+            wrapped = _wrap_call(joined) if same else text
+            out.append(wrapped if wrapped != joined else text)
+        else:
+            out.append(_wrap_call(text))
+        buffer = []
+    if buffer:
+        out.append('\n'.join(buffer))
+    return out
+
+
+_EXAMPLE_WIDTH = 96
+
+
+def _wrap_call(line):
+    """``line`` with a too-long call written one argument per line (unchanged otherwise)."""
+    import ast
+    if len(line) <= _EXAMPLE_WIDTH:
+        return line
+    code, _, comment = line.partition('   #')            # a trailing comment goes on top
+    if comment.strip() and len(code.rstrip()) <= _EXAMPLE_WIDTH:
+        return f'#{comment}'.rstrip() + '\n' + code.rstrip()
+    try:
+        tree = ast.parse(code.strip())
+    except SyntaxError:
+        return line
+    if len(tree.body) != 1:
+        return line
+    node = tree.body[0]
+    call = getattr(node, 'value', None)
+    while (isinstance(call, ast.Call) and not (call.args or call.keywords)   # f(...).plot()
+           and isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Call)):
+        call = call.func.value
+    if not isinstance(call, ast.Call) or not (call.args or call.keywords):
+        return line
+    text = code.strip()
+    pieces = [ast.get_source_segment(text, arg) for arg in call.args]
+    pieces += [(f'{kw.arg}=' if kw.arg else '**') + ast.get_source_segment(text, kw.value)
+               for kw in call.keywords]
+    if any(piece is None for piece in pieces):
+        return line
+    head = text[:call.func.end_col_offset]           # 'obj = obj.run_pca'
+    tail = text[call.end_col_offset:] if call.end_lineno == 1 else ''
+    lines = [f'#{comment}'.rstrip()] if comment.strip() else []
+    lines.append(head + '(')
+    lines += [f'    {piece},' for piece in pieces]
+    lines.append(')' + tail)
+    return '\n'.join(lines)
+
+
 def _workflow_values(name):
     """{profile: {parameter: value}} that each workflow profile fills for ``name``, or {}."""
     from types import SimpleNamespace
@@ -248,12 +349,22 @@ def _table_class():
                 lines.append(f'{label}:')
                 lines += textwrap.wrap(text or '(no description)', width=96,
                                        initial_indent='    ', subsequent_indent='    ')
+            if self.attrs.get('example'):
+                lines += ['', 'Example:', textwrap.indent(self.attrs['example'], '    ')]
             return '\n'.join(lines).strip('\n')
 
         def _repr_html_(self):
+            from html import escape
             with pd.option_context('display.max_rows', None, 'display.max_columns', None,
                                    'display.max_colwidth', None):
-                return pd.DataFrame._repr_html_(self)
+                table = pd.DataFrame._repr_html_(self)
+            parts = []
+            if self.attrs.get('signature'):
+                parts.append(f'<pre>{escape(self.attrs["signature"])}</pre>')
+            parts.append(table)
+            if self.attrs.get('example'):
+                parts.append(f'<p><b>Example</b></p><pre>{escape(self.attrs["example"])}</pre>')
+            return ''.join(parts)
 
     params_table.__module__ = __name__
     return params_table
