@@ -54,7 +54,7 @@ Both functions are also `sctidy_object` methods (`ref.train_celltypist(...)`, `o
 With `majority_voting=True`, each cluster is relabelled with its most frequent predicted label. Clusters whose top label covers less than `min_prop` of their cells become `'Heterogeneous'`.
 
 - With `groupby`, the given obs column (for example the scTidy clustering) defines the clusters.
-- Without it, upstream's over-clustering runs on a temporary copy of the query: 2500 HVGs, scaling, 50 PCs, 10 neighbours, then Leiden (igraph, 2 iterations). The resolution is 5, 10, 15, 20, 25 or 30 for fewer than 5k, 20k, 40k, 100k, 200k or more cells.
+- Without it, upstream's over-clustering runs on a temporary copy of the query: 2500 HVGs, scaling, 50 PCs, 10 neighbours, then Leiden (igraph, 2 iterations). The resolution is 5, 10, 15, 20, 25 or 30 for fewer than 5k, 20k, 40k, 100k, 200k or more cells. scTidy builds that neighbour graph with upstream's steps but through its scanpy neighbour shim, which hands back pynndescent distances as `csr_matrix`: from 8192 cells scanpy uses pynndescent, and scanpy 1.11 with scipy 1.15 cannot read its `csr_array` graph (`getnnz`), so upstream CellTypist fails there.
 - With 50 query cells or fewer, upstream skips voting. scTidy warns and records `majority_voting=False`.
 
 ## Outputs

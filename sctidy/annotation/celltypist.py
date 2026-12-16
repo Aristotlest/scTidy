@@ -329,6 +329,32 @@ def _over_clustering(values, column):
     return values.astype(str).to_numpy(dtype=object)
 
 
+def _over_clustering_graph(tmp):
+    """Attach upstream's CPU over-clustering graph to ``tmp`` (``_construct_neighbor_graph``).
+
+    The steps are upstream's (genes in >= 5 cells, 2500 HVGs, scale clipped at 10, 50 PCs,
+    10 neighbours on 50 PCs); only the neighbour call goes through ``_scanpy_neighbors``, which
+    hands scanpy the same pynndescent transformer but returns ``csr_matrix`` distances. Called
+    directly, scanpy 1.11 with scipy 1.15 fails on the ``csr_array`` graph that pynndescent
+    gives at 8192 cells or more (``getnnz``). Upstream then finds the graph and runs its Leiden
+    over-clustering on it.
+    """
+    import scanpy as sc
+
+    from sctidy.pp.dimensionality import _scanpy_neighbors
+    adata = tmp.copy()
+    sc.pp.filter_genes(adata, min_cells=5)
+    sc.pp.highly_variable_genes(adata, n_top_genes=min([2500, adata.n_vars]))
+    adata = adata[:, adata.var.highly_variable]
+    sc.pp.scale(adata, max_value=10)
+    sc.pp.pca(adata, n_comps=50)
+    _scanpy_neighbors(sc, adata, n_neighbors=10, n_pcs=50)
+    tmp.obsm['X_pca'] = adata.obsm['X_pca']
+    tmp.obsp['connectivities'] = adata.obsp['connectivities']
+    tmp.obsp['distances'] = adata.obsp['distances']
+    tmp.uns['neighbors'] = adata.uns['neighbors']
+
+
 def _default_resolution(n):
     for limit, resolution in ((5000, 5), (20000, 10), (40000, 15), (100000, 20), (200000, 25)):
         if n < limit:
@@ -470,6 +496,8 @@ def run_celltypist(data, model, *, source=None, mode='best match', p_threshold=0
         # silenced here.
         warnings.filterwarnings('ignore', message='Received a view of an AnnData', category=UserWarning)
         warnings.filterwarnings('ignore', message='zero-centering a sparse', category=UserWarning)
+        if voting and clusters is None:
+            _over_clustering_graph(tmp)
         result = ct.annotate(tmp, model=lr, mode=mode, p_thres=p_threshold, majority_voting=voting,
                              over_clustering=clusters, min_prop=min_prop)
     table_labels = result.predicted_labels

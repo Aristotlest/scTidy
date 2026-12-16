@@ -237,6 +237,24 @@ def test_small_query_skips_majority_voting_with_a_warning():
     assert out.uns['sctidy']['annotation']['run_celltypist']['celltypist']['majority_voting'] is False
 
 
+def test_majority_voting_over_clusters_large_queries():
+    # >= 8192 cells (euclidean): scanpy switches from exact sklearn to pynndescent, whose
+    # csr_array graph scanpy 1.11 with scipy 1.15 cannot read (getnnz); upstream
+    # celltypist.annotate fails there, scTidy builds the same graph through _scanpy_neighbors.
+    ref, query = _adata(0), _adata(1, n_per=2100)
+    model = train_celltypist(ref, label_column='cell_type', source='layer:lognorm')
+    table = run_celltypist(query, model, source='layer:lognorm', majority_voting=True,
+                           return_type='predictions')
+    assert query.n_obs >= 8192
+    best = table['labels'].astype(str)
+    vote = table['majority_voting'].astype(str)
+    assert table['over_clustering'].nunique() >= 4
+    for _, rows in table.groupby('over_clustering', observed=True):
+        assert vote[rows.index].nunique() == 1
+        assert vote[rows.index].iloc[0] == best[rows.index].value_counts().index[0]
+    assert (vote == query.obs['cell_type'].astype(str)).mean() > 0.95
+
+
 def test_query_on_a_gene_subset_warns_and_counts_input_rejected():
     ref, query = _adata(0), _adata(1, n_per=20)
     model = train_celltypist(ref, label_column='cell_type', source='layer:lognorm')

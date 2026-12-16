@@ -23,7 +23,10 @@
   `run_celltypist` writes labels, confidence, per-label probabilities and optional majority
   voting (over a given clustering or upstream's over-clustering). Results equal the installed
   celltypist; upstream's import-time logging setup, global warning filters and model-folder
-  creation are not reproduced. See docs/CELLTYPIST.md.
+  creation are not reproduced. Upstream's over-clustering graph is built through scTidy's
+  neighbour shim, so majority voting also works for queries of 8192 cells or more, where
+  upstream fails under scanpy 1.11 with scipy 1.15 (`csr_array` has no `getnnz`). See
+  docs/CELLTYPIST.md.
 - `run_metaneighbor` (`sctidy.annotation.metaneighbor`, also a `sctidy_object` method): scores
   how well cell-type labels replicate across studies with unsupervised MetaNeighbor
   (`MetaNeighborUS`, `topHits`, `variableGenes`) from pyMN (gillislab, commit 6a2ef10, MIT),

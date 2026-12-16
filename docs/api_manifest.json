@@ -1265,6 +1265,7 @@
       "_seeded_global_rng",
       "_model",
       "_over_clustering",
+      "_over_clustering_graph",
       "_default_resolution",
       "_natural"
     ],
@@ -1298,6 +1299,9 @@
         "_mapping",
         "_record",
         "sctidy_object"
+      ],
+      "pp.dimensionality": [
+        "_scanpy_neighbors"
       ]
     },
     "top_level_functions": {
