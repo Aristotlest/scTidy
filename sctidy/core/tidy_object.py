@@ -5786,6 +5786,99 @@ class sctidy_object:
             node_degree_normalization=node_degree_normalization,
             top_hits_threshold=top_hits_threshold, max_dense_bytes=max_dense_bytes)
 
+    def estimate_maturity(self, *, signatures=None, reference=None,
+                          source=None, sample_column=None, cell_type_column=None,
+                          reference_source=None, reference_age_column=None, reference_donor_column=None,
+                          reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None,
+                          age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
+                          n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False):
+        """Maturity index and developmental age of this object's samples from gene signatures
+        and/or an aged reference (pseudobulk per sample x cell type).
+
+        Method form of ``sctidy.stats.maturity.estimate_maturity`` applied to this object; the
+        object is not modified (the result's ``'query'`` is a new object). The index is a UCell
+        z-score contrast of the signature stages; with a reference, a per-cell-type elastic-net
+        clock gives the age, with a leave-one-dataset-out conformal interval.
+
+        Parameters
+        ----------
+        signatures : default None
+            ``{stage: genes}``, UCell-style ``{name: ['A+', 'B-']}``, ``{cell_type: {stage:
+            genes}}`` or a table with ``gene`` and ``stage`` (optional ``sign``, ``cell_type``,
+            ``stage_value``), such as the ``signatures`` table of an earlier result. Ensembl
+            versions are removed.
+        reference : default None
+            Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages. At least one of
+            ``signatures`` and ``reference`` is required.
+        source : default None
+            Query counts (``'X'``, ``'raw'``, ``'layer:<key>'``); ``None`` takes the registered
+            counts source.
+        sample_column : default None
+            Query obs column of samples; ``None`` treats all cells as one sample.
+        cell_type_column : default None
+            Query obs column of cell types; ``None`` treats all cells as one type. Cells with a
+            missing type are ignored.
+        reference_source : default None
+            Reference counts, as ``source``.
+        reference_age_column : default None
+            Reference obs column of donor ages (numbers, or week+day strings such as ``'12+3'``);
+            required with ``reference``.
+        reference_donor_column : default None
+            Reference obs column of donors; required with ``reference``.
+        reference_batch_column : default None
+            Reference obs column of datasets: cross-validation folds, validation and
+            ``reference_rho``.
+        reference_cell_type_column : default None
+            Reference obs column of cell types; set together with ``cell_type_column``.
+        cell_type_map : default None
+            ``{query cell type: reference cell type}``; unlisted types keep their name.
+        age_unit : default 'days'
+            Unit of the ages (``'days'`` or ``'weeks'`` for week+day strings).
+        exclude_genes : default 'default'
+            Genes never used as clock features: ``'default'`` (sex-linked, mitochondrial,
+            ribosomal, cell-cycle and ``MATURITY_STRESS_GENES``), ``None`` or a list of IDs.
+        min_cells : default 20
+            Minimum cells per unit.
+        min_coverage : default 0.5
+            Minimum fraction of each signature stage's genes present; lower raises (harmonise IDs,
+            e.g. with ``update_gene_symbols``).
+        n_bootstrap : default 200
+            Random gene sets per signature set for the index z-scores.
+        random_seed : default 0
+            Seed for the random gene sets.
+        key_added : default 'maturity'
+            Prefix of the obs columns of ``query`` and key in ``uns['sctidy']['maturity']``.
+        overwrite : default False
+            Bool. Replace existing results under ``key_added``.
+
+        Returns
+        -------
+        dict with ``estimates`` (per query unit: counts, ``coverage``, ``score_<stage>``,
+        ``index``, ``dominant_stage``; with a reference ``age``, ``age_low``, ``age_high``,
+        ``extrapolated``, ``note``), ``signatures`` (genes per cell type and stage with ``sign``,
+        ``present``, clock ``weight``, ``reference_rho``; reusable as ``signatures=``),
+        ``calibration`` (per cell type: reference units and ages, candidate and clock genes,
+        penalty, ``mae``, ``baseline_mae``, ``median_error``, Spearman overall and within held-out
+        datasets, interval half-width and scope), ``validation`` (held-out reference units),
+        ``consistency`` (``pairs``, ``samples``: agreement of cell-type ages within each sample)
+        and ``query`` (new object with ``<key>_index``, ``<key>_age``, ``<key>_age_low``,
+        ``<key>_age_high`` in obs). Parts that do not apply are ``None``.
+
+        Examples
+        --------
+        >>> maturity = organoids.estimate_maturity(reference=fetal, sample_column='sample', cell_type_column='cell_type', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type')
+        """
+        from sctidy.stats.maturity import estimate_maturity
+        return estimate_maturity(
+            self, signatures=signatures, reference=reference, source=source,
+            sample_column=sample_column, cell_type_column=cell_type_column,
+            reference_source=reference_source, reference_age_column=reference_age_column,
+            reference_donor_column=reference_donor_column, reference_batch_column=reference_batch_column,
+            reference_cell_type_column=reference_cell_type_column, cell_type_map=cell_type_map,
+            age_unit=age_unit, exclude_genes=exclude_genes, min_cells=min_cells,
+            min_coverage=min_coverage, n_bootstrap=n_bootstrap, random_seed=random_seed,
+            key_added=key_added, overwrite=overwrite)
+
     @single_threaded
     def run_slingshot(self, *, groupby, reduction, start_cluster=None, end_clusters=None,
                       n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False,

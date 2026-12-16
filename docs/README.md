@@ -75,6 +75,7 @@ Index of the pages in `docs/`. Every public function, its parameters and its ret
 
 - [UCell scoring](UCELL_SCORING.md)
 - [EMT scoring](EMT_SCORING.md)
+- [Maturity index and developmental age](MATURITY.md)
 - [GSVA](GSVA.md)
 - [Gene-set score correlation](GENE_SCORE_CORRELATION.md)
 - [Descriptive expression comparison](EXPRESSION_COMPARISON.md)

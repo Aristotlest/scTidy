@@ -1222,6 +1222,15 @@ AUROCs, optional one-vs-best AUROCs, the `topHits` table, the features, the para
 diagnostics. Never modifies the input or corrects batches. Results equal the installed pyMN
 on the synthetic oracle tests. [METANEIGHBOR.md](METANEIGHBOR.md).
 
+`estimate_maturity(data, *, signatures=None, reference=None, ...)` (`sctidy.stats.maturity`;
+also a `sctidy_object` method) scores query sample x cell type pseudobulks with stage gene
+signatures (UCell z against expression-matched random sets; a ranking index) and, with a
+reference of known donor ages, predicts age with a per-cell-type elastic-net clock whose error
+and 90% conformal interval come from leave-one-dataset-out refits. `plot_maturity` draws the
+calibration, estimates or clock genes. Ages describe transcriptome resemblance to the reference;
+study offsets dominate the error. Fetal-kidney validation and method choice:
+[MATURITY.md](MATURITY.md).
+
 ## fastMNN batch correction (batches 9, 11)
 
 `sc_fastmnn.run_fastmnn(data, *, batch_column, source=None, reduction=None,

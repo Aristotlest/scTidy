@@ -70,6 +70,8 @@ MAINLINE = {
     'aggregate_pseudobulk': 'sctidy.stats.sample_analysis',
     'run_pseudobulk_de': 'sctidy.stats.differential_expression',
     'build_pseudobulk_design': 'sctidy.stats.pseudobulk_design',
+    'estimate_maturity': 'sctidy.stats.maturity',
+    'plot_maturity': 'sctidy.stats.maturity_plotting',
     'run_pseudobulk_design_de': 'sctidy.stats.pseudobulk_design',
     'run_bulk_deseq2': 'sctidy.stats.bulk_deseq2',
     'run_bulk_limma': 'sctidy.stats.bulk_limma',

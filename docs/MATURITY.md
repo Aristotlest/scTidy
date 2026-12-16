@@ -1,0 +1,138 @@
+# Maturity index and developmental age
+
+`estimate_maturity` places query samples (for example organoids) on a developmental axis, either
+from stage gene signatures, from a reference whose donors have known ages (for example fetal
+tissue), or from both. `plot_maturity` draws its results.
+
+```python
+estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None,
+                  cell_type_column=None, reference_source=None, reference_age_column=None,
+                  reference_donor_column=None, reference_batch_column=None,
+                  reference_cell_type_column=None, cell_type_map=None, age_unit='days',
+                  exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200,
+                  random_seed=0, key_added='maturity', overwrite=False)
+plot_maturity(result, *, kind='calibration', n_top_genes=20)   # 'calibration', 'estimates', 'genes'
+```
+
+Also available as `sctidy_object.estimate_maturity(...)` and from the top-level `sctidy` namespace.
+
+## Usage
+
+```python
+import sctidy as st
+
+res = st.estimate_maturity(
+    organoids, reference=fetal,
+    sample_column='sample', cell_type_column='cell_type',
+    reference_age_column='pf_day', reference_donor_column='donor',
+    reference_batch_column='dataset', reference_cell_type_column='cell_type',
+    cell_type_map={'nephron_progenitor': 'NPC'})
+res['estimates']        # one row per query sample x cell type: index, age, interval
+res['calibration']      # per cell type: held-out MAE vs baseline, interval width
+st.plot_maturity(res)   # held-out reference age vs estimate, per cell type
+
+# Signatures only (no reference): a ranking index without age units.
+st.estimate_maturity(organoids, signatures={'early': early_genes, 'late': late_genes},
+                     sample_column='sample')
+
+# Reuse the derived clock genes as a signature on another query.
+st.estimate_maturity(other, signatures=res['signatures'], sample_column='sample',
+                     cell_type_column='cell_type')
+```
+
+Both inputs need raw counts. Ensembl version suffixes are stripped before genes are matched.
+Ages may be numbers in `age_unit` or week+day strings such as `'12+3'`; each donor must have one
+age.
+
+## Method
+
+1. **Units.** Counts are summed per query sample x cell type and per reference donor x cell type;
+   units with fewer than `min_cells` cells are dropped. Values are log1p(CPM) on the genes shared
+   by query and reference. Units are not downsampled to a common depth; in the fetal-kidney
+   validation, thinning to the smallest library made every estimator worse.
+2. **Index (every mode).** Each stage's gene set is scored with UCell on the unit's gene ranks and
+   expressed as a z-score against `n_bootstrap` random gene sets matched in expression (24 bins).
+   Two stages give z(late) - z(early); three or more give the mean stage value weighted by positive
+   z. The index ranks units and has no unit of age.
+3. **Age clock (with a reference).** For each cell type an elastic net (`l1_ratio` 0.5) regresses
+   donor age on the reference units' log1p(CPM), each gene standardised by its reference mean and
+   SD. The penalty is chosen by grouped cross-validation over reference datasets
+   (`reference_batch_column`; over donors when there are fewer than 3 datasets), which favours
+   genes whose age trend holds across studies. Features are the given signature genes, or all
+   genes with mean CPM >= 10 minus `exclude_genes` (sex-chromosome, mitochondrial, ribosomal,
+   cell-cycle and stress genes by default). Genes with non-zero weight form the derived signature
+   (`late` positive, `early` negative weight); they also define the index stages. Predicted ages
+   are clipped to the cell type's reference age range and flagged `extrapolated`.
+4. **Validation and interval.** The whole fit (candidate genes, penalty, weights) is repeated
+   with each reference dataset left out (each donor when there are fewer than 3 datasets), and the
+   held-out units are aged. The interval is age +/- the 90% split-conformal quantile of the
+   absolute held-out errors, per cell type when it has at least 9 errors, otherwise pooled over
+   cell types. `baseline_mae` is the error of always predicting the training mean age.
+5. **Warnings.** A cell type whose clock keeps no gene gets the reference mean age and a warning;
+   a cell type whose held-out MAE is not at least 10% below `baseline_mae` gets a warning that its
+   ages carry little information.
+
+The elastic net was checked against R `glmnet` (same objective with `standardize=FALSE`; ages
+scaled to population SD 1 because glmnet rescales the gaussian response internally); coefficients
+agree within the solver tolerance (`tests/stats/test_maturity_r_oracle.py`).
+
+## Outputs
+
+| key | content |
+| --- | --- |
+| `estimates` | per query unit: `unit`, `sample`, `cell_type`, `reference_cell_type`, `n_cells`, `total_counts`, `coverage`, `score_<stage>`, `index`, `dominant_stage`; with a reference also `age`, `age_low`, `age_high`, `extrapolated`, `note` |
+| `signatures` | `cell_type`, `stage`, `stage_value`, `sign`, `gene`, `present`, clock `weight` (per reference SD), `reference_rho` (Fisher-combined Spearman with age over datasets with >= 4 donors and >= 3 ages); accepted back as `signatures=` |
+| `calibration` | per cell type: reference units, datasets, age range, candidate and clock genes, penalty `alpha`, validation basis, `mae`, `baseline_mae`, `median_error`, Spearman overall and within held-out datasets, `interval_half_width`, `interval_scope` |
+| `validation` | held-out reference units: `held_out`, `dataset`, `donor`, `age`, `age_estimate`, `error`, `baseline_error`, `extrapolated` |
+| `consistency` | `{'pairs', 'samples'}`: age differences between cell types of one sample and whether they exceed the intervals; inverse-width weighted sample age |
+| `query` | new object with obs `<key>_index` and, with a reference, `<key>_age`, `<key>_age_low`, `<key>_age_high`; matrices shared read-only |
+
+Parts that do not apply are `None`. Run parameters are recorded in `query.uns['sctidy']['maturity'][key_added]`.
+
+## Fetal-kidney validation
+
+Reference: 11 public human fetal-kidney datasets harmonised to 8 shared cell types (417 donor x
+cell type units, 12,697 genes, ages 38.5-164.5 post-fertilisation days). The function was run with
+the reference as both query and reference; the numbers below are the leave-one-dataset-out
+`validation` table (351 held-out units, scTidy 0.6.2, 371 s on one thread).
+
+| cell type | units | clock genes | MAE (d) | baseline MAE (d) | Spearman, all | Spearman, within dataset | 90% half-width (d) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| NPC | 49 | 294 | 12.1 | 24.5 | 0.79 | 0.62 | 23.4 |
+| endothelium | 45 | 297 | 11.2 | 21.0 | 0.82 | 0.60 | 21.6 |
+| immune | 39 | 254 | 21.1 | 21.5 | 0.26 | 0.39 | 43.7 |
+| podocyte | 48 | 292 | 13.4 | 21.1 | 0.76 | 0.72 | 25.4 |
+| proximal tubule | 46 | 297 | 10.8 | 20.1 | 0.73 | 0.58 | 25.9 |
+| stroma | 61 | 363 | 12.5 | 25.8 | 0.83 | 0.62 | 26.5 |
+| ureteric epithelium | 44 | 252 | 9.2 | 22.7 | 0.85 | 0.69 | 19.8 |
+| urothelium | 19 | 0 | 33.3 | 32.4 | -0.72 | 0.63 | 50.6 |
+
+Over all held-out units: MAE 13.8 d against a baseline of 23.1 d, median absolute error 10.3 d,
+90th percentile 32.1 d, Spearman 0.69, 4.3% of units clipped. Mean errors per held-out dataset
+ranged from -14.8 d (Hochane 2019) to +18.2 d (Pan 2026): most of the remaining error is an offset
+shared by all units of a study. Immune cells and urothelium carry no transferable age signal
+(urothelium keeps no clock gene; immune MAE is within 2% of the baseline), and both trigger
+warnings.
+
+Method selection on the same leave-one-dataset-out split (development scripts, not shipped):
+
+- matching each unit to age-binned reference profiles by Spearman similarity (the first design)
+  gave MAE 27-30 d with no rank agreement, worse than the baseline;
+- single signed scores (late minus early genes, 25-400 genes per side) gave MAE 19-21 d;
+- ridge regression gave 16.0 d, an elastic net on a 200-gene univariate prescreen 16.1 d;
+- the elastic net on all expressed genes gave 13.8 d; varying `l1_ratio` (0.1-0.9), the expression
+  cutoff (CPM 1-50) or clipping changed it only within 13.3-14.6 d, so these are fixed rather than
+  exposed as parameters.
+
+## Interpretation and limits
+
+- Ages describe resemblance to the reference transcriptome, not elapsed time. They are only as
+  good as the reference ages, the cell-type matching (`cell_type_map`) and the closeness of the
+  query to the reference studies; organoids lie outside every reference study, so their absolute
+  ages carry at least the study-offset error above.
+- Differences between samples processed together (one study, one protocol) are more reliable than
+  absolute ages; compare `index` or `age` within a study.
+- Read `calibration` before using a cell type's ages: when `mae` is close to `baseline_mae`, or the
+  interval is wider than the age range of interest, that cell type should not be aged.
+- With 8 cell types and 11 datasets the run took about 6 minutes on one thread; time grows with
+  the number of reference datasets (one refit per held-out dataset) and cell types.

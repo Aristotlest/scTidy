@@ -1,0 +1,330 @@
+"""estimate_maturity on synthetic age gradients (no R; R oracles in test_maturity_r_oracle.py).
+
+Synthetic data: genes with log-linear trends in age (per cell type), dataset-specific gene
+offsets, Poisson counts. Passing here shows the method recovers a planted gradient; it says
+nothing about real reference data.
+"""
+import warnings
+
+import anndata as ad
+import numpy as np
+import pandas as pd
+import pytest
+from scipy import sparse
+
+from sctidy.stats.maturity import estimate_maturity, _strip_gene_versions, _parse_ages
+
+TYPES = ('A', 'B')
+
+
+def _cells(rng, base, slope, age, offset, n):
+    mu = np.exp(base + slope * (age - 90) + offset)
+    mu = mu / mu.sum() * 3000
+    return rng.poisson(np.outer(rng.lognormal(0, 0.3, n), mu))
+
+
+def _make(seed=1, query_ages=(60, 90, 120), n_genes=600, n_age=60, cells=25, datasets=3, donors=5):
+    rng = np.random.default_rng(seed)
+    genes = [f'G{i}' for i in range(n_genes)]
+    base = rng.normal(0, 1.2, n_genes) - 0.5
+    slope = {}
+    for t in TYPES:
+        s = np.zeros(n_genes)
+        idx = rng.choice(n_genes, 2 * n_age, replace=False)
+        s[idx[:n_age]] = rng.uniform(0.015, 0.03, n_age)
+        s[idx[n_age:]] = -rng.uniform(0.015, 0.03, n_age)
+        slope[t] = s
+    blocks, obs = [], []
+    for d in range(datasets):
+        offset = rng.normal(0, 0.3, n_genes)
+        for k, age in enumerate(np.linspace(50, 130, donors) + rng.uniform(-4, 4, donors)):
+            for t in TYPES:
+                blocks.append(_cells(rng, base, slope[t], age, offset, cells))
+                obs += [{'dataset': f'D{d}', 'donor': f'd{k}', 'age': round(float(age), 1), 'cell_type': t}] * cells
+    ref = ad.AnnData(sparse.csr_matrix(np.vstack(blocks)), obs=pd.DataFrame(obs),
+                     var=pd.DataFrame(index=genes))
+    ref.obs_names = [f'r{i}' for i in range(ref.n_obs)]
+    offset = rng.normal(0, 0.3, n_genes)
+    blocks, obs = [], []
+    for k, age in enumerate(query_ages):
+        for t in TYPES:
+            blocks.append(_cells(rng, base, slope[t], age, offset, cells))
+            obs += [{'sample': f's{k}', 'cell_type': t}] * cells
+    query = ad.AnnData(sparse.csr_matrix(np.vstack(blocks)), obs=pd.DataFrame(obs),
+                       var=pd.DataFrame(index=genes))
+    query.obs_names = [f'q{i}' for i in range(query.n_obs)]
+    return query, ref, slope, genes
+
+
+REF_ARGS = dict(source='X', sample_column='sample', cell_type_column='cell_type', reference_source='X',
+                reference_age_column='age', reference_donor_column='donor', reference_batch_column='dataset',
+                reference_cell_type_column='cell_type', exclude_genes=None, n_bootstrap=20)
+
+
+@pytest.fixture(scope='module')
+def synthetic():
+    return _make()
+
+
+@pytest.fixture(scope='module')
+def reference_result(synthetic):
+    query, ref, _, _ = synthetic
+    return estimate_maturity(query, reference=ref, **REF_ARGS)
+
+
+def test_reference_mode_recovers_planted_age(synthetic, reference_result):
+    _, _, slope, genes = synthetic
+    est = reference_result['estimates']
+    truth = est['sample'].map({'s0': 60, 's1': 90, 's2': 120})
+    assert (est['age'] - truth).abs().max() < 15
+    # the index orders samples like the ages
+    for t in TYPES:
+        part = est[est.cell_type == t].sort_values('sample')
+        assert part['index'].is_monotonic_increasing
+        assert part['age'].is_monotonic_increasing
+    # the clock's weight sits on planted genes of the right direction
+    sig = reference_result['signatures']
+    position = {g: i for i, g in enumerate(genes)}
+    for t in TYPES:
+        part = sig[sig.cell_type == t]
+        s = slope[t][part.gene.map(position).to_numpy()]
+        w = part.weight.to_numpy()
+        assert np.abs(w)[np.sign(s) == np.sign(w)].sum() / np.abs(w).sum() > 0.9
+    cal = reference_result['calibration']
+    assert set(cal.cell_type) == set(TYPES)
+    assert (cal.validation_basis == 'dataset').all()
+    assert (cal.mae < 15).all() and (cal.mae < cal.baseline_mae / 2).all()
+    assert (cal.n_clock_genes > 0).all() and (cal.n_clock_genes <= cal.n_candidate_genes).all()
+    assert (est.age_low < est.age).all() and (est.age_high > est.age).all()
+    val = reference_result['validation']
+    assert set(val.held_out) == {'D0', 'D1', 'D2'} and len(val) == 30
+
+
+def test_result_containers(reference_result):
+    res = reference_result
+    assert set(res) == {'estimates', 'signatures', 'calibration', 'validation', 'consistency', 'query'}
+    query = res['query']
+    obs = query.obs
+    for column in ('maturity_index', 'maturity_age', 'maturity_age_low', 'maturity_age_high'):
+        assert column in obs
+    est = res['estimates'].set_index(['sample', 'cell_type'])
+    cell = obs.iloc[0]
+    assert cell['maturity_age'] == est.loc[(cell['sample'], cell['cell_type']), 'age']
+    assert 'maturity' in query.uns['sctidy']['maturity']
+    sig = res['signatures']
+    assert list(sig.columns) == ['cell_type', 'stage', 'stage_value', 'sign', 'gene', 'present', 'weight',
+                                 'reference_rho']
+    assert ((sig.weight > 0) == (sig.stage == 'late')).all() and sig.weight.ne(0).all()
+    assert (np.sign(sig.reference_rho) == np.sign(sig.weight)).mean() > 0.95
+    val = res['validation']
+    np.testing.assert_allclose(val['error'], val['age_estimate'] - val['age'])
+    cons = res['consistency']
+    assert set(cons) == {'pairs', 'samples'}
+    assert len(cons['pairs']) == 3 and set(cons['samples']['sample']) == {'s0', 's1', 's2'}
+
+
+def test_input_not_modified(synthetic):
+    query, ref, _, _ = synthetic
+    before_q, before_r = query.copy(), ref.copy()
+    estimate_maturity(query, reference=ref, **REF_ARGS)
+    for a, b in ((query, before_q), (ref, before_r)):
+        assert (a.X != b.X).nnz == 0
+        pd.testing.assert_frame_equal(a.obs, b.obs)
+        assert set(a.uns) == set(b.uns)
+
+
+def test_signatures_only_index(synthetic, reference_result):
+    query, _, _, _ = synthetic
+    table = reference_result['signatures']
+    res = estimate_maturity(query, signatures=table[table.cell_type == 'A'][['gene', 'stage']],
+                            source='X', sample_column='sample', cell_type_column='cell_type', n_bootstrap=20)
+    est = res['estimates']
+    assert res['calibration'] is None and res['validation'] is None and res['consistency'] is None
+    assert 'age' not in est
+    assert est['index'].notna().all()       # flat signatures apply to every cell type
+    # (type B's planted trends are independent of A's, so only A is ordered)
+    assert est[est.cell_type == 'A'].sort_values('sample')['index'].is_monotonic_increasing
+    a = est[est.cell_type == 'A'].sort_values('sample')
+    assert list(a.dominant_stage) == ['early', 'early', 'late'] or a['index'].iloc[0] < 0 < a['index'].iloc[-1]
+    np.testing.assert_allclose(a['index'], a['score_late'] - a['score_early'])
+    assert 'maturity_index' in res['query'].obs and 'maturity_age' not in res['query'].obs
+
+
+def test_signature_formats_agree(synthetic, reference_result):
+    query, _, _, _ = synthetic
+    table = reference_result['signatures']
+    part = table[table.cell_type == 'A']
+    early, late = list(part.gene[part.stage == 'early']), list(part.gene[part.stage == 'late'])
+    common = dict(source='X', sample_column='sample', cell_type_column='cell_type', n_bootstrap=20)
+    staged = estimate_maturity(query, signatures={'early': early, 'late': late}, **common)['estimates']
+    signed = estimate_maturity(query, signatures={'m': [g + '+' for g in late] + [g + '-' for g in early]},
+                               **common)['estimates']
+    nested = estimate_maturity(query, signatures={'A': {'early': early, 'late': late}}, **common)['estimates']
+    numeric = estimate_maturity(query, signatures={10: early, 20: late}, **common)['estimates']
+    # numeric stages keep the set order -> same random sets -> identical z; the signed set
+    # draws its random sets in another order (+ genes first), so z agrees only closely
+    np.testing.assert_allclose(staged['index'], numeric['index'])
+    assert np.corrcoef(staged['index'], signed['index'])[0, 1] > 0.97
+    # stage_value orders the stages even when the table lists late genes first
+    flipped = estimate_maturity(query, signatures=part.iloc[::-1][['gene', 'stage', 'stage_value']],
+                                **common)['estimates']
+    assert np.corrcoef(staged['index'], flipped['index'])[0, 1] > 0.97
+    a = nested[nested.cell_type == 'A']
+    np.testing.assert_allclose(a['index'], staged.loc[staged.cell_type == 'A', 'index'])
+    assert nested.loc[nested.cell_type == 'B', 'index'].isna().all()
+
+
+def test_signatures_with_reference_and_round_trip(synthetic, reference_result):
+    query, ref, _, _ = synthetic
+    table = reference_result['signatures']
+    res = estimate_maturity(query, signatures=table, reference=ref, **REF_ARGS)
+    # the clock is refitted on the signature genes only: ages stay close
+    assert (res['estimates']['age'] - reference_result['estimates']['age']).abs().max() < 10
+    assert res['signatures']['weight'].notna().all()
+    assert res['query'].uns['sctidy']['maturity']['maturity']['parameters']['mode'] == 'signatures+reference'
+
+
+def test_three_stages_weighted_index(synthetic, reference_result):
+    query, _, _, _ = synthetic
+    table = reference_result['signatures']
+    part = table[table.cell_type == 'A']
+    early, late = list(part.gene[part.stage == 'early']), list(part.gene[part.stage == 'late'])
+    half = len(early) // 2
+    res = estimate_maturity(query, signatures={'early': early[:half], 'mid': early[half:], 'late': late},
+                            source='X', sample_column='sample', cell_type_column='cell_type', n_bootstrap=20)
+    est = res['estimates']
+    assert {'score_early', 'score_mid', 'score_late'} <= set(est)
+    a = est[est.cell_type == 'A']
+    assert a['index'].between(0, 2).all() and a['index'].is_monotonic_increasing
+
+
+def test_extrapolated_flag():
+    query, ref, _, _ = _make(seed=3, query_ages=(20, 90))
+    res = estimate_maturity(query, reference=ref, **REF_ARGS)
+    est = res['estimates'].set_index(['sample', 'cell_type'])
+    young = est.loc['s0']
+    assert young['extrapolated'].all()
+    assert (young['age'] <= res['calibration']['age_min'].max() + 1).all()
+    assert not est.loc['s1', 'extrapolated'].any()
+
+
+def test_low_information_warning(synthetic, monkeypatch):
+    import sctidy.stats.maturity as maturity
+    query, ref, _, _ = synthetic
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        estimate_maturity(query, reference=ref, **REF_ARGS)
+    assert not [w for w in caught if 'carry little information' in str(w.message)]
+    # a gain threshold of 100% turns every informative clock into a warning
+    monkeypatch.setattr(maturity, '_MIN_GAIN', 1.0)
+    with pytest.warns(UserWarning, match="cell type 'A': held-out MAE .* carry little information"):
+        estimate_maturity(query, reference=ref, **REF_ARGS)
+
+
+def test_without_sample_or_cell_type_columns(synthetic):
+    query, ref, _, _ = synthetic
+    args = {k: v for k, v in REF_ARGS.items() if k not in ('sample_column', 'cell_type_column',
+                                                            'reference_cell_type_column')}
+    one = query[query.obs['sample'] == 's1'].copy()
+    one_ref = ref[ref.obs.cell_type == 'A'].copy()
+    res = estimate_maturity(one, reference=one_ref, **args)
+    est = res['estimates']
+    assert list(est['sample']) == ['all'] and list(est['cell_type']) == ['all']
+    assert abs(est['age'].iloc[0] - 90) < 20
+    assert res['consistency'] is None
+
+
+def test_cell_type_map_and_missing_reference_type(synthetic):
+    query, ref, _, _ = synthetic
+    q = query.copy()
+    q.obs['cell_type'] = q.obs['cell_type'].map({'A': 'alpha', 'B': 'beta'})
+    with pytest.warns(UserWarning, match='without reference units'):
+        res = estimate_maturity(q, reference=ref, cell_type_map={'alpha': 'A'}, **REF_ARGS)
+    est = res['estimates']
+    assert est.loc[est.cell_type == 'alpha', 'age'].notna().all()
+    assert est.loc[est.cell_type == 'beta', 'age'].isna().all()
+    assert (est.loc[est.cell_type == 'alpha', 'reference_cell_type'] == 'A').all()
+
+
+def test_leave_one_donor_out_with_two_datasets():
+    query, ref, _, _ = _make(seed=4, datasets=2, donors=6)
+    res = estimate_maturity(query, reference=ref, **REF_ARGS)
+    assert (res['calibration']['validation_basis'] == 'donor').all()
+    assert len(res['validation']) == 24
+
+
+def test_ensembl_versions_and_week_day_ages():
+    assert list(_strip_gene_versions(['ENSG00000141510.18', 'ENSMUSG00000059552.4', 'TP53', 'X.1'])) == [
+        'ENSG00000141510', 'ENSMUSG00000059552', 'TP53', 'X.1']
+    ages = _parse_ages(pd.Series(['12+3', '7+0', '80']), 'days', 'age')
+    np.testing.assert_allclose(ages, [87, 49, 80])
+    np.testing.assert_allclose(_parse_ages(pd.Series(['12+3']), 'weeks', 'age'), [12 + 3 / 7])
+    with pytest.raises(ValueError, match='age_unit'):
+        _parse_ages(pd.Series(['12+3']), 'months', 'age')
+    with pytest.raises(ValueError, match='cannot read age'):
+        _parse_ages(pd.Series(['twelve']), 'days', 'age')
+
+
+def test_versioned_query_ids_match_reference(synthetic):
+    query, ref, _, _ = synthetic
+    ref = ref.copy()
+    ref.var_names = [f'ENSG{i:011d}' for i in range(ref.n_vars)]
+    q = query.copy()
+    q.var_names = [f'ENSG{i:011d}.7' for i in range(q.n_vars)]
+    res = estimate_maturity(q, reference=ref, **REF_ARGS)
+    assert res['estimates']['age'].notna().all()
+    assert not res['signatures']['gene'].str.contains(r'\.').any()
+
+
+def test_errors(synthetic):
+    query, ref, _, _ = synthetic
+    with pytest.raises(ValueError, match='signatures, reference or both'):
+        estimate_maturity(query, source='X')
+    with pytest.raises(ValueError, match='need reference'):
+        estimate_maturity(query, signatures={'m': ['G1', 'G2']}, source='X', reference_age_column='age')
+    with pytest.raises(ValueError, match='update_gene_symbols'):
+        estimate_maturity(query, signatures={'m': ['G1', 'NOPE1', 'NOPE2', 'NOPE3']}, source='X')
+    with pytest.raises(ValueError, match='reference_age_column is required'):
+        estimate_maturity(query, reference=ref, source='X', reference_source='X', reference_donor_column='donor')
+    with pytest.raises(ValueError, match='together'):
+        estimate_maturity(query, reference=ref, source='X', reference_source='X', reference_age_column='age',
+                          reference_donor_column='donor', cell_type_column='cell_type')
+    with pytest.raises(ValueError, match='more than one stage'):
+        estimate_maturity(query, signatures={'early': ['G1', 'G2'], 'late': ['G2', 'G3']}, source='X')
+    with pytest.raises(ValueError, match='one number per stage'):
+        estimate_maturity(query, signatures=pd.DataFrame({'gene': ['G1', 'G2'], 'stage': ['a', 'a'],
+                                                          'stage_value': [0, 1]}), source='X')
+    with pytest.raises(ValueError, match='no query sample'):
+        estimate_maturity(query, signatures={'m': ['G1', 'G2']}, source='X', min_cells=10_000)
+    bad = ref.copy()
+    bad.obs.loc[bad.obs_names[0], 'age'] = 1.0
+    with pytest.raises(ValueError, match='single age'):
+        estimate_maturity(query, reference=bad, **REF_ARGS)
+    other = ref.copy()
+    other.var_names = [f'X{i}' for i in range(other.n_vars)]
+    with pytest.raises(ValueError, match='share no gene'):
+        estimate_maturity(query, reference=other, **REF_ARGS)
+    floats = query.copy()
+    floats.X = floats.X.astype(float) * 0.5
+    with pytest.raises(ValueError, match='integers'):
+        estimate_maturity(floats, signatures={'m': ['G1', 'G2']}, source='X')
+
+
+def test_overwrite(synthetic):
+    query, _, _, _ = synthetic
+    first = estimate_maturity(query, signatures={'m': ['G1', 'G2', 'G3']}, source='X', n_bootstrap=5)['query']
+    with pytest.raises(ValueError, match='overwrite=True'):
+        estimate_maturity(first, signatures={'m': ['G1', 'G2', 'G3']}, source='X', n_bootstrap=5)
+    again = estimate_maturity(first, signatures={'m': ['G4', 'G5', 'G6']}, source='X', n_bootstrap=5,
+                              overwrite=True)['query']
+    assert not np.allclose(again.obs['maturity_index'], first.obs['maturity_index'])
+    other = estimate_maturity(first, signatures={'m': ['G4', 'G5', 'G6']}, source='X', n_bootstrap=5,
+                              key_added='m2')['query']
+    assert {'maturity_index', 'm2_index'} <= set(other.obs)
+
+
+def test_reproducible_with_seed(synthetic):
+    query, ref, _, _ = synthetic
+    a = estimate_maturity(query, reference=ref, **REF_ARGS)['estimates']
+    b = estimate_maturity(query, reference=ref, **REF_ARGS)['estimates']
+    pd.testing.assert_frame_equal(a, b)

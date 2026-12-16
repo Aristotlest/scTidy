@@ -3768,6 +3768,7 @@
           "add_qc_metrics": "self, *, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False",
           "run_singler": "self, reference, *, label_column, source=None, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456",
           "run_metaneighbor": "self, *, study_column, label_column, source=None, features=None, fast_version=True, one_vs_best=False, symmetric_output=True, node_degree_normalization=True, top_hits_threshold=0.95, max_dense_bytes=4294967296",
+          "estimate_maturity": "self, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False",
           "run_slingshot": "self, *, groupby, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False",
           "set_metadata": "self, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
           "map_annotations": "self, *, groupby, mapping, column, overwrite=False, unmapped='error', inplace=False",
@@ -4069,6 +4070,9 @@
       ],
       "stats.gene_score_correlation": [
         "calculate_gene_score_correlation"
+      ],
+      "stats.maturity": [
+        "estimate_maturity"
       ],
       "stats.milo": [
         "build_milo_nhoods"
@@ -8277,6 +8281,100 @@
       "run_gsva": "run_gsva(expression, *, gene_sets, kcdf='Gaussian', weight=1.0, mx_diff=True, abs_rnk=False, min_gene_set_size=15, max_gene_set_size=1000, random_seed=42, n_jobs=1, duplicate_genes='error')",
       "compare_gsva_groups": "compare_gsva_groups(gsva_scores, sample_metadata, comparisons, *, adjusted_p_value_cutoff=0.05, sample_column='sample_id', groupby='groups_', pathway_column=0)",
       "compare_score_conditions": "compare_score_conditions(scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, memory_budget_mb=512, leave_one_out=False)"
+    }
+  },
+  "stats.maturity": {
+    "public": {
+      "estimate_maturity": "data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False"
+    },
+    "private": [
+      "_warn",
+      "_int",
+      "_fraction",
+      "_flag",
+      "_obs_column",
+      "_strip_gene_versions",
+      "_labels",
+      "_parse_ages",
+      "_stage_order",
+      "_stage_name",
+      "_gene_list",
+      "_signature_table",
+      "_signature_for",
+      "_unit_counts",
+      "_log_cpm",
+      "_rank_columns",
+      "_spearman_with",
+      "_combine_rho",
+      "_ucell_scores",
+      "_matched_sets",
+      "_signature_z",
+      "_stage_index",
+      "_default_excluded",
+      "_excluded",
+      "_TypeReference",
+      "_Clock",
+      "_clock_genes",
+      "_conformal",
+      "_within_spearman",
+      "_consistency"
+    ],
+    "internal_from_imports": {
+      "_utils.paths": [
+        "SKIP_PACKAGE_FRAMES"
+      ],
+      "core._adata_utils": [
+        "_counts"
+      ],
+      "core._boundary": [
+        "sctidy_io"
+      ],
+      "core._mito_genes_data": [
+        "MITO_GENES"
+      ],
+      "core._sources": [
+        "COUNTS",
+        "resolve_source"
+      ],
+      "core._threads": [
+        "single_threaded"
+      ],
+      "core.gene_positions": [
+        "sex_genes"
+      ],
+      "core.single_cell": [
+        "_shared_copy",
+        "_validate"
+      ],
+      "pp.cell_cycle": [
+        "CC_GENES_2019"
+      ]
+    },
+    "top_level_functions": {
+      "estimate_maturity": "estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)"
+    }
+  },
+  "stats.maturity_plotting": {
+    "public": {
+      "plot_maturity": "result, *, kind='calibration', n_top_genes=20"
+    },
+    "private": [
+      "_table",
+      "_calibration",
+      "_estimates",
+      "_genes"
+    ],
+    "internal_from_imports": {
+      "core._threads": [
+        "single_threaded"
+      ],
+      "plotting._plotnine_compat": [
+        "free_facet_wrap",
+        "theme_sctidy"
+      ]
+    },
+    "top_level_functions": {
+      "plot_maturity": "plot_maturity(result, *, kind='calibration', n_top_genes=20)"
     }
   },
   "stats.milo": {
