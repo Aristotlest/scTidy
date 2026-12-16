@@ -411,7 +411,8 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
     -------
     plotnine composition (``Beside``, one row: the metric panels then the scatters), sized ``(4.4 *
     n_panels (+ 1 with batch_column), 4.6)`` inches; change it with ``fig &
-    plotnine.theme(figure_size=(w, h))``.
+    plotnine.theme(figure_size=(w, h))`` or ``fig.save(path, width=w, height=h)`` (no 25-inch
+    limit).
 
     Examples
     --------

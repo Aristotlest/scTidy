@@ -2572,6 +2572,23 @@
       "sctidy_io": "sctidy_io(function=None, *, unwrap=True, wrap='always')"
     }
   },
+  "core._figures": {
+    "public": {
+      "unlimited_save": "result"
+    },
+    "private": [
+      "_ggplot_class",
+      "_undrawn",
+      "_compose_class",
+      "_subclass",
+      "_convert",
+      "__getattr__"
+    ],
+    "internal_from_imports": {},
+    "top_level_functions": {
+      "unlimited_save": "unlimited_save(result)"
+    }
+  },
   "core._h5ad_io": {
     "public": {
       "registered": "",
@@ -2882,6 +2899,9 @@
     "internal_from_imports": {
       "_utils.typing": [
         "Function"
+      ],
+      "core._figures": [
+        "unlimited_save"
       ]
     },
     "top_level_functions": {

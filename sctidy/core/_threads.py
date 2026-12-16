@@ -18,6 +18,7 @@ import sys
 import threading
 from contextlib import contextmanager
 from sctidy.core import history as _history
+from sctidy.core._figures import unlimited_save as _unlimited_save
 from sctidy._utils.typing import Function
 
 _local = threading.local()
@@ -180,7 +181,8 @@ def single_threaded(function: Function) -> Function:
 
     ``functools.wraps`` keeps the name, module, docstring, ``__wrapped__`` and
     hence ``inspect.signature`` of the wrapped function. The outermost
-    successful call is reported to :mod:`sctidy.core.history`. The annotations keep
+    successful call is reported to :mod:`sctidy.core.history`. A returned plotnine
+    figure saves at any ``width``/``height`` (:mod:`sctidy.core._figures`). The annotations keep
     the parameter and return types of ``function`` visible to type checkers and
     IDEs (e.g. ``obj.run_pca(...)`` stays a ``sctidy_object``).
     """
@@ -199,6 +201,7 @@ def single_threaded(function: Function) -> Function:
                 _exit()
         finally:
             _history._leave_call()
+        result = _unlimited_save(result)  # returned plotnine figures save at any size
         if outermost:  # only the outermost successful call is recorded
             _history._record_call(function, args, kwargs, result, pending, before)
         return result

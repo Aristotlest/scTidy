@@ -638,3 +638,20 @@ def test_module_imports_without_matplotlib():
     result = subprocess.run([sys.executable, '-B', '-c', probe], capture_output=True, text=True,
                             cwd=Path(__file__).resolve().parents[2])
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize('features', [['g1'], ['g1', 'g2']])
+def test_save_above_25_inches(data, tmp_path, features):
+    from PIL import Image
+    from plotnine.exceptions import PlotnineError
+    p = plot(prep(data, features=features, source='X', split_by='split'), y_direction='up',
+             plot_n_columns=2)
+    try:
+        p.save(tmp_path / 'wide.png', width=26, height=6, dpi=10, verbose=False)
+        with Image.open(tmp_path / 'wide.png') as image:
+            assert image.size == (260, 60)
+        with pytest.raises(PlotnineError, match='exceed 25 inches'):
+            p.save(tmp_path / 'checked.png', width=26, height=6, dpi=10, limitsize=True,
+                   verbose=False)
+    finally:
+        plt.close('all')

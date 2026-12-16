@@ -432,17 +432,18 @@ def _plot_faceted(frame, stats, *, features, facets, groups, palette, facet_colu
 
 
 def _fresh_stack(rows):
-    """Stack of feature rows that redraws from pristine copies on every draw/save.
+    """Stack of feature rows that redraws from fresh copies on every draw/save.
 
     plotnine 0.15.1 compositions assign each subplot's figure/gridspec before
     drawing; ViolinPlot redraw cleanup would drop that state on a second draw.
+    The rows themselves are never drawn, so copies of the current rows (which
+    include anything added with ``&``, ``*`` or ``+``, e.g. a figure size) are pristine.
     """
     from plotnine.composition import Stack
-    pristine = deepcopy(rows)
 
     class FacetStack(Stack):
         def draw(self, *, show=False):
-            return Stack(deepcopy(pristine)).draw(show=show)
+            return Stack(deepcopy(self.items)).draw(show=show)
 
         def save(self, filename, format=None, dpi=None, **kwargs):
             self.draw().savefig(filename, format=format, dpi=dpi)

@@ -17,6 +17,7 @@
 
 ### Changed
 
+- Saving plots: a plotnine figure returned by a scTidy plot function saves above 25 inches (`p.save(path, width=26, height=6)` no longer raises `PlotnineError: Dimensions ... exceed 25 inches`); `limitsize=True` keeps plotnine's check. A returned composition (`plot_qc_overview`, multi-feature `plot_umap`/`plot_sc_violin`, ...) now uses `width`, `height` and `units` in `save`; before, plotnine ignored them and saved the default size. Such a composition can also be saved after it was drawn or shown (plotnine 0.15 raised a `KeyError` in its layout engine). Multi-row `plot_sc_violin`/`plot_bulk_violin` figures now keep a size or theme added with `&`. Drawn content is unchanged.
 - `methods_text`: the Seurat-route variable-gene step (`select_highly_variable(route='seurat')`, which runs Scanpy's `flavor='seurat_v3'`) now names the Seurat vst method and cites its publication (Stuart et al. 2019) as well as Scanpy; the batch consensus (`batch_combine='seurat'`) and `run_samples_integration` add the same reference. Previously the step cited Scanpy only. Only the generated text changes; selected genes are unchanged.
 - `annotate_cells_manual` (function and `sctidy_object` method): groups absent from `mapping`
   now keep their label by default (`unmapped='original'`; previously `'uncertain'`, which wrote

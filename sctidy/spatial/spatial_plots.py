@@ -573,7 +573,7 @@ def _spatial_composition(rows):
             return super().draw(show=show)
 
         def save(self, filename, format=None, dpi=None, *, width=None,
-                 height=None, units='in', limitsize=True, verbose=True, **kwargs):
+                 height=None, units='in', limitsize=False, verbose=True, **kwargs):
             from copy import deepcopy
             target = deepcopy(self)
             if (width is None) != (height is None):
