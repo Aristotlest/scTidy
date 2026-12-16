@@ -4823,7 +4823,7 @@ Dict type for functions that return several named results; imports only the stan
 sctidy_dict(*args, **kwargs)
 ```
 
-A `dict` subclass (same constructor, operations, `json`/`pickle` behaviour and `isinstance(x, dict)`) with extra methods: `pick_sub_dict` and, for a `{sample_id: object}` dict, `write_h5ad`, `remove_doublets_scdblfinder`, `remove_ambient_rna`, `run_seurat_umap` and `rerun_umap`. scTidy functions that return several results return a `sctidy_dict`; inside it, AnnData values are `sctidy_object` and nested dicts are `sctidy_dict` as well. `results.type` is the class name `'sctidy_dict'` (read only). Also available as `sctidy.sctidy_dict`.
+A `dict` subclass (same constructor, operations, `json`/`pickle` behaviour and `isinstance(x, dict)`) with extra methods: `pick_sub_dict`, `keys().list()` (the keys as a list) and, for a `{sample_id: object}` dict, `write_h5ad`, `remove_doublets_scdblfinder`, `remove_ambient_rna`, `run_seurat_umap` and `rerun_umap`. scTidy functions that return several results return a `sctidy_dict`; inside it, AnnData values are `sctidy_object` and nested dicts are `sctidy_dict` as well. `results.type` is the class name `'sctidy_dict'` (read only). Also available as `sctidy.sctidy_dict`.
 
 **Example:**
 
@@ -4846,6 +4846,22 @@ results = sctidy_dict(plots=plots, thresholds=thresholds)
 ```python
 from sctidy.core.tidy_dict import sctidy_dict
 plots = sctidy_dict(scatter=1, violin=2, density=3).pick_sub_dict(['violin', 'scatter'])
+```
+
+##### `sctidy_dict.keys`
+
+```python
+sctidy_dict.keys()
+```
+
+Keys view, as `dict.keys()`, with `.list()` giving the keys as a `list` (`samples.keys().list()`).
+
+**Returns:** Keys view (`len`, iteration, `in`, set operations, `reversed` and `.mapping` as `dict_keys`) that follows later changes of the dict; `.list()` returns the keys in insertion order.
+
+**Example:**
+
+```python
+samples.keys().list()
 ```
 
 ##### `sctidy_dict.map`

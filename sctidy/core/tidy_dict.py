@@ -1,7 +1,7 @@
 """``sctidy_dict``: the dict type returned by scTidy functions with several results.
 
 A plain ``dict`` subclass, so every dict operation, ``json``/``pickle`` and
-``isinstance(x, dict)`` keep working. It adds :meth:`sctidy_dict.pick_sub_dict` and, for a
+``isinstance(x, dict)`` keep working. It adds :meth:`sctidy_dict.pick_sub_dict`, ``keys().list()`` and, for a
 ``{sample_id: path}`` dict, :meth:`sctidy_dict.load_samples`, and for a ``{sample_id: object}``
 dict, :meth:`sctidy_dict.write_h5ad` and
 :meth:`sctidy_dict.remove_doublets_scdblfinder`, :meth:`sctidy_dict.remove_ambient_rna`,
@@ -15,6 +15,49 @@ from sctidy.core._species import DEFAULT_SPECIES
 __all__ = ['sctidy_dict']
 
 _MISSING = ('error', 'ignore')
+
+
+def _keys_view_class():
+    from collections.abc import KeysView
+
+    class sctidy_dict_keys(KeysView):
+        """``sctidy_dict.keys()``: a live keys view with ``.list()``."""
+        __slots__ = ()
+
+        def list(self):
+            """The keys as a ``list``, in insertion order."""
+            return list(dict.keys(self._mapping))
+
+        def __iter__(self):
+            return iter(dict.keys(self._mapping))
+
+        def __reversed__(self):
+            return reversed(dict.keys(self._mapping))
+
+        def __contains__(self, key):
+            return key in dict.keys(self._mapping)
+
+        @property
+        def mapping(self):
+            """Read-only proxy of the dict, as ``dict_keys.mapping``."""
+            from types import MappingProxyType
+            return MappingProxyType(self._mapping)
+
+        def __repr__(self):
+            return f'{type(self).__name__}({self.list()!r})'
+
+    sctidy_dict_keys.__module__ = __name__
+    return sctidy_dict_keys
+
+
+_KEYS_VIEW = None
+
+
+def _keys_view(mapping):
+    global _KEYS_VIEW
+    if _KEYS_VIEW is None:
+        _KEYS_VIEW = _keys_view_class()
+    return _KEYS_VIEW(mapping)
 
 
 class sctidy_dict(dict):
@@ -31,6 +74,21 @@ class sctidy_dict(dict):
     """
 
     __slots__ = ()
+
+    def keys(self):
+        """Keys view, as ``dict.keys()``, with ``.list()`` giving the keys as a ``list``.
+
+        Returns
+        -------
+        Keys view (``len``, iteration, ``in``, set operations, ``reversed`` and ``.mapping`` as
+        ``dict_keys``) that follows later changes of the dict; ``.list()`` returns the keys in
+        insertion order.
+
+        Examples
+        --------
+        >>> samples.keys().list()
+        """
+        return _keys_view(self)
 
     @property
     def type(self):

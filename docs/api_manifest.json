@@ -2785,6 +2785,9 @@
       "_forwarder",
       "_name_property",
       "_type",
+      "_UniqueValues",
+      "_UniqueDescriptor",
+      "_wrap_unique",
       "_attach"
     ],
     "internal_from_imports": {
@@ -3582,6 +3585,7 @@
         "kind": "class",
         "constructor": null,
         "methods": {
+          "keys": "self",
           "pick_sub_dict": "self, keys, *, missing='error'",
           "map": "self, function, /, *args, **kwargs",
           "tidy_records": "self, path=None, *, keys=None",
@@ -3602,6 +3606,8 @@
       }
     },
     "private": [
+      "_keys_view_class",
+      "_keys_view",
       "_commit"
     ],
     "internal_from_imports": {

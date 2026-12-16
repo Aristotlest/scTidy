@@ -12,11 +12,15 @@ the caller's scope as with the function form. Each returns a new DataFrame
 and row names as lists (``obj.metadata.colnames``); ``df.type`` is the class name
 (``'DataFrame'``) and ``df.shape`` is pandas' own ``(rows, columns)`` tuple. A
 column named ``type`` is then read with ``df['type']``.
+``Series.unique`` keeps pandas' call (``s.unique()`` is unchanged) and also works without
+parentheses as the unique values: ``list(s.unique)`` and ``s.unique.list`` give a list
+(order of appearance, missing values kept), so ``obj.metadata.celltype.unique.list`` reads
+like R ``unique(obj$celltype)``. This is the one pandas attribute sctidy wraps.
 
 Registered once pandas is loaded: at ``import sctidy`` when pandas is already
 imported, otherwise on the first top-level ``sctidy`` name or sctidy_object use.
-An existing attribute of the same name on pandas (from pandas itself or
-another package) is never replaced.
+Apart from ``Series.unique`` (wrapped, call unchanged), an existing attribute of the
+same name on pandas (from pandas itself or another package) is never replaced.
 """
 import sys
 import warnings
@@ -80,6 +84,62 @@ TYPE_PROPERTY = property(_type, doc="``df.type`` is the class name, ``'DataFrame
 PROPERTIES = {**{name: _name_property(name) for name in NAME_PROPERTIES}, 'type': TYPE_PROPERTY}
 
 
+class _UniqueValues:
+    """``s.unique`` without parentheses: the unique values of ``s``; calling it is pandas' own
+    ``Series.unique``."""
+    __slots__ = ('_series', '_function')
+
+    def __init__(self, series, function):
+        self._series = series
+        self._function = function
+
+    def __call__(self, *args, **kwargs):
+        return self._function(self._series, *args, **kwargs)
+
+    @property
+    def list(self):
+        """The unique values as a ``list`` of Python scalars, in order of appearance."""
+        values = self._function(self._series)
+        return values.tolist() if hasattr(values, 'tolist') else list(values)
+
+    def __iter__(self):
+        return iter(self.list)
+
+    def __repr__(self):
+        return repr(self.list)
+
+    @property
+    def __doc__(self):
+        return self._function.__doc__
+
+    @property
+    def __wrapped__(self):                       # inspect.signature(s.unique) is pandas' signature
+        return self._function.__get__(self._series)
+
+
+class _UniqueDescriptor:
+    """Class attribute replacing ``pandas.Series.unique``; ``Series.unique`` itself stays pandas'."""
+
+    def __init__(self, function):
+        self.function = function
+
+    def __get__(self, series, cls=None):
+        if series is None:
+            return self.function
+        return _UniqueValues(series, self.function)
+
+
+def _wrap_unique(pd):
+    """Install :class:`_UniqueDescriptor` on ``pd.Series`` (once); False if ``unique`` is not pandas'."""
+    current = pd.Series.__dict__.get('unique')
+    if isinstance(current, _UniqueDescriptor):
+        return True
+    if not (callable(current) and getattr(current, '__module__', '').startswith('pandas.')):
+        return False
+    pd.Series.unique = _UniqueDescriptor(current)
+    return True
+
+
 def _attach(cls, name, value):
     """Set ``cls.name = value`` unless another attribute already has that name; True if it is ours."""
     current = getattr(cls, name, None)
@@ -102,6 +162,9 @@ def register():
         if not _attach(cls, 'peek', _peek):
             warnings.warn(f'pandas.{cls.__name__} already has a peek attribute; sctidy did not replace it '
                           '(use sctidy.core.object_display.peek(df) instead)', UserWarning, stacklevel=2)
+    if not _wrap_unique(pd):
+        warnings.warn('pandas.Series.unique is not pandas\' own; sctidy did not wrap it '
+                      '(use list(s.unique()) instead of s.unique.list)', UserWarning, stacklevel=2)
     from sctidy.core.function_params import _attach_function
     for method in (_peek, *VERB_METHODS.values()):
         _attach_function(method)                                        # df.f_filter.params()

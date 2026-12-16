@@ -39,6 +39,28 @@ def test_pick_sub_dict_missing_keys():
         d.pick_sub_dict({'a': 1})
 
 
+def test_keys_list_and_dict_keys_behaviour():
+    from collections.abc import KeysView
+    d = sctidy_dict(S2=2, S1=1)
+    keys = d.keys()
+    assert keys.list() == ['S2', 'S1'] and type(keys.list()) is list
+    assert isinstance(keys, KeysView) and len(keys) == 2 and 'S1' in keys and 'x' not in keys
+    assert list(keys) == ['S2', 'S1'] and list(reversed(keys)) == ['S1', 'S2']
+    assert keys == {'S1', 'S2'} and keys == {'S1': 0, 'S2': 0}.keys()
+    assert keys & {'S1', 'x'} == {'S1'} and keys | {'x'} == {'S1', 'S2', 'x'}
+    assert dict(keys.mapping) == {'S2': 2, 'S1': 1}
+    with pytest.raises(TypeError):
+        keys.mapping['S3'] = 3
+    d['S3'] = 3                                   # live view, as dict_keys
+    assert keys.list() == ['S2', 'S1', 'S3']
+    assert repr(keys) == "sctidy_dict_keys(['S2', 'S1', 'S3'])"
+    # dict copies, unpacking, pickle and json are unchanged
+    assert dict(d) == {**d} == {'S2': 2, 'S1': 1, 'S3': 3}
+    assert pickle.loads(pickle.dumps(d)).keys().list() == ['S2', 'S1', 'S3']
+    assert json.loads(json.dumps(d)) == {'S2': 2, 'S1': 1, 'S3': 3}
+    assert sctidy_dict().keys().list() == []
+
+
 def test_sctidydict_is_a_plain_dict():
     d = sctidy_dict(a=1)
     assert isinstance(d, dict) and d == {'a': 1}
