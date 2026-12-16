@@ -324,6 +324,7 @@ CI_TEST_FILES = [
     'tests/io/test_counts_reconstruction.py',
     'tests/io/test_update_h5ad.py',
     'tests/annotation/test_metaneighbor_vendor.py',
+    'tests/annotation/test_celltypist_vendor.py',
 ]
 
 

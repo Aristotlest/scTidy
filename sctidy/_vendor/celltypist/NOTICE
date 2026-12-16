@@ -1,0 +1,35 @@
+scTidy vendors the training, prediction and majority-voting closure of CellTypist
+1.7.1 (Teichmann Lab, Wellcome Sanger Institute).
+Upstream: https://github.com/Teichlab/celltypist (PyPI distribution celltypist 1.7.1)
+Archive: https://pypi.org/project/celltypist/1.7.1/ wheel celltypist-1.7.1-py3-none-any.whl
+(SHA-256 3953f96a4476ed1dd2807446d97d3945e8905bbdac6bfef0d20b84a9a00d1101)
+Copyright (c) 2020 Teichmann Lab. Distributed under the MIT License; the unmodified
+licence text is in LICENSE.
+Method: Dominguez Conde C, Xu C, Jarvis LB, et al. Cross-tissue immune cell analysis
+reveals tissue-specific features in humans. Science 376, eabl5197 (2022).
+doi:10.1126/science.abl5197
+
+Source: the wheel above. SOURCE_MANIFEST.json records the SHA-256 of every original
+file used, of every vendored file and of the licence, with per-file changes.
+
+Retained closure: celltypist/train.py (train, logistic-regression and SGD
+classifiers, feature selection), celltypist/classifier.py (Classifier,
+AnnotationResult, over-clustering, majority voting), celltypist/models.py (Model,
+model download helpers), celltypist/annotate.py and celltypist/logger.py.
+Numerical code is unchanged.
+
+Changes (each changed line is marked "# scTidy"): logger.py does not call
+logging.basicConfig at import and gives its logger a NullHandler. models.py imports
+requests inside _requests_get, creates the ~/.celltypist model folder only when a
+model path is requested, and does not import samples.py, so Model.convert needs an
+explicit map_file. classifier.py no longer installs process-wide warning filters
+(FutureWarning, UserWarning, RuntimeWarning ignored) at import and imports
+matplotlib inside AnnotationResult.to_plots. train.py silences only scikit-learn's
+FutureWarning about the deprecated multi_class argument while fitting
+LogisticRegression(multi_class='ovr'); the fit is unchanged (scikit-learn 1.8
+removes the argument; scTidy pins 1.7.1). __init__.py is new and does not import
+plot.py. Omitted: celltypist/__init__.py (replaced), plot.py, command_line.py
+(click), samples.py and data/samples (example matrix and ortholog tables). No
+external celltypist, click, openpyxl or matplotlib is imported by this runtime
+closure; requests is imported only when a model is downloaded. An installed
+celltypist is a test-only independent oracle.

@@ -4188,6 +4188,34 @@ Delegates to `sctidy.annotation.metaneighbor.run_metaneighbor`.
 mn = obj.run_metaneighbor(study_column='dataset', label_column='cell_type')
 ```
 
+##### `sctidy_object.train_celltypist`
+
+```python
+sctidy_object.train_celltypist(*, label_column, source=None, features=None, check_expression=True, with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000, epochs=10, balance_cell_type=False, feature_selection=False, top_genes=300, random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296)
+```
+
+Delegates to `sctidy.annotation.celltypist.train_celltypist`.
+
+**Example:**
+
+```python
+model = ref.train_celltypist(label_column='cell_type', source='layer:lognorm', features='highly_variable')
+```
+
+##### `sctidy_object.run_celltypist`
+
+```python
+sctidy_object.run_celltypist(model, *, source=None, mode='best match', p_threshold=0.5, majority_voting=False, groupby=None, min_prop=0.0, return_type='query', key_added='celltypist', overwrite=False, inplace=False)
+```
+
+Delegates to `sctidy.annotation.celltypist.run_celltypist`.
+
+**Example:**
+
+```python
+obj = obj.run_celltypist(model, source='layer:lognorm', majority_voting=True, groupby='seurat_leiden_res_2')
+```
+
 ##### `sctidy_object.estimate_maturity`
 
 ```python
@@ -9960,6 +9988,84 @@ Score how well each cell-type label replicates across studies (unsupervised Meta
 ```python
 from sctidy.annotation.metaneighbor import run_metaneighbor
 mn = run_metaneighbor(adata, study_column='dataset', label_column='cell_type')
+```
+
+### `sctidy.annotation.celltypist`
+
+Logistic-regression cell annotation with CellTypist 1.7.1 (Teichmann Lab, MIT), vendored in `sctidy/_vendor/celltypist`: train a model on a labelled reference, then predict labels, confidence and per-label probabilities for a query, optionally with majority voting over clusters. Both inputs are log1p expression normalized to 10000 counts per cell. See [CELLTYPIST.md](CELLTYPIST.md).
+
+#### `train_celltypist`
+
+```python
+train_celltypist(reference, *, label_column, source=None, features=None, check_expression=True, with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000, epochs=10, balance_cell_type=False, feature_selection=False, top_genes=300, random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296)
+```
+
+Train a CellTypist model on one labelled reference (`celltypist.train` 1.7.1). The reference must hold natural-log1p expression normalized to 10000 counts per cell (`normalize_log1p` defaults). Genes are scaled (StandardScaler fitted on the reference, clipped at 10) and a one-vs-rest logistic regression (or SGD) is fitted per label. Reference cells with a missing label are dropped. The reference is not modified and nothing is saved; the model can be written with `model.write(path)`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `reference` | — | Reference AnnData or `sctidy_object` in memory. |
+| `label_column` | — | Reference `obs` column with labels (strings or integers); cells with missing labels are dropped. At least two labels are needed. |
+| `source` | `None` | Reference log1p CP10k expression: `'X'`, `'raw'` or `'layer:<key>'`. `None` picks the one source registered as natural-log1p normalized (`'layer:lognorm'` after `normalize_log1p`). |
+| `features` | `None` | `None` uses all genes of the source. Otherwise a boolean `var` column name or a list of gene IDs (all must exist), for example highly variable genes; the expression check below is still run on all genes. |
+| `check_expression` | `True` | Bool; require every cell's `sum(expm1(x))` over all genes to be 10000 +/- 1 (upstream checks the first cell only). |
+| `with_mean` | `True` | Bool; center genes when scaling. Centering densifies a sparse matrix (see `max_dense_bytes`); `False` keeps it sparse. |
+| `C` | `1.0` | Positive real; inverse L2 regularization strength of the logistic regression. |
+| `solver` | `None` | Logistic regression solver; `None` uses `'sag'` above 50000 cells, else `'lbfgs'`. |
+| `max_iter` | `None` | Positive integer; `None` uses 1000, 500 or 200 for <50k, <500k or more cells. |
+| `use_SGD` | `False` | Bool; fit an SGD logistic classifier instead. |
+| `alpha` | `0.0001` | Positive real; L2 strength of the SGD classifier. |
+| `mini_batch` | `False` | Bool; mini-batch SGD (with `use_SGD=True`). |
+| `batch_number` | `100` | Positive integer; batches per epoch in mini-batch SGD. |
+| `batch_size` | `1000` | Positive integer; cells per batch in mini-batch SGD. |
+| `epochs` | `10` | Positive integer; epochs of mini-batch SGD. |
+| `balance_cell_type` | `False` | Bool; sample rare labels more often in mini-batch SGD. |
+| `feature_selection` | `False` | Bool; two-pass training: an SGD fit picks the `top_genes` genes with the largest absolute coefficients per label, then the final model is fitted on their union. |
+| `top_genes` | `300` | Positive integer; genes kept per label in feature selection. |
+| `random_state` | `0` | Integer seed passed to scikit-learn (`sag`/`saga`/SGD) and used for upstream's mini-batch sampling, which draws from NumPy's global RNG (seeded and restored around the call). `None` keeps upstream's unseeded behaviour. |
+| `n_jobs` | `None` | scikit-learn `n_jobs` for the one-vs-rest fits; `None` is one job. |
+| `details` | `''` | Free-text model description stored in `model.description['details']`. |
+| `max_dense_bytes` | `4294967296` | Positive integer bounding the dense training matrix (and its scaled copy) before it is built. |
+
+**Returns:** `celltypist.models.Model` (vendored class): `model.cell_types`, `model.features`, `model.classifier` (scikit-learn), `model.scaler` and `model.description`.
+
+**Example:**
+
+```python
+from sctidy.annotation.celltypist import train_celltypist
+model = train_celltypist(ref, label_column='cell_type', source='layer:lognorm', features='highly_variable')
+```
+
+#### `run_celltypist`
+
+```python
+run_celltypist(data, model, *, source=None, mode='best match', p_threshold=0.5, majority_voting=False, groupby=None, min_prop=0.0, return_type='query', key_added='celltypist', overwrite=False, inplace=False)
+```
+
+Annotate query cells with a CellTypist model (`celltypist.annotate` 1.7.1). Query genes are matched to the model's genes, scaled with the model's scaler (clipped at 10), and each label gets a one-vs-rest decision score and a sigmoid probability. `'best match'` takes the label with the largest score; `'prob match'` gives every label with probability above `p_threshold` (joined by `'|'`, or `'Unassigned'`). With `majority_voting` each cluster (`groupby`, or upstream's over-clustering: 2500 HVGs, 50 PCs, 10 neighbours, Leiden at resolution 5-30 by cell count) takes its most frequent label. Inputs are not modified unless `inplace=True`; nothing is saved.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | Query AnnData or `sctidy_object` in memory. |
+| `model` | — | Model from `train_celltypist` (or an upstream CellTypist `Model`), a path to a `.pkl` model, or a CellTypist built-in model name such as `'Immune_All_Low.pkl'`, which is downloaded into `~/.celltypist` (or `$CELLTYPIST_FOLDER`) on first use. The caller's model object is not changed. |
+| `source` | `None` | Query log1p CP10k expression: `'X'`, `'raw'` or `'layer:<key>'`. `None` picks the one source registered as natural-log1p normalized. Values outside [0, 9.22] raise; cells whose `sum(expm1(x))` is not 10000 +/- 1 give a warning, as upstream does for its first cell. |
+| `mode` | `'best match'` | `'best match'` or `'prob match'` (multi-label). |
+| `p_threshold` | `0.5` | Real in (0, 1); probability threshold for `'prob match'`. |
+| `majority_voting` | `False` | Bool; relabel each cluster with its most frequent predicted label. Skipped with a warning for 50 cells or fewer, as upstream does. |
+| `groupby` | `None` | Query `obs` column used as the clusters for majority voting; `None` runs upstream's over-clustering. Needs `majority_voting=True`. |
+| `min_prop` | `0.0` | Real in [0, 1]; a cluster whose top label covers a smaller fraction of its cells becomes `'Heterogeneous'`. |
+| `return_type` | `'query'` | `'query'`, `'predictions'` or `'both'`. |
+| `key_added` | `'celltypist'` | Non-blank key without whitespace or `/` used to name outputs. |
+| `overwrite` | `False` | Bool; required to replace existing outputs with the same key. |
+| `inplace` | `False` | Bool; write into `data` (not allowed with `return_type='predictions'`). |
+
+**Returns:** Query object of the input type (`'query'`) with obs `<key>_labels`, `<key>_conf_score` (largest probability), `<key>_over_clustering` and `<key>_majority_voting` (with majority voting), obsm `<key>_probabilities` (cells x labels) and `uns['sctidy']['annotation']['run_celltypist'][key]`; a `DataFrame` (rows = cells) with `labels`, `conf_score`, `over_clustering`/`majority_voting` and `prob.<label>` (`'predictions'`); or `dict` `{'query', 'predictions'}` (`'both'`).
+
+**Example:**
+
+```python
+from sctidy.annotation.celltypist import run_celltypist
+adata = run_celltypist(adata, model, source='layer:lognorm', majority_voting=True, groupby='seurat_leiden_res_2')
 ```
 
 ### `sctidy.annotation.reference_mapping_validation`

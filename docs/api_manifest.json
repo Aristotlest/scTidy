@@ -1247,6 +1247,61 @@
       "explore_aucell_thresholds": "explore_aucell_thresholds(auc, *, random_seed=1, threshold_p_value=0.01, smallest_pop_percent=0.25, dens_adjust=2.0)"
     }
   },
+  "annotation.celltypist": {
+    "public": {
+      "train_celltypist": "reference, *, label_column, source=None, features=None, check_expression=True, with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000, epochs=10, balance_cell_type=False, feature_selection=False, top_genes=300, random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296",
+      "run_celltypist": "data, model, *, source=None, mode='best match', p_threshold=0.5, majority_voting=False, groupby=None, min_prop=0.0, return_type='query', key_added='celltypist', overwrite=False, inplace=False"
+    },
+    "private": [
+      "_matrix",
+      "_row_chunks",
+      "_log1p_cp10k_report",
+      "_labels",
+      "_features",
+      "_key",
+      "_seeded_global_rng",
+      "_model",
+      "_over_clustering",
+      "_default_resolution",
+      "_natural"
+    ],
+    "internal_from_imports": {
+      "_utils.checks": [
+        "_mapping",
+        "_positive_integral",
+        "_python_bool",
+        "_real"
+      ],
+      "core._adata_utils": [
+        "_copy_uns",
+        "_native_adata",
+        "_source_axis",
+        "_target"
+      ],
+      "core._boundary": [
+        "sctidy_io"
+      ],
+      "core._sources": [
+        "LOG1P",
+        "resolve_source"
+      ],
+      "core._threads": [
+        "single_threaded"
+      ],
+      "core.single_cell": [
+        "_writable"
+      ],
+      "core.tidy_object": [
+        "_mapping",
+        "_record",
+        "sctidy_object"
+      ]
+    },
+    "top_level_functions": {
+      "train_celltypist": "train_celltypist(reference, *, label_column, source=None, features=None, check_expression=True, with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000, epochs=10, balance_cell_type=False, feature_selection=False, top_genes=300, random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296)",
+      "run_celltypist": "run_celltypist(data, model, *, source=None, mode='best match', p_threshold=0.5, majority_voting=False, groupby=None, min_prop=0.0, return_type='query', key_added='celltypist', overwrite=False, inplace=False)"
+    }
+  },
   "annotation.cnv": {
     "public": {
       "run_infercnv": "data: Data, *, source='X', reference_column=None, reference_categories=None, reference=None, lfc_clip=3, window_size=100, step=10, dynamic_threshold=1.5, exclude_chromosomes=('chrX', 'chrY'), chunk_size=5000, key_added='cnv', calculate_gene_values=False, n_jobs=1, overwrite=False, inplace=False",
@@ -3806,6 +3861,8 @@
           "add_qc_metrics": "self, *, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False",
           "run_singler": "self, reference, *, label_column, source=None, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456",
           "run_metaneighbor": "self, *, study_column, label_column, source=None, features=None, fast_version=True, one_vs_best=False, symmetric_output=True, node_degree_normalization=True, top_hits_threshold=0.95, max_dense_bytes=4294967296",
+          "train_celltypist": "self, *, label_column, source=None, features=None, check_expression=True, with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000, epochs=10, balance_cell_type=False, feature_selection=False, top_genes=300, random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296",
+          "run_celltypist": "self, model, *, source=None, mode='best match', p_threshold=0.5, majority_voting=False, groupby=None, min_prop=0.0, return_type='query', key_added='celltypist', overwrite=False, inplace=False",
           "estimate_maturity": "self, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False",
           "run_slingshot": "self, *, groupby, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False",
           "set_metadata": "self, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
@@ -3870,6 +3927,10 @@
       ],
       "annotation.annotated_heatmap": [
         "plot_annotated_heatmap"
+      ],
+      "annotation.celltypist": [
+        "run_celltypist",
+        "train_celltypist"
       ],
       "annotation.cnv": [
         "run_infercnv",

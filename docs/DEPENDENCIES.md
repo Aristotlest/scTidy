@@ -88,6 +88,7 @@ upstream sources: [NOTICE.md](../NOTICE.md), [licenses/](../licenses/) and
 | fastMNN integration | batchelor 1.30.0, BiocNeighbors 2.8.0 | `tests/integration/test_fastmnn_r_oracle.py` |
 | Slingshot trajectories | pyslingshot 0.2.0, pcurvepy2 0.2.1 | `tests/trajectory/test_slingshot_vendor.py` |
 | MetaNeighbor label replicability | pyMN (pyMetaNeighbor 1.0.0, commit 6a2ef10) | `tests/annotation/test_metaneighbor_vendor.py` |
+| CellTypist training and annotation | CellTypist 1.7.1 (PyPI wheel) | `tests/annotation/test_celltypist_vendor.py` |
 | Seurat FindConservedMarkers min-p | R metap 1.14 | `tests/annotation/test_seurat_marker_tests_r_oracle.py` |
 | KEGG download for ORA | requests (standard-library `urllib` now) | `tests/stats/test_overrepresentation_clusterprofiler.py` |
 

@@ -8,6 +8,14 @@
   and `uns` of an existing `.h5ad` file after checking that its cells, genes, `X`, layers,
   embeddings, graphs and `raw` equal the object, so saving new annotations does not recompress
   the matrices (stored chunks are copied into a new file that replaces the old one).
+- `train_celltypist` and `run_celltypist` (`sctidy.annotation.celltypist`, also `sctidy_object`
+  methods): CellTypist 1.7.1 (Teichmann Lab, MIT), vendored in `sctidy/_vendor/celltypist`.
+  `train_celltypist` fits a logistic-regression model on a labelled log1p CP10k reference
+  (optionally on given features, SGD, mini-batch or feature selection; seeded by default);
+  `run_celltypist` writes labels, confidence, per-label probabilities and optional majority
+  voting (over a given clustering or upstream's over-clustering). Results equal the installed
+  celltypist; upstream's import-time logging setup, global warning filters and model-folder
+  creation are not reproduced. See docs/CELLTYPIST.md.
 - `run_metaneighbor` (`sctidy.annotation.metaneighbor`, also a `sctidy_object` method): scores
   how well cell-type labels replicate across studies with unsupervised MetaNeighbor
   (`MetaNeighborUS`, `topHits`, `variableGenes`) from pyMN (gillislab, commit 6a2ef10, MIT),

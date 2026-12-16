@@ -65,6 +65,7 @@ records the exact sources, hashes, adapted functions and deviations.
 | `_vendor/milo/` | pertpy 1.4.0 (Milo neighbourhood differential abundance; adapter `stats/milo.py`; the edgeR solver branch runs on `_vendor/edger` instead of R/rpy2) | MIT (see `LICENSE`, `NOTICE`) |
 | `_vendor/slingshot/` | pyslingshot 0.2.0 (Slingshot lineages and pseudotime; adapter `trajectory/slingshot.py`) | MIT as declared in the distribution metadata; upstream ships no licence text, `LICENSE` is the standard MIT text (see `NOTICE`) |
 | `_vendor/pcurvepy2/` | pcurvepy2 0.2.1 (principal curves used by `_vendor/slingshot`) | GPL-3.0 per the shipped licence file (distribution metadata declares MIT; see `LICENSE`, `NOTICE`) |
+| `_vendor/celltypist/` | CellTypist 1.7.1 (Teichmann Lab; `train`, `annotate`, `Classifier`, `Model`; import-time logging, warning filters and folder creation removed; plotting, CLI and sample data not vendored; adapter `annotation/celltypist.py`) | MIT (Copyright (c) 2020 Teichmann Lab; see `LICENSE`, `NOTICE`, `SOURCE_MANIFEST.json`) |
 | `_vendor/pymn/` | pyMN (pyMetaNeighbor 1.0.0, gillislab commit 6a2ef10; `MetaNeighborUS`, `topHits`, `variableGenes`; the four `bottleneck` functions run on NumPy/SciPy in `_bottleneck.py`; adapter `annotation/metaneighbor.py`) | MIT (Copyright (c) 2020 gillislab; see `LICENSE`, `NOTICE`, `SOURCE_MANIFEST.json`) |
 | `_vendor/scrublet/` | Scrublet 0.2.3 | MIT |
 | `_vendor/scrublet/_threshold.py` | scikit-image 0.26.0 `threshold_minimum` | BSD-3-Clause (`_vendor/scrublet/skimage.LICENSE.txt`) |

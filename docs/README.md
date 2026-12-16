@@ -65,6 +65,7 @@ Index of the pages in `docs/`. Every public function, its parameters and its ret
 - [Marker inspection to manual annotation](MARKER_ANNOTATION_WORKFLOW.md)
 - [SingleR](SINGLER.md)
 - [MetaNeighbor label replicability](METANEIGHBOR.md)
+- [CellTypist cell annotation](CELLTYPIST.md)
 - [Exact cell-label transfer](ANNOTATION_TRANSFER.md)
 - [Anchor label transfer (Seurat)](ANCHOR_TRANSFER.md)
 - [Predictive label transfer](LABEL_PREDICTION.md)

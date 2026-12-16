@@ -1,0 +1,51 @@
+{
+  "upstream": "CellTypist",
+  "version": "1.7.1",
+  "source_url": "https://github.com/Teichlab/celltypist",
+  "archive_url": "https://pypi.org/project/celltypist/1.7.1/#files",
+  "archive_file": "celltypist-1.7.1-py3-none-any.whl",
+  "archive_sha256": "3953f96a4476ed1dd2807446d97d3945e8905bbdac6bfef0d20b84a9a00d1101",
+  "license": "MIT",
+  "origin": "PyPI wheel of celltypist 1.7.1",
+  "source_sha256": {
+    "celltypist/__init__.py": "ba92e427897b05c0e7dcd104126ef792d4c794d952f4de0110a8930994a1d67d",
+    "celltypist/annotate.py": "29937a222a493ddcc66e5f083d72e602ff1ea5202adde07c8ac068fa9cfba171",
+    "celltypist/classifier.py": "79e44e71275c0ce002a081ae6b8449425dd96370f6a57767e17155ceba13e4f0",
+    "celltypist/command_line.py": "d47774d6a277c2ee65b2b0001b4d04ce447cae16a0b518345c362d95efe77eba",
+    "celltypist/logger.py": "607c22e89aee31475886ca8c738287bad2c6917db3b89ed6d87dd5126df122b5",
+    "celltypist/models.py": "8184182a3f55bba8eb5899d5f49c69b7df9e18488c1292240c7ca4efefe9da42",
+    "celltypist/plot.py": "722f6892adf564fd7590858efe04ef69aebb7f2769dbb4b912a1f9dd20706a66",
+    "celltypist/samples.py": "7582188914a956d289b896abab4981f4490c69cd51ab5e95809caf608c35d195",
+    "celltypist/train.py": "2c15d177f7b5a1b82e37aa6ec125f7c2ff709f823a0e71d054fb8766eeb1bff0",
+    "LICENSE": "2703ac51a54fb519e99476f0b17d52b48522d54bb2186f3c1e66c3527a2ad4fc"
+  },
+  "license_sha256": "2703ac51a54fb519e99476f0b17d52b48522d54bb2186f3c1e66c3527a2ad4fc",
+  "vendored_from": {
+    "annotate.py": "celltypist/annotate.py",
+    "classifier.py": "celltypist/classifier.py",
+    "logger.py": "celltypist/logger.py",
+    "models.py": "celltypist/models.py",
+    "train.py": "celltypist/train.py",
+    "LICENSE": "LICENSE"
+  },
+  "vendored_sha256": {
+    "LICENSE": "2703ac51a54fb519e99476f0b17d52b48522d54bb2186f3c1e66c3527a2ad4fc",
+    "NOTICE": "60caf3228288ba53c6cc0e9a3c21fb783fafee3291eb3b43dbba51d06defde91",
+    "__init__.py": "e7ecc06369869f75e153188d42b935845398e5737966320d0ec1a117d31a8c21",
+    "annotate.py": "29937a222a493ddcc66e5f083d72e602ff1ea5202adde07c8ac068fa9cfba171",
+    "classifier.py": "ac4cf4c5b42e574f06990391b3a03b362884f7aaad25ab7dd641c067d457b02a",
+    "logger.py": "53ba8d44f40d088bc9de5907ca346f0ace79e765377154f568ab3eef9b3510f9",
+    "models.py": "f6b64c97c925810b0b84f9bc5b0228bd985d25aee945f2bce88ae428bb159802",
+    "train.py": "4ab669e4a7139b3b7881dbca45f49cd798986d2aad1e456e70d571a1d46a70c7"
+  },
+  "changes": {
+    "__init__.py": "New package initializer: imports classifier, models, annotate, train, Model, Classifier and AnnotationResult and sets a literal version; replaces celltypist/__init__.py (which also imported samples and plot).",
+    "logger.py": "Two lines changed: logging.basicConfig at import removed; the module logger gets a NullHandler. The rest is byte-identical to celltypist/logger.py.",
+    "models.py": "import requests moved into _requests_get; the two mkdir calls at import removed and one added in get_model_path; the samples import removed and Model.convert requires an existing map_file. The rest is byte-identical to celltypist/models.py.",
+    "classifier.py": "The top-level matplotlib import and the three process-wide warnings.simplefilter calls removed; matplotlib imported inside AnnotationResult.to_plots. The rest is byte-identical to celltypist/classifier.py.",
+    "train.py": "import warnings added; LogisticRegression.fit in _LRClassifier runs under warnings.catch_warnings ignoring only the FutureWarning \"'multi_class' was deprecated\". The rest is byte-identical to celltypist/train.py.",
+    "annotate.py": "Byte-identical copy of celltypist/annotate.py.",
+    "LICENSE": "Byte-identical copy of the upstream LICENSE (dist-info).",
+    "omitted": "celltypist/__init__.py (replaced), plot.py, command_line.py, samples.py, data/samples/*."
+  }
+}

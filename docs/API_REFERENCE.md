@@ -1222,6 +1222,19 @@ AUROCs, optional one-vs-best AUROCs, the `topHits` table, the features, the para
 diagnostics. Never modifies the input or corrects batches. Results equal the installed pyMN
 on the synthetic oracle tests. [METANEIGHBOR.md](METANEIGHBOR.md).
 
+## CellTypist cell annotation (vendored CellTypist 1.7.1)
+
+`train_celltypist(reference, *, label_column, source=None, features=None, ...)` and
+`run_celltypist(data, model, *, source=None, mode='best match', majority_voting=False, groupby=None, ...)`
+(`sctidy.annotation.celltypist`; also `sctidy_object` methods): thin adapters over the vendored
+CellTypist 1.7.1 (Teichmann Lab, MIT) `train` and `annotate`. Training returns a CellTypist
+`Model`; prediction writes obs `<key>_labels`, `<key>_conf_score` (and `<key>_over_clustering`,
+`<key>_majority_voting`), obsm `<key>_probabilities` and a record under
+`uns['sctidy']['annotation']['run_celltypist'][key]`; `return_type` is `'query'`,
+`'predictions'` or `'both'`; copy by default, no autosave. Both inputs are log1p CP10k and are
+checked for every cell. Results equal the installed celltypist on the synthetic oracle tests.
+[CELLTYPIST.md](CELLTYPIST.md).
+
 `estimate_maturity(data, *, signatures=None, reference=None, ...)` (`sctidy.stats.maturity`;
 also a `sctidy_object` method) scores query sample x cell type pseudobulks with stage gene
 signatures (UCell z against expression-matched random sets; a ranking index) and, with a
