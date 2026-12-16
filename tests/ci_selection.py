@@ -145,6 +145,7 @@ CI_TEST_FILES = [
     'tests/stats/test_paired_differential_expression.py',
     'tests/core/test_pandas_peek_method.py',
     'tests/core/test_series_unique.py',
+    'tests/core/test_name_lists.py',
     'tests/test_paths_rscript.py',
     'tests/core/test_pipeline.py',
     'tests/core/test_pipeline_interactive.py',

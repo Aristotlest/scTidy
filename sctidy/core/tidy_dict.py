@@ -95,6 +95,11 @@ class sctidy_dict(dict):
         """Class name, ``'sctidy_dict'`` (read only)."""
         return type(self).__name__
 
+    @property
+    def names(self):
+        """Keys as a ``list``, in insertion order (R ``names(obj.list)``; read only)."""
+        return list(dict.keys(self))
+
     def pick_sub_dict(self, keys, *, missing='error'):
         """Sub-dictionary with the given keys, in the order given.
 

@@ -9,7 +9,7 @@ errors on the reference.
 """
 import re
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from numbers import Integral, Real
 
 import numpy as np
@@ -22,6 +22,7 @@ from sklearn.linear_model import ElasticNetCV
 from sklearn.model_selection import GroupKFold
 
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
+from sctidy.core._api_utils import is_name_sequence
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._threads import single_threaded
 
@@ -152,8 +153,7 @@ def _stage_name(value):
 
 
 def _gene_list(genes, where):
-    if isinstance(genes, (str, bytes)) or not isinstance(genes, Sequence) and not isinstance(
-            genes, (np.ndarray, pd.Index, pd.Series)):
+    if not is_name_sequence(genes):
         raise ValueError(f'signatures: {where} must be a list of gene IDs')
     rows = []
     for gene in genes:
@@ -430,7 +430,7 @@ def _excluded(genes, exclude_genes):
         if exclude_genes != 'default':
             raise ValueError("exclude_genes must be 'default', None or a list of gene IDs")
         return _default_excluded(genes)
-    if not isinstance(exclude_genes, (Sequence, np.ndarray, pd.Index, set, frozenset)) or any(
+    if not (is_name_sequence(exclude_genes) or isinstance(exclude_genes, (set, frozenset))) or any(
             not isinstance(g, str) for g in exclude_genes):
         raise ValueError("exclude_genes must be 'default', None or a list of gene IDs")
     drop = set(_strip_gene_versions(list(exclude_genes)))

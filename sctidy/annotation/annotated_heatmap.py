@@ -251,7 +251,8 @@ def _names(value, name, allow_single=True):
         if not allow_single:
             raise TypeError(f'{name} must be a sequence of strings')
         return [value]
-    if not isinstance(value, (Sequence, np.ndarray, pd.Index)):
+    from sctidy.core._api_utils import is_name_sequence
+    if not is_name_sequence(value):
         raise TypeError(f'{name} must be a string or a sequence of strings')
     value = list(value)
     if not value:

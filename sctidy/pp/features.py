@@ -1,12 +1,12 @@
 """Main-var feature annotation from the delivered internal SQLite database only."""
 import re
 from copy import deepcopy
-from collections.abc import Sequence
 
 import anndata as ad
 import numpy as np
 import pandas as pd
 from sctidy.core.single_cell import _validate, _ids, _detach_target_metadata, _shared_copy
+from sctidy.core._api_utils import is_name_sequence
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core._species import DEFAULT_SPECIES, resolve_species
 from sctidy.core._threads import single_threaded
@@ -54,7 +54,7 @@ def _custom_sets(value, ids):
     for key, items in value.items():
         if key not in ('mt', 'ribo', 'hb'):
             raise ValueError('qc_feature_sets keys must be mt/ribo/hb')
-        if isinstance(items, (str, bytes)) or not isinstance(items, (Sequence, np.ndarray, pd.Index, pd.Series)):
+        if not is_name_sequence(items):
             raise TypeError('custom feature IDs must be a sequence, not a string')
         selected = _ids(items, 'custom feature IDs')
         if not selected.isin(ids).all():

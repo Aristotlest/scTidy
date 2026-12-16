@@ -1054,7 +1054,7 @@ Wraps an in-memory `AnnData` (backed AnnData is rejected; call `.to_memory()` fi
 | `copy` | `False` | Bool; `True` wraps a copy (including copied obs/var metadata) instead of the given object. With `False` and an AnnData the caller still holds (`sctidy_object(adata)`), its matrices are not shared read-only with later results: the first non-inplace step copies them, so an edit made later through that handle cannot reach a result. An AnnData passed directly (`sctidy_object(sc.read_h5ad(path))`) and objects returned by scTidy share unchanged matrices as usual. |
 | `validate` | `'basic'` | `'basic'` (structural validation plus `validate(strict=False)`), `'strict'` (`validate(strict=True)`) or `False` (structural validation only). |
 
-Properties: `adata` (the wrapped AnnData), `meta` / `metadata` (obs), `features` (var), `idents` (categorical copy of the registered active identity column), `type` (the class name `'sctidy_object'`).
+Properties: `adata` (the wrapped AnnData), `meta` / `metadata` (obs), `features` (var), `colnames` / `rownames` (cell / feature IDs as lists, Seurat `colnames(obj)` / `rownames(obj)`), `idents` (categorical copy of the registered active identity column), `type` (the class name `'sctidy_object'`).
 
 AnnData attributes are forwarded to the wrapped object, so AnnData-style code keeps working: `X`, `obs`, `var`, `layers`, `obsm`, `varm`, `obsp`, `varp`, `uns`, `raw`, `obs_names` and `var_names` (read and assign), and `n_obs`, `n_vars`, `shape` and `is_view` (read only). They read and write the shared AnnData directly (no copy, no re-validation). `copy()` and `write_h5ad(filename, **kwargs)` behave as on AnnData. `obj[...]` stays a metadata column lookup (use `subset` or `obj.adata[...]` to slice), and functions that check `isinstance(x, AnnData)` (e.g. Scanpy) still need `obj.adata`.
 
@@ -4823,7 +4823,7 @@ Dict type for functions that return several named results; imports only the stan
 sctidy_dict(*args, **kwargs)
 ```
 
-A `dict` subclass (same constructor, operations, `json`/`pickle` behaviour and `isinstance(x, dict)`) with extra methods: `pick_sub_dict`, `keys().list()` (the keys as a list) and, for a `{sample_id: object}` dict, `write_h5ad`, `remove_doublets_scdblfinder`, `remove_ambient_rna`, `run_seurat_umap` and `rerun_umap`. scTidy functions that return several results return a `sctidy_dict`; inside it, AnnData values are `sctidy_object` and nested dicts are `sctidy_dict` as well. `results.type` is the class name `'sctidy_dict'` (read only). Also available as `sctidy.sctidy_dict`.
+A `dict` subclass (same constructor, operations, `json`/`pickle` behaviour and `isinstance(x, dict)`) with the read-only property `names` (the keys as a list, R `names(obj.list)`; also `keys().list()`) and extra methods: `pick_sub_dict` and, for a `{sample_id: object}` dict, `write_h5ad`, `remove_doublets_scdblfinder`, `remove_ambient_rna`, `run_seurat_umap` and `rerun_umap`. scTidy functions that return several results return a `sctidy_dict`; inside it, AnnData values are `sctidy_object` and nested dicts are `sctidy_dict` as well. `results.type` is the class name `'sctidy_dict'` (read only). Also available as `sctidy.sctidy_dict`.
 
 **Example:**
 

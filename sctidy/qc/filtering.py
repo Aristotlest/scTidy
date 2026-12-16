@@ -32,7 +32,8 @@ _DIRECTIONS = ('both', 'lower', 'higher')
 
 
 def _names(value, label, *, empty=False):
-    if isinstance(value, (str, bytes)) or not isinstance(value, (Sequence, pd.Index, np.ndarray)):
+    from sctidy.core._api_utils import is_name_sequence
+    if not is_name_sequence(value):
         raise TypeError(f'{label} must be a string sequence')
     names = list(value)
     if (not empty and not names) or any(not isinstance(x, str) or not x.strip() for x in names):

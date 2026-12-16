@@ -12,6 +12,7 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy.core.single_cell import _validate, _ids, _select, _source
+from sctidy.core._api_utils import is_name_sequence
 from sctidy._utils.tidy_table import _metadata_columns as _columns
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
@@ -31,9 +32,7 @@ def _start(adata):
 
 
 def _requests(values, name):
-    if (isinstance(values, (str, bytes)) or
-            not isinstance(values, (Sequence, np.ndarray, pd.Index)) or
-            isinstance(values, np.ndarray) and values.ndim != 1):
+    if not is_name_sequence(values):
         raise ValueError(f'{name} must be a nonempty sequence of unique string IDs')
     result = _ids(values, name)
     if not len(result):
@@ -135,9 +134,7 @@ _STATISTICS = ('mean', 'median', 'sd', 'min', 'max', 'q25', 'q75', 'sum', 'pct_e
 def _statistics(values):
     if values is None:
         return None
-    if (isinstance(values, (str, bytes)) or
-            not isinstance(values, (Sequence, np.ndarray, pd.Index)) or
-            isinstance(values, np.ndarray) and values.ndim != 1):
+    if not is_name_sequence(values):
         raise ValueError('statistics must be a sequence of: ' + ', '.join(_STATISTICS))
     names = list(values)
     if (len(set(names)) != len(names) or

@@ -378,3 +378,23 @@ def nonempty_strings(values, name, *, unique=False):
     if unique and len(set(result)) != len(result):
         raise ValueError(f'{name} must be unique')
     return result
+
+
+def is_name_sequence(value):
+    """True for an ordered list-like of names: list, tuple, 1-d ``numpy`` array, ``pandas``
+    Index / Series / Categorical, dict keys/values views, ``s.unique`` (no parentheses) and any
+    other ``Sequence``; False for a bare string, bytes, set, dict and other unordered or scalar
+    values. Only the container is checked; callers validate the items."""
+    from collections.abc import KeysView, Sequence, ValuesView
+    if isinstance(value, (str, bytes)):
+        return False
+    if isinstance(value, (Sequence, KeysView, ValuesView)):
+        return True
+    import sys
+    np = sys.modules.get('numpy')
+    if np is not None and isinstance(value, np.ndarray):
+        return value.ndim == 1
+    pd = sys.modules.get('pandas')
+    if pd is not None and isinstance(value, (pd.Index, pd.Series, pd.Categorical)):
+        return not isinstance(value, pd.MultiIndex)
+    return False

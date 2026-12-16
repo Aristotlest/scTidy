@@ -42,7 +42,8 @@ def _selection(data, groupby, groups):
         _mapping(root.get(name, {}), name)
     if not isinstance(groupby, str) or groupby not in a.obs:
         raise ValueError('groupby must explicitly name an existing obs column')
-    if isinstance(groups, (str, bytes)) or not isinstance(groups, Sequence) or not groups:
+    from sctidy.core._api_utils import is_name_sequence
+    if not is_name_sequence(groups) or len(groups) == 0:
         raise ValueError('groups must be a nonempty sequence')
     wanted = [_label(v) for v in groups]
     if len(set(wanted)) != len(wanted):

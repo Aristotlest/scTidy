@@ -260,6 +260,17 @@ class sctidy_object:
             _native.expose(self._adata, False)
         return self._adata.obs
 
+    @property
+    def colnames(self):
+        """Cell IDs as a ``list`` (Seurat ``colnames(obj)``; read only, a new list each time)."""
+        return self._adata.obs_names.tolist()
+
+    @property
+    def rownames(self):
+        """Feature (gene) IDs as a ``list`` (Seurat ``rownames(obj)``; read only, a new list each
+        time)."""
+        return self._adata.var_names.tolist()
+
     def __getitem__(self, column):
         """``obj['col']``: detached metadata column Series (like Seurat ``obj$col``)."""
         from sctidy.core._tidy_frame import _column

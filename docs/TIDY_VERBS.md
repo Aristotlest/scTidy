@@ -210,14 +210,26 @@ obj.metadata.colnames          # ['sample_id', 'nCount_RNA', ...]
 samples.get("S1").metadata.rownames[:3]   # first cell IDs
 ```
 
-A column's unique values as a list, like R `unique(obj$celltype)`: `s.unique` without
-parentheses can be listed directly; `s.unique()` is pandas' own call, unchanged.
+Names as lists. Every scTidy shortcut that gives a list is a read-only property
+(no parentheses); the one exception is `keys().list()`, kept next to `dict.keys()`:
 
-```python
-obj.metadata.celltype.unique.list     # ['T', 'B', 'NK'] (order of appearance, NaN kept)
-list(obj.metadata.celltype.unique)    # the same
-obj.metadata.celltype.unique()        # pandas: ndarray / Categorical, as before
-```
+| R | scTidy | gives |
+| --- | --- | --- |
+| `colnames(obj)` | `obj.colnames` | cell IDs |
+| `rownames(obj)` | `obj.rownames` | feature (gene) IDs |
+| `colnames(obj@meta.data)` | `obj.metadata.colnames` | metadata column names |
+| `rownames(obj@meta.data)` | `obj.metadata.rownames` | cell IDs (metadata order) |
+| `unique(obj$celltype)` | `obj.metadata.celltype.unique.list` or `list(obj.metadata.celltype.unique)` | unique values, order of appearance, NA kept |
+| `levels(obj$celltype)` | `obj.metadata.celltype.levels` | categories in their order (unused kept); a non-categorical column gives its sorted unique non-missing values |
+| `names(obj.list)` | `samples.names` or `samples.keys().list()` | sample names |
+
+`s.unique()` with parentheses is pandas' own call, unchanged; without parentheses it
+behaves as a read-only list (`len`, indexing, `==`, `in`).
+
+Parameters that take several names (features, genes, groups, QC columns, ...) accept
+any ordered list-like: a list, tuple, 1-d array, pandas Index, Series (its values,
+e.g. `markers["gene"][:10]`) or Categorical, `samples.keys()` and `s.unique`. A bare
+string, a set or a dict is rejected (no defined order), as before.
 
 `.type` names the object (read only, no parentheses) on DataFrames,
 `sctidy_object` and `sctidy_dict`; `.shape` gives the dimensions as a tuple on

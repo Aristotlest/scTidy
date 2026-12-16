@@ -348,10 +348,8 @@ def _r_sum(x):
 
 def _listed(values, name):
     """Validated request sequence as a list (duplicates allowed; R unique() follows)."""
-    from collections.abc import Sequence
-    if (isinstance(values, (str, bytes)) or
-            not isinstance(values, (Sequence, np.ndarray, pd.Index)) or
-            isinstance(values, np.ndarray) and values.ndim != 1):
+    from sctidy.core._api_utils import is_name_sequence
+    if not is_name_sequence(values):
         raise ValueError(f'{name} must be a nonempty sequence of string IDs')
     values = list(values)
     if not values or any(not isinstance(x, str) or not x for x in values):

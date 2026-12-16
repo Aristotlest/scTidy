@@ -12,9 +12,11 @@ the caller's scope as with the function form. Each returns a new DataFrame
 and row names as lists (``obj.metadata.colnames``); ``df.type`` is the class name
 (``'DataFrame'``) and ``df.shape`` is pandas' own ``(rows, columns)`` tuple. A
 column named ``type`` is then read with ``df['type']``.
-``Series.unique`` keeps pandas' call (``s.unique()`` is unchanged) and also works without
-parentheses as the unique values: ``list(s.unique)`` and ``s.unique.list`` give a list
-(order of appearance, missing values kept), so ``obj.metadata.celltype.unique.list`` reads
+``s.levels`` lists a column's categories (R ``levels``; sorted unique values for a
+non-categorical column). ``Series.unique`` keeps pandas' call (``s.unique()`` is unchanged) and also works without
+parentheses as the unique values, a read-only list stand-in (``len``, indexing, ``==``,
+``in``): ``list(s.unique)`` and ``s.unique.list`` give a list (order of appearance, missing
+values kept), so ``obj.metadata.celltype.unique.list`` reads
 like R ``unique(obj$celltype)``. This is the one pandas attribute sctidy wraps.
 
 Registered once pandas is loaded: at ``import sctidy`` when pandas is already
@@ -78,6 +80,18 @@ def _type(self):
     return type(self).__name__
 
 
+def _levels(self):
+    import pandas as pd
+    values = self.cat.categories if isinstance(self.dtype, pd.CategoricalDtype) else pd.Categorical(self).categories
+    return values.tolist()
+
+
+#: ``s.levels``: categories as a list (R ``levels(factor(x))``; read only).
+LEVELS_PROPERTY = property(_levels, doc=(
+    '``s.levels``: a categorical column\'s categories in their order (unused ones included), '
+    'otherwise the sorted unique non-missing values, as a ``list`` (R ``levels(factor(x))``; '
+    'read only).'))
+
 #: ``df.type``: the class name, like ``sctidy_object.type`` / ``sctidy_dict.type`` (read only).
 TYPE_PROPERTY = property(_type, doc="``df.type`` is the class name, ``'DataFrame'`` (read only).")
 
@@ -102,8 +116,37 @@ class _UniqueValues:
         values = self._function(self._series)
         return values.tolist() if hasattr(values, 'tolist') else list(values)
 
+    # A read-only list stand-in: len, indexing, slicing, ==, in, reversed, index, count.
     def __iter__(self):
         return iter(self.list)
+
+    def __len__(self):
+        return len(self.list)
+
+    def __getitem__(self, index):
+        return self.list[index]
+
+    def __contains__(self, value):
+        return value in self.list
+
+    def __reversed__(self):
+        return reversed(self.list)
+
+    def index(self, value, *args):
+        return self.list.index(value, *args)
+
+    def count(self, value):
+        return self.list.count(value)
+
+    def __eq__(self, other):
+        from collections.abc import Sequence
+        if isinstance(other, _UniqueValues):
+            return self.list == other.list
+        if isinstance(other, Sequence) and not isinstance(other, (str, bytes)):
+            return self.list == list(other)
+        return NotImplemented
+
+    __hash__ = None
 
     def __repr__(self):
         return repr(self.list)
@@ -115,6 +158,14 @@ class _UniqueValues:
     @property
     def __wrapped__(self):                       # inspect.signature(s.unique) is pandas' signature
         return self._function.__get__(self._series)
+
+
+def _register_sequence():
+    from collections.abc import Sequence
+    Sequence.register(_UniqueValues)              # accepted wherever a name sequence is
+
+
+_register_sequence()
 
 
 class _UniqueDescriptor:
@@ -172,6 +223,8 @@ def register():
     PASSTHROUGH_CODES.add(next(iter(VERB_METHODS.values())).__code__)   # skipped by _caller_env
     taken = [name for name, method in {**VERB_METHODS, **PROPERTIES}.items()
              if not _attach(pd.DataFrame, name, method)]
+    if not _attach(pd.Series, 'levels', LEVELS_PROPERTY):
+        taken.append('Series.levels')
     if taken:
         warnings.warn(f'pandas.DataFrame already has {", ".join(taken)}; sctidy did not replace them '
                       '(use the sctidy.core.verbs functions instead)', UserWarning, stacklevel=2)

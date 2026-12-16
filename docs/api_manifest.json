@@ -1172,6 +1172,9 @@
         "_selected_csr_columns",
         "_selected_csr_dense"
       ],
+      "core._api_utils": [
+        "is_name_sequence"
+      ],
       "core._boundary": [
         "sctidy_io"
       ],
@@ -2004,6 +2007,7 @@
       ],
       "core._api_utils": [
         "cluster_column",
+        "is_name_sequence",
         "record_cluster_columns"
       ],
       "core._threads": [
@@ -2494,7 +2498,8 @@
       },
       "check_retired_stat_columns": "table, where, retired=None",
       "check_renamed": "names, assay='RNA', where='obs'",
-      "nonempty_strings": "values, name, *, unique=False"
+      "nonempty_strings": "values, name, *, unique=False",
+      "is_name_sequence": "value"
     },
     "private": [
       "_renamed_names"
@@ -2529,7 +2534,8 @@
       "renamed_column_error": "renamed_column_error(name, assay='RNA', where='obs')",
       "check_retired_stat_columns": "check_retired_stat_columns(table, where, retired=None)",
       "check_renamed": "check_renamed(names, assay='RNA', where='obs')",
-      "nonempty_strings": "nonempty_strings(values, name, *, unique=False)"
+      "nonempty_strings": "nonempty_strings(values, name, *, unique=False)",
+      "is_name_sequence": "is_name_sequence(value)"
     }
   },
   "core._boundary": {
@@ -2785,7 +2791,9 @@
       "_forwarder",
       "_name_property",
       "_type",
+      "_levels",
       "_UniqueValues",
+      "_register_sequence",
       "_UniqueDescriptor",
       "_wrap_unique",
       "_attach"
@@ -3601,6 +3609,7 @@
           "run_samples_integration": "self, *, source=None, route=None, batch_column='sample_id', mitochondrial_pattern='^MT-', variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False"
         },
         "props": [
+          "names",
           "type"
         ]
       }
@@ -3812,10 +3821,12 @@
         },
         "props": [
           "adata",
+          "colnames",
           "features",
           "idents",
           "meta",
           "metadata",
+          "rownames",
           "type"
         ]
       }
@@ -5244,6 +5255,9 @@
       "_utils.checks": [
         "_real"
       ],
+      "core._api_utils": [
+        "is_name_sequence"
+      ],
       "core._sources": [
         "LOG1P",
         "resolve_source"
@@ -5489,6 +5503,7 @@
         "_metadata_columns"
       ],
       "core._api_utils": [
+        "is_name_sequence",
         "resolve_reduction"
       ],
       "core._boundary": [
@@ -5752,6 +5767,9 @@
       ],
       "core._adata_utils": [
         "_memory_only"
+      ],
+      "core._api_utils": [
+        "is_name_sequence"
       ],
       "core._species": [
         "DEFAULT_SPECIES",
@@ -6309,6 +6327,7 @@
       ],
       "core._api_utils": [
         "check_renamed",
+        "is_name_sequence",
         "qc_assay",
         "require_single_cell",
         "single_cell_only"
@@ -8334,6 +8353,9 @@
       ],
       "core._adata_utils": [
         "_counts"
+      ],
+      "core._api_utils": [
+        "is_name_sequence"
       ],
       "core._boundary": [
         "sctidy_io"
