@@ -84,6 +84,7 @@ CI_TEST_FILES = [
     'tests/_r/test_gam_k_range.py',
     'tests/_r/test_gam_large_lambda_termination.py',
     'tests/_r/test_gam_tmm_extensions.py',
+    'tests/core/test_figure_save_size.py',
     'tests/core/test_gene_positions.py',
     'tests/core/test_gene_symbol_column_rename.py',
     'tests/stats/test_gene_score_correlation.py',
@@ -325,6 +326,7 @@ CI_TEST_FILES = [
     'tests/io/test_update_h5ad.py',
     'tests/annotation/test_metaneighbor_vendor.py',
     'tests/annotation/test_celltypist_vendor.py',
+    'tests/annotation/test_sc_anchor_transfer_sct.py',
 ]
 
 

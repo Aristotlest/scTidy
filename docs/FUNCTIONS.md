@@ -2583,7 +2583,7 @@ predictions = obj.predict_cell_labels(ref, label_column='celltype', reference_so
 ##### `sctidy_object.find_transfer_anchors`
 
 ```python
-sctidy_object.find_transfer_anchors(reference, *, features=None, reference_source, query_source, normalization_method='LogNormalize', reduction='pcaproject', expression_scale, n_pcs=30, k_anchor=5, k_score=30, k_filter=None, l2_norm=True, nn_method='exact', approx_pca=False, max_dense_bytes=268435456)
+sctidy_object.find_transfer_anchors(reference, *, features=None, reference_source=None, query_source, normalization_method='LogNormalize', reduction='pcaproject', expression_scale, n_pcs=30, k_anchor=5, k_score=30, k_filter=None, l2_norm=True, nn_method='exact', approx_pca=False, sct_key='sct', max_dense_bytes=268435456)
 ```
 
 Find native Seurat 5.4.0 exact-mode anchors with self as query.
@@ -2594,11 +2594,11 @@ Delegates to `sctidy.annotation.anchor_transfer.find_transfer_anchors`.
 | --- | --- | --- |
 | `reference` | — | Reference AnnData or `sctidy_object` (in memory). |
 | `features` | `None` | Ordered unique feature IDs present in both sources; `None` uses reference `var['highly_variable']` (bool, no NA) intersected with both sources. |
-| `reference_source` | — | `'X'`, `'layer:<key>'` or `'raw'` with non-negative LogNormalize values. |
-| `query_source` | — | Same choices as `reference_source`, in the same units. |
-| `normalization_method` | `'LogNormalize'` | Only `'LogNormalize'` is implemented (SCT is not). |
+| `reference_source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` with non-negative LogNormalize values; required for LogNormalize. Must be `None` for SCT (the reference comes from its SCT record). |
+| `query_source` | — | Same choices as `reference_source`, in the same units; for SCT, the query's raw UMI counts (library size = total over all genes of this source). |
+| `normalization_method` | `'LogNormalize'` | `'LogNormalize'` or `'SCT'` (`reduction='pcaproject'` only; see above). |
 | `reduction` | `'pcaproject'` | `'pcaproject'`, `'rpca'` or `'cca'`; `'jpca'` is rejected as in Seurat 6.0.1. |
-| `expression_scale` | — | Must be `'LogNormalize'` (explicit declaration that data are pre-normalized). |
+| `expression_scale` | — | `'LogNormalize'` (explicit declaration that data are pre-normalized), or `'counts'` with `normalization_method='SCT'`. |
 | `n_pcs` | `30` | Number of components; dims `1..n_pcs` are all used. Upper limit depends on cells, features and `reduction`. |
 | `k_anchor` | `5` | Neighbours used to find reciprocal anchors. |
 | `k_score` | `30` | Neighbours used for anchor scoring. |
@@ -2606,6 +2606,7 @@ Delegates to `sctidy.annotation.anchor_transfer.find_transfer_anchors`.
 | `l2_norm` | `True` | Bool; L2-normalise embeddings before the anchor search. |
 | `nn_method` | `'exact'` | Only `'exact'` is implemented (no Annoy). |
 | `approx_pca` | `False` | Only `False` is implemented (full SVD). |
+| `sct_key` | `'sct'` | `key_added` of the reference `run_sctransform` result (used only with SCT). |
 | `max_dense_bytes` | `268435456` | Preflight budget for estimated dense working arrays; exceeding it raises before materialization (not an RSS guarantee). |
 
 **Returns:** `dict` with `'anchors'` (DataFrame `reference_cell`, `query_cell`, `score`, `shared_neighbors`), `'reference_embedding'`, `'query_embedding'`, `'loadings'`, `'weight_embeddings'` (query embeddings available for weighting), `'feature_statistics'`, `'reciprocal'` (only for `rpca`) and `'provenance'`.
@@ -7533,7 +7534,7 @@ Port of R `plot_qc_overview`, drawn as one row of panels. Draw it before QC (opt
 | `point_size` | `0.3` | Scatter point size (>= 0). |
 | `point_alpha` | `0.5` | Scatter point transparency in (0, 1]. |
 
-**Returns:** plotnine composition (`Beside`, one row: the metric panels then the scatters), sized `(4.4 * n_panels (+ 1 with batch_column), 4.6)` inches; change it with `fig & plotnine.theme(figure_size=(w, h))`.
+**Returns:** plotnine composition (`Beside`, one row: the metric panels then the scatters), sized `(4.4 * n_panels (+ 1 with batch_column), 4.6)` inches; change it with `fig & plotnine.theme(figure_size=(w, h))` or `fig.save(path, width=w, height=h)` (no 25-inch limit).
 
 **Example:**
 
@@ -9654,21 +9655,21 @@ Native Python port of Seurat anchor-based label transfer (`FindTransferAnchors` 
 #### `find_transfer_anchors`
 
 ```python
-find_transfer_anchors(reference, query, *, features=None, reference_source, query_source, normalization_method='LogNormalize', reduction='pcaproject', expression_scale, n_pcs=30, k_anchor=5, k_score=30, k_filter=None, l2_norm=True, nn_method='exact', approx_pca=False, max_dense_bytes=268435456)
+find_transfer_anchors(reference, query, *, features=None, reference_source=None, query_source, normalization_method='LogNormalize', reduction='pcaproject', expression_scale, n_pcs=30, k_anchor=5, k_score=30, k_filter=None, l2_norm=True, nn_method='exact', approx_pca=False, sct_key='sct', max_dense_bytes=268435456)
 ```
 
-Finds reciprocal reference-query anchors with full PCA/CCA and exact Euclidean neighbours, scoring them by shared neighbours as in Seurat. Neither input is mutated and no expression is kept in the result.
+Finds reciprocal reference-query anchors with full PCA/CCA and exact Euclidean neighbours, scoring them by shared neighbours as in Seurat. Neither input is mutated and no expression is kept in the result. With `normalization_method='SCT'` (the Azimuth mapping path) the reference `run_sctransform` scale.data is PCA'd and the query's raw counts become Pearson residuals under the reference SCT model before projection.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `reference` | — | Reference AnnData or `sctidy_object` (in memory). |
 | `query` | — | Query AnnData or `sctidy_object` (in memory). |
 | `features` | `None` | Ordered unique feature IDs present in both sources; `None` uses reference `var['highly_variable']` (bool, no NA) intersected with both sources. |
-| `reference_source` | — | `'X'`, `'layer:<key>'` or `'raw'` with non-negative LogNormalize values. |
-| `query_source` | — | Same choices as `reference_source`, in the same units. |
-| `normalization_method` | `'LogNormalize'` | Only `'LogNormalize'` is implemented (SCT is not). |
+| `reference_source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` with non-negative LogNormalize values; required for LogNormalize. Must be `None` for SCT (the reference comes from its SCT record). |
+| `query_source` | — | Same choices as `reference_source`, in the same units; for SCT, the query's raw UMI counts (library size = total over all genes of this source). |
+| `normalization_method` | `'LogNormalize'` | `'LogNormalize'` or `'SCT'` (`reduction='pcaproject'` only; see above). |
 | `reduction` | `'pcaproject'` | `'pcaproject'`, `'rpca'` or `'cca'`; `'jpca'` is rejected as in Seurat 6.0.1. |
-| `expression_scale` | — | Must be `'LogNormalize'` (explicit declaration that data are pre-normalized). |
+| `expression_scale` | — | `'LogNormalize'` (explicit declaration that data are pre-normalized), or `'counts'` with `normalization_method='SCT'`. |
 | `n_pcs` | `30` | Number of components; dims `1..n_pcs` are all used. Upper limit depends on cells, features and `reduction`. |
 | `k_anchor` | `5` | Neighbours used to find reciprocal anchors. |
 | `k_score` | `30` | Neighbours used for anchor scoring. |
@@ -9676,6 +9677,7 @@ Finds reciprocal reference-query anchors with full PCA/CCA and exact Euclidean n
 | `l2_norm` | `True` | Bool; L2-normalise embeddings before the anchor search. |
 | `nn_method` | `'exact'` | Only `'exact'` is implemented (no Annoy). |
 | `approx_pca` | `False` | Only `False` is implemented (full SVD). |
+| `sct_key` | `'sct'` | `key_added` of the reference `run_sctransform` result (used only with SCT). |
 | `max_dense_bytes` | `268435456` | Preflight budget for estimated dense working arrays; exceeding it raises before materialization (not an RSS guarantee). |
 
 **Returns:** `dict` with `'anchors'` (DataFrame `reference_cell`, `query_cell`, `score`, `shared_neighbors`), `'reference_embedding'`, `'query_embedding'`, `'loadings'`, `'weight_embeddings'` (query embeddings available for weighting), `'feature_statistics'`, `'reciprocal'` (only for `rpca`) and `'provenance'`.
@@ -9685,25 +9687,28 @@ Finds reciprocal reference-query anchors with full PCA/CCA and exact Euclidean n
 ```python
 from sctidy.annotation.anchor_transfer import find_transfer_anchors
 anchor_set = find_transfer_anchors(ref, adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize', n_pcs=30)
+sct_anchors = find_transfer_anchors(ref_sct, adata, normalization_method='SCT', query_source='layer:counts', expression_scale='counts', n_pcs=30)
 ```
 
 #### `run_seurat_label_transfer`
 
 ```python
-run_seurat_label_transfer(reference, reference_label_column, query, *, features=None, reference_source, query_source, expression_scale, return_type='query', metadata_prefix='Transfer_', overwrite=True, min_prediction_score=None, min_score_margin=None, rejection_label='Unassigned', inplace=False, n_pcs=30, k_anchor=5, k_score=30, k_filter=200, k_weight=50, sd_weight=1.0, max_dense_bytes=268435456, reduction='pcaproject', weight_reduction=None)
+run_seurat_label_transfer(reference, reference_label_column, query, *, features=None, reference_source=None, query_source, expression_scale, normalization_method='LogNormalize', sct_key='sct', return_type='query', metadata_prefix='Transfer_', overwrite=True, min_prediction_score=None, min_score_margin=None, rejection_label='Unassigned', inplace=False, n_pcs=30, k_anchor=5, k_score=30, k_filter=200, k_weight=50, sd_weight=1.0, max_dense_bytes=268435456, reduction='pcaproject', weight_reduction=None)
 ```
 
 Runs `find_transfer_anchors` then `transfer_anchor_labels` and writes prefixed prediction columns (`predicted_id`, `prediction_score_<class>`, `prediction_score_max`, and with thresholds `prediction_score_margin`, `prediction_rejected`, `predicted_label`) to a query copy. Thresholds are inclusive; raw predictions and scores are kept for rejected cells.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `reference` | — | Reference AnnData or `sctidy_object` with LogNormalize expression. |
+| `reference` | — | Reference AnnData or `sctidy_object` with LogNormalize expression, or with a `run_sctransform` result for SCT. |
 | `reference_label_column` | — | Reference `obs` column with categorical labels (non-blank strings or integers). |
-| `query` | — | Query AnnData or `sctidy_object` with LogNormalize expression. |
+| `query` | — | Query AnnData or `sctidy_object` with LogNormalize expression (raw counts for SCT). |
 | `features` | `None` | As in `find_transfer_anchors`. |
-| `reference_source` | — | As in `find_transfer_anchors`. |
+| `reference_source` | `None` | As in `find_transfer_anchors` (required for LogNormalize, `None` for SCT). |
 | `query_source` | — | As in `find_transfer_anchors`. |
-| `expression_scale` | — | Must be `'LogNormalize'`. |
+| `expression_scale` | — | `'LogNormalize'`, or `'counts'` with SCT. |
+| `normalization_method` | `'LogNormalize'` | `'LogNormalize'` or `'SCT'` (`reduction='pcaproject'` only). |
+| `sct_key` | `'sct'` | `key_added` of the reference `run_sctransform` result (SCT only). |
 | `return_type` | `'query'` | `'query'` (annotated query), `'predictions'` (table only) or `'both'`. |
 | `metadata_prefix` | `'Transfer_'` | Non-blank prefix for written `obs` columns. |
 | `overwrite` | `True` | Python bool; required to replace existing prefixed output columns. |
@@ -9714,7 +9719,7 @@ Runs `find_transfer_anchors` then `transfer_anchor_labels` and writes prefixed p
 | `n_pcs` | `30` | Passed to `find_transfer_anchors`. |
 | `k_anchor` | `5` | Passed to `find_transfer_anchors`. |
 | `k_score` | `30` | Passed to `find_transfer_anchors`. |
-| `k_filter` | `200` | Passed to `find_transfer_anchors` (anchor filtering enabled by default here). |
+| `k_filter` | `200` | Passed to `find_transfer_anchors` (anchor filtering enabled by default here); not used with SCT, where Seurat forces `k.filter=NA`. |
 | `k_weight` | `50` | Passed to `transfer_anchor_labels`. |
 | `sd_weight` | `1.0` | Passed to `transfer_anchor_labels`. |
 | `max_dense_bytes` | `268435456` | Passed to both steps as the dense working-array budget. |
@@ -9728,6 +9733,7 @@ Runs `find_transfer_anchors` then `transfer_anchor_labels` and writes prefixed p
 ```python
 from sctidy.annotation.anchor_transfer import run_seurat_label_transfer
 adata = run_seurat_label_transfer(ref, 'celltype', adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize', min_prediction_score=0.5)
+adata = run_seurat_label_transfer(ref_sct, 'celltype', adata, normalization_method='SCT', query_source='layer:counts', expression_scale='counts')
 ```
 
 #### `transfer_anchor_labels`

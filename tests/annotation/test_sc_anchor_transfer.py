@@ -204,7 +204,7 @@ def test_sources_permutations_nonmutation(source,storage):
         assert not z.uns and not z.obsm
 
 
-@pytest.mark.parametrize('kw',[dict(normalization_method='SCT'),dict(reduction='lsiproject'),dict(nn_method='annoy'),dict(approx_pca=True)])
+@pytest.mark.parametrize('kw',[dict(reduction='lsiproject'),dict(nn_method='annoy'),dict(approx_pca=True)])
 def test_reject_unsupported(kw):
     a,b,_ = fixture()
     with pytest.raises(NotImplementedError): find(a,b,**kw)

@@ -2602,11 +2602,11 @@ class sctidy_object:
             min_score_margin=min_score_margin)
 
     @single_threaded
-    def find_transfer_anchors(self, reference, *, features=None, reference_source, query_source,
+    def find_transfer_anchors(self, reference, *, features=None, reference_source=None, query_source,
                             normalization_method='LogNormalize', reduction='pcaproject',
                             expression_scale, n_pcs=30, k_anchor=5, k_score=30, k_filter=None,
                             l2_norm=True, nn_method='exact', approx_pca=False,
-                            max_dense_bytes=268435456):
+                            sct_key='sct', max_dense_bytes=268435456):
         """Find native Seurat 5.4.0 exact-mode anchors with self as query.
 
         Parameters
@@ -2616,16 +2616,19 @@ class sctidy_object:
         features : default None
             Ordered unique feature IDs present in both sources; ``None`` uses reference
             ``var['highly_variable']`` (bool, no NA) intersected with both sources.
-        reference_source : required
-            ``'X'``, ``'layer:<key>'`` or ``'raw'`` with non-negative LogNormalize values.
+        reference_source : default None
+            ``'X'``, ``'layer:<key>'`` or ``'raw'`` with non-negative LogNormalize values; required
+            for LogNormalize. Must be ``None`` for SCT (the reference comes from its SCT record).
         query_source : required
-            Same choices as ``reference_source``, in the same units.
+            Same choices as ``reference_source``, in the same units; for SCT, the query's raw UMI
+            counts (library size = total over all genes of this source).
         normalization_method : default 'LogNormalize'
-            Only ``'LogNormalize'`` is implemented (SCT is not).
+            ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only; see above).
         reduction : default 'pcaproject'
             ``'pcaproject'``, ``'rpca'`` or ``'cca'``; ``'jpca'`` is rejected as in Seurat 6.0.1.
         expression_scale : required
-            Must be ``'LogNormalize'`` (explicit declaration that data are pre-normalized).
+            ``'LogNormalize'`` (explicit declaration that data are pre-normalized), or ``'counts'``
+            with ``normalization_method='SCT'``.
         n_pcs : default 30
             Number of components; dims ``1..n_pcs`` are all used. Upper limit depends on cells,
             features and ``reduction``.
@@ -2642,6 +2645,8 @@ class sctidy_object:
             Only ``'exact'`` is implemented (no Annoy).
         approx_pca : default False
             Only ``False`` is implemented (full SVD).
+        sct_key : default 'sct'
+            ``key_added`` of the reference ``run_sctransform`` result (used only with SCT).
         max_dense_bytes : default 268435456
             Preflight budget for estimated dense working arrays; exceeding it raises before
             materialization (not an RSS guarantee).
@@ -2663,7 +2668,7 @@ class sctidy_object:
             normalization_method=normalization_method, reduction=reduction,
             expression_scale=expression_scale, n_pcs=n_pcs, k_anchor=k_anchor, k_score=k_score,
             k_filter=k_filter, l2_norm=l2_norm, nn_method=nn_method, approx_pca=approx_pca,
-            max_dense_bytes=max_dense_bytes)
+            sct_key=sct_key, max_dense_bytes=max_dense_bytes)
 
     @single_threaded
     def apply_cell_label_prediction(self, predictions, *, prefix='label_prediction_',

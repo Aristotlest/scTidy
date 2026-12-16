@@ -1,11 +1,18 @@
-"""Native Seurat 6.0.1 LogNormalize pcaproject/rpca/cca anchor transfer (exact mode).
+"""Native Seurat 6.0.1 anchor transfer (exact mode): LogNormalize pcaproject/rpca/cca and
+SCT pcaproject (the Azimuth mapping path).
 
 Ported from Seurat 5.4.0; re-validated against Seurat 6.0.1 (R 4.6.2), whose code on this
 exact-mode path is unchanged (see docs/ANCHOR_TRANSFER.md, "Seurat 6.0.1 alignment").
+The SCT branch ports FindTransferAnchors(normalization.method = "SCT") with the query
+normalized by the reference SCT model (FetchResiduals_reference) and projected onto the
+reference PCA, as Azimuth 0.5.1 RunAzimuth calls it (docs/ANCHOR_TRANSFER.md, "SCT").
 
 Source-derived semantics; see licenses/seurat/NOTICE.md. No R runtime bridge.
 Inputs are explicitly pre-LogNormalized expression, NOT counts or embeddings.
 """
+import math
+from collections.abc import Mapping
+
 import numpy as np
 import pandas as pd
 import warnings
@@ -26,6 +33,11 @@ __all__ = ['find_transfer_anchors', 'transfer_anchor_labels', 'run_seurat_label_
 _REDUCTIONS = ('pcaproject', 'rpca', 'cca')
 _METHODS = {r: f'seurat_6.0.1_log_normalize_{r}_exact_v1' for r in _REDUCTIONS}
 _METHOD = _METHODS['pcaproject']
+_SCT_METHOD = 'seurat_6.0.1_sct_pcaproject_exact_v1'
+_ALL_METHODS = frozenset(_METHODS.values()) | {_SCT_METHOD}
+# FetchResiduals_reference: min.variance 'umi_median' is evaluated with nz_median = 1.
+_SCT_QUERY_MIN_VARIANCE = (1 / 5) ** 2
+_SCT_PARAMS = ('theta', 'intercept', 'log_umi', 'residual_mean')
 
 
 def _scale_stats(z, which):
@@ -64,14 +76,63 @@ def _unit(x):
     return x / norm[:, None]
 
 
+def _sct_reference(a, key):
+    """Validated run_sctransform record, its scale.data and model columns of the reference."""
+    if not isinstance(key, str) or not key:
+        raise ValueError('sct_key must be a non-empty string')
+    root = a.uns.get('sctidy', {})
+    records = root.get('sctransform', {}) if isinstance(root, Mapping) else {}
+    record = records.get(key) if isinstance(records, Mapping) else None
+    if not isinstance(record, Mapping) or record.get('function') != 'run_sctransform':
+        raise ValueError(f"reference has no run_sctransform record {key!r} in uns['sctidy']['sctransform']; "
+                         'run run_sctransform on the reference first')
+    params = record['parameters']
+    if (str(params.get('vst_flavor')) != 'v2' or not bool(params.get('do_center'))
+            or bool(params.get('do_scale')) or str(params.get('min_variance')) != 'umi_median'):
+        raise ValueError('reference SCT record must be vst.flavor v2 with do_center=True, do_scale=False '
+                         "and min_variance='umi_median'")
+    clip = [float(v) for v in np.asarray(params['clip_range'], dtype=float).ravel()]
+    if len(clip) != 2 or not np.isfinite(clip).all():
+        raise ValueError('reference SCT record has an invalid clip_range')
+    scale_name = f'{key}_scale_data'
+    scale_features = [str(g) for g in np.asarray(record['scale_data_features']).ravel()]
+    if scale_name not in a.obsm:
+        raise ValueError(f"reference obsm[{scale_name!r}] (SCT scale.data) is missing")
+    scale = np.asarray(a.obsm[scale_name])
+    if scale.shape != (a.n_obs, len(scale_features)):
+        raise ValueError(f'reference obsm[{scale_name!r}] does not match its SCT record')
+    columns = [f'{key}_{name}' for name in _SCT_PARAMS]
+    missing = [c for c in columns if c not in a.var]
+    if missing:
+        raise ValueError(f'reference var lacks SCT model columns: {", ".join(missing)}')
+    variable = [str(g) for g in np.asarray(record['variable_features']).ravel()]
+    return dict(scale=scale, scale_features=scale_features, variable_features=variable,
+                clip=(min(clip), max(clip)), columns=columns)
+
+
+def _sct_query_residuals(counts, log_umi, theta, intercept, slope, residual_mean, clip):
+    """FetchResiduals_reference for a dense cells x genes count block (sctransform 0.4.3)."""
+    # get_residuals: mu = exp(model_pars[, -1] %*% t(cbind(1, log_umi)))
+    mu = np.exp(intercept[None, :] + slope[None, :] * log_umi[:, None])
+    with np.errstate(divide='ignore', invalid='ignore'):
+        variance = mu + mu ** 2 / theta[None, :]          # theta = Inf -> Poisson variance
+    variance[variance < _SCT_QUERY_MIN_VARIANCE] = _SCT_QUERY_MIN_VARIANCE
+    residual = (counts - mu) / np.sqrt(variance)
+    # res_clip_range default +/- sqrt(ncol(umi)): the QUERY cell count.
+    bound = math.sqrt(counts.shape[0])
+    residual = np.clip(residual, -bound, bound)
+    residual -= residual_mean[None, :]                     # reference residual_mean
+    return np.clip(residual, clip[0], clip[1])             # reference sct.clip.range (MinMax)
+
+
 @sctidy_io
 @single_threaded
-def find_transfer_anchors(reference, query, *, features=None, reference_source,
+def find_transfer_anchors(reference, query, *, features=None, reference_source=None,
                           query_source, normalization_method='LogNormalize',
                           reduction='pcaproject', expression_scale,
                           n_pcs=30, k_anchor=5, k_score=30, k_filter=None,
                           l2_norm=True, nn_method='exact', approx_pca=False,
-                          max_dense_bytes=268435456):
+                          sct_key='sct', max_dense_bytes=268435456):
     """Return one named dict of anchors, embeddings and necessary provenance.
 
     Supported declared exact mode: full PCA (Seurat approx.pca=FALSE), exact
@@ -92,6 +153,14 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
     ``weight_embeddings`` holds the query embeddings TransferData may weight on:
     pcaproject -> pcaproject; rpca -> pcaproject, rpca_ref (Seurat rpca.ref); cca -> cca.
 
+    normalization_method='SCT' (reduction='pcaproject' only) is the Azimuth mapping path:
+    the reference must carry a ``run_sctransform`` result (``sct_key``); its scale.data
+    is PCA'd and the query's raw counts are turned into Pearson residuals with the
+    reference SCT model (Seurat FetchResiduals_reference: query min variance 0.04,
+    clip at +/-sqrt(query cells), minus the reference residual mean, clip at the
+    reference clip range), then projected onto the reference PCs without rescaling.
+    Seurat forces k.filter=NA here, so k_filter must stay None.
+
     Parameters
     ----------
     reference : required
@@ -101,16 +170,19 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
     features : default None
         Ordered unique feature IDs present in both sources; ``None`` uses reference
         ``var['highly_variable']`` (bool, no NA) intersected with both sources.
-    reference_source : required
-        ``'X'``, ``'layer:<key>'`` or ``'raw'`` with non-negative LogNormalize values.
+    reference_source : default None
+        ``'X'``, ``'layer:<key>'`` or ``'raw'`` with non-negative LogNormalize values; required for
+        LogNormalize. Must be ``None`` for SCT (the reference comes from its SCT record).
     query_source : required
-        Same choices as ``reference_source``, in the same units.
+        Same choices as ``reference_source``, in the same units; for SCT, the query's raw UMI
+        counts (library size = total over all genes of this source).
     normalization_method : default 'LogNormalize'
-        Only ``'LogNormalize'`` is implemented (SCT is not).
+        ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only; see above).
     reduction : default 'pcaproject'
         ``'pcaproject'``, ``'rpca'`` or ``'cca'``; ``'jpca'`` is rejected as in Seurat 6.0.1.
     expression_scale : required
-        Must be ``'LogNormalize'`` (explicit declaration that data are pre-normalized).
+        ``'LogNormalize'`` (explicit declaration that data are pre-normalized), or ``'counts'``
+        with ``normalization_method='SCT'``.
     n_pcs : default 30
         Number of components; dims ``1..n_pcs`` are all used. Upper limit depends on cells,
         features and ``reduction``.
@@ -127,6 +199,8 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
         Only ``'exact'`` is implemented (no Annoy).
     approx_pca : default False
         Only ``False`` is implemented (full SVD).
+    sct_key : default 'sct'
+        ``key_added`` of the reference ``run_sctransform`` result (used only with SCT).
     max_dense_bytes : default 268435456
         Preflight budget for estimated dense working arrays; exceeding it raises before
         materialization (not an RSS guarantee).
@@ -142,23 +216,48 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
     --------
     >>> from sctidy.annotation.anchor_transfer import find_transfer_anchors
     >>> anchor_set = find_transfer_anchors(ref, adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize', n_pcs=30)
+    >>> sct_anchors = find_transfer_anchors(ref_sct, adata, normalization_method='SCT', query_source='layer:counts', expression_scale='counts', n_pcs=30)
     """
     if reduction == 'jpca':
         raise ValueError('Seurat 6.0.1 FindTransferAnchors rejects reduction=jpca: '
                          'Please select either pcaproject, rpca, cca, or lsiproject for the reduction parameter.')
-    if normalization_method != 'LogNormalize' or reduction not in _REDUCTIONS:
-        raise NotImplementedError('Only LogNormalize with pcaproject/rpca/cca is implemented; SCT, lsiproject and integrated embeddings are unsupported')
+    if normalization_method not in ('LogNormalize', 'SCT') or reduction not in _REDUCTIONS:
+        raise NotImplementedError('Only LogNormalize with pcaproject/rpca/cca and SCT with pcaproject are implemented; lsiproject and integrated embeddings are unsupported')
+    sct = normalization_method == 'SCT'
+    if sct and reduction != 'pcaproject':
+        raise NotImplementedError('SCT is implemented for reduction=pcaproject only (the Azimuth path); '
+                                  'Seurat rpca/cca SCTransform the query and are not reproduced')
     if k_filter is not None:
+        if sct:
+            raise ValueError('Seurat 6.0.1 forces k.filter=NA when SCT residuals are recomputed; leave k_filter=None')
         k_filter = _integer(k_filter, 'k_filter')
     if nn_method != 'exact' or approx_pca is not False:
         raise NotImplementedError('Only nn_method=exact and approx_pca=False; Annoy and randomized irlba are not implemented')
     if not isinstance(l2_norm, bool):
         raise TypeError('l2_norm must be bool')
-    if expression_scale != 'LogNormalize':
-        raise ValueError('expression_scale must explicitly be LogNormalize (pre-normalized data)')
+    if sct:
+        if expression_scale != 'counts':
+            raise ValueError("with SCT, expression_scale must explicitly be 'counts' (query_source holds raw UMI counts)")
+        if reference_source is not None:
+            raise ValueError('with SCT the reference comes from its run_sctransform record (sct_key); '
+                             'reference_source must be None')
+    else:
+        if expression_scale != 'LogNormalize':
+            raise ValueError('expression_scale must explicitly be LogNormalize (pre-normalized data)')
+        if reference_source is None:
+            raise ValueError('reference_source is required for LogNormalize')
     a, b = _native(reference), _native(query)
-    ra, qa = _source(a, reference_source), _source(b, query_source)
-    if features is None:
+    if sct:
+        model = _sct_reference(a, sct_key)
+        ra = pd.Index(model['scale_features'])
+        qa = _source(b, query_source)
+    else:
+        ra, qa = _source(a, reference_source), _source(b, query_source)
+    if features is None and sct:
+        # intersect(VariableFeatures(reference SCT), query features), then the scale.data rows.
+        features = pd.Index(model['variable_features'])
+        features = features[features.isin(qa) & features.isin(ra)]
+    elif features is None:
         if 'highly_variable' not in a.var:
             raise ValueError("features=None requires reference var['highly_variable']; supply features or mark HVGs explicitly")
         hvg = a.var['highly_variable']
@@ -170,6 +269,10 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
         raise ValueError('features must be an explicit unique ordered sequence')
     genes = _ids(features, 'features').tolist()
     if not genes or not pd.Index(genes).isin(ra).all() or not pd.Index(genes).isin(qa).all():
+        if sct:
+            raise ValueError('with SCT all features must be in the reference SCT scale.data and the query source '
+                             '(residuals for other genes are not recomputed; rerun run_sctransform with '
+                             'return_only_var_genes=False to keep every model gene)')
         raise ValueError('all features must be present in both selected sources')
     nr, nq, p = a.n_obs, b.n_obs, len(genes)
     limit = {'pcaproject': min(nr - 1, p), 'rpca': min(nr - 1, nq - 1, p),
@@ -194,14 +297,39 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
     if reduction == 'cca' and p < 50:
         warnings.warn('Fewer than 50 features used as input for CCA.', UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
     rids, qids = sorted(a.obs_names), sorted(b.obs_names)
-    x = _dense(a, reference_source, genes, rids)
-    y = _dense(b, query_source, genes, qids)
-    if (x < 0).any() or (y < 0).any():
-        raise ValueError('LogNormalize expression must be nonnegative')
-    mean, sd = _scale_stats(x, 'reference')
-    scaled = _scale(x, mean, sd)
-    statistics = {'mean': mean, 'sd': sd}
     extra = {}
+    if sct:
+        from sctidy.core._adata_utils import _counts
+        rows = a.obs_names.get_indexer(rids)
+        scaled = np.array(model['scale'][rows][:, ra.get_indexer(genes)], dtype=np.float64)
+        if not np.isfinite(scaled).all():
+            raise ValueError('reference SCT scale.data contains nonfinite values')
+        if np.any(scaled.std(axis=0, ddof=1) == 0):
+            raise ValueError('zero-variance features in reference SCT scale.data; explicitly remove these features')
+        params = a.var.loc[genes, model['columns']].to_numpy(dtype=float)
+        theta, intercept, slope, residual_mean = params.T
+        if not (np.isfinite(intercept).all() and np.isfinite(slope).all()
+                and np.isfinite(residual_mean).all() and np.all(theta > 0)):
+            raise ValueError('reference SCT model parameters are missing or invalid for the selected features')
+        counts, cvar = _counts(b, query_source)
+        depth = np.asarray(counts.sum(axis=1), dtype=np.float64).ravel()
+        if (depth <= 0).any():
+            raise ValueError('zero-total query cells give log10(0) = -Inf in Seurat; filter them explicitly')
+        qrows = b.obs_names.get_indexer(qids)
+        block = counts[qrows][:, cvar.index.get_indexer(genes)].toarray().astype(np.float64)
+        query_residuals = _sct_query_residuals(block, np.log10(depth[qrows]), theta, intercept,
+                                               slope, residual_mean, model['clip'])
+        del counts, block
+        statistics = {'theta': theta, 'intercept': intercept, 'log_umi': slope,
+                      'residual_mean': residual_mean}
+    else:
+        x = _dense(a, reference_source, genes, rids)
+        y = _dense(b, query_source, genes, qids)
+        if (x < 0).any() or (y < 0).any():
+            raise ValueError('LogNormalize expression must be nonnegative')
+        mean, sd = _scale_stats(x, 'reference')
+        scaled = _scale(x, mean, sd)
+        statistics = {'mean': mean, 'sd': sd}
     if reduction == 'cca':
         qmean, qsd = _scale_stats(y, 'query')
         scaled_q = _scale(y, qmean, qsd)
@@ -231,7 +359,8 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
     else:
         ref, loadings, center = _pca(scaled, d, 'reference')
         statistics['pca_center'] = center
-        qry = _scale(y, mean, sd) @ loadings
+        # SCT (ProjectCellEmbeddings, SCT branch): residuals are projected as they are.
+        qry = (query_residuals if sct else _scale(y, mean, sd)) @ loadings
         filter_loadings = loadings
         weight_embeddings = {'pcaproject': qry}
         prefix = 'PC_'
@@ -325,10 +454,16 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
                                    for name, v in weight_embeddings.items()},
                 feature_statistics=pd.DataFrame(statistics, index=genes),
                 **extra,
-                provenance=dict(method=_METHODS[reduction], seurat_version='6.0.1',
+                provenance=dict(method=_SCT_METHOD if sct else _METHODS[reduction], seurat_version='6.0.1',
                     reduction=reduction, normalization_method=normalization_method,
                     expression_scale=expression_scale, reference_source=reference_source,
-                    query_source=query_source, features=genes, n_pcs=d, k_anchor=ka,
+                    query_source=query_source, **(dict(sct_key=sct_key,
+                        sct_clip_range=list(model['clip']),
+                        query_min_variance=_SCT_QUERY_MIN_VARIANCE,
+                        query_residual_clip=[-math.sqrt(nq), math.sqrt(nq)],
+                        query_library_size='total counts over all query_source genes')
+                        if sct else {}),
+                    features=genes, n_pcs=d, k_anchor=ka,
                     k_score=ks, k_filter=k_filter, l2_norm=l2_norm, nn_method='exact',
                     approx_pca=False, svd='exact', resource_charge_bytes=charge,
                     query_order=list(b.obs_names), tie_break='canonical_cell_id',
@@ -338,8 +473,9 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source,
 @sctidy_io
 @single_threaded
 def run_seurat_label_transfer(reference, reference_label_column, query, *,
-                              features=None, reference_source, query_source,
-                              expression_scale, return_type='query',
+                              features=None, reference_source=None, query_source,
+                              expression_scale, normalization_method='LogNormalize',
+                              sct_key='sct', return_type='query',
                               metadata_prefix='Transfer_', overwrite=True,
                               min_prediction_score=None, min_score_margin=None,
                               rejection_label='Unassigned', inplace=False,
@@ -351,26 +487,33 @@ def run_seurat_label_transfer(reference, reference_label_column, query, *,
     reduction is 'pcaproject', 'rpca' or 'cca' (exact mode, see
     find_transfer_anchors); 'jpca' is rejected as Seurat 6.0.1 does. weight_reduction
     None means TransferData's default 'pcaproject', which a cca anchor set lacks:
-    as in R, cca requires weight_reduction='cca'. Thresholds
+    as in R, cca requires weight_reduction='cca'. normalization_method='SCT' is the
+    Azimuth mapping path (reference ``run_sctransform`` model, query raw counts; see
+    find_transfer_anchors); Seurat then forces k.filter=NA, so k_filter is not used. Thresholds
     are inclusive; raw predictions/scores survive rejection. Return a query copy,
     predictions DataFrame, or named dict for return_type='query'/'predictions'/'both'.
 
     Parameters
     ----------
     reference : required
-        Reference AnnData or ``sctidy_object`` with LogNormalize expression.
+        Reference AnnData or ``sctidy_object`` with LogNormalize expression, or with a
+        ``run_sctransform`` result for SCT.
     reference_label_column : required
         Reference ``obs`` column with categorical labels (non-blank strings or integers).
     query : required
-        Query AnnData or ``sctidy_object`` with LogNormalize expression.
+        Query AnnData or ``sctidy_object`` with LogNormalize expression (raw counts for SCT).
     features : default None
         As in ``find_transfer_anchors``.
-    reference_source : required
-        As in ``find_transfer_anchors``.
+    reference_source : default None
+        As in ``find_transfer_anchors`` (required for LogNormalize, ``None`` for SCT).
     query_source : required
         As in ``find_transfer_anchors``.
     expression_scale : required
-        Must be ``'LogNormalize'``.
+        ``'LogNormalize'``, or ``'counts'`` with SCT.
+    normalization_method : default 'LogNormalize'
+        ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only).
+    sct_key : default 'sct'
+        ``key_added`` of the reference ``run_sctransform`` result (SCT only).
     return_type : default 'query'
         ``'query'`` (annotated query), ``'predictions'`` (table only) or ``'both'``.
     metadata_prefix : default 'Transfer_'
@@ -394,7 +537,8 @@ def run_seurat_label_transfer(reference, reference_label_column, query, *,
     k_score : default 30
         Passed to ``find_transfer_anchors``.
     k_filter : default 200
-        Passed to ``find_transfer_anchors`` (anchor filtering enabled by default here).
+        Passed to ``find_transfer_anchors`` (anchor filtering enabled by default here); not used
+        with SCT, where Seurat forces ``k.filter=NA``.
     k_weight : default 50
         Passed to ``transfer_anchor_labels``.
     sd_weight : default 1.0
@@ -416,6 +560,7 @@ def run_seurat_label_transfer(reference, reference_label_column, query, *,
     --------
     >>> from sctidy.annotation.anchor_transfer import run_seurat_label_transfer
     >>> adata = run_seurat_label_transfer(ref, 'celltype', adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize', min_prediction_score=0.5)
+    >>> adata = run_seurat_label_transfer(ref_sct, 'celltype', adata, normalization_method='SCT', query_source='layer:counts', expression_scale='counts')
     """
     from sctidy.annotation.label_prediction import _mapping_threshold
     from sctidy.core._adata_utils import _candidate
@@ -453,8 +598,10 @@ def run_seurat_label_transfer(reference, reference_label_column, query, *,
             raise ValueError('transfer output already exists; use overwrite=True')
     anchors = find_transfer_anchors(reference, query, features=features,
         reference_source=reference_source, query_source=query_source,
-        expression_scale=expression_scale, n_pcs=n_pcs, k_anchor=k_anchor, reduction=reduction,
-        k_score=k_score, k_filter=k_filter, max_dense_bytes=max_dense_bytes)
+        expression_scale=expression_scale, normalization_method=normalization_method,
+        sct_key=sct_key, n_pcs=n_pcs, k_anchor=k_anchor, reduction=reduction, k_score=k_score,
+        k_filter=None if normalization_method == 'SCT' else k_filter,
+        max_dense_bytes=max_dense_bytes)
     result = transfer_anchor_labels(anchors, labels, k_weight=k_weight, sd_weight=sd_weight,
                                     weight_reduction='pcaproject' if weight_reduction is None else weight_reduction,
                                     max_dense_bytes=max_dense_bytes)
@@ -577,7 +724,7 @@ def transfer_anchor_labels(anchor_set, reference_labels, *, k_weight=50, sd_weig
         raise ValueError('weight_reduction must be pcaproject, cca or rpca_ref')
     if not isinstance(l2_norm, bool):
         raise TypeError('l2_norm must be bool')
-    if not isinstance(anchor_set, dict) or anchor_set.get('provenance',{}).get('method') not in _METHODS.values():
+    if not isinstance(anchor_set, dict) or anchor_set.get('provenance',{}).get('method') not in _ALL_METHODS:
         raise ValueError('expected native find_transfer_anchors result')
     r, anchors = anchor_set['reference_embedding'], anchor_set['anchors']
     available = anchor_set.get('weight_embeddings') or {'pcaproject': anchor_set['query_embedding']}

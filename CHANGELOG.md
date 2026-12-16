@@ -4,6 +4,14 @@
 
 ### Added
 
+- SCT anchor transfer, the Azimuth mapping path: `find_transfer_anchors(...,
+  normalization_method='SCT')` and `run_seurat_label_transfer(..., normalization_method='SCT')`
+  (pcaproject; new `sct_key`). The reference `run_sctransform` scale.data is PCA'd, the query's
+  raw counts become Pearson residuals under the reference SCT model (Seurat
+  `FetchResiduals_reference`) and are projected onto the reference PCs; anchors and prediction
+  scores then follow the LogNormalize path. Equal to Seurat 6.0.1 `FindTransferAnchors(
+  normalization.method = "SCT")` + `TransferData` in exact mode. `reference_source` now defaults
+  to `None` (still required for LogNormalize). See docs/ANCHOR_TRANSFER.md ("SCT").
 - `sctidy_object.update_h5ad(filename, *, check_matrices=True)`: rewrites only `obs`, `var`
   and `uns` of an existing `.h5ad` file after checking that its cells, genes, `X`, layers,
   embeddings, graphs and `raw` equal the object, so saving new annotations does not recompress

@@ -42,6 +42,46 @@ This is **not** a full replacement of Seurat.
   or expression retention in the anchor result. Lower-level functions do not
   write metadata; the wrapper below explicitly applies prediction metadata.
 
+## SCT (`normalization_method='SCT'`): the Azimuth mapping path
+
+Azimuth 0.5.1 `RunAzimuth` maps a query with Seurat `FindTransferAnchors(normalization.method
+= "SCT", reference.reduction = "refDR", k.filter = NA, n.trees = 20)` and `TransferData(k.weight
+= 50)`. The scTidy port reproduces that Seurat 6.0.1 branch for `reduction='pcaproject'`:
+
+- Reference: a `run_sctransform` result (`sct_key`, default `'sct'`: record in
+  `uns['sctidy']['sctransform']`, model columns `var['<key>_theta' | '_intercept' | '_log_umi' |
+  '_residual_mean']`, scale.data in `obsm['<key>_scale_data']`). `reference_source` must be
+  `None`. `features=None` takes the record's variable features (residual-variance order)
+  present in the query and in scale.data, as Seurat's `intersect(VariableFeatures, query
+  features)` followed by `intersect(features, rownames(scale.data))`. Requested features
+  outside scale.data raise (Seurat would recompute their residuals with `GetResidual`; run
+  `run_sctransform(..., return_only_var_genes=False)` to keep every model gene). The reference
+  PCA is a full PCA (`prcomp`) of those scale.data columns; no ScaleData step.
+- Query: raw UMI counts (`query_source`, `expression_scale='counts'`, nonnegative integers).
+  `FetchResiduals_reference`: `log_umi = log10(total counts over all genes of the source)`,
+  `mu = exp(intercept + slope * log_umi)`, variance `mu + mu^2 / theta` floored at 0.04
+  (Seurat evaluates `min_variance = 'umi_median'` with a fixed median of 1, not the
+  reference's value), Pearson residuals clipped at `+/- sqrt(query cells)`, minus the
+  reference residual mean, then clipped at the reference clip range (`sct.clip.range`).
+  The residuals are multiplied by the reference loadings without rescaling (the SCT
+  branch of `ProjectCellEmbeddings`). Zero-total query cells raise (log10(0)).
+- Anchors, scores and `transfer_anchor_labels` are the pcaproject path above. Seurat sets
+  `k.filter = NA` whenever it recomputes SCT residuals, so `k_filter` must be `None`;
+  `run_seurat_label_transfer` ignores its `k_filter=200` default under SCT.
+- Exact mode as elsewhere: full PCA instead of irlba, exact neighbours instead of Annoy
+  (Azimuth's reference `refdr.annoy.neighbors` index is cosine Annoy, `k.param = 31`; on unit
+  vectors the exact Euclidean order is the cosine order). Provenance method
+  `seurat_6.0.1_sct_pcaproject_exact_v1` records `sct_key`, the clip ranges and the query
+  min variance.
+- Not ported from Azimuth: supervised PCA (`spca`, needs a WNN graph), the Annoy reference
+  index, `MappingScore`, `IntegrateEmbeddings`/UMAP projection, gene-name conversion,
+  `AzimuthReference` objects and the Shiny app. SCT with `rpca`/`cca` (which SCTransforms the
+  query) is not implemented.
+
+The Azimuth R package itself could not be installed into the reference R 4.6.2 library
+(hdf5r needs the HDF5 high-level library, absent from that environment; Signac 1.x fails to
+compile against Rcpp 1.1.2), so the oracle runs the Seurat calls RunAzimuth makes.
+
 ## Metadata application wrapper
 
 `run_seurat_label_transfer(reference, reference_label_column, object, ...)` reuses the exact backend described here. Sources and LogNormalize scale remain explicit; features default to existing reference HVGs. `return_type='query'|'predictions'|'both'` selects one result; both returns a named dict. Defaults are `metadata_prefix='Transfer_'`, `overwrite=True`, `inplace=False`. Optional inclusive `min_prediction_score` and `min_score_margin` thresholds produce rejection/label columns without altering raw class scores. Nonfinite scores reject when thresholds are requested. False rejects collisions before anchor computation. True replaces only fixed prediction fields and the literal prefix's `prediction_score_` namespace (fixed fields `predicted_id`, `predicted_label`, `prediction_rejected`, `prediction_score_max`, `prediction_score_margin`; Seurat `predicted.id`/`prediction.score.*` with dots replaced); unrelated metadata survives. No automatic save occurs. This wrapper adds metadata application; the lower-level functions remain read-only.
@@ -124,7 +164,7 @@ Sources and LogNormalize scale must still be explicit.
 
 ## Explicitly not implemented
 
-SCT (`SCT`), LSI (`lsiproject`), integrated
+SCT with `rpca`/`cca`, LSI (`lsiproject`), integrated
 or custom embeddings, supplied reference reductions/neighbors, mapping.score.k,
 project.query=TRUE, arbitrary dims, scale=FALSE, custom feature means/SD,
 Annoy (`nn.method='annoy'`), randomized irlba (`approx.pca=TRUE`), custom
@@ -176,6 +216,19 @@ features=NULL. Both actually remove anchors and exercise max.features=200.
 It compares TopDimFeatures sets, filtered-anchor Jaccard, anchor scores,
 prediction labels and maximum prediction.score.max (Python `prediction_score_max`) difference against exact
 Seurat/RANN, plus label agreement against default approximate PCA/Annoy.
+
+`tests/annotation/test_sc_anchor_transfer_sct.py` (360 reference / 180 query cells, 240
+genes, Poisson counts from three programs) runs Seurat 6.0.1 `SCTransform(vst.flavor = "v2",
+variable.features.n = 120)`, `FindTransferAnchors(normalization.method = "SCT", npcs = 12,
+approx.pca = FALSE, nn.method = 'rann', eps = 0, k.filter = NA)` and `TransferData(k.weight =
+50)` with FindWeights traced to RANN. With R's own SCT model injected into the record layout:
+selected features identical, reference and projected query PCs atol 1e-10 after sign
+alignment, `FetchResiduals_reference` residuals atol 1e-12, all 492 anchors and their order
+identical, scores atol 1e-12, class scores atol 1e-10, labels identical (observed differences
+~1e-12 / 1e-15). End to end with scTidy's `run_sctransform`: variable features identical,
+labels identical, `prediction_score_max` atol 1e-8 (observed 1e-15). Contract tests cover the
+residual formula by hand (Poisson `theta = Inf`, variance floor, both clips), provenance,
+query-order invariance, nonmutation, the `k_filter` rule, the object method and validation.
 
 Run the external-cwd example with an installed/editable scTidy (no PYTHONPATH):
 
