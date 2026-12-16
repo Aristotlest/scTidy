@@ -148,7 +148,7 @@ def test_descriptions_parser():
 def test_display_shows_signature_and_full_descriptions():
     table = st.find_clusters.params()
     text = repr(table)
-    assert text.startswith('find_clusters(data, *, route=None')
+    assert '\nfind_clusters(data, *, route=None' in text
     for line in table['description']:
         assert ' '.join(line.split()[-3:]) in ' '.join(text.split())   # wrapped, never cut
     assert "'seurat'" in text and "'scanpy'" in text
@@ -208,10 +208,11 @@ def test_display_shows_the_example():
     example = table.attrs['example']
     assert 'run_pca(' in example
     text = repr(table)
-    assert '\nExample:\n' in text and text.rstrip().endswith(example.splitlines()[-1])
-    assert text.index('n_comps:') < text.index('Example:')
+    assert text.startswith('Example:\n    ' + example.splitlines()[0])
+    assert text.index(example.splitlines()[-1]) < text.index('run_pca(data') < text.index('n_comps:')
     html = table._repr_html_()
-    assert html.startswith('<pre>run_pca(') and '<b>Example</b>' in html
+    assert html.startswith('<p><b>Example</b></p><pre>')
+    assert html.index('<b>Example</b>') < html.index('<pre>run_pca(') < html.index('<table')
     assert 'mask_var=&#x27;highly_variable&#x27;' in html
     # The selection keeps the whole example; a derived table drops the display.
     assert st.run_pca.params().attrs['example'] == example

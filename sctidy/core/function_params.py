@@ -344,13 +344,14 @@ def _table_class():
             with pd.option_context('display.max_rows', None, 'display.max_columns', None,
                                    'display.width', 200, 'display.max_colwidth', 40):
                 body = pd.DataFrame.__repr__(summary)
-            lines = [self.attrs.get('signature', ''), '', body, '']
+            lines = []
+            if self.attrs.get('example'):
+                lines += ['Example:', textwrap.indent(self.attrs['example'], '    '), '']
+            lines += [self.attrs.get('signature', ''), '', body, '']
             for label, text in zip(self['parameter'], self['description']):
                 lines.append(f'{label}:')
                 lines += textwrap.wrap(text or '(no description)', width=96,
                                        initial_indent='    ', subsequent_indent='    ')
-            if self.attrs.get('example'):
-                lines += ['', 'Example:', textwrap.indent(self.attrs['example'], '    ')]
             return '\n'.join(lines).strip('\n')
 
         def _repr_html_(self):
@@ -359,11 +360,11 @@ def _table_class():
                                    'display.max_colwidth', None):
                 table = pd.DataFrame._repr_html_(self)
             parts = []
+            if self.attrs.get('example'):
+                parts.append(f'<p><b>Example</b></p><pre>{escape(self.attrs["example"])}</pre>')
             if self.attrs.get('signature'):
                 parts.append(f'<pre>{escape(self.attrs["signature"])}</pre>')
             parts.append(table)
-            if self.attrs.get('example'):
-                parts.append(f'<p><b>Example</b></p><pre>{escape(self.attrs["example"])}</pre>')
             return ''.join(parts)
 
     params_table.__module__ = __name__
