@@ -30,6 +30,7 @@ def fixture():
     a.obsm['X_history'] = rng.normal(size=(96, 4))
     a.varm['history'] = pd.DataFrame({'nested': [{'v': []} for _ in range(50)]}, index=a.var_names)
     a.uns['sctidy'] = {'defaults': {'idents': 'main'}, 'sources': {'layer:counts': {'kind': 'counts'}},
+                         'species': 'human',
                          'nested': pd.DataFrame({'v': [{'x': []}]})}
     # Hand graph: A cells 0,2,4,6; c6 isolated; all other A cells paired.
     graph = sparse.lil_matrix((96,96), dtype=float)

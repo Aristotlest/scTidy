@@ -5,7 +5,6 @@ import anndata as ad
 import pandas as pd
 from sctidy.core.single_cell import _shared_copy, _validate, get_embedding, get_expression
 from sctidy._utils.tidy_table import _copy_metadata
-from sctidy.core._species import DEFAULT_SPECIES
 from sctidy.core._threads import single_threaded
 from sctidy.core import _native
 from sctidy.core._pandas_methods import register as _register_pandas_methods
@@ -1438,6 +1437,44 @@ class sctidy_object:
         return get_workflow(self)
 
     @single_threaded
+    def set_species(self, species, *, inplace=False) -> 'sctidy_object':
+        """Record the species (``'human'`` or ``'mouse'``) read by species-dependent methods.
+
+        Method form of ``sctidy.workflows.samples_workflow.set_species`` applied to this object.
+
+        Parameters
+        ----------
+        species : required
+            ``'human'`` or ``'mouse'``; Ensembl gene IDs of the other species raise.
+        inplace : default False
+            Modify this object instead of returning a copy.
+
+        Returns
+        -------
+        ``sctidy_object`` with the species recorded (``self`` when ``inplace=True``).
+
+        Examples
+        --------
+        >>> obj = obj.set_species('mouse')
+        """
+        from sctidy.workflows.samples_workflow import set_species
+        return set_species(self, species, inplace=inplace)
+
+    def get_species(self):
+        """Species recorded with ``set_species`` (or by ``load_samples``), else None.
+
+        Returns
+        -------
+        ``'human'``, ``'mouse'`` or ``None``.
+
+        Examples
+        --------
+        >>> obj.get_species()
+        """
+        from sctidy.workflows.samples_workflow import get_species
+        return get_species(self)
+
+    @single_threaded
     def set_default_source(self,source,*,inplace=False) -> 'sctidy_object':
         """Registers the default expression source used by ``expression()`` and by methods called
         without ``source``.
@@ -2738,7 +2775,7 @@ class sctidy_object:
                                keep_metadata_columns=keep_metadata_columns)
 
     @single_threaded
-    def split_by_ident(self, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES,
+    def split_by_ident(self, *, source=None, identity_column='sample_id', species=None,
                      keep_metadata_columns=None, preserve_existing_mitochondrial=False,
                      run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4,
                      directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'),
@@ -2758,9 +2795,10 @@ class sctidy_object:
             ``set_default_source`` chooses among several); it raises when there is none.
         identity_column : default 'sample_id'
             Existing ``obs`` column whose labels (R ``as.character``) define the split.
-        species : default DEFAULT_SPECIES
+        species : default None
             ``'human'`` (``^MT-``, ``^HB[^P]``, ``^RP[SL]``) or ``'mouse'`` (``^mt-``, ``^Hb[^p]``,
-            ``^Rp[sl]``); when omitted, defaults to human and warns if features look mouse-like.
+            ``^Rp[sl]``); ``None`` uses the species recorded on the object (or its Ensembl gene
+            IDs) and raises when it is unknown.
         keep_metadata_columns : default None
             Optional sequence of extra ``obs`` columns kept after the crop (e.g. ``sample``,
             ``pct_hb``, ``pct_rb``); must include the active identity column if set.
@@ -2896,8 +2934,7 @@ class sctidy_object:
 
     @single_threaded
     def rerun_subclustering(self, *, groupby, groups, resolutions=None, source=None, route=None,
-                            batch_column=None, variable_feature_count=2000,
-                            mitochondrial_pattern='^MT-', exclude_genes=None,
+                            batch_column=None, variable_feature_count=2000, exclude_genes=None,
                             exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
                             g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30,
                             resolution_start=0.1, resolution_end=0.9, resolution_step=0.1,
@@ -2929,8 +2966,6 @@ class sctidy_object:
             parent's ``run_samples_integration`` batch column, else ``'sample_id'``.
         variable_feature_count : default 2000
             Integer >= 2; number of variable features (capped at ``n_vars``).
-        mitochondrial_pattern : default '^MT-'
-            As in ``run_samples_integration``; used only when ``obs['pct_mt']`` is absent.
         exclude_genes : default None
             As in ``run_samples_integration``.
         exclude_sex_genes : default False
@@ -2986,7 +3021,7 @@ class sctidy_object:
         return rerun_subclustering(
             self, groupby=groupby, groups=groups, resolutions=resolutions, source=source,
             route=route, batch_column=batch_column, variable_feature_count=variable_feature_count,
-            mitochondrial_pattern=mitochondrial_pattern, exclude_genes=exclude_genes,
+            exclude_genes=exclude_genes,
             exclude_sex_genes=exclude_sex_genes, run_cell_cycle=run_cell_cycle, s_genes=s_genes,
             g2m_genes=g2m_genes, regress_variables=regress_variables,
             harmony_lambda=harmony_lambda, dims=dims, resolution_start=resolution_start,
@@ -3587,7 +3622,7 @@ class sctidy_object:
         return plot_cellrank_result(self)
 
     @single_threaded
-    def annotate_sc_features(self, *, species=DEFAULT_SPECIES, from_type='auto', strip_ensembl_version=True,
+    def annotate_sc_features(self, *, species=None, from_type='auto', strip_ensembl_version=True,
                            qc_feature_sets=None, overwrite=False, inplace=False) -> 'sctidy_object':
         """Maps original feature IDs to gene symbols and derives mitochondrial, ribosomal and
         haemoglobin QC flags from symbol rules (regex for mt/ribo, a fixed symbol list for hb) or
@@ -3598,9 +3633,9 @@ class sctidy_object:
 
         Parameters
         ----------
-        species : default DEFAULT_SPECIES
-            ``'human'`` or ``'mouse'``; when omitted, defaults to human and warns if features look
-            mouse-like.
+        species : default None
+            ``'human'`` or ``'mouse'``; ``None`` uses the species recorded on the object (or its
+            Ensembl gene IDs) and raises when it is unknown.
         from_type : default 'auto'
             Input ID type: ``'auto'``, ``'ENSEMBL'``, ``'ENTREZID'`` or ``'SYMBOL'``.
         strip_ensembl_version : default True
@@ -5639,7 +5674,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def add_qc_metrics(self, *, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt',
+    def add_qc_metrics(self, *, source=None, species=None, mitochondrial_column='pct_mt',
                        hemoglobin_column='pct_hb', ribosomal_column='pct_rb',
                        preserve_existing_mitochondrial=False, overwrite=True,
                        inplace=False) -> 'sctidy_object':
@@ -5659,10 +5694,9 @@ class sctidy_object:
             ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts
             source (the object default from ``set_default_source`` chooses among several); it
             raises when there is none.
-        species : default DEFAULT_SPECIES
-            ``'human'`` or ``'mouse'``; selects the gene-name patterns. When omitted, human is used
-            and a ``UserWarning`` is emitted if feature names look mouse-like (the species is never
-            switched automatically).
+        species : default None
+            ``'human'`` or ``'mouse'``; selects the gene-name patterns. ``None`` uses the species
+            recorded on the object (or its Ensembl gene IDs) and raises when it is unknown.
         mitochondrial_column : default 'pct_mt'
             Obs column for the mitochondrial percentage. Output column names must be unique and
             cannot be ``obs_id``.
@@ -6844,7 +6878,7 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
-    def score_cell_cycle(self, *, source=None, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None,
+    def score_cell_cycle(self, *, source=None, species=None, s_genes=None, g2m_genes=None,
                          n_ctrl=None, n_bins=24, random_seed=1, split_column=None,
                          overwrite=False, inplace=False) -> 'sctidy_object':
         """Computes ``S_Score`` and ``G2M_Score`` with the module-score procedure and assigns
@@ -6863,15 +6897,13 @@ class sctidy_object:
             ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
             among several the object default (``set_default_source``) chooses, otherwise it raises,
             as it does when there is none.
-        species : default DEFAULT_SPECIES
-            ``'human'`` or ``'mouse'``. The default gene lists are human symbols and require
-            ``'human'``; for mouse pass both gene lists. When omitted with the default lists,
-            mouse-like feature names emit a warning.
+        species : default None
+            ``'human'`` or ``'mouse'``; selects the default gene lists. ``None`` uses the species
+            recorded on the object (or its Ensembl gene IDs); a contradicting value raises.
         s_genes : default None
-            S-phase gene IDs; ``None`` uses ``CC_GENES_2019['s_genes']`` (Seurat
-            ``cc.genes.updated.2019``).
+            S-phase gene IDs; ``None`` uses the species' default list.
         g2m_genes : default None
-            G2/M-phase gene IDs; ``None`` uses ``CC_GENES_2019['g2m_genes']``.
+            G2/M-phase gene IDs; ``None`` uses the species' default list.
         n_ctrl : default None
             Integer >= 1 control genes per module gene; ``None`` uses ``min(len(s_genes),
             len(g2m_genes))`` as in Seurat.
@@ -7858,7 +7890,7 @@ class sctidy_object:
         exclude_qc_genes : default True
             Drop genes matching ``qc_gene_pattern`` from both marker tables.
         exclude_ensembl : default True
-            Drop bare Ensembl human gene IDs (``ENSG...``) from both marker tables.
+            Drop bare Ensembl gene IDs (``ENSG...``, ``ENSMUSG...``) from both marker tables.
         qc_gene_pattern : default r'^(?:MT-|RPL|RPS|HSP(?!G))|^MALAT1$'
             Regular expression of QC genes, R's default (human; for mouse use
             ``^(?:mt-|Rpl|Rps|Hsp(?!g))|^Malat1$``).
@@ -7921,7 +7953,7 @@ class sctidy_object:
 
     @single_threaded
     def run_nichenet(self, *, source=None, groupby, receiver, condition_column, condition_oi,
-                    condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None,
+                    condition_reference, sender='all', species=None, prior=None,
                     cache_dir=None, expression_pct=0.10, log2_fc_cutoff=0.25, regulation='DE',
                     filter_top_ligands=True, top_n_ligands=30, top_n_targets=200,
                     cutoff_visualization=0.33):
@@ -7955,9 +7987,9 @@ class sctidy_object:
         sender : default 'all'
             ``'all'`` (every cell type), ``'undefined'`` (all genes and prior genes treated as
             sender-expressed; no sender DE) or sender cell type label(s).
-        species : default DEFAULT_SPECIES
-            ``'human'`` or ``'mouse'``; when omitted, human is used with a warning for mouse-like
-            gene names. Selects the prior.
+        species : default None
+            ``'human'`` or ``'mouse'``; selects the prior. ``None`` uses the species recorded on
+            the object (or its Ensembl gene IDs) and raises when it is unknown.
         prior : default None
             Dict from ``load_nichenet_prior``; ``None`` loads it from ``cache_dir``. Its manifest
             species must match.

@@ -75,7 +75,7 @@ def test_r_lookup_and_significance_keywords_are_not_noops():
     curve = prepare(pd.Series([3., 2., -1.], index=list('abc')),
                     gene_sets={'s': ['a']}, gene_set_id='s')
     with pytest.warns(UserWarning, match='Gene symbol is not in the annotation database: a'):
-        assert plot(curve, gene_set_id='s', gene_symbol='a').gene_marker is None
+        assert plot(curve, gene_set_id='s', gene_symbol='a', species='human').gene_marker is None
     with pytest.raises(ValueError, match='species'):
         plot(curve, gene_set_id='s', species='unknown')
     with pytest.raises(ValueError, match='curve.attrs.*nes.*p_value'):
@@ -146,7 +146,7 @@ def test_offline_symbol_multi_id_nonmember_marker(annotation_snapshot, species, 
 @needs_gseapy
 def test_unmatched_symbol_never_falls_back_to_gene_id(annotation_snapshot, symbol, message):
     with pytest.warns(UserWarning, match=message + ': ' + symbol):
-        p = plot(_synthetic_curve(), gene_set_id='s', gene_symbol=symbol)
+        p = plot(_synthetic_curve(), gene_set_id='s', gene_symbol=symbol, species='human')
     assert p.gene_marker is None
     assert len(p.items[2].layers) == 1
 
@@ -155,7 +155,7 @@ def test_unmatched_symbol_never_falls_back_to_gene_id(annotation_snapshot, symbo
 def test_symbol_literal_ranking_is_not_an_id_lookup(annotation_snapshot):
     with pytest.warns(UserWarning, match='absent from the ranked list: MARK'):
         p = plot(_synthetic_curve(('101', 'MARK', '104', '105')),
-                 gene_set_id='s', gene_symbol='MARK')
+                 gene_set_id='s', gene_symbol='MARK', species='human')
     assert p.gene_marker is None
     # Explicit exact-ID path remains available in any namespace.
     p = plot(_synthetic_curve(('101', 'MARK', '104', '105')),
@@ -261,7 +261,7 @@ def test_no_stats_or_description_only_remains_plain():
 
 @pytest.mark.parametrize('kwargs,error', [({'gene_symbol': ''}, ValueError),
     ({'gene_symbol': ['MARK']}, ValueError), ({'species': 'hsa'}, ValueError),
-    ({'species': None}, ValueError), ({'show_pvalue': 1}, TypeError),
+    ({'species': None, 'gene_symbol': 'MARK'}, ValueError), ({'show_pvalue': 1}, TypeError),
     ({'gene_symbol': 'MARK', 'gene_id': '102'}, ValueError)])
 @needs_gseapy
 def test_new_parameter_validation(kwargs, error):

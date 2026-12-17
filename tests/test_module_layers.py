@@ -126,6 +126,7 @@ PUBLIC_REEXPORTS = {
     ('communication.cellchat', 'select_cellchat_resource'),
     ('io.object_io', 'standardize_column_names'),
     ('io.object_io', 'ColumnsRenamedWarning'),
+    ('pp.cell_cycle', 'CC_GENES_2019_MOUSE'),
 }
 
 

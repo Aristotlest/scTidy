@@ -16,7 +16,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 from scipy import sparse
-from sctidy.core._species import DEFAULT_SPECIES, resolve_species
+from sctidy.core._species import resolve_species
 from sctidy.core._threads import require_single_thread, single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
@@ -55,7 +55,7 @@ def _real(value, name, low, high, open_low=False):
 
 @sctidy_io
 @single_threaded
-def run_cellphonedb_statistical(data, *, source=None, groupby, species=DEFAULT_SPECIES, counts_data,
+def run_cellphonedb_statistical(data, *, source=None, groupby, species=None, counts_data,
                                database_zip, n_permutations=1000, threshold=0.1,
                                p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None):
     """Return all native tables plus support/provenance, without saving final files.
@@ -82,9 +82,9 @@ def run_cellphonedb_statistical(data, *, source=None, groupby, species=DEFAULT_S
     groupby : required
         ``obs`` column with the cell-group labels. Labels must be nonblank strings, and there must
         be at least 2 groups.
-    species : default DEFAULT_SPECIES
-        Only ``'human'`` is supported; ``'mouse'`` raises. When omitted, human is assumed, with a
-        warning if the gene names look like mouse.
+    species : default None
+        Only ``'human'`` is supported; ``'mouse'`` raises. ``None`` uses the species recorded on
+        the object (or its Ensembl gene IDs) and raises when it is unknown.
     counts_data : required
         Gene-ID type used for exact matching against the database ``gene_table``: ``'ensembl'``,
         ``'gene_name'`` or ``'hgnc_symbol'``. Zero matches raise.
@@ -123,7 +123,7 @@ def run_cellphonedb_statistical(data, *, source=None, groupby, species=DEFAULT_S
     a = data.adata if isinstance(data, sctidy_object) else data
     if not isinstance(a, ad.AnnData):
         raise TypeError('data must be AnnData or sctidy_object')
-    species = resolve_species(species, a.var_names, caller='run_cellphonedb_statistical')
+    species = resolve_species(species, a, caller='run_cellphonedb_statistical')
     if species != 'human':
         raise ValueError("CellPhoneDB supports species='human' only; mouse/ortholog conversion is unsupported")
     if counts_data not in ('ensembl', 'gene_name', 'hgnc_symbol'):

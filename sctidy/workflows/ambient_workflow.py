@@ -17,7 +17,7 @@ from scipy import sparse
 
 from sctidy.core._api_utils import require_cells
 from sctidy.core._boundary import sctidy_io
-from sctidy.core._species import DEFAULT_SPECIES
+from sctidy.core._species import qc_patterns, resolve_species
 from sctidy.core._threads import single_threaded
 from sctidy._utils.checks import _python_bool as _bool, _warn_user as _warn
 
@@ -147,16 +147,16 @@ def _quick_clusters(csr, obs_names, var_names, resolution, dims, n_features, see
     return a.obs[column].astype(str).to_numpy(dtype=object), n_comps
 
 
-def _percentages(matrix, genes, species):
+def _percentages(matrix, adata, species):
     """pct_mt / pct_hb / pct_rb of ``matrix`` with the add_qc_metrics gene patterns.
 
     Computed here so that fractional corrected counts (``round_to_int=False``) work too;
     on integer counts the values equal ``add_qc_metrics``.
     """
     import re
-    from sctidy.core._species import resolve_species
-    species = resolve_species(species, lambda: genes, caller='remove_ambient_rna')
-    patterns = ('^MT-', '^HB[^P]', '^RP[SL]') if species == 'human' else ('^mt-', '^Hb[^p]', '^Rp[sl]')
+    species = resolve_species(species, adata, caller='remove_ambient_rna')
+    patterns = qc_patterns(species)
+    genes = adata.var_names
     totals = np.asarray(matrix.sum(axis=1), dtype=float).ravel()
     out = {}
     for column, pattern in zip(_QC_PERCENT, patterns):
@@ -390,7 +390,7 @@ def _finish(adata, csr, matrix, record, per_cell, *, source, round_to_int, recom
             updated.append('nFeature_RNA')
         present = [c for c in _QC_PERCENT if c in out.obs]
         if present:
-            fresh = _percentages(sparse.csr_matrix(matrix), out.var_names, species)
+            fresh = _percentages(sparse.csr_matrix(matrix), out, species)
             for column in present:
                 out.obs[column] = fresh[column]
             updated += present
@@ -436,7 +436,7 @@ def remove_ambient_rna(data, raw=None, *, method='soupx', source='layer:counts',
                        cluster_column=None, contamination=None, cluster_resolution=0.5,
                        cluster_dims=30, n_variable_features=2000, round_to_int=True,
                        random_seed=42, soup_range=(0, 100), recompute_qc=True,
-                       species=DEFAULT_SPECIES, estimate_arguments=None, decontx_arguments=None,
+                       species=None, estimate_arguments=None, decontx_arguments=None,
                        overwrite=False):
     """Remove ambient RNA from the counts of one sample or of every sample in a dict (SoupX).
 
@@ -509,8 +509,10 @@ def remove_ambient_rna(data, raw=None, *, method='soupx', source='layer:counts',
     recompute_qc : default True
         Python bool. Recomputes existing ``nCount_RNA``, ``nFeature_RNA``, ``pct_mt``, ``pct_hb``
         and ``pct_rb`` columns from the corrected counts.
-    species : default DEFAULT_SPECIES
-        ``'human'`` or ``'mouse'``: gene patterns of the recomputed percentage columns.
+    species : default None
+        ``'human'`` or ``'mouse'``: gene patterns of the recomputed percentage columns. ``None``
+        uses the species recorded on each sample (or its Ensembl gene IDs); it is needed only when
+        percentage columns are recomputed and raises then when unknown.
     estimate_arguments : default None
         Optional dict of extra arguments for ``auto_estimate_ambient_contamination`` (e.g.
         ``{'tfidf_min': 1.0, 'soup_quantile': 0.9}``). SoupX only.

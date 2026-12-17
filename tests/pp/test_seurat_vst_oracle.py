@@ -29,6 +29,7 @@ def _adata():
     a = ad.AnnData(x.astype(np.int64), obs=pd.DataFrame({'sample': cells['sample'].values}, index=cells['cell'].values),
                    var=pd.DataFrame(index=genes + ['CONST00']))
     a.layers['counts'] = a.X.copy()
+    a.uns['sctidy'] = {'species': 'human'}
     return a
 
 

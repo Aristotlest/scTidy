@@ -67,7 +67,7 @@ def pairs(frame):
 
 def test_directions_long_output_and_reviewed_only(db):
     with pytest.warns(UserWarning, match=r'1 of 3 unique input ID\(s\).*SYMBOL to UNIPROT') as caught:
-        result = map_gene_ids(['A', 'B', 'C'], from_type='SYMBOL', to_type='UNIPROT', db_path=db)
+        result = map_gene_ids(['A', 'B', 'C'], from_type='SYMBOL', to_type='UNIPROT', species='human', db_path=db)
     assert len(caught) == 1
     assert type(result) is pd.DataFrame and list(result.columns) == ['from_id', 'to_id']
     # one-to-many expands rows; the unreviewed Q9ABC1 of gene 103 is absent -> C kept with NA
@@ -75,31 +75,31 @@ def test_directions_long_output_and_reviewed_only(db):
     assert result.attrs['uniprot_version'] == '2099_01' and result.attrs['source_version'] == 'fixture'
     assert result.attrs['from_type'] == 'SYMBOL' and result.attrs['to_type'] == 'UNIPROT'
     with pytest.warns(UserWarning, match='1 of 2'):
-        back = map_gene_ids(['P23456', 'Q9ABC1'], from_type='UNIPROT', to_type='ENTREZID', db_path=db)
+        back = map_gene_ids(['P23456', 'Q9ABC1'], from_type='UNIPROT', to_type='ENTREZID', species='human', db_path=db)
     assert pairs(back) == [('P23456', '102'), ('Q9ABC1', None)]
     with warnings.catch_warnings():
         warnings.simplefilter('error')       # everything maps -> no warning
-        assert pairs(map_gene_ids(['P12345'], from_type='UNIPROT', to_type='ENSEMBL', db_path=db)) == \
+        assert pairs(map_gene_ids(['P12345'], from_type='UNIPROT', to_type='ENSEMBL', species='human', db_path=db)) == \
             [('P12345', 'ENSG1'), ('P12345', 'ENSG9')]
-        assert pairs(map_gene_ids(['101', '103'], from_type='ENTREZID', to_type='SYMBOL', db_path=db)) == \
+        assert pairs(map_gene_ids(['101', '103'], from_type='ENTREZID', to_type='SYMBOL', species='human', db_path=db)) == \
             [('101', 'A'), ('103', 'C')]
 
 
 def test_ensembl_version_suffix_is_removed_before_lookup(db):
-    result = map_gene_ids(['ENSG9.3', 'ENSG2', 'ENSG1.17'], from_type='ENSEMBL', to_type='SYMBOL', db_path=db)
+    result = map_gene_ids(['ENSG9.3', 'ENSG2', 'ENSG1.17'], from_type='ENSEMBL', to_type='SYMBOL', species='human', db_path=db)
     assert pairs(result) == [('ENSG9.3', 'A'), ('ENSG9.3', 'C'), ('ENSG2', 'B'), ('ENSG1.17', 'A')]
     # outputs are the snapshot's unversioned IDs
-    assert pairs(map_gene_ids(['C'], from_type='SYMBOL', to_type='ENSEMBL', db_path=db)) == [('C', 'ENSG9')]
+    assert pairs(map_gene_ids(['C'], from_type='SYMBOL', to_type='ENSEMBL', species='human', db_path=db)) == [('C', 'ENSG9')]
 
 
 def test_input_duplicates_kept_and_pairs_unique_per_input(db):
     ids = ['ENSG9', 'A', 'ENSG9']
-    result = map_gene_ids(ids[::2], from_type='ENSEMBL', to_type='UNIPROT', db_path=db)
+    result = map_gene_ids(ids[::2], from_type='ENSEMBL', to_type='UNIPROT', species='human', db_path=db)
     # ENSG9 -> genes 101 and 103 -> each accession once per input occurrence
     assert pairs(result) == [('ENSG9', 'A0A024R161'), ('ENSG9', 'P12345')] * 2
     assert not result.iloc[:2].duplicated().any()
     assert len(result.drop_duplicates(['from_id', 'to_id'])) == 2
-    empty = map_gene_ids([], from_type='SYMBOL', to_type='ENTREZID', db_path=db)
+    empty = map_gene_ids([], from_type='SYMBOL', to_type='ENTREZID', species='human', db_path=db)
     assert empty.shape == (0, 2)
 
 
@@ -115,9 +115,9 @@ def test_build_records_uniprot_provenance_and_keeps_mapping_table(db, tmp_path):
     assert meta['uniprot_filter'].startswith('reviewed')
     assert '"geneids_not_in_orgdb": 1' in meta['uniprot_stats'] and '"pairs": 3' in meta['uniprot_stats']
     # a snapshot without UniProt still maps the OrgDb types but refuses UNIPROT
-    assert pairs(map_gene_ids(['A'], from_type='SYMBOL', to_type='ENTREZID', db_path=plain)) == [('A', '101')]
+    assert pairs(map_gene_ids(['A'], from_type='SYMBOL', to_type='ENTREZID', species='human', db_path=plain)) == [('A', '101')]
     with pytest.raises(ValueError, match='no UniProt mappings'):
-        map_gene_ids(['A'], from_type='SYMBOL', to_type='UNIPROT', db_path=plain)
+        map_gene_ids(['A'], from_type='SYMBOL', to_type='UNIPROT', species='human', db_path=plain)
     # snapshots built before the xref table raise with a rebuild hint
     old = tmp_path / 'old.sqlite'
     shutil.copy(plain, old)
@@ -125,13 +125,13 @@ def test_build_records_uniprot_provenance_and_keeps_mapping_table(db, tmp_path):
         c.execute('DROP TABLE xref')
         c.execute("DELETE FROM metadata WHERE name='xref_schema_version'")
     with pytest.raises(ValueError, match='no xref table.*build_gene_annotation_db'):
-        map_gene_ids(['A'], from_type='SYMBOL', to_type='ENTREZID', db_path=old)
+        map_gene_ids(['A'], from_type='SYMBOL', to_type='ENTREZID', species='human', db_path=old)
     # plain (uncompressed) idmapping files are accepted too
     table, listed = uniprot_files(tmp_path / 'plain_uniprot', compress=False)
     other = tmp_path / 'other.sqlite'
     build(orgdb(tmp_path / 'org3.sqlite'), other, species='human', source_version='fixture',
           uniprot_path=table, uniprot_reviewed_path=listed, uniprot_version='2099_01')
-    assert pairs(map_gene_ids(['B'], from_type='SYMBOL', to_type='UNIPROT', db_path=other)) == [('B', 'P23456')]
+    assert pairs(map_gene_ids(['B'], from_type='SYMBOL', to_type='UNIPROT', species='human', db_path=other)) == [('B', 'P23456')]
 
 
 @pytest.mark.parametrize('kwargs, error', [
@@ -142,13 +142,13 @@ def test_build_records_uniprot_provenance_and_keeps_mapping_table(db, tmp_path):
 ])
 def test_invalid_options(db, kwargs, error):
     with pytest.raises((TypeError, ValueError), match=error):
-        map_gene_ids(['A'], db_path=db, **kwargs)
+        map_gene_ids(['A'], db_path=db, **{'species': 'human', **kwargs})
 
 
 @pytest.mark.parametrize('ids', ['A', [None], [' '], [1], 42])
 def test_invalid_ids(db, ids):
     with pytest.raises((TypeError, ValueError)):
-        map_gene_ids(ids, from_type='SYMBOL', to_type='ENTREZID', db_path=db)
+        map_gene_ids(ids, from_type='SYMBOL', to_type='ENTREZID', species='human', db_path=db)
 
 
 def test_invalid_uniprot_sources(tmp_path):

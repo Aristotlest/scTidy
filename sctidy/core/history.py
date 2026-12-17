@@ -776,17 +776,20 @@ def methods_text(data=None, *, session=False):
             raise ValueError('pass either data or session=True, not both')
         with _lock:
             rows = list(_session)
+        species = None
     else:
         if data is None:
             raise ValueError('data is required unless session=True')
         adata = _require_adata(data)
         from sctidy.core._native import pending
         rows = _stored_entries(adata) + pending(adata)
+        from sctidy.core._species import recorded_species
+        species = recorded_species(adata)
     from sctidy.core._methods_registry import compose
     return compose([{**row, 'call': _methods_name(row),
                      'params': _loads(row.get('params')),
                      'defaults': _loads(row.get('defaults')),
-                     'versions': _loads(row.get('versions'))} for row in rows])
+                     'versions': _loads(row.get('versions'))} for row in rows], species=species)
 
 
 #: Facade modules as recorded before the subpackage layout (histories saved by 0.5.x).

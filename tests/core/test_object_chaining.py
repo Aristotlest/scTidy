@@ -106,7 +106,7 @@ def _run(obj, name):
         'map_annotations': lambda o: o.map_annotations(groupby='cluster',
                                                        mapping={'0': 'T', '1': 'B'}, column='ct'),
         'annotate_clusters': lambda o: o.annotate_clusters('cluster', {'0': 'T', '1': 'B'}),
-        'add_qc_metrics': lambda o: o.add_qc_metrics(source='layer:counts'),
+        'add_qc_metrics': lambda o: o.add_qc_metrics(source='layer:counts', species='human'),
         'score_ithgex': lambda o: o.score_ithgex(groupby='cluster', source='layer:lognorm'),
         'run_diffusion_map': lambda o: o.run_diffusion_map(source='layer:lognorm', n_comps=3),
         'standardize_column_names': lambda o: o.standardize_column_names(),
@@ -130,7 +130,7 @@ def test_real_method_forms_return_a_new_object_and_keep_the_input(name):
 
 
 def test_method_forms_chain():
-    out = (_obj().add_qc_metrics(source='layer:counts')
+    out = (_obj().add_qc_metrics(source='layer:counts', species='human')
            .map_annotations(groupby='cluster', mapping={'0': 'T', '1': 'B'}, column='ct')
            .filter("ct == 'T'")
            .score_ithgex(groupby='sample', source='layer:lognorm'))
@@ -194,7 +194,7 @@ def test_pipe_and_map_resolve_at_names_in_the_caller_scope():
 def test_map_runs_on_every_value_and_keeps_keys_and_order():
     from sctidy.qc.metrics import add_qc_metrics
     samples = sctidy_dict(s2=_obj(), s1=_obj())
-    out = samples.map(add_qc_metrics, source='layer:counts')
+    out = samples.map(add_qc_metrics, source='layer:counts', species='human')
     assert type(out) is sctidy_dict and list(out) == ['s2', 's1']
     assert all(type(v) is sctidy_object and 'pct_mt' in v.obs for v in out.values())
     assert all('pct_mt' not in v.obs for v in samples.values())

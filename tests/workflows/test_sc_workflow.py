@@ -31,6 +31,7 @@ def _adata(batches=('s1', 's2', 's3'), per=80, p=300, seed=0):
                                                    index=[f'c{i}' for i in range(n)]),
                    var=pd.DataFrame(index=genes))
     a.layers['counts'] = counts
+    a.uns['sctidy'] = {'species': 'human'}      # as recorded by load_samples
     return a
 
 
@@ -107,7 +108,7 @@ def test_multi_batch_equals_step_by_step_and_input_untouched(batches):
     assert record['hvg_batch_combine'] == 'seurat' and record['vars_to_regress'] == ['pct_mt']
     assert record['n_comps'] == 50 and record['pct_mt'] == 'computed'
     # Non-mutation: the input keeps its fields and gains nothing.
-    assert list(a.layers) == ['counts'] and not a.obsm and 'sctidy' not in a.uns
+    assert list(a.layers) == ['counts'] and not a.obsm and a.uns['sctidy'] == {'species': 'human'}
     assert list(a.obs.columns) == ['sample_id'] and list(a.var.columns) == []
     np.testing.assert_array_equal(a.X, before.X)
 
@@ -183,14 +184,14 @@ def test_mapping_input_merges_like_seurat():
     for part in parts.values():
         del part.obs['sample_id']
     out = _quiet(run_samples_integration, parts, source='layer:counts', variable_feature_count=FEATURES)
-    assert isinstance(out, ad.AnnData)
+    assert isinstance(out, ad.AnnData) and out.uns['sctidy']['species'] == 'human'
     assert list(out.obs_names[:2]) == ['s1_c0', 's1_c1']
     assert list(out.obs['sample_id'].cat.categories) == ['s1', 's2']
     merged = a.copy()
     merged.obs_names = [f'{s}_{c}' for s, c in zip(a.obs.sample_id, a.obs_names)]
     _same_outputs(out, _quiet(_manual, merged, multi=True))
     for name, part in parts.items():
-        part.uns['sctidy'] = {'ambient_rna': {'rho': 0.1 if name == 's1' else 0.2}}
+        part.uns['sctidy'] = {'species': 'human', 'ambient_rna': {'rho': 0.1 if name == 's1' else 0.2}}
     kept = _quiet(run_samples_integration, parts, source='layer:counts', variable_feature_count=FEATURES)
     assert kept.uns['sctidy']['samples']['s1']['ambient_rna']['rho'] == 0.1
     assert kept.uns['sctidy']['samples']['s2']['ambient_rna']['rho'] == 0.2
@@ -198,13 +199,20 @@ def test_mapping_input_merges_like_seurat():
     kept.uns['sctidy']['samples']['s1']['ambient_rna']['rho'] = 9.0
     assert parts['s1'].uns['sctidy']['ambient_rna']['rho'] == 0.1     # copied, not shared
     for part in parts.values():
-        del part.uns['sctidy']
+        part.uns['sctidy'] = {'species': 'human'}
     single = _quiet(run_samples_integration, {'s1': parts['s1']}, source='layer:counts',
                     variable_feature_count=FEATURES)
     assert single.obs_names.equals(parts['s1'].obs_names)       # no prefix for one sample
     assert (single.obs['sample_id'] == 's1').all() and 'sample_id' not in parts['s1'].obs
     with pytest.raises(ValueError, match='mapping'):
         run_samples_integration(parts, source='layer:counts', inplace=True)
+    # every sample must state the same species
+    del parts['s2'].uns['sctidy']
+    with pytest.raises(ValueError, match=r"samples \['s2'\] have no recorded species"):
+        _quiet(run_samples_integration, parts, source='layer:counts', variable_feature_count=FEATURES)
+    parts['s2'].uns['sctidy'] = {'species': 'mouse'}
+    with pytest.raises(ValueError, match='different species'):
+        _quiet(run_samples_integration, parts, source='layer:counts', variable_feature_count=FEATURES)
 
 
 def test_cell_cycle_on_and_off():
@@ -283,7 +291,8 @@ def test_methods_text_describes_both_wrappers():
     (dict(random_seed=-1), ValueError, 'random_seed'),
     (dict(variable_feature_count=1), ValueError, 'variable_feature_count'),
     (dict(harmony_lambda=0), ValueError, 'harmony_lambda'),
-    (dict(mitochondrial_pattern='('), ValueError, 'regular expression'),
+    (dict(mitochondrial_pattern='^mt-'), TypeError, 'mitochondrial_pattern was removed'),
+    (dict(exclude_sex_genes='human'), TypeError, 'exclude_sex_genes must be True or False'),
     (dict(s_genes=['A']), ValueError, 'together'),
     (dict(run_cell_cycle=1), TypeError, 'run_cell_cycle'),
     (dict(regress_variables=[1]), ValueError, 'regress_variables'),
@@ -474,7 +483,7 @@ def test_scanpy_route_equals_run_clustering_and_records():
     assert record['route'] == 'scanpy' and record['algorithm'] == 'leiden'
     assert record['random_seed'] == 42 and record['n_dims'] == 10 and record['n_neighbors'] == 15
     assert record['umap_min_dist'] == 0.5 and record['idents'] == 'scanpy_leiden_res_0_3'
-    assert 'X_umap' not in a.obsm and 'sctidy' not in a.uns          # input untouched
+    assert 'X_umap' not in a.obsm and a.uns['sctidy'] == {'species': 'human'}         # input untouched
     assert list(a.obs.columns) == list(before.obs.columns)
 
 

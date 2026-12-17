@@ -634,19 +634,15 @@ def _check_assay_names(absent, assay):
                              f"metrics are 'nCount_{assay}' and 'nFeature_{assay}'")
 
 
-def _mito_genes(var):
-    """('human'|'mouse', mask) from the casing of the mitochondrial gene names, else (None, None).
-
-    Feature IDs first, then the gene-symbol columns that add_qc_metrics also reads; a set of
-    names with both or neither ``MT-`` and ``mt-`` genes is not used.
-    """
+def _mito_genes(var, pattern):
+    """Mask of the mitochondrial genes (``pattern``) on the feature IDs, else on the first gene-symbol
+    column that add_qc_metrics also reads; None when no name matches."""
     from sctidy.qc.metrics import _SYMBOL_COLUMNS
     for names in [var.index] + [var[c] for c in _SYMBOL_COLUMNS if c in var]:
-        names = pd.Index(names.astype(str))
-        human, mouse = names.str.startswith('MT-'), names.str.startswith('mt-')
-        if human.any() != mouse.any():
-            return ('human', human) if human.any() else ('mouse', mouse)
-    return None, None
+        mask = pd.Index(names.astype(str)).str.contains(pattern, regex=True)
+        if mask.any():
+            return mask
+    return None
 
 
 def _qc_values(a, missing, caller):
@@ -670,14 +666,17 @@ def _qc_values(a, missing, caller):
     if n_feature in missing:
         values[n_feature] = np.asarray((counts > 0).sum(axis=1)).ravel().astype(np.int64)
     if 'pct_mt' in missing:
-        species, mask = _mito_genes(var)
-        if species is None:
-            raise ValueError(f"{caller}: obs lacks pct_mt and the gene names do not show the "
-                             "species (no names start with only 'MT-' or only 'mt-'); " + hint)
+        from sctidy.core._species import mitochondrial_pattern, resolve_species
+        species = resolve_species(None, a, caller=f'{caller} (computing pct_mt)', accepts_species=False)
+        pattern = mitochondrial_pattern(species)
+        mask = _mito_genes(var, pattern)
+        if mask is None:
+            raise ValueError(f"{caller}: obs lacks pct_mt and no gene matches the {species} "
+                             f"mitochondrial pattern {pattern!r}; " + hint)
         mito = np.asarray(counts[:, np.flatnonzero(mask)].sum(axis=1), dtype=float).ravel()
         values['pct_mt'] = np.full(a.n_obs, np.nan)
         np.divide(100. * mito, totals, out=values['pct_mt'], where=totals != 0)
-        note.update(species=species, pattern='^MT-' if species == 'human' else '^mt-',
+        note.update(species=species, pattern=pattern,
                     n_mitochondrial_genes=int(mask.sum()))
     return values, note
 

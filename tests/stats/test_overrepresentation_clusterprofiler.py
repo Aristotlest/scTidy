@@ -39,7 +39,7 @@ def kegg(monkeypatch):
 def test_marker_statistics_overlap_family_and_columns(kegg):
     original = markers()
     result = run_overrepresentation_analysis(original, min_gene_set_size=1,
-                                             p_value_cutoff=1, q_value_cutoff=1)
+                                             p_value_cutoff=1, q_value_cutoff=1, species='human')
     assert result.term_id.tolist() == ['hsa00001', 'hsa00002']
     np.testing.assert_allclose(result.p_value, [1/45, 24/45])
     np.testing.assert_allclose(result['adjusted_p_value'], [2/45, 24/45])
@@ -68,33 +68,33 @@ def test_selection_is_strict_padj_absolute_fc_and_top_before_mapping(kegg):
     frame.loc[1, 'avg_log2_fc'] = -1
     frame.loc[2, 'adjusted_p_value'] = .05
     frame.loc[3, 'avg_log2_fc'] = .1
-    assert run_overrepresentation_analysis(frame, top_n=1).empty
+    assert run_overrepresentation_analysis(frame, top_n=1, species='human').empty
     result = run_overrepresentation_analysis(frame, min_gene_set_size=1,
-                                             p_value_cutoff=1, q_value_cutoff=1)
+                                             p_value_cutoff=1, q_value_cutoff=1, species='human')
     assert set(result.genes) == {'7157'}
     assert set(result.gene_ratio) == {'1/1'}
 
 
 def test_universe_intersection_and_r_denominator(kegg):
     result = run_overrepresentation_analysis(markers(), universe_genes=['TP53','A1BG'],
-               min_gene_set_size=1, p_value_cutoff=1, q_value_cutoff=1)
+               min_gene_set_size=1, p_value_cutoff=1, q_value_cutoff=1, species='human')
     # A1BG=1. enrichit counts only query genes inside the restricted background
     # (EGFR is outside it), so the GeneRatio denominator is 1.
     assert set(result.gene_ratio) == {'1/1'}
     assert set(result.bg_ratio) == {'1/2', '2/2'}
     assert set(result.overlap) == {1}
     with pytest.raises(ValueError, match='mapped'):
-        run_overrepresentation_analysis(markers(), universe_genes=['NOT_A_GENE'])
+        run_overrepresentation_analysis(markers(), universe_genes=['NOT_A_GENE'], species='human')
 
 
 def test_cutoffs_and_failed_qvalue(kegg):
     result = run_overrepresentation_analysis(markers(), min_gene_set_size=1,
-                                             p_value_cutoff=.05, q_value_cutoff=.03)
+                                             p_value_cutoff=.05, q_value_cutoff=.03, species='human')
     assert result.term_id.tolist() == ['hsa00001']
     # A single p-value cannot be smoothed by qvalue: NA qvalue, q cutoff not applied.
     with pytest.warns(UserWarning) as caught:
         result = run_overrepresentation_analysis(markers(), min_gene_set_size=2,
-                     max_gene_set_size=2, p_value_cutoff=.05, q_value_cutoff=0)
+                     max_gene_set_size=2, p_value_cutoff=.05, q_value_cutoff=0, species='human')
     assert [str(w.message) for w in caught] == [
         "qvalue::qvalue() could not estimate q-values; the qvalue column is NA and p.adjust "
         "is unaffected. Reason: missing values and NaN's not allowed if 'na.rm' is FALSE",
@@ -112,7 +112,7 @@ def test_network_failure_is_explicit(monkeypatch):
         raise urllib.error.URLError('synthetic unavailable')
     monkeypatch.setattr(_ora_data, '_fetch', fail)
     with pytest.raises(RuntimeError, match='KEGG.*rest.kegg.jp'):
-        run_overrepresentation_analysis(markers())
+        run_overrepresentation_analysis(markers(), species='human')
 
 
 def test_wang_and_simplify_ties():
@@ -139,7 +139,7 @@ def test_wang_and_simplify_ties():
     dict(p_value_cutoff=-1),dict(ontology='wrong'),dict(log2_fc_cutoff=float('nan'))])
 def test_validation(kwargs):
     with pytest.raises((ValueError, TypeError)):
-        run_overrepresentation_analysis(markers(), **kwargs)
+        run_overrepresentation_analysis(markers(), **{'species': 'human', **kwargs})
 
 
 @pytest.mark.network

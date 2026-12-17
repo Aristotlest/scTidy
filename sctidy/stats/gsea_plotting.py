@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 from sctidy._utils.tidy_table import _table_ids as _ids, _real_values as _numeric
 from sctidy.stats.overrepresentation import _gene_sets
-from sctidy.core._species import DEFAULT_SPECIES, resolve_species
+from sctidy.core._species import check_species
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core._api_utils import renamed_column_error, RETIRED_ENRICHMENT_COLUMNS
@@ -209,7 +209,7 @@ def _rank_band(is_hit):
 
 @single_threaded
 def plot_preranked_gsea_gene(curve, *, gene_set_id, gene_id=None, gene_label=None,
-                             gene_symbol=None, species=DEFAULT_SPECIES, show_pvalue=False,
+                             gene_symbol=None, species=None, show_pvalue=False,
                              symbol_map=None):
     """R ``plot_preranked_gsea_gene``: three stacked gseaplot2 panels plus markers.
 
@@ -225,8 +225,8 @@ def plot_preranked_gsea_gene(curve, *, gene_set_id, gene_id=None, gene_label=Non
     (multiVals = "list"): through ``symbol_map`` when supplied (a mapping of
     symbol to ENTREZID string(s), e.g. exported from org.Hs.eg.db/org.Mm.eg.db;
     a symbol absent from its keys is "not in the annotation database"), otherwise
-    through the shipped offline human/mouse OrgDb snapshot (``species`` 'human',
-    the default, or 'mouse'; R ``organism`` 'hsa'/'mmu'). No R runtime is used.
+    through the shipped offline human/mouse OrgDb snapshot (``species`` 'human'
+    or 'mouse', then required; R ``organism`` 'hsa'/'mmu'). No R runtime is used.
     All ranked matches are marked, pathway members or not. ``gene_id`` (exact
     ranking ID in any namespace; mutually exclusive with ``gene_symbol``) and
     the display-only ``gene_label`` are Python extensions.
@@ -258,9 +258,10 @@ def plot_preranked_gsea_gene(curve, *, gene_set_id, gene_id=None, gene_label=Non
     gene_symbol : default None
         Gene symbol mapped SYMBOL -> ENTREZID (like ``AnnotationDbi::mapIds``, ``multiVals =
         "list"``); every ranked match is marked, in the pathway or not.
-    species : default DEFAULT_SPECIES
-        ``'human'`` (the default) or ``'mouse'``. Selects the shipped offline OrgDb snapshot used
-        to map ``gene_symbol`` when no ``symbol_map`` is given.
+    species : default None
+        ``'human'`` or ``'mouse'``. Selects the shipped offline OrgDb snapshot used to map
+        ``gene_symbol``; required when ``gene_symbol`` is given without ``symbol_map``, otherwise
+        unused.
     show_pvalue : default False
         Bool; add ``p`` to the statistics label (requires ``curve.attrs['p_value']``).
     symbol_map : default None
@@ -297,8 +298,8 @@ def plot_preranked_gsea_gene(curve, *, gene_set_id, gene_id=None, gene_label=Non
         raise ValueError('gene_id must be one nonblank exact ID')
     if gene_label is not None and ((gene_id is None and gene_symbol is None) or not isinstance(gene_label, str) or not gene_label.strip()):
         raise ValueError('gene_label requires a gene_id or gene_symbol and must be nonblank')
-    species = resolve_species(species, None if gene_symbol is None else [gene_symbol],
-                              caller='plot_preranked_gsea_gene')
+    if species is not None or (gene_symbol is not None and symbol_map is None):
+        species = check_species(species)
     if not isinstance(show_pvalue, (bool, np.bool_)):
         raise TypeError('show_pvalue must be TRUE or FALSE (bool)')
     if gene_symbol is not None and (not isinstance(gene_symbol, str) or not gene_symbol.strip()):

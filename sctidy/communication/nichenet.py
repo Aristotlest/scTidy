@@ -29,7 +29,7 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy.core._api_utils import check_retired_stat_columns, require_single_cell
-from sctidy.core._species import DEFAULT_SPECIES, resolve_species
+from sctidy.core._species import resolve_species
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy._r.stats import r_mean, r_quantile7
@@ -664,7 +664,7 @@ def _cells(labels, values):
 @sctidy_io
 @single_threaded
 def run_nichenet(data, *, source=None, groupby, receiver, condition_column, condition_oi,
-                 condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None,
+                 condition_reference, sender='all', species=None, prior=None,
                  cache_dir=None, expression_pct=0.10, log2_fc_cutoff=0.25, regulation='DE',
                  filter_top_ligands=True, top_n_ligands=30, top_n_targets=200,
                  cutoff_visualization=0.33):
@@ -718,9 +718,9 @@ def run_nichenet(data, *, source=None, groupby, receiver, condition_column, cond
     sender : default 'all'
         ``'all'`` (every cell type), ``'undefined'`` (all genes and prior genes treated as
         sender-expressed; no sender DE) or sender cell type label(s).
-    species : default DEFAULT_SPECIES
-        ``'human'`` or ``'mouse'``; when omitted, human is used with a warning for mouse-like gene
-        names. Selects the prior.
+    species : default None
+        ``'human'`` or ``'mouse'``; selects the prior. ``None`` uses the species recorded on the
+        object (or its Ensembl gene IDs) and raises when it is unknown.
     prior : default None
         Dict from ``load_nichenet_prior``; ``None`` loads it from ``cache_dir``. Its manifest
         species must match.
@@ -760,7 +760,7 @@ def run_nichenet(data, *, source=None, groupby, receiver, condition_column, cond
     >>> top_ligands = nichenet_res['top_ligands']
     """
     a = _adata(data, 'run_nichenet')
-    species = resolve_species(species, lambda: a.var_names, caller='run_nichenet')
+    species = resolve_species(species, a, caller='run_nichenet')
     expression_pct = _fraction(expression_pct, 'expression_pct')
     log2_fc_cutoff = _real(log2_fc_cutoff, 'log2_fc_cutoff')
     cutoff_visualization = _fraction(cutoff_visualization, 'cutoff_visualization')

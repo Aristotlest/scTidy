@@ -197,19 +197,19 @@ check_sc_input(data, *, source=None, sample_column=None, library_column=None, ge
 ## Offline gene ID and MGI homology conversion
 
 ```python
-convert_gene_ids(ids, *, db_path=None, species='human', from_type='auto', strip_ensembl_version=True, target_species=None, orthology_db_path=None)
-map_gene_ids(ids, *, from_type, to_type, species='human', db_path=None)
+convert_gene_ids(ids, *, db_path=None, species, from_type='auto', strip_ensembl_version=True, target_species=None, orthology_db_path=None)
+map_gene_ids(ids, *, from_type, to_type, species, db_path=None)
 build_gene_homology_db(homology_path, crossrefs_path, phenotype_path, db_path, *, manifest_path, overwrite=False)
 ```
 
-Both are defined in `gene_annotation_db`. `species` always means the input species (`'human'` by default, or `'mouse'`); `target_species` is `None` or the other species, and an error is raised if it equals `species`. By default (same species) the original candidate table and attrs are returned; across species the function returns the target SYMBOL, native SYMBOL, stable identifier, MGI group key and within-group cardinality, keeps duplicate inputs and all candidates, and does not modify AnnData. See [GENE_HOMOLOGY.md](GENE_HOMOLOGY.md). The old public query names were removed with no compatibility aliases. `map_gene_ids` converts between SYMBOL/ENSEMBL/ENTREZID/UNIPROT (via Entrez GeneID; UNIPROT is reviewed/Swiss-Prot only) and returns a long `from_id`/`to_id` table. ENSEMBL input has its `.version` suffix removed before lookup. An unmapped ID keeps one row with a missing `to_id` and gives one warning. See [GENE_ANNOTATION_DB.md](GENE_ANNOTATION_DB.md).
+Both are defined in `gene_annotation_db`. `species` is required and always means the input species (`'human'` or `'mouse'`; Ensembl IDs of the other species raise); `target_species` is `None` or the other species, and an error is raised if it equals `species`. By default (same species) the original candidate table and attrs are returned; across species the function returns the target SYMBOL, native SYMBOL, stable identifier, MGI group key and within-group cardinality, keeps duplicate inputs and all candidates, and does not modify AnnData. See [GENE_HOMOLOGY.md](GENE_HOMOLOGY.md). The old public query names were removed with no compatibility aliases. `map_gene_ids` converts between SYMBOL/ENSEMBL/ENTREZID/UNIPROT (via Entrez GeneID; UNIPROT is reviewed/Swiss-Prot only) and returns a long `from_id`/`to_id` table. ENSEMBL input has its `.version` suffix removed before lookup. An unmapped ID keeps one row with a missing `to_id` and gives one warning. See [GENE_ANNOTATION_DB.md](GENE_ANNOTATION_DB.md).
 
 ## Gene positions and genes by chromosome
 
 ```python
 add_gene_positions(data, *, gtf, gtf_key, gene_column=None, overwrite=False, inplace=False)
 genes_on_chromosomes(data, chromosomes, *, column='chromosome')
-sex_genes(*, species=DEFAULT_SPECIES, gtf=None, gene_key='gene_name')
+sex_genes(*, species, gtf=None, gene_key='gene_name')
 ```
 
 - Both are defined in `gene_positions`. `add_gene_positions` reads the `gene` records of a local GTF (plain or gzip; no download, no derivation from transcripts or exons) and writes `var['chromosome']`, `var['start']`, `var['end']`, `var['strand']`, which `run_infercnv` reads directly. Matching is exact on `gtf_key='gene_id'` (Ensembl version suffix ignored) or `'gene_name'`, against `var_names` or `var[gene_column]`. Unmatched genes and genes whose key occurs in more than one record stay missing and are counted in one UserWarning; `uns['gene_positions']` records the GTF path, key and counts. Use the GTF of the reference the counts were made with: on the README PBMC demo (an older 10x reference) the 2024-A GTF leaves 11,065 of 33,538 gene names unmatched.
@@ -219,11 +219,11 @@ sex_genes(*, species=DEFAULT_SPECIES, gtf=None, gene_key='gene_name')
 ## Feature annotation (basic workflow step 2)
 
 ```python
-annotate_sc_features(data, *, species, from_type='auto', strip_ensembl_version=True, qc_feature_sets=None, overwrite=False, inplace=False)
+annotate_sc_features(data, *, species=None, from_type='auto', strip_ensembl_version=True, qc_feature_sets=None, overwrite=False, inplace=False)
 
 ```
 
-`sc_features` returns AnnData/sctidy_object of the same type as the input; `sctidy_object.annotate_sc_features` forwards to the same implementation. It writes only the five main var columns and the latest provenance. By default it returns an independent copy; inplace keeps the AnnData reference. It uses only the internal SQLite in the module directory, and species is required. IDs come from the original var_names; other columns are not inferred and IDs are not changed. Semantics for ambiguous and many-to-one labels and the 1/0/NA meaning of the float64 QC flags are in [SC_FEATURE_ANNOTATION.md](SC_FEATURE_ANNOTATION.md). Low-level database-building/query maintenance tools: [GENE_ANNOTATION_DB.md](GENE_ANNOTATION_DB.md). The GTF/DataFrame/symbol-column/high-level explicit database path entry points were removed. check_sc_input semantics are unchanged, and no per-cell QC is run.
+`sc_features` returns AnnData/sctidy_object of the same type as the input; `sctidy_object.annotate_sc_features` forwards to the same implementation. It writes only the five main var columns and the latest provenance. By default it returns an independent copy; inplace keeps the AnnData reference. It uses only the internal SQLite in the module directory, and the species comes from `species=`, the object record (`set_species`) or its Ensembl IDs. IDs come from the original var_names; other columns are not inferred and IDs are not changed. Semantics for ambiguous and many-to-one labels and the 1/0/NA meaning of the float64 QC flags are in [SC_FEATURE_ANNOTATION.md](SC_FEATURE_ANNOTATION.md). Low-level database-building/query maintenance tools: [GENE_ANNOTATION_DB.md](GENE_ANNOTATION_DB.md). The GTF/DataFrame/symbol-column/high-level explicit database path entry points were removed. check_sc_input semantics are unchanged, and no per-cell QC is run.
 
 ## UCell scoring
 
@@ -353,7 +353,7 @@ from sctidy.stats.gsea_plotting import prepare_preranked_gsea_curve, plot_preran
 prepare_preranked_gsea_curve(ranking, *, gene_sets, gene_set_id, weight=1.0,
                               gsea_result=None, result_format='gseapy')
 plot_preranked_gsea_gene(curve, *, gene_set_id, gene_id=None, gene_label=None,
-                         gene_symbol=None, species='human', show_pvalue=False, symbol_map=None)
+                         gene_symbol=None, species=None, show_pvalue=False, symbol_map=None)
 ```
 
 This is an **offline bounded implementation**, not a full automatic adapter for `clusterProfiler`/`gseaResult`. `curve` is a full-ranking DataFrame (`gene_id/rank/rank_metric/running_es/is_hit`), and `curve.attrs['gene_set_id']` must match the exact pathway ID. prepare reuses the existing GSEApy Rust kernel with a stable decreasing ranking and zero permutations. It does not compute NES/FDR/p-value; the kernel placeholder must not be used as a statistical result. It does not modify the input ranking, gene sets, result table or their attrs, does not go online and does not save.
@@ -379,7 +379,7 @@ p = plot_preranked_gsea_gene(curve, gene_set_id='positive', show_pvalue=True)
 figure = p.draw()  # Caller manages figure lifetime; no attrs editing is needed.
 ```
 
-- `gene_id` stays an exact-ID marker in any namespace; `gene_label` only changes the display text. `gene_symbol` and `gene_id` are mutually exclusive. When `symbol_map` is given (SYMBOL → ENTREZID string or list, equivalent to the result of R `AnnotationDbi::mapIds(multiVals = "list")`, for example exported from org.Hs.eg.db/org.Mm.eg.db), only that mapping is used: a symbol not among its keys is R's "not in the annotation database". Otherwise the project's built-in offline SQLite `gene_annotation_db` is used to look up ENTREZID→SYMBOL on the current ranking (the built-in snapshot can be newer than the OrgDb in the R environment; pass an R-exported `symbol_map` when versions must match). After matching the SYMBOL, the original exact ENTREZID is kept. A SYMBOL string is never used directly as an ID; namespace/species are not guessed, versions are not stripped, and case or species is not converted. Only `species='human'` (default)/`'mouse'`. Symbol/Ensembl rankings must be converted explicitly by the caller first, or use the exact `gene_id`.
+- `gene_id` stays an exact-ID marker in any namespace; `gene_label` only changes the display text. `gene_symbol` and `gene_id` are mutually exclusive. When `symbol_map` is given (SYMBOL → ENTREZID string or list, equivalent to the result of R `AnnotationDbi::mapIds(multiVals = "list")`, for example exported from org.Hs.eg.db/org.Mm.eg.db), only that mapping is used: a symbol not among its keys is R's "not in the annotation database". Otherwise the project's built-in offline SQLite `gene_annotation_db` is used to look up ENTREZID→SYMBOL on the current ranking (the built-in snapshot can be newer than the OrgDb in the R environment; pass an R-exported `symbol_map` when versions must match). After matching the SYMBOL, the original exact ENTREZID is kept. A SYMBOL string is never used directly as an ID; namespace/species are not guessed, versions are not stripped, and case or species is not converted. `species` (`'human'`/`'mouse'`) is required for a `gene_symbol` looked up in the built-in database. Symbol/Ensembl rankings must be converted explicitly by the caller first, or use the exact `gene_id`.
 - The marker position is the 1-based rank in the full ranking, whether or not the gene belongs to the pathway. Warning texts are the same as in R: "Gene symbol is not in the annotation database: ...", "Gene is absent from the ranked list: ..." (neither draws a marker), "Symbol maps to multiple ranked ENTREZIDs; all positions are marked: ..." (all are marked). Returns a plotnine `Stack` (since 2026-11-22; the three gseaplot2 panels of R patchwork: running ES, hits + rank colour band, ranked metric + red dashed marker; `plot.items` are three ggplots; equal heights, the patchwork heights c(1.5, .5, 1) and fractional hjust are not reproduced). `plot.gene_marker` is a separate DataFrame (R attribute columns `gene_symbol/entrez_id/rank/statistic/in_pathway`; before 2026-11-22 it was `gene_id`), or `None` when there is no valid marker. For SYMBOL markers the DataFrame attrs keep the query provenance (database path, version, species and so on); exact-ID markers do not get an invented symbol.
 - Plot statistics are taken only from `curve.attrs['nes']`, `['fdr']` or `['adjusted_p_value']`, and optional `['p_value']`: they can be bound by prepare above or given explicitly by the caller. If any statistics field is given, both NES and adjusted p are required; `show_pvalue=True` also requires raw `p_value`, and a missing value raises a clear `ValueError`. The old keys `pvalue`/`p_adjust` raise an error that gives the new key names. Statistics must be finite real numbers, not bool; p/FDR must be in `[0,1]`, and if both `fdr/adjusted_p_value` are given they must agree. Statistics are never derived from ES, data columns, defaults or the curve shape. `show_pvalue=False` allows no statistics at all and does not show raw p. An optional non-empty string `description` is used as the title; description alone does not require statistics.
 - `plot.gsea_statistics` keeps the statistics fields actually given, and `plot.gsea_stat_label` keeps the text actually shown (R format: "NES = %.3f"; FDR/p below 0.001 are shown as "< 0.001", otherwise with 3 decimals; `None` without statistics). The attrs are a provenance boundary that the caller declares and must keep consistent with this pathway/ranking; this function does not verify the external inference process. It does not import R objects, does not implement enrichment inference, and does not promise pixel equivalence. Consistency of the plot data with R is checked by `tests/test_gsea_gene_trends_r_oracle.py` (see the 2026-11-22 section of R_PLOT_MIGRATION.md).
@@ -1331,7 +1331,7 @@ Dot plots use the single entry `sc_dotplot.prepare_dotplot(data, *, source, cell
 
 ```python
 find_subclusters(data, *, groupby, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, inplace=False)
-rerun_subclustering(data, *, groupby, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, mitochondrial_pattern='^MT-', exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20_000_000_000)
+rerun_subclustering(data, *, groupby, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20_000_000_000)
 ```
 
 `sctidy_object.find_subclusters` and `sctidy_object.rerun_subclustering` delegate.
@@ -1345,7 +1345,7 @@ split_by_sample(data, *, sample_column, missing='error')
 Returns a real Python list; `sctidy_object.split_by_sample` is a thin forward. Sample order, missing-value policy and inherited integration semantics are in [SPLIT_BY_SAMPLE.md](SPLIT_BY_SAMPLE.md).
 
 ```python
-split_by_ident(data, *, source, identity_column='sample_id', species='human', keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False)
+split_by_ident(data, *, source=None, identity_column='sample_id', species=None, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False)
 rename_cells_to_barcode(data)
 remove_cell_prefix(data, *, prefix=None, identity_column='sample_id')
 # sctidy_object thin wrappers: split_by_ident / rename_cells_to_barcode / remove_cell_prefix
@@ -1395,7 +1395,7 @@ Both are independent native DataFrame APIs in `sc_regulon_annotation`, without a
 ## clusterProfiler-compatible regulon annotation (R `annotate_pyscenic_regulons`)
 
 ```python
-annotate_pyscenic_regulons_go_kegg(regulons, *, regulon_names=None, species='human', enrichment_type=('GO_BP', 'KEGG'), p_value_cutoff=0.05, q_value_cutoff=0.2, top_n_terms=3, min_target_genes=5, gene_id_type='SYMBOL', apply_cutoffs=True)
+annotate_pyscenic_regulons_go_kegg(regulons, *, regulon_names=None, species, enrichment_type=('GO_BP', 'KEGG'), p_value_cutoff=0.05, q_value_cutoff=0.2, top_n_terms=3, min_target_genes=5, gene_id_type='SYMBOL', apply_cutoffs=True)
 ```
 
 Port of the project R function (clusterProfiler 4.22.0 `enrichGO`/`bitr`+`enrichKEGG`, enrichit 0.2.7). `regulons` is a `regulon -> targets` Mapping or a `read_pyscenic_regulons` edge table. Returns `{'regulon_annotation', 'regulon_summary', 'full_results'}` with the R column names. GO is offline (OrgDb 3.24.6 / GO.db 3.24.0 snapshot plus the same-release `annotations/go_3.24_keys.sqlite` key table; SYMBOL/ENSEMBL targets are mapped to Entrez IDs as clusterProfiler 4.22 does, including its hybrid key space when some targets do not map); KEGG is live REST and raises on download failure. `apply_cutoffs=True` (default, current R) applies enrichit `get_enriched` filtering before `top_n_terms`; `False` reproduces the previous R behaviour, whose unfiltered `@result` ignored the cutoffs. Details and oracle: [REGULON_ANNOTATION.md](REGULON_ANNOTATION.md).

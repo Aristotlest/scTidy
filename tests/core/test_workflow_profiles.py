@@ -262,7 +262,7 @@ def _integration_record(adata):
 
 
 def test_scanpy_default_samples_integrate_on_the_scanpy_route():
-    samples = sctidy_dict(s1=_counts(seed=1), s2=_counts(seed=2)).set_workflow('scanpy_default')
+    samples = sctidy_dict(s1=_counts(seed=1), s2=_counts(seed=2)).set_species('human').set_workflow('scanpy_default')
     merged = samples.run_samples_integration(source='layer:counts', variable_feature_count=20)
     a = merged.adata
     record = _integration_record(a)
@@ -280,7 +280,7 @@ def test_scanpy_default_samples_integrate_on_the_scanpy_route():
 
 
 def test_integration_default_is_the_seurat_route_and_explicit_flavor_wins():
-    samples = sctidy_dict(s1=_counts(seed=1), s2=_counts(seed=2))
+    samples = sctidy_dict(s1=_counts(seed=1), s2=_counts(seed=2)).set_species('human')
     default = samples.run_samples_integration(source='layer:counts', variable_feature_count=20).adata
     explicit = samples.run_samples_integration(source='layer:counts', variable_feature_count=20,
                                                route='seurat', regress_variables=('pct_mt',)).adata
@@ -299,7 +299,7 @@ def test_integration_default_is_the_seurat_route_and_explicit_flavor_wins():
 
 
 def test_scanpy_route_integration_rejects_regression_and_bad_flavor():
-    samples = sctidy_dict(s1=_counts(seed=1), s2=_counts(seed=2))
+    samples = sctidy_dict(s1=_counts(seed=1), s2=_counts(seed=2)).set_species('human')
     with pytest.raises(ValueError, match="need route='seurat'"):
         samples.run_samples_integration(source='layer:counts', route='scanpy',
                                         regress_variables=['pct_mt'])

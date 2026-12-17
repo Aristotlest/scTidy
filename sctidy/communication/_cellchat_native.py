@@ -6,7 +6,7 @@ import hashlib
 import numpy as np
 import pandas as pd
 from scipy import sparse
-from sctidy.core._species import DEFAULT_SPECIES, check_species, feature_names, resolve_species
+from sctidy.core._species import check_species, resolve_species
 from sctidy.core._threads import single_threaded
 from sctidy._r.stats import r_wilcox_test_p
 
@@ -33,10 +33,10 @@ def _members(table):
 
 
 @single_threaded
-def import_cellchat_db(*, species=DEFAULT_SPECIES, metadata, tables=None, directory=None):
+def import_cellchat_db(*, species, metadata, tables=None, directory=None):
     """Import explicit native tables, or canonical indexed TSV exports; never execute R.
 
-    ``species`` is 'human' (default) or 'mouse' and must match the metadata.
+    ``species`` is 'human' or 'mouse' (required) and must match the metadata.
     """
     species = check_species(species)
     if not isinstance(metadata, Mapping):
@@ -183,7 +183,7 @@ def _wilcoxon(x, y):
 
 
 @single_threaded
-def select_cellchat_resource(data, *, database, source, groupby, species=DEFAULT_SPECIES,
+def select_cellchat_resource(data, *, database, source, groupby, species=None,
                             min_pct=0, log_fc_cutoff=0, p_value_cutoff=0.05, only_pos=True,
                             variable_both=True, do_fast=False, design='one-versus-rest',
                             memory_budget_mb=512):
@@ -197,7 +197,7 @@ def select_cellchat_resource(data, *, database, source, groupby, species=DEFAULT
         _real_scalar(v,n,positive=n=='memory_budget_mb')
     if not 0 <= min_pct <= 1 or not 0 <= p_value_cutoff <= 1 or log_fc_cutoff < 0:
         raise ValueError('invalid selection thresholds')
-    species = resolve_species(species, lambda: feature_names(data), caller='select_cellchat_resource')
+    species = resolve_species(species, data, caller='select_cellchat_resource')
     # Revalidate mutable dict input rather than trusting a marker or attrs.
     db = import_cellchat_db(species=species, metadata=database['metadata'], tables=database['tables'])
     db['file_sha256'] = deepcopy(database.get('file_sha256', {}))

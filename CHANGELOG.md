@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+The species is recorded once on the object and read by every species-dependent function.
+Breaking: there is no default species any more; objects whose species is not recorded and
+cannot be read from Ensembl gene IDs raise until `set_species` is called.
+
+### Added
+
+- `set_species(data, 'human'|'mouse')` and `get_species(data)` (functions in
+  `sctidy.workflows.samples_workflow`, `sctidy_object` and `sctidy_dict` methods) record and read
+  `uns['sctidy']['species']`. Subsetting and saving keep it; `run_samples_integration` carries it
+  to the merged object (samples must agree).
+- `load_samples(species=None)` records the species on every sample, from `species=` or the
+  Ensembl gene IDs (`ENSG` human, `ENSMUSG` mouse), and raises when neither gives it.
+  `read_sc_object(species=None)` records it when known, and `split_by_ident` on every sample it
+  returns.
+- `CC_GENES_2019_MOUSE`: `cc.genes.updated.2019` mapped through MGI one-to-one mouse–human
+  orthologs (43 S, 54 G2/M genes), with source date and SHA-256 in
+  `CC_GENES_2019_MOUSE_SOURCE`; `score_cell_cycle` and `run_samples_integration(run_cell_cycle=True)`
+  use it for mouse objects.
+- `methods_text` states the recorded species.
+
 ### Changed
 
 - Spatial functions pick their expression source and coordinates when not given. `source=None`
@@ -18,6 +38,23 @@
   and `run_rctd_list`, and `prepare_spatial` uses `obsm['spatial']` when neither
   `coordinate_key` nor `coordinate_columns` is given. Calls with explicit arguments give the
   same results as before.
+- Functions taking an object (`add_qc_metrics`, `annotate_sc_features`, `split_by_ident`,
+  `remove_ambient_rna`, `score_cell_cycle`, `convert_gene_ids_to_symbol`, `update_gene_symbols`,
+  CellChat, CellPhoneDB, NicheNet, ...) default to `species=None`: explicit value, else the
+  record, else the Ensembl IDs, else an error. Before, they silently used human and only warned
+  on mouse-like names. An explicit species that contradicts the record or the Ensembl IDs raises.
+- Functions given a table or IDs require `species`: `convert_gene_ids`, `map_gene_ids`,
+  `sex_genes`, `run_overrepresentation_analysis`, `add_enrichment_gene_symbols`,
+  `annotate_pyscenic_regulons_go_kegg`, `import_cellchat_db`, `download_nichenet_prior`,
+  `load_nichenet_prior`.
+- `run_samples_integration` and `rerun_subclustering`: `mitochondrial_pattern` is removed
+  (`TypeError` naming `set_species`); `pct_mt` uses `^MT-` or `^mt-` by species.
+  `exclude_sex_genes` takes only `True`/`False`.
+- `filter_qc` and the QC functions computing a missing `pct_mt` use the species' pattern.
+
+### Removed
+
+- The `DEFAULT_SPECIES` human default and the mouse-like warning heuristic.
 
 ## 0.7.1
 

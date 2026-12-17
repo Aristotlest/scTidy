@@ -12,7 +12,7 @@ from sctidy.core.tidy_object import sctidy_object
 from sctidy._utils.tidy_table import _copy_metadata, _duplicate_names
 from sctidy._utils._matrix import _dense_values
 from sctidy.core._threads import single_threaded
-from sctidy.core._species import DEFAULT_SPECIES
+from sctidy.core._species import record_species, resolve_species
 # Public re-exports: column renaming applied by the readers (rename_columns=True).
 from sctidy.core.column_names import (  # noqa: F401
     standardize_column_names,
@@ -782,8 +782,15 @@ def _read_10x_sample(path, sample_id, *, matrix, gene_expression_name='Gene Expr
 _SPATIAL_READERS = {'visium': 'read_visium', 'visium_hd': 'read_visium_hd', 'stereoseq': 'read_stereoseq'}
 
 
+def _record_sample_species(samples, species):
+    """Record the species on every loaded sample (explicit, else recorded/Ensembl); unknown raises."""
+    for sample_id, adata in samples.items():
+        found = resolve_species(species, adata, caller=f'load_samples (sample {sample_id!r})')
+        record_species(adata, found)
+
+
 @single_threaded
-def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_SPECIES, min_cells=None,
+def load_samples(sample_paths, *, platform, matrix='filtered', species=None, min_cells=None,
                  min_features=None, gene_expression_name='Gene Expression', sample_column='sample_id',
                  add_qc_metrics=True, reader_options=None, return_type='object', split_by=None,
                  gene_symbol_column=None):
@@ -837,9 +844,12 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
         gene kept). ``'raw'`` on a matrix named as filtered raises ``ValueError``, and so does cell
         or gene filtering of a matrix named as raw. Spatial platforms accept only ``'filtered'``;
         select another matrix with ``reader_options={'matrix_file': ...}``.
-    species : default DEFAULT_SPECIES
-        ``'human'`` or ``'mouse'``; gene patterns of ``add_qc_metrics``. When omitted, human is
-        used and mouse-like gene names emit a ``UserWarning``.
+    species : default None
+        ``'human'`` or ``'mouse'``, recorded on every sample (``uns['sctidy']['species']``, see
+        ``set_species``) and used by later functions, e.g. for the gene patterns of
+        ``add_qc_metrics``. ``None`` takes it from the Ensembl gene IDs (``var['gene_ids']`` of
+        10x/Space Ranger output: ``ENSG`` human, ``ENSMUSG`` mouse) or from a species already
+        recorded on AnnData input, and raises when neither gives it.
     min_cells : default None
         ``'10x_chromium'`` only. Non-negative number; genes detected in fewer cells are removed
         (``min.cells``). ``None`` uses 3 for ``matrix='filtered'`` and 0 for ``'raw'``, which only
@@ -912,9 +922,10 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
                                    gene_expression_name=gene_expression_name,
                                    sample_column=sample_column, split_by=split_by,
                                    gene_symbol_column=gene_symbol_column)
+        _record_sample_species(out, species)
         if add_qc_metrics:
             out = _once_per_sample(out.items(), lambda k, a: _add_qc_metrics(
-                a, source='layer:counts', species=species))
+                a, source='layer:counts'))
         from sctidy.core.tidy_dict import sctidy_dict
         if return_type == 'object':
             out = {sample_id: sctidy_object(a) for sample_id, a in out.items()}
@@ -991,9 +1002,10 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_S
                 raise ValueError(f'obs column {sample_column!r} already holds other values')
             a.obs[sample_column] = sample_id
             out[sample_id] = a
+    _record_sample_species(out, species)
     if add_qc_metrics:
         out = _once_per_sample(out.items(), lambda k, a: _add_qc_metrics(
-            a, source='layer:counts', species=species))
+            a, source='layer:counts'))
     from sctidy.core.tidy_dict import sctidy_dict
     if return_type == 'object':
         out = {sample_id: sctidy_object(a) for sample_id, a in out.items()}
@@ -1420,7 +1432,8 @@ def read_sc_object(path, *, platform='auto', format='auto', object_name=None, as
                    barcode_file=None, metadata_file=None, orientation=None, metadata_id_column='obs_id',
                    counts_layer=None, data_layer=None, scale_layer=None, x=None, reductions=None,
                    feature_policy=None, value_type=None, samples=None, gene_column=None,
-                   rename_columns=True, cache_h5ad=True, workflow=None, **platform_options):
+                   rename_columns=True, cache_h5ad=True, workflow=None, species=None,
+                   **platform_options):
     """Read one single-cell, spatial or bulk input into one sctidy_object.
 
     platform
@@ -1610,6 +1623,12 @@ def read_sc_object(path, *, platform='auto', format='auto', object_name=None, as
         Seurat and Scanpy results -> none (the ``'sctidy'`` default applies). An inferred or
         missing choice warns once; the choice and its evidence are recorded in
         ``uns['sctidy']['import']['workflow']``.
+    species : default None
+        ``'human'`` or ``'mouse'``, recorded on the object (``uns['sctidy']['species']``, see
+        ``set_species``); it must agree with a species saved with the object and with its Ensembl
+        gene IDs. ``None`` keeps a saved species, else takes it from the Ensembl gene IDs (``ENSG``
+        human, ``ENSMUSG`` mouse), else leaves it unrecorded: functions that need it then raise
+        until ``set_species`` is called.
     **platform_options
         Forwarded to ``read_visium``, ``read_visium_hd`` or ``read_stereoseq`` for spatial
         platforms (e.g. ``sample_id``, ``bin_size``, ``library_id``); rejected for other platforms.
@@ -1647,7 +1666,11 @@ def read_sc_object(path, *, platform='auto', format='auto', object_name=None, as
         feature_policy=feature_policy, value_type=value_type, samples=samples, gene_column=gene_column,
         cache_h5ad=bool(cache_h5ad), **platform_options)
     _warn_workflows({None: _import_workflow(result, workflow)}, 'read_sc_object')
-    return _rename_read(result, rename_columns)
+    result = _rename_read(result, rename_columns)
+    found = resolve_species(species, result, caller='read_sc_object', required=False)
+    if found is not None:
+        record_species(getattr(result, 'adata', result), found)
+    return result
 
 
 def _read_object(path, *, platform, format, object_name, assay, source_kind, rscript, timeout,

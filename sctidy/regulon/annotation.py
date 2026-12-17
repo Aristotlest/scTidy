@@ -12,7 +12,7 @@ from collections.abc import Mapping
 
 import pandas as pd
 
-from sctidy.core._species import DEFAULT_SPECIES, check_species, kegg_code, resolve_species
+from sctidy.core._species import check_species, kegg_code, resolve_species
 
 from sctidy.stats.overrepresentation import _id_list, enrich_gene_sets
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
@@ -526,7 +526,7 @@ def _cp_empty(regulons=None):
 
 @sctidy_io
 @single_threaded
-def annotate_pyscenic_regulons_go_kegg(regulons, *, regulon_names=None, species=DEFAULT_SPECIES,
+def annotate_pyscenic_regulons_go_kegg(regulons, *, regulon_names=None, species,
         enrichment_type=("GO_BP", "KEGG"), p_value_cutoff=0.05, q_value_cutoff=0.2, top_n_terms=3,
         min_target_genes=5, gene_id_type="SYMBOL", apply_cutoffs=True):
     """Python port of R ``annotate_pyscenic_regulons()`` (clusterProfiler enrichGO/enrichKEGG).
@@ -553,8 +553,7 @@ def annotate_pyscenic_regulons_go_kegg(regulons, *, regulon_names=None, species=
     reproduces the previous R behaviour, whose unfiltered ``@result`` slot kept the
     ``top_n_terms`` smallest-p terms regardless of the cutoffs.
 
-    ``species`` is 'human' (default; the R helper defaults to mouse) or 'mouse';
-    when omitted, mouse-like target symbols emit a UserWarning.
+    ``species`` ('human' or 'mouse') is required; the R helper defaults to mouse.
 
     Returns ``{'regulon_annotation', 'regulon_summary', 'full_results'}``;
     ``full_results[type][regulon]`` holds the full clusterProfiler-style table, with
@@ -573,9 +572,8 @@ def annotate_pyscenic_regulons_go_kegg(regulons, *, regulon_names=None, species=
     regulon_names : default None
         Optional iterable of regulon names to annotate; names not found warn and are ignored
         (raises if none match). An empty list returns empty results.
-    species : default DEFAULT_SPECIES
-        ``'human'`` or ``'mouse'``. When omitted, human is used and mouse-like SYMBOL targets emit
-        a ``UserWarning``.
+    species : required
+        ``'human'`` or ``'mouse'``; Ensembl target IDs of the other species raise.
     enrichment_type : default ('GO_BP', 'KEGG')
         One string or sequence of ``'GO_BP'``, ``'GO_MF'``, ``'GO_CC'``, ``'KEGG'``.
     p_value_cutoff : default 0.05
@@ -612,7 +610,6 @@ def annotate_pyscenic_regulons_go_kegg(regulons, *, regulon_names=None, species=
     >>> annotation = annotate_pyscenic_regulons_go_kegg(regulon_edges, species='human', enrichment_type=('GO_BP', 'KEGG'), top_n_terms=3)
     """
     import warnings
-    explicit = species is not DEFAULT_SPECIES
     species = check_species(species)
     code = kegg_code(species)
     types = [enrichment_type] if isinstance(enrichment_type, str) else list(enrichment_type)
@@ -637,9 +634,8 @@ def annotate_pyscenic_regulons_go_kegg(regulons, *, regulon_names=None, species=
         return dict(regulon_annotation=annotation, regulon_summary=summary, full_results={})
     if regulon_names is not None:
         regulon_list = _cp_select(regulon_list, regulon_names, flat)
-    if not explicit and key_type == "SYMBOL":
-        resolve_species(DEFAULT_SPECIES, [g for v in regulon_list.values() for g in v],
-                        caller="annotate_pyscenic_regulons_go_kegg")
+    resolve_species(species, [g for v in regulon_list.values() for g in v],
+                    caller="annotate_pyscenic_regulons_go_kegg")
     regulon_list = {k: v for k, v in regulon_list.items() if len(v) >= min_target_genes}
     if not regulon_list:
         warnings.warn("No regulons meet min_target_genes threshold. Returning empty results.",

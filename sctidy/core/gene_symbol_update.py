@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 
 from sctidy.core._boundary import sctidy_io
-from sctidy.core._species import DEFAULT_SPECIES, resolve_species
+from sctidy.core._species import resolve_species
 
 _RECORD = 'gene_symbol_update'
 _COLUMN = 'original_symbol'
@@ -86,7 +86,7 @@ def _update_one(adata, species, reference_policy, label):
     names = adata.var_names
     if not names.is_unique:
         raise ValueError('var_names must be unique; call var_names_make_unique() first')
-    species = resolve_species(species, names, caller='update_gene_symbols')
+    species = resolve_species(species, adata, caller='update_gene_symbols')
     renames, ambiguous, taken = _plan(names.astype(str), species)
     _, header = _alias_table(species)
     if renames:
@@ -123,7 +123,7 @@ def _update_one(adata, species, reference_policy, label):
 
 
 @sctidy_io
-def update_gene_symbols(data, *, species=DEFAULT_SPECIES, reference_policy='error') -> Any:
+def update_gene_symbols(data, *, species=None, reference_policy='error') -> Any:
     """Rename outdated gene symbols (previous or alias symbols) in var_names to current symbols.
 
     Run it on each study before a cross-study join on symbols. Offline: uses the built-in alias
@@ -140,8 +140,9 @@ def update_gene_symbols(data, *, species=DEFAULT_SPECIES, reference_policy='erro
     data : required
         ``AnnData`` or ``sctidy_object`` with symbols as ``var_names``, or a mapping of them (each
         updated on its own).
-    species : default DEFAULT_SPECIES
-        ``'human'`` (default) or ``'mouse'``; an omitted species with mouse-like names warns.
+    species : default None
+        ``'human'`` or ``'mouse'``; ``None`` uses the species recorded on each object (or its
+        Ensembl gene IDs) and raises when it is unknown.
     reference_policy : default 'error'
         ``'error'`` raises if ``uns`` contains references to names that would change;
         ``'preserve'`` keeps them unchanged (recorded, not migrated).

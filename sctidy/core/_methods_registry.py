@@ -452,8 +452,7 @@ KEY_PARAMETERS = {
     'seurat_integration': ('method', 'batch_column', 'reduction', 'dims', 'k_anchor', 'k_score',
                            'k_filter', 'k_weight', 'sd_weight', 'dims_to_integrate', 'reference',
                            'sample_tree', 'preserve_order'),
-    'sample_integration': ('batch_column', 'mitochondrial_pattern',
-                           'variable_feature_count', 'exclude_genes', 'run_cell_cycle',
+    'sample_integration': ('batch_column', 'variable_feature_count', 'exclude_genes', 'run_cell_cycle',
                            'regress_variables', 'harmony_lambda', 'random_seed'),
     'samples_clustering': ('route', 'reduction', 'dims', 'resolutions', 'resolution_start',
                            'resolution_end', 'resolution_step', 'random_seed', 'umap_min_dist',
@@ -866,8 +865,10 @@ def _workflow_sentence(entries):
     return f'Steps whose route was not set explicitly followed the scTidy workflows {listed}.'
 
 
-def compose(entries):
+def compose(entries, species=None):
     """Return the Methods text for history entries (dicts with parsed params/defaults/versions).
+
+    ``species`` (the object's recorded species, or None) is stated after the opening sentence.
 
     ``call`` (optional) is the name to describe, e.g. the module function a
     facade delegates to; ``function`` is the recorded name.
@@ -891,6 +892,9 @@ def compose(entries):
         if anndata_versions:
             opening += f' on AnnData {_join(anndata_versions)} objects'
         workflow = _workflow_sentence(entries)
+        if species is not None:
+            opening += (f'. Species-dependent gene patterns, gene lists and annotation resources were '
+                        f'those of {species}')
         paragraphs.append(opening + '.' + (' ' + workflow if workflow else ''))
     for entry in entries:
         called = str(entry.get('function', ''))

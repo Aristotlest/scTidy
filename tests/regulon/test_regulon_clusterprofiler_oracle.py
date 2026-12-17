@@ -203,26 +203,26 @@ def test_edge_table_input_alias_and_empty_paths(synthetic_kegg):
     regulons = _regulons('mouse_regulons.tsv')
     edges = pd.DataFrame([(r, r, g) for r, genes in regulons.items() for g in genes + genes[:2]],
                          columns=['regulon', 'tf', 'target'])
-    got = _run(edges, regulon_names=['Ribo_TF(+)'], enrichment_type='GO_BP')
-    ref = _run(regulons, regulon_names=['Ribo_TF'], enrichment_type='GO_BP')
+    got = _run(edges, species='mouse', regulon_names=['Ribo_TF(+)'], enrichment_type='GO_BP')
+    ref = _run(regulons, species='mouse', regulon_names=['Ribo_TF'], enrichment_type='GO_BP')
     pd.testing.assert_frame_equal(got['regulon_annotation'], ref['regulon_annotation'])
     with pytest.warns(UserWarning, match='not found'):
-        annotate(regulons, regulon_names=['Ribo_TF', 'nope'], enrichment_type='GO_BP')
+        annotate(regulons, species='mouse', regulon_names=['Ribo_TF', 'nope'], enrichment_type='GO_BP')
     with pytest.raises(ValueError, match='None of the specified'):
-        annotate(regulons, regulon_names=['nope'], enrichment_type='GO_BP')
+        annotate(regulons, species='mouse', regulon_names=['nope'], enrichment_type='GO_BP')
     with pytest.warns(UserWarning, match='min_target_genes'):
-        empty = annotate(regulons, min_target_genes=100, enrichment_type='GO_BP')
+        empty = annotate(regulons, species='mouse', min_target_genes=100, enrichment_type='GO_BP')
     assert empty['regulon_annotation'].empty and empty['full_results'] == {}
-    none = annotate(regulons, regulon_names=[], enrichment_type='GO_BP')
+    none = annotate(regulons, species='mouse', regulon_names=[], enrichment_type='GO_BP')
     assert list(none['regulon_summary'].columns) == ['regulon', 'n_targets']
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        miss = annotate({'x': [f'Fake{i}' for i in range(8)]}, enrichment_type=['GO_BP', 'KEGG'])
+        miss = annotate({'x': [f'Fake{i}' for i in range(8)]}, species='mouse', enrichment_type=['GO_BP', 'KEGG'])
     # select() rejects an all-invalid key set: R's tryCatch turns both calls into NULL
     assert [str(w.message) for w in caught][-1] == 'No significant enrichment found for any regulon.'
     assert not any('fail to map' in str(w.message) for w in caught)
     assert miss['regulon_summary'].to_dict('list') == {'regulon': ['x'], 'n_targets': [8]}
     with pytest.raises(ValueError, match='enrichment_type'):
-        annotate(regulons, enrichment_type='Reactome')
+        annotate(regulons, species='mouse', enrichment_type='Reactome')
     with pytest.raises(ValueError, match='gene_id_type'):
-        annotate(regulons, gene_id_type='UNIPROT')
+        annotate(regulons, species='mouse', gene_id_type='UNIPROT')

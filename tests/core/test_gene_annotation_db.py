@@ -74,7 +74,8 @@ def test_versions(db):
     r=query(['ENSG1.9','ENSG1.9'],db_path=dst,species='human',strip_ensembl_version=True)
     assert r.gene_symbol.tolist()==['A','B','A','B']
     assert r.index.tolist()==['ENSG1.9']*4
-    assert pd.isna(query(['ENSMUSG1.2'],db_path=dst,species='human',from_type='ENSEMBL',strip_ensembl_version=True).iloc[0,0])
+    with pytest.raises(ValueError, match="species='human', but the Ensembl gene IDs are mouse"):
+        query(['ENSMUSG1.2'],db_path=dst,species='human',from_type='ENSEMBL',strip_ensembl_version=True)
 
 
 def test_low_level_query_is_not_one_row_per_input_renaming(db):

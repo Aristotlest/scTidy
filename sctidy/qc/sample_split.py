@@ -8,7 +8,7 @@ import pandas as pd
 from sctidy.core.single_cell import subset_by_ids, _shared_copy, _writable
 from sctidy.core._adata_utils import _detach
 from sctidy.core._adata_utils import _copy_uns
-from sctidy.core._species import DEFAULT_SPECIES, resolve_species
+from sctidy.core._species import record_species, resolve_species
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -249,7 +249,7 @@ _R_QC_COLUMNS = ('nFeature_RNA', 'nCount_RNA', 'pct_mt')
 
 @sctidy_io
 @single_threaded
-def split_by_ident(data, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES,
+def split_by_ident(data, *, source=None, identity_column='sample_id', species=None,
                    keep_metadata_columns=None, preserve_existing_mitochondrial=False,
                    run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4,
                    directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'),
@@ -286,9 +286,10 @@ def split_by_ident(data, *, source=None, identity_column='sample_id', species=DE
         ``set_default_source`` chooses among several); it raises when there is none.
     identity_column : default 'sample_id'
         Existing ``obs`` column whose labels (R ``as.character``) define the split.
-    species : default DEFAULT_SPECIES
+    species : default None
         ``'human'`` (``^MT-``, ``^HB[^P]``, ``^RP[SL]``) or ``'mouse'`` (``^mt-``, ``^Hb[^p]``,
-        ``^Rp[sl]``); when omitted, defaults to human and warns if features look mouse-like.
+        ``^Rp[sl]``); ``None`` uses the species recorded on the object (or its Ensembl gene IDs)
+        and raises when it is unknown.
     keep_metadata_columns : default None
         Optional sequence of extra ``obs`` columns kept after the crop (e.g. ``sample``,
         ``pct_hb``, ``pct_rb``); must include the active identity column if set.
@@ -338,7 +339,6 @@ def split_by_ident(data, *, source=None, identity_column='sample_id', species=DE
     _writable(a, True)
     if not isinstance(identity_column, str) or not identity_column or identity_column not in a.obs:
         raise ValueError('identity_column must be one existing obs column')
-    species = resolve_species(species, a.var_names, caller='split_by_ident')
     for flag_name, flag in (('preserve_existing_mitochondrial', preserve_existing_mitochondrial),
                             ('run_qc', run_qc), ('return_qc_report', return_qc_report)):
         if type(flag) is not bool:
@@ -376,6 +376,7 @@ def split_by_ident(data, *, source=None, identity_column='sample_id', species=DE
         raise ValueError('cannot split empty input')
     _cell_names(a)
     labels = [_r_character(v, identity_column) for v in a.obs[identity_column].astype(object)]
+    species = resolve_species(species, a, caller='split_by_ident')
     groups = {}
     for i, label in enumerate(labels):
         groups.setdefault(label, []).append(i)
@@ -388,6 +389,7 @@ def split_by_ident(data, *, source=None, identity_column='sample_id', species=DE
             child = rename_cells_to_barcode(child)
             child = add_qc_metrics(child, source=source, species=species,
                                           preserve_existing_mitochondrial=preserve_existing_mitochondrial)
+            record_species(child, species)      # each sample carries the species to integration
             child.obs['sample'] = label
             if run_qc:
                 # R crops metadata only after QC so custom QC columns stay usable.

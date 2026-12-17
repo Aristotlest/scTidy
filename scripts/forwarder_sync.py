@@ -29,7 +29,7 @@ def _options(function, tree):
                 defaults[i] = ast.Constant(value=ast.literal_eval(constants[value.id]))
             elif ast.unparse(value) in LOCAL_DEFAULTS:
                 defaults[i] = ast.parse(LOCAL_DEFAULTS[ast.unparse(value)], mode='eval').body
-            elif any(isinstance(n, ast.Name) and n.id != 'DEFAULT_SPECIES' for n in ast.walk(value)):
+            elif any(isinstance(n, ast.Name) for n in ast.walk(value)):
                 raise ValueError(f'{function.name} needs a local default for {ast.unparse(value)}')
     return args
 

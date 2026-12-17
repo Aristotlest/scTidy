@@ -871,7 +871,7 @@ raw = load_samples(raw_paths, platform='10x_chromium', matrix='raw')
 #### `load_samples`
 
 ```python
-load_samples(sample_paths, *, platform, matrix='filtered', species=DEFAULT_SPECIES, min_cells=None, min_features=None, gene_expression_name='Gene Expression', sample_column='sample_id', add_qc_metrics=True, reader_options=None, return_type='object', split_by=None, gene_symbol_column=None)
+load_samples(sample_paths, *, platform, matrix='filtered', species=None, min_cells=None, min_features=None, gene_expression_name='Gene Expression', sample_column='sample_id', add_qc_metrics=True, reader_options=None, return_type='object', split_by=None, gene_symbol_column=None)
 ```
 
 Reads several samples of one explicitly named platform into a `{sample_id: sctidy_object}` dictionary (or `{sample_id: AnnData}` with `return_type='anndata'`), as `load_10x_samples.R`. `'10x_chromium'`: each path is a 10x matrix (MTX directory or `.h5`), a Cell Ranger run or `outs` directory, or a STARsolo run or `Solo.out` directory. Each matrix is read like Seurat `Read10X` (feature names are the symbols, `NA` replaced by the ID, made unique with R `make.unique`; underscores become dashes as in `CreateSeuratObject`; the IDs are kept in `var['gene_ids']`; when feature types are declared, `gene_expression_name` must be present and only that type is kept) and filtered like `CreateSeuratObject(min.cells, min.features)`: first cells with fewer than `min_features` detected genes are dropped, then genes detected in fewer than `min_cells` of the remaining cells. Cell IDs are the barcodes, unchanged; STARsolo barcodes get the Cell Ranger GEM suffix `-1` (`obs['original_barcode']` keeps the STARsolo value), so both backends name the same cell alike. `matrix='raw'` reads the unfiltered droplets with no cell or gene filtering, the form `remove_ambient_rna` needs for SoupX. `'visium'`, `'visium_hd'` and `'stereoseq'` read each path with `read_visium`, `read_visium_hd` or `read_stereoseq` (each object keeps its own coordinates and image; port of R `load_visium_spatial` for Visium). The objects are independent and not merged; pass the dict to per-sample steps, or merge it with `run_samples_integration`.
@@ -883,7 +883,7 @@ Reads several samples of one explicitly named platform into a `{sample_id: sctid
 | `sample_paths` | — | Mapping `sample_id -> path` (e.g. from `find_sample_paths`) or a sequence of paths, whose basenames are then the sample IDs. IDs must be unique nonblank strings. Or one AnnData, `sctidy_object` or `.h5ad` path with several samples (see above). |
 | `platform` | — | Required: `'10x_chromium'`, `'visium'`, `'visium_hd'` or `'stereoseq'`; never inferred from the files. For AnnData input: `'10x_chromium'`, `'other_single_cell'` (any non-10x single-cell chemistry) or `'auto'`, which reads the assay that CELLxGENE files record in `obs['assay']` and raises when it is absent. The platform is stored in `uns['sctidy']['import']['platform']`, where doublet scoring reads it. |
 | `matrix` | `'filtered'` | `'10x_chromium'` only: `'filtered'` (called cells) or `'raw'` (all droplets, every gene kept). `'raw'` on a matrix named as filtered raises `ValueError`, and so does cell or gene filtering of a matrix named as raw. Spatial platforms accept only `'filtered'`; select another matrix with `reader_options={'matrix_file': ...}`. |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`; gene patterns of `add_qc_metrics`. When omitted, human is used and mouse-like gene names emit a `UserWarning`. |
+| `species` | `None` | `'human'` or `'mouse'`, recorded on every sample (`uns['sctidy']['species']`, see `set_species`) and used by later functions, e.g. for the gene patterns of `add_qc_metrics`. `None` takes it from the Ensembl gene IDs (`var['gene_ids']` of 10x/Space Ranger output: `ENSG` human, `ENSMUSG` mouse) or from a species already recorded on AnnData input, and raises when neither gives it. |
 | `min_cells` | `None` | `'10x_chromium'` only. Non-negative number; genes detected in fewer cells are removed (`min.cells`). `None` uses 3 for `matrix='filtered'` and 0 for `'raw'`, which only accepts 0. |
 | `min_features` | `None` | `'10x_chromium'` only. Non-negative number; cells with fewer detected genes are removed (`min.features`). `None` uses 200 for `matrix='filtered'` and 0 for `'raw'`, which only accepts 0. |
 | `gene_expression_name` | `'Gene Expression'` | `'10x_chromium'`: RNA feature type to keep. Required whenever types are declared. |
@@ -957,7 +957,7 @@ samples = read_h5ad_dict('samples_h5ad')
 #### `read_sc_object`
 
 ```python
-read_sc_object(path, *, platform='auto', format='auto', object_name=None, assay=None, source_kind=None, rscript=None, timeout=None, matrix_file=None, feature_file=None, barcode_file=None, metadata_file=None, orientation=None, metadata_id_column='obs_id', counts_layer=None, data_layer=None, scale_layer=None, x=None, reductions=None, feature_policy=None, value_type=None, samples=None, gene_column=None, rename_columns=True, cache_h5ad=True, workflow=None, **platform_options)
+read_sc_object(path, *, platform='auto', format='auto', object_name=None, assay=None, source_kind=None, rscript=None, timeout=None, matrix_file=None, feature_file=None, barcode_file=None, metadata_file=None, orientation=None, metadata_id_column='obs_id', counts_layer=None, data_layer=None, scale_layer=None, x=None, reductions=None, feature_policy=None, value_type=None, samples=None, gene_column=None, rename_columns=True, cache_h5ad=True, workflow=None, species=None, **platform_options)
 ```
 
 Reads one single-cell, spatial or bulk input into one `sctidy_object`. Options that do not apply to the selected `platform`/format raise instead of being ignored. `platform` takes the same values as `load_samples`/`run_omics_workflow` (`'10x_chromium'`, `'visium'`, `'visium_hd'`, `'stereoseq'`) plus `'auto'` and `'bulk'`. R deserialization is not a sandbox: read trusted files only. Metadata columns are renamed to scTidy names by default (see `rename_columns`). An `.rds`, `.RData` or `.rda` file (one R object, as `saveRDS`/`save` write it) is read through R once and cached as a same-name `.h5ad` in the current working directory; later reads load that `.h5ad` (see `cache_h5ad`).
@@ -990,6 +990,7 @@ Reads one single-cell, spatial or bulk input into one `sctidy_object`. Options t
 | `rename_columns` | `True` | Bool; `True` renames obs/var columns to scTidy names via `standardize_column_names` (Seurat/scanpy QC, cluster, cell-cycle and Scrublet names) with one `ColumnsRenamedWarning` and a record in `uns['sctidy']['import']['renamed_columns']`; `False` only replaces `'.'` with `'_'`. |
 | `cache_h5ad` | `True` | Bool; `.rds`, `.RData` and `.rda` inputs (no effect on other formats). `True` loads `<stem>.h5ad` in the current working directory when it was written by this cache for the same R file (absolute path, size, modification time), the same reader options (`assay`, `source_kind`, `orientation`, the Seurat layer/reduction options and, for RData/rda, `object_name`) and the same scTidy version; otherwise it reads the file through R and writes that `.h5ad` (record in `uns['sctidy']['import']['h5ad_cache']`); warnings raised by the R import are replayed on each cache hit. Column renaming is applied after the cache, so `rename_columns` does not invalidate it. A same-name `.h5ad` not written by the cache is neither read nor overwritten (warning); a failed write warns and returns the R result. Both paths print one line saying what happens (converting the R file to the `.h5ad`, or loading the `.h5ad`). `False` always reads through R and writes nothing. |
 | `workflow` | `None` | Workflow profile for the read object (`'sctidy'`, `'seurat_default'` or `'scanpy_default'`; see `set_workflow`). `None` keeps a profile saved with the object, else infers one from its processing results: scTidy history -> `'sctidy'` (`'scanpy_default'` when every scTidy clustering used the Scanpy route); Seurat clustering columns, graphs or command log -> `'seurat_default'` (`'sctidy'` when the logged `FindClusters` ran Leiden with `leiden_method='igraph'`); Scanpy neighbours, clustering, markers, `log1p` or HVG results -> `'scanpy_default'`; raw counts or both Seurat and Scanpy results -> none (the `'sctidy'` default applies). An inferred or missing choice warns once; the choice and its evidence are recorded in `uns['sctidy']['import']['workflow']`. |
+| `species` | `None` | `'human'` or `'mouse'`, recorded on the object (`uns['sctidy']['species']`, see `set_species`); it must agree with a species saved with the object and with its Ensembl gene IDs. `None` keeps a saved species, else takes it from the Ensembl gene IDs (`ENSG` human, `ENSMUSG` mouse), else leaves it unrecorded: functions that need it then raise until `set_species` is called. |
 | `**platform_options` | — | Forwarded to `read_visium`, `read_visium_hd` or `read_stereoseq` for spatial platforms (e.g. `sample_id`, `bin_size`, `library_id`); rejected for other platforms. |
 
 **Returns:** `sctidy_object`.
@@ -1933,6 +1934,47 @@ Delegates to `sctidy.workflows.samples_workflow.get_workflow`.
 obj.get_workflow()
 ```
 
+##### `sctidy_object.set_species`
+
+```python
+sctidy_object.set_species(species, *, inplace=False)
+```
+
+Record the species (`'human'` or `'mouse'`) read by species-dependent methods (see `set_species`).
+
+Delegates to `sctidy.workflows.samples_workflow.set_species`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `species` | — | `'human'` or `'mouse'`; Ensembl gene IDs of the other species raise. |
+| `inplace` | `False` | Modify this object instead of returning a copy. |
+
+**Returns:** `sctidy_object` with the species recorded (`self` when `inplace=True`).
+
+**Example:**
+
+```python
+obj = obj.set_species('mouse')
+```
+
+##### `sctidy_object.get_species`
+
+```python
+sctidy_object.get_species()
+```
+
+Species recorded with `set_species` (or by `load_samples`), else None.
+
+Delegates to `sctidy.workflows.samples_workflow.get_species`.
+
+**Returns:** `'human'`, `'mouse'` or `None`.
+
+**Example:**
+
+```python
+obj.get_species()
+```
+
 ##### `sctidy_object.set_default_source`
 
 Registers the default expression source used by `expression()` and by methods called without `source`.
@@ -2669,7 +2711,7 @@ children = obj.split_by_sample(sample_column='sample')
 ##### `sctidy_object.split_by_ident`
 
 ```python
-sctidy_object.split_by_ident(*, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False, min_diff='auto')
+sctidy_object.split_by_ident(*, source=None, identity_column='sample_id', species=None, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False, min_diff='auto')
 ```
 
 Return a dict of R split_seurat_by_ident-style sample wrappers.
@@ -2680,7 +2722,7 @@ Delegates to `sctidy.qc.sample_split.split_by_ident`.
 | --- | --- | --- |
 | `source` | `None` | Count source for the QC percentages: `'X'`, `'layer:<key>'` or `'raw'`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `identity_column` | `'sample_id'` | Existing `obs` column whose labels (R `as.character`) define the split. |
-| `species` | `DEFAULT_SPECIES` | `'human'` (`^MT-`, `^HB[^P]`, `^RP[SL]`) or `'mouse'` (`^mt-`, `^Hb[^p]`, `^Rp[sl]`); when omitted, defaults to human and warns if features look mouse-like. |
+| `species` | `None` | `'human'` (`^MT-`, `^HB[^P]`, `^RP[SL]`) or `'mouse'` (`^mt-`, `^Hb[^p]`, `^Rp[sl]`); `None` uses the species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown. |
 | `keep_metadata_columns` | `None` | Optional sequence of extra `obs` columns kept after the crop (e.g. `sample`, `pct_hb`, `pct_rb`); must include the active identity column if set. |
 | `preserve_existing_mitochondrial` | `False` | Bool; `True` keeps an existing `pct_mt` column instead of recomputing it. |
 | `run_qc` | `False` | Bool; `True` applies `sc_qc_filter.filter_qc` MAD filtering to each sample before the crop; a sample left empty raises. |
@@ -2775,7 +2817,7 @@ obj = obj.find_subclusters(groupby='seurat_leiden_igraph_res_0_5', groups=['3'],
 ##### `sctidy_object.rerun_subclustering`
 
 ```python
-sctidy_object.rerun_subclustering(*, groupby, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, mitochondrial_pattern='^MT-', exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20_000_000_000)
+sctidy_object.rerun_subclustering(*, groupby, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000)
 ```
 
 Reintegrate, reduce and recluster the selected groups; returns them as a new object.
@@ -3142,7 +3184,7 @@ figs = obj.plot_cellrank_result()
 ##### `sctidy_object.annotate_sc_features`
 
 ```python
-sctidy_object.annotate_sc_features(*, species=DEFAULT_SPECIES, from_type='auto', strip_ensembl_version=True, qc_feature_sets=None, overwrite=False, inplace=False)
+sctidy_object.annotate_sc_features(*, species=None, from_type='auto', strip_ensembl_version=True, qc_feature_sets=None, overwrite=False, inplace=False)
 ```
 
 Maps original feature IDs to gene symbols and derives mitochondrial, ribosomal and haemoglobin QC flags from symbol rules (regex for mt/ribo, a fixed symbol list for hb) or from explicit feature sets. Expression, IDs and raw annotation are untouched; ambiguous mappings give no symbol and a combined label. Lazy or backed arrays are rejected.
@@ -3151,7 +3193,7 @@ Delegates to `sctidy.pp.features.annotate_sc_features`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`; when omitted, defaults to human and warns if features look mouse-like. |
+| `species` | `None` | `'human'` or `'mouse'`; `None` uses the species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown. |
 | `from_type` | `'auto'` | Input ID type: `'auto'`, `'ENSEMBL'`, `'ENTREZID'` or `'SYMBOL'`. |
 | `strip_ensembl_version` | `True` | Bool; look up Ensembl IDs without their `.N` version suffix (`ENSG00000129824.16` -> `ENSG00000129824`); the original IDs are kept. `False` only for exact versioned lookup. |
 | `qc_feature_sets` | `None` | Optional dict with keys among `'mt'`, `'ribo'`, `'hb'`, each a sequence of existing feature IDs that replaces the symbol rule for that flag. |
@@ -4150,7 +4192,7 @@ obj = obj.build_milo_nhoods(neighbors_key='neighbors', reduction='pca', prop=0.1
 ##### `sctidy_object.add_qc_metrics`
 
 ```python
-sctidy_object.add_qc_metrics(*, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False)
+sctidy_object.add_qc_metrics(*, source=None, species=None, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False)
 ```
 
 Delegates to `sctidy.qc.metrics.add_qc_metrics`.
@@ -4508,7 +4550,7 @@ obj = obj.add_module_score(source='layer:lognorm', features={'t_cell_score': ['C
 ##### `sctidy_object.score_cell_cycle`
 
 ```python
-sctidy_object.score_cell_cycle(*, source=None, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False)
+sctidy_object.score_cell_cycle(*, source=None, species=None, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False)
 ```
 
 Computes `S_Score` and `G2M_Score` with the module-score procedure and assigns `Phase`: `G1` when both scores are negative, `Undecided` on a tie, otherwise the larger of `S`/`G2M`. Controls are recorded in `uns['sctidy']['module_score']['score_cell_cycle']`.
@@ -4518,9 +4560,9 @@ Delegates to `sctidy.pp.cell_cycle.score_cell_cycle`.
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `source` | `None` | `'X'`, `'raw'` or `'layer:<key>'` (log-normalised data, as Seurat `slot='data'`). `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`. The default gene lists are human symbols and require `'human'`; for mouse pass both gene lists. When omitted with the default lists, mouse-like feature names emit a warning. |
-| `s_genes` | `None` | S-phase gene IDs; `None` uses `CC_GENES_2019['s_genes']` (Seurat `cc.genes.updated.2019`). |
-| `g2m_genes` | `None` | G2/M-phase gene IDs; `None` uses `CC_GENES_2019['g2m_genes']`. |
+| `species` | `None` | `'human'` or `'mouse'`; selects the default gene lists. `None` uses the species recorded on the object (or its Ensembl gene IDs); a contradicting value raises. |
+| `s_genes` | `None` | S-phase gene IDs; `None` uses the species' default list. |
+| `g2m_genes` | `None` | G2/M-phase gene IDs; `None` uses the species' default list. |
 | `n_ctrl` | `None` | Integer >= 1 control genes per module gene; `None` uses `min(len(s_genes), len(g2m_genes))` as in Seurat. |
 | `n_bins` | `24` | Integer >= 2: number of mean-expression bins. |
 | `random_seed` | `1` | R `set.seed` value (signed 32-bit integer). |
@@ -4796,7 +4838,7 @@ Delegates to `sctidy.annotation.markers.find_all_cluster_markers`.
 | `final_min_pct_in_group` | `0.1` | Keep markers with `pct_1` strictly above this. |
 | `final_min_pct_difference` | `0.1` | Keep markers with `pct_1 - pct_2` strictly above this. |
 | `exclude_qc_genes` | `True` | Drop genes matching `qc_gene_pattern` from both marker tables. |
-| `exclude_ensembl` | `True` | Drop bare Ensembl human gene IDs (`ENSG...`) from both marker tables. |
+| `exclude_ensembl` | `True` | Drop bare Ensembl gene IDs (`ENSG...`, `ENSMUSG...`) from both marker tables. |
 | `qc_gene_pattern` | `r'^(?:MT-\|RPL\|RPS\|HSP(?!G))\|^MALAT1$'` | Regular expression of QC genes, R's default (human; for mouse use `^(?:mt-\|Rpl\|Rps\|Hsp(?!g))\|^Malat1$`). |
 | `top_n` | `50` | Markers kept per group in `top_markers` (R `top_markers_per_group`). |
 | `plot_top_n` | `10` | Markers per group selected for the plot genes (R `plot_top_markers_per_group`). |
@@ -4821,7 +4863,7 @@ result = obj.find_all_cluster_markers(source='layer:lognorm', groupby='celltype'
 ##### `sctidy_object.run_nichenet`
 
 ```python
-sctidy_object.run_nichenet(*, source=None, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33)
+sctidy_object.run_nichenet(*, source=None, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=None, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33)
 ```
 
 Port of nichenetr `nichenet_seuratobj_aggregate`: expressed genes per cell type, receiver condition DE (Seurat `FindMarkers` port, wilcox, `logfc.threshold = 0.1`, Bonferroni; genes with `adjusted_p_value <= 0.05` and the fold-change rule form the gene set), potential ligands with expressed receptors, ligand activities ranked by `aupr_corrected`, ligand-target and ligand-receptor links, and sender DE log fold changes of the potential ligands. No plots are produced.
@@ -4837,7 +4879,7 @@ Delegates to `sctidy.communication.nichenet.run_nichenet`.
 | `condition_oi` | — | Condition label(s) of interest. |
 | `condition_reference` | — | Reference condition label(s). |
 | `sender` | `'all'` | `'all'` (every cell type), `'undefined'` (all genes and prior genes treated as sender-expressed; no sender DE) or sender cell type label(s). |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`; when omitted, human is used with a warning for mouse-like gene names. Selects the prior. |
+| `species` | `None` | `'human'` or `'mouse'`; selects the prior. `None` uses the species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown. |
 | `prior` | `None` | Dict from `load_nichenet_prior`; `None` loads it from `cache_dir`. Its manifest species must match. |
 | `cache_dir` | `None` | Prior cache directory used when `prior` is `None`. |
 | `expression_pct` | `0.1` | Detection fraction in `[0, 1]` for expressed genes; also the receiver DE `min.pct`. |
@@ -4973,7 +5015,7 @@ samples.write_h5ad('samples_h5ad')
 ##### `sctidy_dict.load_samples`
 
 ```python
-sctidy_dict.load_samples(*, platform, matrix='filtered', species=DEFAULT_SPECIES, min_cells=None, min_features=None, gene_expression_name='Gene Expression', sample_column='sample_id', add_qc_metrics=True, reader_options=None, return_type='object', split_by=None, gene_symbol_column=None)
+sctidy_dict.load_samples(*, platform, matrix='filtered', species=None, min_cells=None, min_features=None, gene_expression_name='Gene Expression', sample_column='sample_id', add_qc_metrics=True, reader_options=None, return_type='object', split_by=None, gene_symbol_column=None)
 ```
 
 Method form for a `{sample_id: path}` dict such as the output of `find_sample_paths` or `run_omics_workflow_batch(...)['sample_paths']`: reads every sample, as `load_samples(paths, ...)`, so the two calls chain. The dict itself is not modified.
@@ -5031,7 +5073,7 @@ cleaned = samples.remove_doublets_scdblfinder(expected_doublet_rate=0.06)
 ##### `sctidy_dict.remove_ambient_rna`
 
 ```python
-sctidy_dict.remove_ambient_rna(raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_variable_features=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=DEFAULT_SPECIES, estimate_arguments=None, decontx_arguments=None, overwrite=False)
+sctidy_dict.remove_ambient_rna(raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_variable_features=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=None, estimate_arguments=None, decontx_arguments=None, overwrite=False)
 ```
 
 Method form for a `{sample_id: object}` dict such as the output of `load_samples`: removes ambient RNA from every sample (SoupX with its own raw droplets by default, or `method='decontx'`), as `remove_ambient_rna(samples, raw, ...)`. The dict itself is not modified.
@@ -5053,7 +5095,7 @@ Delegates to `sctidy.workflows.ambient_workflow.remove_ambient_rna`.
 | `random_seed` | `42` | Non-negative integer seeding the quick clustering and the stochastic rounding (SoupX) or the DecontX initialisation. |
 | `soup_range` | `(0, 100)` | `(lower, upper)`: droplets with `lower < total counts < upper` form the ambient pool. SoupX only. |
 | `recompute_qc` | `True` | Python bool. Recomputes existing `nCount_RNA`, `nFeature_RNA`, `pct_mt`, `pct_hb` and `pct_rb` columns from the corrected counts. |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`: gene patterns of the recomputed percentage columns. |
+| `species` | `None` | `'human'` or `'mouse'`: gene patterns of the recomputed percentage columns. `None` uses the species recorded on each sample (or its Ensembl gene IDs); it is needed only when percentage columns are recomputed and raises then when unknown. |
 | `estimate_arguments` | `None` | Optional dict of extra arguments for `auto_estimate_ambient_contamination` (e.g. `{'tfidf_min': 1.0, 'soup_quantile': 0.9}`). SoupX only. |
 | `decontx_arguments` | `None` | Optional dict of DecontX settings (`method='decontx'` only): `max_iter` (500), `delta` (`(10.0, 10.0)`, Beta prior of the native and contaminated shares), `estimate_delta` (`True`) and `convergence` (0.001), the decontX-python and celda defaults. |
 | `overwrite` | `False` | Python bool. `False` raises when a sample already carries an ambient RNA record or an `ambient_removed_fraction`, `ambient_contamination` (or older `ambient_rho`) column; `True` replaces them. |
@@ -5128,6 +5170,47 @@ Delegates to `sctidy.workflows.samples_workflow.get_workflow`.
 samples.get_workflow()
 ```
 
+##### `sctidy_dict.set_species`
+
+```python
+sctidy_dict.set_species(species, *, inplace=False)
+```
+
+`set_species` on every sample of a `{sample_id: object}` dict; `run_samples_integration` carries the species to the merged object.
+
+Delegates to `sctidy.workflows.samples_workflow.set_species`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `species` | — | `'human'` or `'mouse'`; Ensembl gene IDs of the other species raise. |
+| `inplace` | `False` | Bool; write into the samples of this dict and return it. |
+
+**Returns:** `sctidy_dict` of the samples with the species recorded (this dict when `inplace=True`).
+
+**Example:**
+
+```python
+samples = samples.set_species('mouse')
+```
+
+##### `sctidy_dict.get_species`
+
+```python
+sctidy_dict.get_species()
+```
+
+Species shared by the samples of this dict (`None` unless every sample records it); samples with different species raise.
+
+Delegates to `sctidy.workflows.samples_workflow.get_species`.
+
+**Returns:** `'human'`, `'mouse'` or `None`.
+
+**Example:**
+
+```python
+samples.get_species()
+```
+
 ##### `sctidy_dict.run_seurat_umap`
 
 ```python
@@ -5199,7 +5282,7 @@ samples = samples.rerun_umap(random_seed=7)
 ##### `sctidy_dict.run_samples_integration`
 
 ```python
-sctidy_dict.run_samples_integration(*, source=None, route=None, batch_column='sample_id', mitochondrial_pattern='^MT-', variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20_000_000_000, overwrite=False)
+sctidy_dict.run_samples_integration(*, source=None, route=None, batch_column='sample_id', variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False)
 ```
 
 Method form for a `{sample_id: object}` dict such as `run_qc_report(...)["obj_filtered"]`: merges the samples (cell names `<sample>_<cell>`, union of genes) and runs the integration on the Seurat or Scanpy route, as `run_samples_integration(samples, ...)`. The dict itself is not modified.
@@ -6847,7 +6930,7 @@ build_gene_annotation_db('org.Hs.eg.sqlite', 'hsa.sqlite', species='human', sour
 #### `map_gene_ids`
 
 ```python
-map_gene_ids(ids, *, from_type, to_type, species=DEFAULT_SPECIES, db_path=None)
+map_gene_ids(ids, *, from_type, to_type, species, db_path=None)
 ```
 
 Maps gene IDs between `'SYMBOL'`, `'ENSEMBL'`, `'ENTREZID'` and `'UNIPROT'` (like clusterProfiler `bitr`), always joining through the Entrez GeneID. SYMBOL/ENSEMBL/ENTREZID come from the OrgDb snapshot; UNIPROT from reviewed UniProtKB/Swiss-Prot accessions only. Lookup is exact and case-sensitive (official symbols, no aliases). ENSEMBL inputs always have a trailing `.N` version removed before lookup; `from_id` keeps the input as given. Targets of one input are deduplicated after the join, so intermediate Entrez IDs never multiply rows.
@@ -6857,7 +6940,7 @@ Maps gene IDs between `'SYMBOL'`, `'ENSEMBL'`, `'ENTREZID'` and `'UNIPROT'` (lik
 | `ids` | — | Sequence (list, tuple, `Index`, `Series` or 1-D array) of non-blank string IDs. |
 | `from_type` | — | Input ID type: `'SYMBOL'`, `'ENSEMBL'`, `'ENTREZID'` or `'UNIPROT'`. |
 | `to_type` | — | Output ID type, one of the same four and different from `from_type`. |
-| `species` | `DEFAULT_SPECIES` | `'human'` (default) or `'mouse'`; an omitted species with mouse-like IDs warns but is not switched. |
+| `species` | — | Species of the input IDs, `'human'` or `'mouse'`; Ensembl IDs of the other species raise. |
 | `db_path` | `None` | Annotation SQLite built by `build_gene_annotation_db` (UNIPROT directions need the `uniprot_*` build arguments); `None` searches the default locations. |
 
 **Returns:** `pandas.DataFrame` with columns `from_id` and `to_id` in input order (input duplicates kept); one row per target for one-to-many mappings. Unmapped IDs keep one row with missing `to_id`, and a single `UserWarning` reports their count. Provenance (database path, species, OrgDb and UniProt versions) is in `attrs`.
@@ -6872,7 +6955,7 @@ mapping = map_gene_ids(['CD3E', 'MS4A1'], from_type='SYMBOL', to_type='ENTREZID'
 #### `convert_gene_ids`
 
 ```python
-convert_gene_ids(ids, *, db_path=None, species=DEFAULT_SPECIES, from_type='auto', strip_ensembl_version=True, target_species=None, orthology_db_path=None)
+convert_gene_ids(ids, *, db_path=None, species, from_type='auto', strip_ensembl_version=True, target_species=None, orthology_db_path=None)
 ```
 
 Queries the offline ID-to-symbol table for a sequence of IDs; it does not rename any data (use `convert_gene_ids_to_symbol` for that). One-to-many mappings expand rows and unmatched IDs get a missing symbol. With `target_species`, IDs are mapped to the other species through the MGI homology database.
@@ -6881,7 +6964,7 @@ Queries the offline ID-to-symbol table for a sequence of IDs; it does not rename
 | --- | --- | --- |
 | `ids` | — | Sequence (list, tuple, `Index`, `Series` or 1-D array) of non-blank string IDs. |
 | `db_path` | `None` | Annotation SQLite built by `build_gene_annotation_db`; `None` searches the default locations for `hsa.sqlite` / `mmu.sqlite`. |
-| `species` | `DEFAULT_SPECIES` | Species of the input IDs, `'human'` (default) or `'mouse'`; an omitted species with mouse-like IDs warns but is not switched. |
+| `species` | — | Species of the input IDs, `'human'` or `'mouse'`; Ensembl IDs of the other species raise. |
 | `from_type` | `'auto'` | `'auto'` (SYMBOL first, then ENSEMBL/ENTREZID by pattern), `'ENSEMBL'`, `'ENTREZID'` or `'SYMBOL'`. |
 | `strip_ensembl_version` | `True` | Bool; look up ENSEMBL IDs without their `.N` version suffix (`ENSG00000129824.16` -> `ENSG00000129824`); the original IDs are kept. `False` only for exact versioned lookup. |
 | `target_species` | `None` | `'human'` or `'mouse'`, different from `species`, to map to orthologs; `None` returns same-species symbols. |
@@ -6899,7 +6982,7 @@ symbols = convert_gene_ids(['ENSG00000198851', 'ENSG00000156738'], species='huma
 #### `convert_gene_ids_to_symbol`
 
 ```python
-convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=None, from_type='auto', ambiguous='keep', db_path=None, inplace=False, reference_policy='error', gene_symbol_column=None)
+convert_gene_ids_to_symbol(data, *, species=None, gene_column=None, from_type='auto', ambiguous='keep', db_path=None, inplace=False, reference_policy='error', gene_symbol_column=None)
 ```
 
 Renames feature IDs to gene symbols offline (R `convert_gene_ids_to_symbol`), for a features-in-rows DataFrame or the var axis of an AnnData/sctidy_object. IDs must be unique non-blank strings; ENSEMBL versions are stripped for lookup only; unmapped and one-to-many IDs are kept unchanged; duplicate resolved symbols all become `SYMBOL_originalID`; collisions raise before anything is copied. No aggregation; expression values, layers and `raw` are preserved. Symbols the data already carry win over the database: when most IDs are Ensembl gene IDs, a symbol column (`gene_symbols`, `gene_symbol`, `gene_name`, `gene_names`, `feature_name`, `symbol` or `gene_short_name`, the first holding mostly non-Ensembl names) is used, or the column named by `gene_symbol_column`; its blank or `NA` values fall back to the database (status `from_column` otherwise). Ensembl IDs of the mitochondrial genome that the database does not map take the built-in chrM symbols (37 genes per species: the 13 protein-coding genes of the 10x GRCh38-2024-A / GRCm39-2024-A GTFs plus the 22 tRNA and 2 rRNA genes of GENCODE v49 / vM38; status `mapped_builtin`). When most IDs are Ensembl and no output name matches `^MT-` (mouse `^mt-`), a warning says that mitochondrial percentages from these names will be 0.
@@ -6907,7 +6990,7 @@ Renames feature IDs to gene symbols offline (R `convert_gene_ids_to_symbol`), fo
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `pandas.DataFrame` (features in rows), `AnnData` or `sctidy_object` (in memory). |
-| `species` | `DEFAULT_SPECIES` | Species of the input IDs, `'human'` (default) or `'mouse'`; an omitted species with mouse-like IDs warns but is not switched. |
+| `species` | `None` | Species of the input IDs, `'human'` or `'mouse'`. `None` uses the species recorded on the object, else the Ensembl gene-ID prefixes (`ENSG` human, `ENSMUSG` mouse), and raises when neither gives it (e.g. a DataFrame of symbols). |
 | `gene_column` | `None` | DataFrame only: column name or zero-based position holding the IDs; `None` uses the index. |
 | `from_type` | `'auto'` | `'auto'`, `'ENSEMBL'`, `'ENTREZID'` or `'SYMBOL'`. |
 | `ambiguous` | `'keep'` | One-to-many mappings: `'keep'` (keep the original ID) or `'error'` (raise). |
@@ -6957,7 +7040,7 @@ row_counts = build_gene_homology_db('HOM_MouseHumanSequence.rpt', 'HGNC_Alliance
 #### `update_gene_symbols`
 
 ```python
-update_gene_symbols(data, *, species=DEFAULT_SPECIES, reference_policy='error')
+update_gene_symbols(data, *, species=None, reference_policy='error')
 ```
 
 Renames outdated gene symbols (previous or alias symbols) in `var_names` to current symbols, so that studies annotated with different references share more genes when joined on symbols. Run it on each study before the join. Offline: the built-in alias table comes from the same OrgDb release as the annotation databases (`org.Hs.eg.db` / `org.Mm.eg.db` 3.24.6, NCBI Gene aliases including HGNC/MGI previous and alias symbols; rebuilt with `scripts/build_gene_alias_map.py`). Only safe one-to-one renames are made: a name that is a current symbol is never changed; an alias of several genes is kept; an alias whose current symbol is already present, or is shared with another alias in the same object, is kept. Expression values and `raw` are unchanged. `var['original_symbol']` keeps the old names, `uns['sctidy']['gene_symbol_update']` records the source, renames and kept aliases, and one line per object is printed. When most names are Ensembl IDs, the line suggests `convert_gene_ids_to_symbol` first.
@@ -6965,7 +7048,7 @@ Renames outdated gene symbols (previous or alias symbols) in `var_names` to curr
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` with symbols as `var_names`, or a mapping of them (each updated on its own). |
-| `species` | `DEFAULT_SPECIES` | `'human'` (default) or `'mouse'`; an omitted species with mouse-like names warns. |
+| `species` | `None` | `'human'` or `'mouse'`; `None` uses the species recorded on each object (or its Ensembl gene IDs) and raises when it is unknown. |
 | `reference_policy` | `'error'` | `'error'` raises if `uns` contains references to names that would change; `'preserve'` keeps them unchanged (recorded, not migrated). |
 
 **Returns:** `sctidy_object` with updated `var_names` (AnnData input is returned wrapped); a mapping gives a dict of them in input order.
@@ -7033,14 +7116,14 @@ chr_y = genes_on_chromosomes(adata, 'chrY')
 #### `sex_genes`
 
 ```python
-sex_genes(*, species=DEFAULT_SPECIES, gtf=None, gene_key='gene_name')
+sex_genes(*, species, gtf=None, gene_key='gene_name')
 ```
 
 Sex-linked genes to keep out of highly variable gene selection: all chrY genes plus the X-inactivation genes (`XIST`/`TSIX` in human, `Xist`/`Tsix` in mouse). With `gtf=None` the built-in lists are returned, taken from the 10x Genomics references refdata-gex-GRCh38-2024-A (GENCODE v44, Ensembl 110: 137 chrY genes + 2) and refdata-gex-GRCm39-2024-A (GENCODE vM33, Ensembl 110: 733 chrY genes + 2) by `scripts/build_sex_gene_list.py`; the sources, GTF file names and SHA-256 are recorded in `sctidy.core._sex_genes_data.SEX_GENE_SOURCES`. With a GTF path, the same rule is applied to that file's `gene` records: genes on `chrY`/`Y` (GENCODE `_PAR_Y` copies of pseudoautosomal genes skipped) and the X-inactivation genes on `chrX`/`X`. Pass the GTF of the reference the counts were made with when it is not one of these two, because gene names change between releases.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `species` | `DEFAULT_SPECIES` | `'human'` (default) or `'mouse'`; selects the built-in list and the X-inactivation gene names. |
+| `species` | — | `'human'` or `'mouse'`; selects the built-in list and the X-inactivation gene names. |
 | `gtf` | `None` | Local GTF path (`.gtf` or `.gtf.gz`). `None` uses the built-in list. |
 | `gene_key` | `'gene_name'` | Returned identifier: `'gene_name'` or `'gene_id'` (Ensembl version suffix removed, `ENSG00000129824.16` -> `ENSG00000129824`). |
 
@@ -7165,7 +7248,7 @@ qc_preview = preview_qc(adata, method='mad', batch_column='sample', n_mads=4)
 #### `add_qc_metrics`
 
 ```python
-add_qc_metrics(data, *, source=None, species=DEFAULT_SPECIES, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False)
+add_qc_metrics(data, *, source=None, species=None, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False)
 ```
 
 Computes mitochondrial, haemoglobin and ribosomal percentages (0-100) from case-sensitive gene-name patterns on an explicit counts source, as used by the R helper scripts; feature flags from `annotate_sc_features` are not used. Human patterns are `^MT-`, `^HB[^P]`, `^RP[SL]`; mouse patterns are `^mt-`, `^Hb[^p]`, `^Rp[sl]`. Zero-total cells get NaN.
@@ -7174,7 +7257,7 @@ Computes mitochondrial, haemoglobin and ribosomal percentages (0-100) from case-
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object`. The return type matches the input. |
 | `source` | `None` | Counts source: `'X'`, `'raw'` or `'layer:<key>'` with finite nonnegative integer values. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`; selects the gene-name patterns. When omitted, human is used and a `UserWarning` is emitted if feature names look mouse-like (the species is never switched automatically). |
+| `species` | `None` | `'human'` or `'mouse'`; selects the gene-name patterns. `None` uses the species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown. |
 | `mitochondrial_column` | `'pct_mt'` | Obs column for the mitochondrial percentage. Output column names must be unique and cannot be `obs_id`. |
 | `hemoglobin_column` | `'pct_hb'` | Obs column for the haemoglobin percentage. |
 | `ribosomal_column` | `'pct_rb'` | Obs column for the ribosomal percentage. |
@@ -7750,7 +7833,7 @@ One-call, per-sample ambient RNA correction: the `sctidy.qc.ambient_rna` SoupX s
 #### `remove_ambient_rna`
 
 ```python
-remove_ambient_rna(data, raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_variable_features=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=DEFAULT_SPECIES, estimate_arguments=None, decontx_arguments=None, overwrite=False)
+remove_ambient_rna(data, raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_variable_features=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=None, estimate_arguments=None, decontx_arguments=None, overwrite=False)
 ```
 
 Removes ambient RNA sample by sample: a `sctidy_dict` (or any `{sample_id: object}` mapping, e.g. from `load_samples`, `remove_doublets_scdblfinder` or `run_qc_report(...)['obj_filtered']`) returns a `sctidy_dict` in the same order; one object returns one `sctidy_object`. For each sample the ambient profile comes from the droplets of its raw matrix with `soup_range[0] < total counts < soup_range[1]`, excluding the sample's cells (`estimate_ambient_profile`). The contamination fraction `rho` is estimated from cluster marker genes (`auto_estimate_ambient_contamination`, defaults unless `estimate_arguments` changes them); `rho * N` counts are then subtracted per cluster (`correct_ambient_counts` with stochastic rounding). Clusters are `cluster_column` or a quick clustering of the sample's own counts: Seurat log-normalisation, `n_variable_features` Seurat HVGs, scaling with `max_value=10`, `cluster_dims` PCs, SNN graph and Louvain at `cluster_resolution`, as in the README example this function replaces. A sample whose automatic estimate is unavailable raises (give `contamination` for it); a low-support estimate (fewer than 10 marker x cluster pairs) warns. Each sample's cells must be one 10x run with uncorrected counts whose barcodes and genes appear in its raw matrix (checked through count fingerprints). The corrected counts replace `source`, and also `X` (or `layers['counts']`) when it held the same matrix. With `recompute_qc=True`, existing `nCount_RNA`, `nFeature_RNA`, `pct_mt`, `pct_hb` and `pct_rb` columns are recomputed from them. Other layers (e.g. `lognorm`), embeddings and graphs are not recomputed. With `method='decontx'` each sample is fitted by the vendored DecontX model on the same clusters (at least two, or one when `raw` is given): it estimates the contamination of every cell (`obs['ambient_contamination']`) and replaces every count by its expected native part, keeping the sparsity pattern; `raw` is optional (all raw droplets that are not cells then form the fixed ambient profile, as R decontX `background`), and `contamination`, `soup_range` and `estimate_arguments` do not apply. Inputs are not modified and nothing is saved. Also available as `sctidy.remove_ambient_rna` and, for a dict, as the method `samples.remove_ambient_rna(raw, ...)`. Spatial spots and bins (`obs['observation_unit']` `'spot'`/`'square_bin'`) are not cells and raise `ValueError` (docs/ROUTES.md).
@@ -7771,7 +7854,7 @@ Removes ambient RNA sample by sample: a `sctidy_dict` (or any `{sample_id: objec
 | `random_seed` | `42` | Non-negative integer seeding the quick clustering and the stochastic rounding (SoupX) or the DecontX initialisation. |
 | `soup_range` | `(0, 100)` | `(lower, upper)`: droplets with `lower < total counts < upper` form the ambient pool. SoupX only. |
 | `recompute_qc` | `True` | Python bool. Recomputes existing `nCount_RNA`, `nFeature_RNA`, `pct_mt`, `pct_hb` and `pct_rb` columns from the corrected counts. |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`: gene patterns of the recomputed percentage columns. |
+| `species` | `None` | `'human'` or `'mouse'`: gene patterns of the recomputed percentage columns. `None` uses the species recorded on each sample (or its Ensembl gene IDs); it is needed only when percentage columns are recomputed and raises then when unknown. |
 | `estimate_arguments` | `None` | Optional dict of extra arguments for `auto_estimate_ambient_contamination` (e.g. `{'tfidf_min': 1.0, 'soup_quantile': 0.9}`). SoupX only. |
 | `decontx_arguments` | `None` | Optional dict of DecontX settings (`method='decontx'` only): `max_iter` (500), `delta` (`(10.0, 10.0)`, Beta prior of the native and contaminated shares), `estimate_delta` (`True`) and `convergence` (0.001), the decontX-python and celda defaults. |
 | `overwrite` | `False` | Python bool. `False` raises when a sample already carries an ambient RNA record or an `ambient_removed_fraction`, `ambient_contamination` (or older `ambient_rho`) column; `True` replaces them. |
@@ -7955,7 +8038,7 @@ adata = add_module_score(adata, source='layer:lognorm', features={'t_cell_score'
 #### `score_cell_cycle`
 
 ```python
-score_cell_cycle(data: Data, *, source=None, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False)
+score_cell_cycle(data: Data, *, source=None, species=None, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False)
 ```
 
 Computes `S_Score` and `G2M_Score` with the module-score procedure and assigns `Phase`: `G1` when both scores are negative, `Undecided` on a tie, otherwise the larger of `S`/`G2M`. Controls are recorded in `uns['sctidy']['module_score']['score_cell_cycle']`.
@@ -7964,9 +8047,9 @@ Computes `S_Score` and `G2M_Score` with the module-score procedure and assigns `
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object`. The return type matches the input. |
 | `source` | `None` | `'X'`, `'raw'` or `'layer:<key>'` (log-normalised data, as Seurat `slot='data'`). `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`. The default gene lists are human symbols and require `'human'`; for mouse pass both gene lists. When omitted with the default lists, mouse-like feature names emit a warning. |
-| `s_genes` | `None` | S-phase gene IDs; `None` uses `CC_GENES_2019['s_genes']` (Seurat `cc.genes.updated.2019`). |
-| `g2m_genes` | `None` | G2/M-phase gene IDs; `None` uses `CC_GENES_2019['g2m_genes']`. |
+| `species` | `None` | `'human'` or `'mouse'`; selects the default gene lists. `None` uses the species recorded on the object (or its Ensembl gene IDs); a contradicting value raises. |
+| `s_genes` | `None` | S-phase gene IDs; `None` uses the species' default list. |
+| `g2m_genes` | `None` | G2/M-phase gene IDs; `None` uses the species' default list. |
 | `n_ctrl` | `None` | Integer >= 1 control genes per module gene; `None` uses `min(len(s_genes), len(g2m_genes))` as in Seurat. |
 | `n_bins` | `24` | Integer >= 2: number of mean-expression bins. |
 | `random_seed` | `1` | R `set.seed` value (signed 32-bit integer). |
@@ -8801,10 +8884,54 @@ from sctidy.workflows.samples_workflow import get_workflow
 get_workflow(adata)
 ```
 
+#### `set_species`
+
+```python
+set_species(data: Data, species, *, inplace=False)
+```
+
+Record the species of the data, read by every function with a species-dependent rule. The species is stored in `uns['sctidy']['species']`. `load_samples` records it on every sample (from `species=` or the Ensembl gene IDs) and `read_sc_object` when it can; call `set_species` for other objects, or to correct a record. Functions that need the species (QC gene patterns of `add_qc_metrics` and `run_samples_integration`, cell-cycle gene lists, sex genes, gene-ID conversion, cell-communication resources, ...) use an explicit `species=` argument, else this record, else the Ensembl gene-ID prefixes (`ENSG` human, `ENSMUSG` mouse), and raise when none gives it; an explicit argument that contradicts the record raises. The record is kept by subsetting and saving, and `run_samples_integration` carries it to the merged object when all samples agree.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | AnnData, sctidy_object, or a mapping of sample IDs to AnnData/sctidy_object. |
+| `species` | — | `'human'` or `'mouse'`; Ensembl gene IDs of the other species raise. |
+| `inplace` | `False` | Bool; write into `data` (every sample of a mapping) and return it. |
+
+**Returns:** Object of the input type with the species recorded (a mapping of copies unless `inplace=True`).
+
+**Example:**
+
+```python
+from sctidy.workflows.samples_workflow import set_species
+adata = set_species(adata, 'mouse')
+```
+
+#### `get_species`
+
+```python
+get_species(data)
+```
+
+Species recorded on `data` with `set_species` (or by `load_samples`), else None. Only the record is read; Ensembl gene IDs are not inspected.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | AnnData, sctidy_object, or a mapping of sample IDs to them (samples with different species raise; `None` unless every sample has the species recorded). |
+
+**Returns:** `'human'`, `'mouse'` or `None`.
+
+**Example:**
+
+```python
+from sctidy.workflows.samples_workflow import get_species
+get_species(adata)
+```
+
 #### `run_samples_integration`
 
 ```python
-run_samples_integration(data, *, source=None, route=None, batch_column='sample_id', mitochondrial_pattern='^MT-', variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20_000_000_000, overwrite=False, inplace=False, **removed)
+run_samples_integration(data, *, source=None, route=None, batch_column='sample_id', variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False, inplace=False, **removed)
 ```
 
 One call for merge (mapping input such as the `sctidy_dict` from `remove_doublets_scdblfinder` or `run_qc_report`), `pct_mt`, normalisation (`layers['lognorm']`), HVGs, optional cell-cycle scoring, scaling (`layers['scaled']`), PCA (`n_comps=min(50, n_cells - 1, n_hvg - 1)`) and R harmony 2.1.0 with Seurat HarmonyIntegration settings into `obsm['X_pca_harmony']`. With one batch Harmony is skipped with a warning and `X_pca_harmony` is a copy of `X_pca`, as in R. Not the Seurat IntegrateLayers CCA/RPCA port (`run_seurat_integration`).
@@ -8822,13 +8949,12 @@ One call for merge (mapping input such as the `sctidy_dict` from `remove_doublet
 | `source` | `None` | Integer counts source (`'X'`, `'raw'` or `'layer:<key>'`) sharing the main var axis. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. For a mapping, each sample is resolved and all must agree. |
 | `route` | `None` | `'seurat'` (Seurat 6.0.1 LogNormalize, vst with the split-layer consensus, ScaleData with regression) or `'scanpy'` (Scanpy `normalize_total` + `log1p`, dispersion HVG on the log data with Scanpy's batch rule, `scale` without regression). `None` follows the workflow: `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
 | `batch_column` | `'sample_id'` | Obs column of nonblank string batch labels (Seurat split layers and Harmony `group.by`); written from the mapping keys for mapping input. |
-| `mitochondrial_pattern` | `'^MT-'` | Regular expression (Python `re.search`) for mitochondrial genes, used only when `obs['pct_mt']` is absent (Seurat `PercentageFeatureSet`; NaN for zero totals). |
 | `variable_feature_count` | `2000` | Integer >= 2; number of variable features (capped at `n_vars`). |
 | `exclude_genes` | `None` | Optional gene IDs removed from the variable features; at least two must remain. |
-| `exclude_sex_genes` | `False` | `False`, `True`, `'human'` or `'mouse'`. Also removes the built-in sex-linked genes of `sex_genes` (all chrY genes plus `XIST`/`TSIX`, or `Xist`/`Tsix` in mouse; gene names and Ensembl IDs, matched to `var_names`) from the variable features, like `exclude_genes`. `True` means `'human'` and warns when the feature names look mouse-like. No match warns and excludes nothing. Use it when samples of both sexes are integrated. |
+| `exclude_sex_genes` | `False` | Bool. `True` also removes the built-in sex-linked genes of `sex_genes` for the object's species (all chrY genes plus `XIST`/`TSIX`, or `Xist`/`Tsix` in mouse; gene names and Ensembl IDs, matched to `var_names`) from the variable features, like `exclude_genes`. No match warns and excludes nothing. Use it when samples of both sexes are integrated. |
 | `run_cell_cycle` | `False` | Bool; `score_cell_cycle` on `layer:lognorm` (split by batch when there are several) and regress `S_Score` and `G2M_Score`; fewer than 5 matched S or G2M genes warn and skip it. Seurat route only (`True` with `route='scanpy'` raises). |
-| `s_genes` | `None` | S-phase genes; `None` uses Seurat `cc.genes.updated.2019` (human symbols). Give together with `g2m_genes`. |
-| `g2m_genes` | `None` | G2/M-phase genes; `None` uses Seurat `cc.genes.updated.2019` (human symbols). |
+| `s_genes` | `None` | S-phase genes; `None` uses the list of the object's species (Seurat `cc.genes.updated.2019`, or its mouse orthologues `CC_GENES_2019_MOUSE`). Give together with `g2m_genes`. |
+| `g2m_genes` | `None` | G2/M-phase genes; `None` uses the list of the object's species (see `s_genes`). |
 | `regress_variables` | `None` | Obs columns regressed out in `scale_data`; missing columns warn and are dropped; an empty sequence disables regression. `None`: `('pct_mt',)` on the Seurat route, none on the Scanpy route; columns given with `route='scanpy'` raise (Scanpy `scale` does not regress). |
 | `harmony_lambda` | `1.0` | Positive Harmony ridge penalty, or `None` for R harmony's automatic lambda. |
 | `random_seed` | `42` | Integer in [0, 2**31-1] for PCA and Harmony. |
@@ -8915,7 +9041,7 @@ adata = rerun_umap(adata, random_seed=7, key_added='umap_seed7')
 #### `rerun_subclustering`
 
 ```python
-rerun_subclustering(data: Data, *, groupby, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, mitochondrial_pattern='^MT-', exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20_000_000_000)
+rerun_subclustering(data: Data, *, groupby, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000)
 ```
 
 Rerun route: the selected cells become a new object and are processed again as the samples were. They are taken without the parent's processing results (normalised and scaled layers, HVG columns, PCA, Harmony, UMAP, graphs, loadings and cluster columns other than `groupby`; counts, other layers, metadata, `raw` and `obsm['spatial']` stay), then `run_samples_integration` (normalisation, HVGs, scaling, PCA and Harmony across `batch_column`; one batch among the selected cells skips Harmony with a warning) and `run_samples_clustering` (graph, clusters and UMAP from `obsm['X_pca_harmony']`) run on them. HVGs, PCs and the UMAP describe the selected cells only and the outputs use the standard names (`layers['lognorm']`, `obsm['X_pca']`, `obsm['X_pca_harmony']`, `obsm['X_umap']`, label columns `[<cluster_prefix>_]<route>_<cluster_method>_res_<r>`). Arguments left `None` follow the workflow (`set_workflow`) as in those two functions, so `route`, the HVG method, the regression and the clustering algorithm match the parent's processing. A label column that already exists (e.g. `groupby` itself) raises; pass `cluster_prefix`.
@@ -8930,7 +9056,6 @@ Rerun route: the selected cells become a new object and are processed again as t
 | `route` | `None` | `'seurat'` or `'scanpy'` for integration and clustering; `None` follows the workflow: `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
 | `batch_column` | `None` | Obs column of batch labels for the HVG consensus and Harmony; `None` uses the parent's `run_samples_integration` batch column, else `'sample_id'`. |
 | `variable_feature_count` | `2000` | Integer >= 2; number of variable features (capped at `n_vars`). |
-| `mitochondrial_pattern` | `'^MT-'` | As in `run_samples_integration`; used only when `obs['pct_mt']` is absent. |
 | `exclude_genes` | `None` | As in `run_samples_integration`. |
 | `exclude_sex_genes` | `False` | As in `run_samples_integration`. |
 | `run_cell_cycle` | `False` | As in `run_samples_integration` (Seurat route only). |
@@ -9252,7 +9377,7 @@ Feature annotation of the main var axis from the internal species SQLite gene da
 #### `annotate_sc_features`
 
 ```python
-annotate_sc_features(data: Data, *, species=DEFAULT_SPECIES, from_type='auto', strip_ensembl_version=True, qc_feature_sets=None, overwrite=False, inplace=False)
+annotate_sc_features(data: Data, *, species=None, from_type='auto', strip_ensembl_version=True, qc_feature_sets=None, overwrite=False, inplace=False)
 ```
 
 Maps original feature IDs to gene symbols and derives mitochondrial, ribosomal and haemoglobin QC flags from symbol rules (regex for mt/ribo, a fixed symbol list for hb) or from explicit feature sets. Expression, IDs and raw annotation are untouched; ambiguous mappings give no symbol and a combined label. Lazy or backed arrays are rejected.
@@ -9260,7 +9385,7 @@ Maps original feature IDs to gene symbols and derives mitochondrial, ribosomal a
 | Parameter | Default | Description |
 |---|---|---|
 | `data` | — | In-memory AnnData or sctidy_object (same type returned). |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`; when omitted, defaults to human and warns if features look mouse-like. |
+| `species` | `None` | `'human'` or `'mouse'`; `None` uses the species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown. |
 | `from_type` | `'auto'` | Input ID type: `'auto'`, `'ENSEMBL'`, `'ENTREZID'` or `'SYMBOL'`. |
 | `strip_ensembl_version` | `True` | Bool; look up Ensembl IDs without their `.N` version suffix (`ENSG00000129824.16` -> `ENSG00000129824`); the original IDs are kept. `False` only for exact versioned lookup. |
 | `qc_feature_sets` | `None` | Optional dict with keys among `'mt'`, `'ribo'`, `'hb'`, each a sequence of existing feature IDs that replaces the symbol rule for that flag. |
@@ -9409,7 +9534,7 @@ Post-filters a `find_all_markers(route='seurat')` table as the `find_all_cluster
 | `final_min_log2_fc` | `0.25` | Keep rows with `avg_log2_fc` strictly above this. |
 | `final_min_pct_in_group` | `0.1` | Keep rows with `pct_1` strictly above this. |
 | `final_min_pct_difference` | `0.1` | Keep rows with `pct_1 - pct_2` strictly above this. |
-| `exclude_ensembl` | `True` | Drop Ensembl `ENSG` IDs. |
+| `exclude_ensembl` | `True` | Drop Ensembl gene IDs (`ENSG...`, `ENSMUSG...`). |
 | `exclude_qc_genes` | `True` | Drop genes matching `qc_gene_pattern` or listed in `qc_gene_names`. |
 | `qc_gene_pattern` | `_R_QC_GENE` | Regular expression for QC gene names; the module constant is `^(?:MT-\|RPL\|RPS\|HSP(?!G))` (no mouse prefixes). |
 | `qc_gene_names` | `('MALAT1',)` | Exact gene names additionally excluded as QC genes. |
@@ -9497,7 +9622,7 @@ Runs the whole `find_all_cluster_markers.R` script in one call and returns its e
 | `final_min_pct_in_group` | `0.1` | Keep markers with `pct_1` strictly above this. |
 | `final_min_pct_difference` | `0.1` | Keep markers with `pct_1 - pct_2` strictly above this. |
 | `exclude_qc_genes` | `True` | Drop genes matching `qc_gene_pattern` from both marker tables. |
-| `exclude_ensembl` | `True` | Drop bare Ensembl human gene IDs (`ENSG...`) from both marker tables. |
+| `exclude_ensembl` | `True` | Drop bare Ensembl gene IDs (`ENSG...`, `ENSMUSG...`) from both marker tables. |
 | `qc_gene_pattern` | `r'^(?:MT-\|RPL\|RPS\|HSP(?!G))\|^MALAT1$'` | Regular expression of QC genes, R's default (human; for mouse use `^(?:mt-\|Rpl\|Rps\|Hsp(?!g))\|^Malat1$`). |
 | `top_n` | `50` | Markers kept per group in `top_markers` (R `top_markers_per_group`). |
 | `plot_top_n` | `10` | Markers per group selected for the plot genes (R `plot_top_markers_per_group`). |
@@ -15030,7 +15155,7 @@ regulon_ora = annotate_pyscenic_regulons(regulon_edges, gene_sets=gene_sets, bac
 #### `annotate_pyscenic_regulons_go_kegg`
 
 ```python
-annotate_pyscenic_regulons_go_kegg(regulons, *, regulon_names=None, species=DEFAULT_SPECIES, enrichment_type=('GO_BP', 'KEGG'), p_value_cutoff=0.05, q_value_cutoff=0.2, top_n_terms=3, min_target_genes=5, gene_id_type='SYMBOL', apply_cutoffs=True)
+annotate_pyscenic_regulons_go_kegg(regulons, *, regulon_names=None, species, enrichment_type=('GO_BP', 'KEGG'), p_value_cutoff=0.05, q_value_cutoff=0.2, top_n_terms=3, min_target_genes=5, gene_id_type='SYMBOL', apply_cutoffs=True)
 ```
 
 Python port of R `annotate_pyscenic_regulons()` with clusterProfiler 4.22.0 semantics: GO enrichment uses the shipped OrgDb 3.24.6 / GO.db 3.24.0 snapshot (term size 10-500), KEGG uses live KEGG REST data (download failures raise). Keeps the `top_n_terms` smallest-p terms per regulon and enrichment type.
@@ -15039,7 +15164,7 @@ Python port of R `annotate_pyscenic_regulons()` with clusterProfiler 4.22.0 sema
 | --- | --- | --- |
 | `regulons` | — | Mapping of regulon name -> iterable of target IDs, or a `read_pyscenic_regulons` edge table (targets unioned per regulon in occurrence order; flat tables allow the R `TF(+)` -> bare-TF alias). |
 | `regulon_names` | `None` | Optional iterable of regulon names to annotate; names not found warn and are ignored (raises if none match). An empty list returns empty results. |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`. When omitted, human is used and mouse-like SYMBOL targets emit a `UserWarning`. |
+| `species` | — | `'human'` or `'mouse'`; Ensembl target IDs of the other species raise. |
 | `enrichment_type` | `('GO_BP', 'KEGG')` | One string or sequence of `'GO_BP'`, `'GO_MF'`, `'GO_CC'`, `'KEGG'`. |
 | `p_value_cutoff` | `0.05` | Finite number; applied when `apply_cutoffs=True` (default; p-value and BH-adjusted p-value cutoff). |
 | `q_value_cutoff` | `0.2` | Finite number; applied when `apply_cutoffs=True` (default; q-value cutoff). |
@@ -15381,14 +15506,14 @@ One-time download, MD5 verification and conversion of the NicheNet v2 prior mode
 #### `download_nichenet_prior`
 
 ```python
-download_nichenet_prior(*, species='human', cache_dir=None, source_dir=None, overwrite=False)
+download_nichenet_prior(*, species, cache_dir=None, source_dir=None, overwrite=False)
 ```
 
 Fetches the three published `.rds` files of one species from Zenodo (or takes them from `source_dir`), checks each against the published MD5 (mismatch raises and nothing is converted), converts them to `nichenet_v2_<species>.h5` and writes a JSON manifest next to it. Writes to the cache directory; temporary downloads are removed and `source_dir` files are not modified.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `species` | `'human'` | `'human'` or `'mouse'`. |
+| `species` | — | `'human'` or `'mouse'`. |
 | `cache_dir` | `None` | Directory for the converted files (created if missing); `None` uses `$SCTIDY_NICHENET_DIR` or `~/.cache/sctidy/nichenet`. |
 | `source_dir` | `None` | Optional local directory containing the published `.rds` files; when given, nothing is downloaded. |
 | `overwrite` | `False` | Strict bool; `False` returns the existing manifest if a conversion already exists, `True` reconverts. |
@@ -15405,14 +15530,14 @@ manifest = download_nichenet_prior(species='human', cache_dir='nichenet_cache')
 #### `load_nichenet_prior`
 
 ```python
-load_nichenet_prior(*, species='human', cache_dir=None)
+load_nichenet_prior(*, species, cache_dir=None)
 ```
 
 Loads a converted prior after checking that the HDF5 file matches the SHA-256 in its manifest. Raises `FileNotFoundError` (with instructions) if no conversion exists; never downloads implicitly.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `species` | `'human'` | `'human'` or `'mouse'`. |
+| `species` | — | `'human'` or `'mouse'`. |
 | `cache_dir` | `None` | Directory holding the conversion; `None` uses `$SCTIDY_NICHENET_DIR` or `~/.cache/sctidy/nichenet`. |
 
 **Returns:** `dict` with keys `ligand_target_matrix` (`pandas.DataFrame`, genes x ligands), `lr_network` (`pandas.DataFrame` with `from`, `to`, `database`, `source`), `weighted_networks` (dict with `lr_sig` and `gr` DataFrames of `from`, `to`, `weight`) and `manifest` (dict).
@@ -15551,7 +15676,7 @@ receiver_genes = get_expressed_genes(adata, source='layer:lognorm', groupby='cel
 #### `run_nichenet`
 
 ```python
-run_nichenet(data, *, source=None, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=DEFAULT_SPECIES, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33)
+run_nichenet(data, *, source=None, groupby, receiver, condition_column, condition_oi, condition_reference, sender='all', species=None, prior=None, cache_dir=None, expression_pct=0.1, log2_fc_cutoff=0.25, regulation='DE', filter_top_ligands=True, top_n_ligands=30, top_n_targets=200, cutoff_visualization=0.33)
 ```
 
 Port of nichenetr `nichenet_seuratobj_aggregate`: expressed genes per cell type, receiver condition DE (Seurat `FindMarkers` port, wilcox, `logfc.threshold = 0.1`, Bonferroni; genes with `adjusted_p_value <= 0.05` and the fold-change rule form the gene set), potential ligands with expressed receptors, ligand activities ranked by `aupr_corrected`, ligand-target and ligand-receptor links, and sender DE log fold changes of the potential ligands. No plots are produced.
@@ -15566,7 +15691,7 @@ Port of nichenetr `nichenet_seuratobj_aggregate`: expressed genes per cell type,
 | `condition_oi` | — | Condition label(s) of interest. |
 | `condition_reference` | — | Reference condition label(s). |
 | `sender` | `'all'` | `'all'` (every cell type), `'undefined'` (all genes and prior genes treated as sender-expressed; no sender DE) or sender cell type label(s). |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`; when omitted, human is used with a warning for mouse-like gene names. Selects the prior. |
+| `species` | `None` | `'human'` or `'mouse'`; selects the prior. `None` uses the species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown. |
 | `prior` | `None` | Dict from `load_nichenet_prior`; `None` loads it from `cache_dir`. Its manifest species must match. |
 | `cache_dir` | `None` | Prior cache directory used when `prior` is `None`. |
 | `expression_pct` | `0.1` | Detection fraction in `[0, 1]` for expressed genes; also the receiver DE `min.pct`. |
@@ -15721,7 +15846,7 @@ resource = validate_resource(lr_resource)
 #### `infer_cellchat_communication`
 
 ```python
-infer_cellchat_communication(data, *, source=None, groupby, species=DEFAULT_SPECIES, resource, n_boot=100, random_seed=1, aggregator='triMean', kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None)
+infer_cellchat_communication(data, *, source=None, groupby, species=None, resource, n_boot=100, random_seed=1, aggregator='triMean', kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None)
 ```
 
 Computes CellChat communication probabilities for every source-target group pair and resource interaction. Expression is scaled by the maximum of the whole selected source matrix, and group averages use the chosen aggregator. Interaction scores come from Hill functions with agonist, antagonist and co-receptor modifiers. The p-value is the fraction of label-permutation scores strictly greater than the observed score, and an observed score of 0 gets p = 1.
@@ -15731,7 +15856,7 @@ Computes CellChat communication probabilities for every source-target group pair
 | `data` | — | In-memory `AnnData` or `sctidy_object`. |
 | `source` | `None` | Expression matrix to use: `'X'`, `'raw'` or `'layer:<key>'`. It must be registered with kind `normalized` or `log1p_normalized`, and its values must be finite and nonnegative. All resource genes must be present. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `groupby` | — | `obs` column with the cell-group labels. Labels must be nonmissing, nonblank strings, and there must be at least 2 groups. |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`. When omitted, human is used, with a warning if the gene names look like mouse. |
+| `species` | `None` | `'human'` or `'mouse'`. `None` uses the species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown. |
 | `resource` | — | Ligand-receptor resource table, checked with `validate_resource`. |
 | `n_boot` | `100` | Positive integer number of label permutations. |
 | `random_seed` | `1` | Nonnegative integer seed for NumPy `default_rng`. It does not reproduce R's permutations. |
@@ -15761,7 +15886,7 @@ cellchat_res = infer_cellchat_communication(adata, source='layer:lognorm', group
 #### `infer_cellchat_native`
 
 ```python
-infer_cellchat_native(data, *, selection, source, groupby, species=DEFAULT_SPECIES, **kwargs)
+infer_cellchat_native(data, *, selection, source, groupby, species=None, **kwargs)
 ```
 
 Runs `infer_cellchat_communication` on a native CellChatDB selection from `select_cellchat_resource`. Native complexes and cofactors are resolved to genes. Only the signaling-gene axis is used, and scaling uses all database signaling genes.
@@ -15772,7 +15897,7 @@ Runs `infer_cellchat_communication` on a native CellChatDB selection from `selec
 | `selection` | — | Dict returned by `select_cellchat_resource`, containing the database tables and metadata, provenance, `signaling_genes` and `selected_interactions`. Its cell labels and signaling axis must match `data`; otherwise rerun the selection. |
 | `source` | — | Expression matrix (`'X'`, `'raw'` or `'layer:<key>'`). It must match the selection's `source`. |
 | `groupby` | — | `obs` column with the cell-group labels. It must match the selection's `groupby`. |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`, and it must match the database species. When omitted, human is used, with a warning if the gene names look like mouse. |
+| `species` | `None` | `'human'` or `'mouse'`, and it must match the database species. `None` uses the species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown. |
 | `**kwargs` | — | Forwarded to `infer_cellchat_communication`, for example `n_boot`, `random_seed`, `threshold` or `memory_budget_mb`. `memory_budget_mb` (default 512) also bounds the native bridge. |
 
 **Returns:** `dict` with the same keys as `infer_cellchat_communication` (`interactions`, `pathways`, `network`, `group_sizes`, `provenance`). Extra provenance entries describe the native selection.
@@ -15871,7 +15996,7 @@ Human CellPhoneDB statistical analysis through an in-process port of CellPhoneDB
 #### `run_cellphonedb_statistical`
 
 ```python
-run_cellphonedb_statistical(data, *, source=None, groupby, species=DEFAULT_SPECIES, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None)
+run_cellphonedb_statistical(data, *, source=None, groupby, species=None, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None)
 ```
 
 Runs the CellPhoneDB cell-label permutation test against an explicit local database ZIP. The p-values are native, unadjusted permutation p-values, not FDR, and permuting cell labels does not account for biological replicates. Barcodes and group labels that would not survive a lossless TSV round trip are rejected: values containing `\|`, tab or newline, numeric-looking values such as `001`, and values such as `NA`.
@@ -15881,7 +16006,7 @@ Runs the CellPhoneDB cell-label permutation test against an explicit local datab
 | `data` | — | In-memory `AnnData` or `sctidy_object`. Backed AnnData is rejected. |
 | `source` | `None` | Expression matrix: `'X'`, `'raw'` or `'layer:<key>'`. It must be registered in `uns['sctidy']['sources']` with kind `log1p_normalized`. Values must be real, finite, nonnegative and not all zero. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `groupby` | — | `obs` column with the cell-group labels. Labels must be nonblank strings, and there must be at least 2 groups. |
-| `species` | `DEFAULT_SPECIES` | Only `'human'` is supported; `'mouse'` raises. When omitted, human is assumed, with a warning if the gene names look like mouse. |
+| `species` | `None` | Only `'human'` is supported; `'mouse'` raises. `None` uses the species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown. |
 | `counts_data` | — | Gene-ID type used for exact matching against the database `gene_table`: `'ensembl'`, `'gene_name'` or `'hgnc_symbol'`. Zero matches raise. |
 | `database_zip` | — | Path to an existing local CellPhoneDB database ZIP. It is read only and never downloaded. |
 | `n_permutations` | `1000` | Positive integer number of label permutations. With `n_jobs=1` it must be at least 51, to keep the CellPhoneDB 5.0.1 contract. |
@@ -16565,7 +16690,7 @@ renamed = remove_cell_prefix(adata, identity_column='sample')
 #### `split_by_ident`
 
 ```python
-split_by_ident(data, *, source=None, identity_column='sample_id', species=DEFAULT_SPECIES, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False, min_diff='auto')
+split_by_ident(data, *, source=None, identity_column='sample_id', species=None, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=_R_QC_COLUMNS, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False, min_diff='auto')
 ```
 
 Ports R `split_seurat_by_ident`: for each label of `identity_column` (first-appearance order) subsets the cells, renames them to their terminal barcode, computes `pct_mt`/`pct_hb`/`pct_rb` with `sc_qc.add_qc_metrics` on `source` counts, sets `sample`, optionally applies MAD QC filtering, and crops `obs` to `orig_ident`, `nCount_RNA`, `nFeature_RNA`, `pct_mt` plus kept columns. The input must already contain `orig_ident`, `nCount_RNA` and `nFeature_RNA`. Not modified in place.
@@ -16575,7 +16700,7 @@ Ports R `split_seurat_by_ident`: for each label of `identity_column` (first-appe
 | `data` | — | AnnData or `sctidy_object`; `obs` must hold the Seurat columns `orig_ident`, `nCount_RNA` and `nFeature_RNA` (objects read from Seurat files have them; a merge from `run_samples_integration` does not). |
 | `source` | `None` | Count source for the QC percentages: `'X'`, `'layer:<key>'` or `'raw'`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `identity_column` | `'sample_id'` | Existing `obs` column whose labels (R `as.character`) define the split. |
-| `species` | `DEFAULT_SPECIES` | `'human'` (`^MT-`, `^HB[^P]`, `^RP[SL]`) or `'mouse'` (`^mt-`, `^Hb[^p]`, `^Rp[sl]`); when omitted, defaults to human and warns if features look mouse-like. |
+| `species` | `None` | `'human'` (`^MT-`, `^HB[^P]`, `^RP[SL]`) or `'mouse'` (`^mt-`, `^Hb[^p]`, `^Rp[sl]`); `None` uses the species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown. |
 | `keep_metadata_columns` | `None` | Optional sequence of extra `obs` columns kept after the crop (e.g. `sample`, `pct_hb`, `pct_rb`); must include the active identity column if set. |
 | `preserve_existing_mitochondrial` | `False` | Bool; `True` keeps an existing `pct_mt` column instead of recomputing it. |
 | `run_qc` | `False` | Bool; `True` applies `sc_qc_filter.filter_qc` MAD filtering to each sample before the crop; a sample left empty raises. |
@@ -17342,7 +17467,7 @@ Over-representation analysis: marker-table KEGG/GO enrichment matching clusterPr
 #### `add_enrichment_gene_symbols`
 
 ```python
-add_enrichment_gene_symbols(enrichment_table, *, species='human', gene_id_column='genes', gene_symbol_column='gene_symbols')
+add_enrichment_gene_symbols(enrichment_table, *, species, gene_id_column='genes', gene_symbol_column='gene_symbols')
 ```
 
 Returns a copy of an enrichment table with a new column mapping ENTREZIDs to gene symbols using the shipped offline annotation database. Each row's container format (tuple/list or slash-separated string) and ID positions are kept; multiple symbols for one ID are joined with semicolons; unmapped IDs are kept verbatim with one UserWarning. Statistics, order, index and attrs are preserved.
@@ -17350,7 +17475,7 @@ Returns a copy of an enrichment table with a new column mapping ENTREZIDs to gen
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `enrichment_table` | — | DataFrame with unique flat columns. |
-| `species` | `'human'` | `'human'` or `'mouse'`. |
+| `species` | — | `'human'` or `'mouse'`. |
 | `gene_id_column` | `'genes'` | Column of ENTREZID collections (tuple/list) or slash-separated strings, not mixed; NA allowed. |
 | `gene_symbol_column` | `'gene_symbols'` | Name of the new symbol column; must not already exist. |
 
@@ -17393,7 +17518,7 @@ ora_res = enrich_gene_sets(['IFIT1', 'ISG15', 'MX1', 'OAS1'], gene_sets=gene_set
 #### `run_overrepresentation_analysis`
 
 ```python
-run_overrepresentation_analysis(marker_table, *, pathway_database='kegg', species=DEFAULT_SPECIES, log2_fc_cutoff=0.5849625007211562, adjusted_p_value_cutoff=0.05, top_n=None, ontology='BP', simplify_go=True, simplify_cutoff=0.7, cluster_column='cluster', gene_column='gene_id', adjusted_p_value_column='adjusted_p_value', log2_fc_column='avg_log2_fc', p_value_cutoff=0.05, q_value_cutoff=0.05, min_gene_set_size=10, max_gene_set_size=500, universe_genes=None)
+run_overrepresentation_analysis(marker_table, *, pathway_database='kegg', species, log2_fc_cutoff=0.5849625007211562, adjusted_p_value_cutoff=0.05, top_n=None, ontology='BP', simplify_go=True, simplify_cutoff=0.7, cluster_column='cluster', gene_column='gene_id', adjusted_p_value_column='adjusted_p_value', log2_fc_column='avg_log2_fc', p_value_cutoff=0.05, q_value_cutoff=0.05, min_gene_set_size=10, max_gene_set_size=500, universe_genes=None)
 ```
 
 For each cluster of a marker table (first-occurrence order), selects markers with adjusted p below the cutoff and absolute log2FC at least the cutoff, optionally takes the first `top_n`, maps symbols to ENTREZIDs offline, and tests KEGG (live `rest.kegg.jp` download) or GO (shipped OrgDb/GO.db 3.24 snapshot) with enrichit statistics; GO results can be simplified with GOSemSim Wang similarity. Inputs are not modified.
@@ -17402,7 +17527,7 @@ For each cluster of a marker table (first-occurrence order), selects markers wit
 | --- | --- | --- |
 | `marker_table` | — | DataFrame of markers with unique flat columns. |
 | `pathway_database` | `'kegg'` | `'kegg'` or `'go'`. |
-| `species` | `DEFAULT_SPECIES` | `'human'` or `'mouse'`; when omitted, defaults to human and warns if marker symbols look mouse-like. |
+| `species` | — | `'human'` or `'mouse'`; Ensembl IDs of the other species in `gene_column` raise. |
 | `log2_fc_cutoff` | `0.5849625007211562` | Nonnegative minimum absolute log2 fold change (log2(1.5)) for marker selection. |
 | `adjusted_p_value_cutoff` | `0.05` | Value in [0, 1]; markers need adjusted p strictly below it. |
 | `top_n` | `None` | Optional positive integer; first rows per cluster kept after filtering (no re-ranking). |
@@ -17559,7 +17684,7 @@ curve = prepare_preranked_gsea_curve(ranks, gene_sets=gene_sets, gene_set_id='HA
 #### `plot_preranked_gsea_gene`
 
 ```python
-plot_preranked_gsea_gene(curve, *, gene_set_id, gene_id=None, gene_label=None, gene_symbol=None, species=DEFAULT_SPECIES, show_pvalue=False, symbol_map=None)
+plot_preranked_gsea_gene(curve, *, gene_set_id, gene_id=None, gene_label=None, gene_symbol=None, species=None, show_pvalue=False, symbol_map=None)
 ```
 
 Port of the R `plot_preranked_gsea_gene`, drawing three stacked `gseaplot2` panels:
@@ -17576,7 +17701,7 @@ NES, FDR and p are read from `curve.attrs`; without any statistics the label is 
 | `gene_id` | `None` | Exact ranking ID to mark, in any namespace; cannot be combined with `gene_symbol`. Python extension. |
 | `gene_label` | `None` | Display-only label for the marked gene; needs `gene_id` or `gene_symbol`. Python extension. |
 | `gene_symbol` | `None` | Gene symbol mapped SYMBOL -> ENTREZID (like `AnnotationDbi::mapIds`, `multiVals = "list"`); every ranked match is marked, in the pathway or not. |
-| `species` | `DEFAULT_SPECIES` | `'human'` (the default) or `'mouse'`. Selects the shipped offline OrgDb snapshot used to map `gene_symbol` when no `symbol_map` is given. |
+| `species` | `None` | `'human'` or `'mouse'`. Selects the shipped offline OrgDb snapshot used to map `gene_symbol`; required when `gene_symbol` is given without `symbol_map`, otherwise unused. |
 | `show_pvalue` | `False` | Bool; add `p` to the statistics label (requires `curve.attrs['p_value']`). |
 | `symbol_map` | `None` | Optional mapping of symbol to ENTREZID string(s), used instead of the offline snapshot; requires `gene_symbol`. |
 

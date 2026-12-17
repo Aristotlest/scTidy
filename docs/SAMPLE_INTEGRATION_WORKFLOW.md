@@ -29,11 +29,11 @@ adata = run_samples_clustering(adata, route='scanpy', dims=30, default_resolutio
 | Step | R script | scTidy call |
 |---|---|---|
 | merge | `merge(add.cell.ids = names)` | mapping input is concatenated; cell names become `<sample>_<cell>` with more than one sample; the key is written to `batch_column` |
-| `pct_mt` (only if absent) | `PercentageFeatureSet(pattern = mitochondrial_pattern)` | 100 x matched / total counts of `source` (Python `re.search`; NaN at zero totals) |
+| `pct_mt` (only if absent) | `PercentageFeatureSet(pattern = mitochondrial_pattern)` | 100 x matched / total counts of `source` (Python `re.search`; NaN at zero totals); the pattern follows the recorded species (`^MT-` human, `^mt-` mouse; see `set_species`) |
 | normalisation | `NormalizeData` | `normalize_log1p(route='seurat', target_sum=1e4)` into `layers['lognorm']` |
 | variable features | `FindVariableFeatures('vst', nfeatures)` on split layers | `select_highly_variable(route='seurat', n_top_genes=variable_feature_count)` on counts; with several batches `batch_column` and `batch_combine='seurat'` (split-layer consensus) |
 | exclusion | `setdiff(VariableFeatures, exclude_genes)` | genes in `exclude_genes` are unmarked in `var['highly_variable']` |
-| cell cycle (off by default) | `CellCycleScoring` with `cc.genes.updated.2019` | `score_cell_cycle(source='layer:lognorm')` split by batch when there are several; fewer than 5 matched S or G2M genes warn and skip; `S_Score`, `G2M_Score` are added to the regression |
+| cell cycle (off by default) | `CellCycleScoring` with `cc.genes.updated.2019` (mouse: its MGI one-to-one orthologs, `CC_GENES_2019_MOUSE`) | `score_cell_cycle(source='layer:lognorm')` split by batch when there are several; fewer than 5 matched S or G2M genes warn and skip; `S_Score`, `G2M_Score` are added to the regression |
 | scaling | `ScaleData(vars.to.regress, features = VariableFeatures)` | `scale_data(route='seurat', vars_to_regress=..., mask_var='highly_variable', max_value=10)` into `layers['scaled']`; missing regression variables warn and are dropped |
 | PCA | `RunPCA(npcs = min(50, n_cells - 1, n_hvg - 1), seed.use)` | `run_pca(source='layer:scaled', mask_var='highly_variable', n_comps=...)` |
 | Harmony | `IntegrateLayers(HarmonyIntegration, lambda)` | `run_harmony(backend='harmony_r', lamb=harmony_lambda, max_iter_kmeans=20, epsilon_cluster=1e-5, epsilon_harmony=1e-2)` into `obsm['X_pca_harmony']` |
@@ -46,7 +46,8 @@ Differences from the R script:
 - Harmony reads the PCA embedding directly; the R script's layer splitting and `JoinLayers`
   bookkeeping have no AnnData equivalent.
 - Cell-cycle score columns are named `S_Score`/`G2M_Score` (R `S.Score`/`G2M.Score`).
-- `mitochondrial_pattern` is a Python regular expression.
+- There is no `mitochondrial_pattern` argument: the pattern follows the species recorded on the
+  samples (`set_species`; `load_samples` records it), which must agree across samples.
 - The R script's optional scDblFinder step is not part of the wrapper (removed 2026-12-07): call
   `remove_doublets_scdblfinder` on the samples first and pass its `sctidy_dict`. The former
   `run_doublet_detection`, `min_cells_for_doublet` and `scdblfinder_arguments` raise `TypeError`.

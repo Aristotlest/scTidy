@@ -147,7 +147,7 @@ def test_mocked_download(tmp_path, monkeypatch, synthetic_sources, prior):
     assert {'converted_at', 'sctidy_version', 'shapes', 'citation'} <= set(manifest)
     assert sorted(p.name for p in cache.iterdir()) == ['nichenet_v2_human.h5',
                                                        'nichenet_v2_human.json']
-    loaded = store.load_nichenet_prior()          # env-var cache, default species
+    loaded = store.load_nichenet_prior(species='human')          # env-var cache
     pd.testing.assert_frame_equal(loaded['ligand_target_matrix'], prior['ligand_target_matrix'])
 
 
@@ -179,9 +179,9 @@ def test_wrong_species_and_arguments(tmp_path, data, prior):
     with pytest.raises(ValueError, match="species must be 'human' or 'mouse'"):
         store.download_nichenet_prior(species='rat', cache_dir=tmp_path)
     with pytest.raises(TypeError, match='overwrite'):
-        store.download_nichenet_prior(cache_dir=tmp_path, overwrite=1)
+        store.download_nichenet_prior(species='human', cache_dir=tmp_path, overwrite=1)
     with pytest.raises(FileNotFoundError, match='source_dir'):
-        store.download_nichenet_prior(cache_dir=tmp_path, source_dir=tmp_path / 'absent')
+        store.download_nichenet_prior(species='human', cache_dir=tmp_path, source_dir=tmp_path / 'absent')
     mouse_prior = dict(prior, manifest={'species': 'mouse'})
     with pytest.raises(ValueError, match="prior is for species='mouse'"):
         nn.run_nichenet(data, prior=mouse_prior, **RUN)

@@ -57,7 +57,7 @@ def _loaded(n=90, seed=0, genes=GENES):
     a.layers['counts'] = counts.copy()
     a.obsm['X_umap'] = rng.normal(size=(n, 2))
     a.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
-                       'defaults': {'source': 'X'}, 'schema_version': '1.0'}
+                       'defaults': {'source': 'X'}, 'schema_version': '1.0', 'species': 'human'}
     return a
 
 
@@ -231,14 +231,15 @@ def test_exclude_sex_genes():
     record = out.uns['sctidy']['workflows']['run_samples_integration']
     assert record['sex_genes'] == 'human' and record['n_sex_genes_excluded'] == 3
     assert set(record['excluded_genes']) == sex
-    same = _integrate(_loaded(), exclude_sex_genes='human')
-    np.testing.assert_array_equal(same.obsm['X_pca'], out.obsm['X_pca'])
     off = base.uns['sctidy']['workflows']['run_samples_integration']
     assert off['sex_genes'] == 'off' and off['n_sex_genes_excluded'] == 0
+    mouse = _loaded()
+    mouse.uns['sctidy']['species'] = 'mouse'       # the species of the object picks the list
     with pytest.warns(UserWarning, match='none of the built-in mouse sex genes'):
-        run_samples_integration(_loaded(), exclude_sex_genes='mouse', variable_feature_count=30)
-    with pytest.raises(ValueError, match="exclude_sex_genes must be False, True, 'human' or 'mouse'"):
-        _integrate(_loaded(), exclude_sex_genes='yes')
+        run_samples_integration(mouse, exclude_sex_genes=True, variable_feature_count=30)
+    for value in ('human', 'yes'):
+        with pytest.raises(TypeError, match='exclude_sex_genes must be True or False'):
+            _integrate(_loaded(), exclude_sex_genes=value)
     via_dict = sctidy_dict({'s1': sctidy_object(_loaded())}).run_samples_integration(
         exclude_sex_genes=True, variable_feature_count=30)
     assert set(via_dict.adata.var_names[via_dict.adata.var['highly_variable']]) == kept

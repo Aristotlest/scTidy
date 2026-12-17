@@ -75,9 +75,9 @@ def test_wang_matches_r_matrix():
 
 def test_go_ontology_all_is_three_separate_families():
     frame=MARKERS.loc[MARKERS.organism=='hsa']
-    result=run_overrepresentation_analysis(frame,pathway_database='go',ontology='all',simplify_go=False)
+    result=run_overrepresentation_analysis(frame,pathway_database='go',ontology='all',simplify_go=False, species='human')
     assert set(result.ontology)=={'BP','CC','MF'}
     for ont in ('BP','CC','MF'):
-        separate=run_overrepresentation_analysis(frame,pathway_database='go',ontology=ont,simplify_go=False)
+        separate=run_overrepresentation_analysis(frame,pathway_database='go',ontology=ont,simplify_go=False, species='human')
         pd.testing.assert_frame_equal(result.loc[result.ontology==ont].drop(columns='ontology').reset_index(drop=True),
                                       separate.reset_index(drop=True))

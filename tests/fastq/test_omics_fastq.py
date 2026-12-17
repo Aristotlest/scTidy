@@ -366,7 +366,7 @@ def test_fastq_dict_batch_then_load_samples_chain(tmp_path):
     paths = runs['sample_paths']
     assert type(paths) is sctidy_dict and list(paths) == ['s', 't']
     assert all(Path(p) == kw['output_dir'].resolve() / sid for sid, p in paths.items())
-    samples = load_samples(paths, platform='10x_chromium', min_cells=0, min_features=0)
+    samples = load_samples(paths, platform='10x_chromium', min_cells=0, min_features=0, species='human')
     assert type(samples) is sctidy_dict and list(samples) == ['s', 't']
     for one in samples.values():
         assert one.adata.layers['counts'].sum() == 6

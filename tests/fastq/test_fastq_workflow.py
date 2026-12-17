@@ -323,7 +323,7 @@ def test_cellranger_raw_pairs_with_filtered_for_ambient_rna(tmp_path):
     crec=c.uns['sctidy']['fastq_workflow']
     assert crec['matrix']=='filtered' and crec['filtered_cells']==2 and crec['raw_counts_path']==str(raw_dir.resolve())
     # load_samples on the run directory gives the same names and counts.
-    same=load_samples({'S1':run},platform='10x_chromium',matrix='raw',add_qc_metrics=False,return_type='anndata')['S1']
+    same=load_samples({'S1':run},platform='10x_chromium',matrix='raw',add_qc_metrics=False,return_type='anndata', species='human')['S1']
     assert same.obs_names.equals(r.obs_names) and same.var_names.equals(r.var_names)
     assert (same.X!=r.X).nnz==0
     # The pair satisfies the ambient-RNA provenance checks without renaming.

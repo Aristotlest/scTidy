@@ -203,7 +203,7 @@ def _convert(paths, destination, h5py):
 
 @sctidy_io
 @single_threaded
-def download_nichenet_prior(*, species='human', cache_dir=None, source_dir=None, overwrite=False):
+def download_nichenet_prior(*, species, cache_dir=None, source_dir=None, overwrite=False):
     """Fetch, verify and convert the NicheNet v2 prior of one species (run once).
 
     ``source_dir`` takes the three published ``.rds`` files from a local
@@ -220,7 +220,7 @@ def download_nichenet_prior(*, species='human', cache_dir=None, source_dir=None,
 
     Parameters
     ----------
-    species : default 'human'
+    species : required
         ``'human'`` or ``'mouse'``.
     cache_dir : default None
         Directory for the converted files (created if missing); ``None`` uses
@@ -312,7 +312,7 @@ def download_nichenet_prior(*, species='human', cache_dir=None, source_dir=None,
 
 @sctidy_io
 @single_threaded
-def load_nichenet_prior(*, species='human', cache_dir=None):
+def load_nichenet_prior(*, species, cache_dir=None):
     """Load a converted NicheNet v2 prior.
 
     Returns ``{'ligand_target_matrix': DataFrame (genes x ligands),
@@ -324,7 +324,7 @@ def load_nichenet_prior(*, species='human', cache_dir=None):
 
     Parameters
     ----------
-    species : default 'human'
+    species : required
         ``'human'`` or ``'mouse'``.
     cache_dir : default None
         Directory holding the conversion; ``None`` uses ``$SCTIDY_NICHENET_DIR`` or

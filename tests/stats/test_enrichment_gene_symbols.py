@@ -90,7 +90,7 @@ def test_slash_strings_and_exact_namespace(databases, dtype):
     table = pd.DataFrame({"geneID": pd.Series(
         ["2 / 1/2/0", "", "   ", None, "001/AH/ENSG1/4/5", "1//2/"], dtype=dtype)})
     with pytest.warns(UserWarning, match="5 ENTREZID") as records:
-        result = annotate(table, gene_id_column="geneID", gene_symbol_column="SYMBOL")
+        result = annotate(table, gene_id_column="geneID", gene_symbol_column="SYMBOL", species='human')
     assert len(records) == 1
     assert result.SYMBOL.iloc[:3].tolist() == ["BH/AH;ZH/BH/ZEROH", "", ""]
     assert pd.isna(result.SYMBOL.iloc[3])
@@ -107,8 +107,8 @@ def test_empty_or_missing_never_queries(monkeypatch, values):
     table = pd.DataFrame({"genes": pd.Series(values, dtype=object)})
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        result = annotate(table)
-        empty = annotate(pd.DataFrame())
+        result = annotate(table, species='human')
+        empty = annotate(pd.DataFrame(), species='human')
     assert result.shape == (len(values), 2)
     assert empty.shape == (0, 1)
     assert empty.columns.tolist() == ["gene_symbols"]
@@ -128,7 +128,7 @@ def test_invalid_values_before_query(monkeypatch, values, error):
         raise AssertionError("query before validation")
     monkeypatch.setattr(annotation, "convert_gene_ids", fail)
     with pytest.raises(error):
-        annotate(pd.DataFrame({"genes": values}))
+        annotate(pd.DataFrame({"genes": values}), species='human')
 
 
 @pytest.mark.parametrize("table,kwargs,error,match", [
@@ -150,7 +150,7 @@ def test_invalid_tables_and_options(monkeypatch, table, kwargs, error, match):
         raise AssertionError("query before validation")
     monkeypatch.setattr(annotation, "convert_gene_ids", fail)
     with pytest.raises(error, match=match):
-        annotate(table, **kwargs)
+        annotate(table, **{'species': 'human', **kwargs})
 
 
 def test_explicit_entrez_single_query(databases, monkeypatch):
@@ -160,7 +160,7 @@ def test_explicit_entrez_single_query(databases, monkeypatch):
         calls.append((ids, kwargs))
         return original(ids, **kwargs)
     monkeypatch.setattr(annotation, "convert_gene_ids", capture)
-    annotate(pd.DataFrame({"genes": [("1", "2", "1"), ("2", "0")]}))
+    annotate(pd.DataFrame({"genes": [("1", "2", "1"), ("2", "0")]}), species='human')
     assert calls == [(["1", "2", "0"], {"species": "human", "from_type": "ENTREZID"})]
 
 
@@ -170,7 +170,7 @@ def test_ora_annotation_pipeline(databases):
     query, sets, background = ["2", "1"], {"hit": ["1", "2"], "zero": ["3"]}, ["1", "2", "3", "0"]
     original = ora(query, gene_sets=sets, background=background, min_gene_set_size=1)
     namespace = dict(query=query, sets=sets, background=background, ora=ora, annotate=annotate)
-    exec_pipeline("result = query >>> ora(gene_sets=sets, background=background, min_gene_set_size=1) >>> annotate()",
+    exec_pipeline("result = query >>> ora(gene_sets=sets, background=background, min_gene_set_size=1) >>> annotate(species='human')",
                   namespace=namespace)
     result = namespace["result"]
     assert result.gene_symbols.tolist() == [("BH", "AH;ZH"), ()]
@@ -181,5 +181,5 @@ def test_database_failure_is_not_hidden(tmp_path, monkeypatch):
     monkeypatch.setattr(annotation, "_internal_db_path", lambda species: tmp_path / "missing.sqlite")
     table = pd.DataFrame({"genes": [("1",)]})
     with pytest.raises(FileNotFoundError):
-        annotate(table)
+        annotate(table, species='human')
     assert table.columns.tolist() == ["genes"]

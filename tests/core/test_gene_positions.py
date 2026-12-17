@@ -178,7 +178,7 @@ class SexGeneTests(unittest.TestCase):
         no_y = Path(self.tmp.name) / 'no_y.gtf'
         no_y.write_text('\n'.join(GTF_LINES[:4]) + '\n')
         with self.assertRaisesRegex(ValueError, 'chrY'):
-            sex_genes(gtf=no_y)
+            sex_genes(gtf=no_y, species='human')
 
     def test_unnamed_sex_gene_records_are_skipped(self):
         unnamed = 'chrY\tHAVANA\tgene\t30000\t40000\t.\t+\t.\tgene_id "ENSG00000999997.1";'
@@ -194,14 +194,14 @@ class SexGeneTests(unittest.TestCase):
 
     def test_builtin_lists_and_sources(self):
         from sctidy.core._sex_genes_data import SEX_GENE_SOURCES
-        human, mouse = sex_genes(), sex_genes(species='mouse')
+        human, mouse = sex_genes(species='human'), sex_genes(species='mouse')
         self.assertEqual(len(human), 139)
         self.assertEqual(human[-2:], ['XIST', 'TSIX'])
         self.assertTrue({'RPS4Y1', 'DDX3Y', 'UTY', 'KDM5D', 'SRY'} <= set(human))
         self.assertEqual(len(mouse), len(set(mouse)))
         self.assertEqual(mouse[-2:], ['Xist', 'Tsix'])
         self.assertTrue({'Ddx3y', 'Eif2s3y', 'Kdm5d', 'Uty'} <= set(mouse))
-        self.assertTrue(all(g.startswith('ENSG') for g in sex_genes(gene_key='gene_id')))
+        self.assertTrue(all(g.startswith('ENSG') for g in sex_genes(gene_key='gene_id', species='human')))
         self.assertTrue(all(g.startswith('ENSMUSG') for g in sex_genes(species='mouse', gene_key='gene_id')))
         self.assertIn('version 44 (Ensembl 110)', SEX_GENE_SOURCES['human']['annotation'])
         self.assertIn('version M33 (Ensembl 110)', SEX_GENE_SOURCES['mouse']['annotation'])
@@ -220,9 +220,9 @@ class SexGeneTests(unittest.TestCase):
     def test_rejects_bad_inputs(self):
         for kwargs in [dict(species='rat'), dict(gene_key='symbol'), dict(gene_key=None)]:
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
-                sex_genes(**kwargs)
+                sex_genes(**{'species': 'human', **kwargs})
         with self.assertRaises(FileNotFoundError):
-            sex_genes(gtf=Path(self.tmp.name) / 'missing.gtf')
+            sex_genes(gtf=Path(self.tmp.name) / 'missing.gtf', species='human')
 
 
 if __name__ == '__main__':

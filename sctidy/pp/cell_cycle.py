@@ -33,7 +33,8 @@ from scipy import sparse
 
 from sctidy.core.single_cell import _detach_target_metadata, _shared_copy, get_expression
 from sctidy._utils.tidy_table import _copy_metadata, _library_rows, _rows_by_code
-from sctidy.core._species import DEFAULT_SPECIES, check_species, resolve_species
+from sctidy.core._species import resolve_species
+from sctidy.pp._cell_cycle_mouse_data import CC_GENES_2019_MOUSE
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy._r.stats import r_quantile7
@@ -43,7 +44,7 @@ from sctidy.core._adata_utils import _object
 from sctidy._utils.checks import _integral_at_least as _int
 
 __all__ = ['add_module_score', 'score_cell_cycle',
-           'CC_GENES_2019']
+           'CC_GENES_2019', 'CC_GENES_2019_MOUSE']
 
 # Seurat::cc.genes.updated.2019 (Seurat 5.4.0, MIT licence; Tirosh et al. 2016
 # lists with 2019 HGNC symbol updates).
@@ -62,6 +63,12 @@ CC_GENES_2019 = {
         'DLGAP5', 'CDCA2', 'CDCA8', 'ECT2', 'KIF23', 'HMMR', 'AURKA', 'PSRC1', 'ANLN',
         'LBR', 'CKAP5', 'CENPE', 'CTCF', 'NEK2', 'G2E3', 'GAS2L3', 'CBX5', 'CENPA'),
 }
+
+
+def _cell_cycle_genes(species):
+    """Default (S, G2/M) lists: ``CC_GENES_2019`` for human, ``CC_GENES_2019_MOUSE`` for mouse."""
+    lists = CC_GENES_2019 if species == 'human' else CC_GENES_2019_MOUSE
+    return list(lists['s_genes']), list(lists['g2m_genes'])
 
 _RECORD = 'module_score'
 
@@ -336,17 +343,16 @@ def add_module_score(data: Data, *, source=None, features, pool=None, n_bins=24,
 
 
 @single_threaded
-def score_cell_cycle(data: Data, *, source=None, species=DEFAULT_SPECIES, s_genes=None, g2m_genes=None,
+def score_cell_cycle(data: Data, *, source=None, species=None, s_genes=None, g2m_genes=None,
                      n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False,
                      inplace=False) -> Data:
     """Seurat ``CellCycleScoring``: ``S_Score``, ``G2M_Score`` and ``Phase`` obs columns.
 
-    ``s_genes``/``g2m_genes`` default to ``CC_GENES_2019`` (Seurat
-    ``cc.genes.updated.2019``, human symbols), which requires ``species='human'``
-    (the default); for ``species='mouse'`` pass both lists explicitly (e.g. mouse
-    orthologs from ``convert_gene_ids(..., target_species='mouse')``). When
-    species is omitted and the default lists are used, mouse-like feature names
-    emit a UserWarning. ``n_ctrl=None`` uses Seurat's
+    ``s_genes``/``g2m_genes`` default to the lists of the object's species:
+    ``CC_GENES_2019`` (Seurat ``cc.genes.updated.2019``, human symbols) or
+    ``CC_GENES_2019_MOUSE`` (their one-to-one MGI mouse orthologs, all 97 genes).
+    The species is the recorded one (``set_species``, ``load_samples``) unless
+    ``species`` is given. ``n_ctrl=None`` uses Seurat's
     ``min(length(s.features), length(g2m.features))`` over the lists as passed.
     Other parameters are as in :func:`add_module_score`.
 
@@ -361,15 +367,13 @@ def score_cell_cycle(data: Data, *, source=None, species=DEFAULT_SPECIES, s_gene
         ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
         several the object default (``set_default_source``) chooses, otherwise it raises, as it
         does when there is none.
-    species : default DEFAULT_SPECIES
-        ``'human'`` or ``'mouse'``. The default gene lists are human symbols and require
-        ``'human'``; for mouse pass both gene lists. When omitted with the default lists,
-        mouse-like feature names emit a warning.
+    species : default None
+        ``'human'`` or ``'mouse'``; selects the default gene lists. ``None`` uses the species
+        recorded on the object (or its Ensembl gene IDs); a contradicting value raises.
     s_genes : default None
-        S-phase gene IDs; ``None`` uses ``CC_GENES_2019['s_genes']`` (Seurat
-        ``cc.genes.updated.2019``).
+        S-phase gene IDs; ``None`` uses the species' default list.
     g2m_genes : default None
-        G2/M-phase gene IDs; ``None`` uses ``CC_GENES_2019['g2m_genes']``.
+        G2/M-phase gene IDs; ``None`` uses the species' default list.
     n_ctrl : default None
         Integer >= 1 control genes per module gene; ``None`` uses ``min(len(s_genes),
         len(g2m_genes))`` as in Seurat.
@@ -396,17 +400,11 @@ def score_cell_cycle(data: Data, *, source=None, species=DEFAULT_SPECIES, s_gene
     if type(overwrite) is not bool:
         raise TypeError('overwrite must be Python bool')
     default_lists = s_genes is None or g2m_genes is None
-    if default_lists:
-        features = getattr(getattr(data, 'adata', data), 'var_names', None)
-        species = resolve_species(species, features, caller='score_cell_cycle')
-        if species != 'human':
-            raise ValueError("the default cell-cycle genes (CC_GENES_2019) are human symbols; for "
-                             "species='mouse' pass both s_genes and g2m_genes (e.g. mouse orthologs "
-                             "from convert_gene_ids(..., species='human', target_species='mouse'))")
-    else:
-        species = check_species(species)
-    s_genes = list(CC_GENES_2019['s_genes'] if s_genes is None else s_genes)
-    g2m_genes = list(CC_GENES_2019['g2m_genes'] if g2m_genes is None else g2m_genes)
+    # The species is needed only for the default lists; given lists are used as passed.
+    species = resolve_species(species, data, caller='score_cell_cycle', required=default_lists)
+    default_s, default_g2m = _cell_cycle_genes(species) if default_lists else (None, None)
+    s_genes = list(default_s if s_genes is None else s_genes)
+    g2m_genes = list(default_g2m if g2m_genes is None else g2m_genes)
     modules = _modules({'S_Score': s_genes, 'G2M_Score': g2m_genes})
     if n_ctrl is None:
         n_ctrl = min(len(s_genes), len(g2m_genes))

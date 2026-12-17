@@ -15,8 +15,8 @@ input scales. `DataFrame.copy(deep=True)` does not recursively isolate arbitrary
 Python objects stored inside object-valued cells; their contents are not touched.
 
 The lookup is offline and uses the existing validated SQLite annotation database.
-`species` is `'human'` (default) or `'mouse'`; when omitted, mouse-like feature
-names trigger a warning (never an automatic switch); `auto` recognizes a
+`species` is `'human'` or `'mouse'`; when omitted, the species recorded on the
+object (`set_species`) or its Ensembl gene IDs are used, else it raises; `auto` recognizes a
 canonical SYMBOL first, then species-shaped ENSEMBL and numeric ENTREZID.
 ENSEMBL versions are stripped only for lookup. Unmatched IDs remain unchanged.
 One-to-many mappings are retained as the original ID with status

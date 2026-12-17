@@ -39,7 +39,7 @@ def calls(tmp_path):
         ('subcluster', 'result', transfer),
         ('custom_group', 'custom_group', lambda a, **kw: add_monocle2_custom_group(a, {'1': 'new'}, **kw)),
         ('umap', None, lambda a, **kw: map_umap_to_monocle3(a, csv, **kw)),
-        ('qc', 'pct_rb', lambda a, **kw: add_qc_metrics(a, source='X', **kw)),
+        ('qc', 'pct_rb', lambda a, **kw: add_qc_metrics(a, source='X', species='human', **kw)),
     ]
 
 
@@ -76,14 +76,14 @@ def test_result_overwrite_copy_and_strict_bool(tmp_path, index):
 def test_qc_preserved_mitochondrial_and_patterns():
     from sctidy.qc.metrics import add_qc_metrics
     a = data(); a.obs['pct_mt'] = 87.
-    out = add_qc_metrics(a, source='X', overwrite=False,
+    out = add_qc_metrics(a, source='X', species='human', overwrite=False,
                                 preserve_existing_mitochondrial=True)
     assert out.obs.pct_mt.eq(87).all()
     np.testing.assert_allclose(out.obs.pct_hb, [20, 30, 10])
     np.testing.assert_allclose(out.obs.pct_rb, [30, 20, 40])
     assert 'pct_hb' not in a.obs
     with pytest.raises(ValueError):
-        add_qc_metrics(a, source='X', overwrite=False)
+        add_qc_metrics(a, source='X', species='human', overwrite=False)
 
 
 def test_custom_trajectory_dict_preserves_other_entries():

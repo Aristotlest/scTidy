@@ -12,7 +12,7 @@ from sctidy.core.single_cell import _validate, _detach_target_metadata, _shared_
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core._adata_utils import _memory_only
 from sctidy.core._api_utils import single_cell_only, qc_assay
-from sctidy.core._species import DEFAULT_SPECIES, resolve_species
+from sctidy.core._species import qc_patterns, resolve_species
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -528,7 +528,7 @@ def _qc_gene_names(var, mitochondrial_pattern):
 
 @single_threaded
 @single_cell_only
-def add_qc_metrics(data, *, source=None, species=DEFAULT_SPECIES,
+def add_qc_metrics(data, *, source=None, species=None,
                            mitochondrial_column='pct_mt', hemoglobin_column='pct_hb',
                            ribosomal_column='pct_rb', preserve_existing_mitochondrial=False,
                            overwrite=True, inplace=False):
@@ -540,9 +540,8 @@ def add_qc_metrics(data, *, source=None, species=DEFAULT_SPECIES,
     ``read_sc_object`` gives for 10x output) and a gene-symbol column (``gene_name``,
     ``gene_symbols``, ``gene_symbol`` or ``feature_name``) does, the patterns are matched against
     the symbols, with a UserWarning; when nothing matches, the percentages are 0 with a warning.
-    ``species`` is 'human' (``^MT-``, ``^HB[^P]``, ``^RP[SL]``; default) or
-    'mouse' (``^mt-``, ``^Hb[^p]``, ``^Rp[sl]``). When omitted, mouse-like
-    feature names emit a UserWarning; the species is never switched.
+    The patterns follow the object's species: human ``^MT-``, ``^HB[^P]``, ``^RP[SL]``;
+    mouse ``^mt-``, ``^Hb[^p]``, ``^Rp[sl]``.
 
     Parameters
     ----------
@@ -553,10 +552,9 @@ def add_qc_metrics(data, *, source=None, species=DEFAULT_SPECIES,
         values. ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
         ``'layer:counts'``, else ``X``, else the only counts source (the object default from
         ``set_default_source`` chooses among several); it raises when there is none.
-    species : default DEFAULT_SPECIES
-        ``'human'`` or ``'mouse'``; selects the gene-name patterns. When omitted, human is used and
-        a ``UserWarning`` is emitted if feature names look mouse-like (the species is never
-        switched automatically).
+    species : default None
+        ``'human'`` or ``'mouse'``; selects the gene-name patterns. ``None`` uses the species
+        recorded on the object (or its Ensembl gene IDs) and raises when it is unknown.
     mitochondrial_column : default 'pct_mt'
         Obs column for the mitochondrial percentage. Output column names must be unique and cannot
         be ``obs_id``.
@@ -590,8 +588,7 @@ def add_qc_metrics(data, *, source=None, species=DEFAULT_SPECIES,
                         ('preserve_existing_mitochondrial', preserve_existing_mitochondrial)):
         if type(value) is not bool:
             raise TypeError(f'{name} must be Python bool')
-    species = resolve_species(species, lambda: _native(data).var_names,
-                              caller='add_qc_metrics')
+    species = resolve_species(species, data, caller='add_qc_metrics')
     columns = _ids([mitochondrial_column, hemoglobin_column, ribosomal_column], 'QC columns')
     if 'obs_id' in columns:
         raise ValueError('QC columns cannot overwrite obs_id')
@@ -608,7 +605,7 @@ def add_qc_metrics(data, *, source=None, species=DEFAULT_SPECIES,
     if _mapping(_record(a), 'defaults').get('idents') in targets:
         raise ValueError('QC output cannot overwrite active identities')
     counts, var = _counts(a, source)
-    patterns = ('^MT-', '^HB[^P]', '^RP[SL]') if species == 'human' else ('^mt-', '^Hb[^p]', '^Rp[sl]')
+    patterns = qc_patterns(species)
     totals = np.asarray(counts.sum(axis=1)).ravel().astype(float)
     names = _qc_gene_names(var, patterns[0])
     metrics = {}

@@ -7,7 +7,7 @@ import warnings
 
 import pandas as pd
 
-from sctidy.core._species import DEFAULT_SPECIES, check_species, kegg_code, resolve_species
+from sctidy.core._species import check_species, kegg_code, require_species
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core._api_utils import check_retired_stat_columns
@@ -28,7 +28,7 @@ _RESULT_COLUMNS = [
 def add_enrichment_gene_symbols(
     enrichment_table,
     *,
-    species="human",
+    species,
     gene_id_column="genes",
     gene_symbol_column="gene_symbols",
 ) -> pd.DataFrame:
@@ -48,7 +48,7 @@ def add_enrichment_gene_symbols(
     ----------
     enrichment_table : required
         DataFrame with unique flat columns.
-    species : default 'human'
+    species : required
         ``'human'`` or ``'mouse'``.
     gene_id_column : default 'genes'
         Column of ENTREZID collections (tuple/list) or slash-separated strings, not mixed; NA
@@ -299,7 +299,7 @@ def enrich_gene_sets(
 
 @single_threaded
 def run_overrepresentation_analysis(
-    marker_table, *, pathway_database='kegg', species=DEFAULT_SPECIES,
+    marker_table, *, pathway_database='kegg', species,
     log2_fc_cutoff=0.5849625007211562, adjusted_p_value_cutoff=0.05,
     top_n=None, ontology='BP', simplify_go=True, simplify_cutoff=0.7,
     cluster_column='cluster', gene_column='gene_id', adjusted_p_value_column='adjusted_p_value',
@@ -311,8 +311,8 @@ def run_overrepresentation_analysis(
     Filter each cluster in input order, take top_n rows before offline SYMBOL
     mapping, and test live KEGG or the OrgDb/GO.db 3.24 GOALL snapshot. No
     mutation or automatic saving.
-    ``species`` is 'human' (default) or 'mouse'; when omitted, mouse-like
-    marker gene symbols emit a UserWarning (never switched automatically).
+    ``species`` ('human' or 'mouse') is required: a marker table does not
+    record its species.
     The ``gene_symbols`` column (after ``genes``) holds the offline
     ENTREZID-to-SYMBOL labels of ``add_enrichment_gene_symbols``; it is a
     scTidy addition, not part of the clusterProfiler result.
@@ -324,9 +324,8 @@ def run_overrepresentation_analysis(
         DataFrame of markers with unique flat columns.
     pathway_database : default 'kegg'
         ``'kegg'`` or ``'go'``.
-    species : default DEFAULT_SPECIES
-        ``'human'`` or ``'mouse'``; when omitted, defaults to human and warns if marker symbols
-        look mouse-like.
+    species : required
+        ``'human'`` or ``'mouse'``; Ensembl IDs of the other species in ``gene_column`` raise.
     log2_fc_cutoff : default 0.5849625007211562
         Nonnegative minimum absolute log2 fold change (log2(1.5)) for marker selection.
     adjusted_p_value_cutoff : default 0.05
@@ -389,11 +388,9 @@ def run_overrepresentation_analysis(
         raise ValueError('marker_table must have unique flat columns')
     if pathway_database not in ('kegg','go'):
         raise ValueError('pathway_database must be kegg or go')
-    if gene_column in marker_table:
-        species = resolve_species(species, lambda: marker_table[gene_column].dropna().astype(str),
-                                  caller='run_overrepresentation_analysis')
-    else:
-        species = check_species(species)
+    species = require_species(
+        species, marker_table[gene_column].dropna().astype(str) if gene_column in marker_table else None,
+        caller='run_overrepresentation_analysis')
     code = kegg_code(species)          # internal KEGG / annotation key
     if not isinstance(ontology,str) or ontology.upper() not in ('BP','MF','CC','ALL'):
         raise ValueError('ontology must be BP, MF, CC or ALL')

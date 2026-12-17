@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 import anndata as ad
-from sctidy.core._species import DEFAULT_SPECIES, feature_names, resolve_species
+from sctidy.core._species import resolve_species
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
@@ -145,7 +145,7 @@ def _score(avg, row, gene_index, Kh, n):
 @plot_data
 @sctidy_io
 @single_threaded
-def infer_cellchat_communication(data, *, source=None, groupby, species=DEFAULT_SPECIES, resource, n_boot=100, random_seed=1, aggregator="triMean", kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None):
+def infer_cellchat_communication(data, *, source=None, groupby, species=None, resource, n_boot=100, random_seed=1, aggregator="triMean", kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None):
     """Computes CellChat communication probabilities for every source-target group pair and resource
     interaction. Expression is scaled by the maximum of the whole selected source matrix, and group
     averages use the chosen aggregator. Interaction scores come from Hill functions with agonist,
@@ -179,9 +179,9 @@ def infer_cellchat_communication(data, *, source=None, groupby, species=DEFAULT_
     groupby : required
         ``obs`` column with the cell-group labels. Labels must be nonmissing, nonblank strings, and
         there must be at least 2 groups.
-    species : default DEFAULT_SPECIES
-        ``'human'`` or ``'mouse'``. When omitted, human is used, with a warning if the gene names
-        look like mouse.
+    species : default None
+        ``'human'`` or ``'mouse'``. ``None`` uses the species recorded on the object (or its
+        Ensembl gene IDs) and raises when it is unknown.
     resource : required
         Ligand-receptor resource table, checked with ``validate_resource``.
     n_boot : default 100
@@ -224,7 +224,7 @@ def infer_cellchat_communication(data, *, source=None, groupby, species=DEFAULT_
     >>> from sctidy.communication.cellchat import infer_cellchat_communication
     >>> cellchat_res = infer_cellchat_communication(adata, source='layer:lognorm', groupby='celltype', species='human', resource=lr_resource, n_boot=100)
     """
-    species = resolve_species(species, lambda: feature_names(data), caller="infer_cellchat_communication")
+    species = resolve_species(species, data, caller="infer_cellchat_communication")
     if type(population_size) is not bool: raise ValueError("population_size must be a boolean")
     if min_cells_per_group is not None and (not isinstance(min_cells_per_group, numbers.Integral) or isinstance(min_cells_per_group, (bool, np.bool_)) or min_cells_per_group < 1):
         raise ValueError("min_cells_per_group must be None or a positive integer")
@@ -322,7 +322,7 @@ from sctidy.communication._cellchat_native import (  # noqa: F401  (public re-ex
 
 @sctidy_io
 @single_threaded
-def infer_cellchat_native(data, *, selection, source, groupby, species=DEFAULT_SPECIES, **kwargs):
+def infer_cellchat_native(data, *, selection, source, groupby, species=None, **kwargs):
     """Bridge a native selected resource, scaling by the full data.signaling universe.
 
     Native cofactor rows resolve to groups of genes. In the pinned RNA equations
@@ -342,9 +342,9 @@ def infer_cellchat_native(data, *, selection, source, groupby, species=DEFAULT_S
         ``source``.
     groupby : required
         ``obs`` column with the cell-group labels. It must match the selection's ``groupby``.
-    species : default DEFAULT_SPECIES
-        ``'human'`` or ``'mouse'``, and it must match the database species. When omitted, human is
-        used, with a warning if the gene names look like mouse.
+    species : default None
+        ``'human'`` or ``'mouse'``, and it must match the database species. ``None`` uses the
+        species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown.
     **kwargs
         Forwarded to ``infer_cellchat_communication``, for example ``n_boot``, ``random_seed``,
         ``threshold`` or ``memory_budget_mb``. ``memory_budget_mb`` (default 512) also bounds the
@@ -362,7 +362,7 @@ def infer_cellchat_native(data, *, selection, source, groupby, species=DEFAULT_S
     >>> cellchat_res = infer_cellchat_native(adata, selection=cellchat_selection, source='layer:lognorm', groupby='celltype', species='human', n_boot=100)
     """
     from sctidy.communication._cellchat_native import _flatten_interactions
-    species = resolve_species(species, lambda: feature_names(data), caller="infer_cellchat_native")
+    species = resolve_species(species, data, caller="infer_cellchat_native")
     db = import_cellchat_db(species=species, metadata=selection['database']['metadata'],
                             tables=selection['database']['tables'])
     a, x, genes = _matrix(data, source)

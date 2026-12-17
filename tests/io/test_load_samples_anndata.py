@@ -189,3 +189,22 @@ def test_anndata_options_rejected_for_folders(pair):
     root, _ = pair
     with pytest.raises(ValueError, match='split_by and gene_symbol_column'):
         load_samples({'S1': root / 'S1'}, split_by='sample', **_kw())
+
+
+def test_species_recorded_from_argument_or_ensembl_ids(pair):
+    from sctidy.workflows.samples_workflow import get_species
+    root, a = pair
+    kw = {k: v for k, v in _kw().items() if k != 'species'}
+    # Ensembl IDs (ENSG) give the species when it is not passed, for folders and AnnData input
+    for samples in (load_samples(a, **kw), load_samples({'S1': root / 'S1'}, **kw)):
+        assert {get_species(s) for s in samples.values()} == {'human'}
+    with pytest.raises(ValueError, match=r"species='mouse', but the Ensembl gene IDs are human"):
+        load_samples(a, species='mouse', **kw)
+    # no Ensembl IDs and no species: an error naming set_species, not a silent human default
+    b = a.copy()
+    b.var_names = b.var['gene_symbols'].fillna('NA').astype(str).to_numpy()
+    b.var_names_make_unique()
+    del b.var['gene_symbols']
+    with pytest.raises(ValueError, match=r"load_samples \(sample 'S1'\): the species is unknown"):
+        load_samples(b, **kw)
+    assert get_species(load_samples(b, species='human', **kw)) == 'human'

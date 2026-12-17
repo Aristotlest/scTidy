@@ -1,26 +1,38 @@
 """Species convention: the user-facing value is exactly 'human' or 'mouse'.
 
-Internal resources keep their own keys (KEGG 'hsa'/'mmu', NCBI taxon IDs,
-genome builds); :func:`species_info` is the single mapping. Functions whose
-behaviour depends on gene-name rules default to :data:`DEFAULT_SPECIES`, a
-sentinel that behaves exactly like ``'human'`` but lets :func:`resolve_species`
-tell an omitted argument from an explicit ``species='human'``. Only an omitted
-species triggers the mouse-like feature-name check, and the check only warns;
-the species is never switched automatically.
+The species belongs to the data. It is recorded once per object, in
+``uns['sctidy']['species']``: ``load_samples`` and ``read_sc_object`` record it
+from ``species=`` or from the Ensembl gene IDs, and ``set_species`` records it for
+any other object. The record survives subsetting, merging (all samples must
+agree) and saving.
+
+Functions that read an object resolve the species with :func:`resolve_species`:
+an explicit ``species=`` argument, else the recorded species, else the Ensembl
+gene-ID prefixes (``ENSG`` human, ``ENSMUSG`` mouse; a deterministic rule, not
+a guess from symbol casing), else an error. An explicit value that contradicts
+the record or the Ensembl IDs raises; the species is never switched or
+assumed. Functions that take a table or an ID list have no object to read and
+require ``species=``.
+
+Species-dependent rules live in one table (:data:`_INFO`): resource keys (KEGG
+'hsa'/'mmu', NCBI taxon IDs, genome builds), the Ensembl gene-ID prefix and the
+Seurat-style QC gene patterns.
 """
-from pathlib import Path
-import os
-from sctidy._utils.paths import PACKAGE_DIR
-import re
-import warnings
+from collections.abc import Mapping
+
+import pandas as pd
 
 SPECIES = ('human', 'mouse')
 
 _INFO = {
     'human': {'kegg': 'hsa', 'taxon_id': 9606, 'genome_build': 'GRCh38', 'ucsc_build': 'hg38',
-              'scientific_name': 'Homo sapiens'},
+              'scientific_name': 'Homo sapiens', 'ensembl_prefix': 'ENSG',
+              'mitochondrial_pattern': '^MT-', 'hemoglobin_pattern': '^HB[^P]',
+              'ribosomal_pattern': '^RP[SL]'},
     'mouse': {'kegg': 'mmu', 'taxon_id': 10090, 'genome_build': 'GRCm38', 'ucsc_build': 'mm10',
-              'scientific_name': 'Mus musculus'},
+              'scientific_name': 'Mus musculus', 'ensembl_prefix': 'ENSMUSG',
+              'mitochondrial_pattern': '^mt-', 'hemoglobin_pattern': '^Hb[^p]',
+              'ribosomal_pattern': '^Rp[sl]'},
 }
 
 # Common non-conforming spellings and the value to use instead.
@@ -32,30 +44,11 @@ _SUGGEST = {
     'm': 'mouse',
 }
 
-_PACKAGE_PREFIX = str(Path(PACKAGE_DIR).resolve()) + os.sep
-
-# Mouse-like heuristic thresholds (documented in docs/API_PARAMETER_DECISIONS.md).
-MIN_SYMBOLS = 10          # Title-case majority is assessed only with >= 10 alphabetic symbols
-TITLE_FRACTION = 0.5      # strictly more than half of the alphabetic symbols are Title-case
-
-_ALPHA = re.compile(r'^[A-Za-z][A-Za-z0-9.\-]*$')
-_ENSEMBL = re.compile(r'^ENS[A-Z]*G\d+(\.\d+)?$')
-_TITLE = re.compile(r'^[A-Z][a-z0-9.\-]*[a-z][a-z0-9.\-]*$')
-
-
-class _DefaultSpecies(str):
-    """'human' that remembers it was not passed explicitly."""
-
-    __slots__ = ()
-
-    def __new__(cls):
-        return super().__new__(cls, 'human')
-
-    def __reduce__(self):
-        return (_DefaultSpecies, ())
-
-
-DEFAULT_SPECIES = _DefaultSpecies()
+# Bare Ensembl gene IDs of any species, with an optional version suffix.
+ENSEMBL_GENE_ID = r'^ENS[A-Z]*G\d+(?:\.\d+)?$'
+# Var columns holding Ensembl IDs: 10x/Space Ranger features, GTF imports and the IDs kept by
+# convert_gene_ids_to_symbol.
+_ID_COLUMNS = ('gene_ids', 'gene_id', 'original_id')
 
 
 def check_species(species, *, param='species'):
@@ -88,47 +81,126 @@ def species_from_code(code):
     raise ValueError(f'unknown internal species key {code!r}')
 
 
-def mouse_like(features):
-    """Return a short reason string if feature names look mouse-like, else None.
+def qc_patterns(species):
+    """Seurat ``PercentageFeatureSet`` patterns: (mitochondrial, hemoglobin, ribosomal)."""
+    info = _INFO[check_species(species)]
+    return info['mitochondrial_pattern'], info['hemoglobin_pattern'], info['ribosomal_pattern']
 
-    Mouse-like means (a) at least ``MIN_SYMBOLS`` alphabetic symbols (Ensembl
-    IDs and names not starting with a letter are ignored) of which strictly
-    more than ``TITLE_FRACTION`` are Title-case ('Actb'), and/or (b) at least
-    one ``^mt-`` gene with no ``^MT-`` gene.
-    """
-    names = [str(x) for x in features if isinstance(x, str)]
-    reasons = []
-    if any(x.startswith('mt-') for x in names) and not any(x.startswith('MT-') for x in names):
-        reasons.append("'mt-' genes without 'MT-' genes")
-    symbols = [x for x in names if _ALPHA.match(x) and not _ENSEMBL.match(x)]
-    if len(symbols) >= MIN_SYMBOLS:
-        title = sum(bool(_TITLE.match(x)) for x in symbols)
-        if title > TITLE_FRACTION * len(symbols):
-            reasons.append(f'{title}/{len(symbols)} alphabetic symbols are Title-case')
-    return '; '.join(reasons) or None
+
+def mitochondrial_pattern(species):
+    """'^MT-' (human) or '^mt-' (mouse)."""
+    return _INFO[check_species(species)]['mitochondrial_pattern']
 
 
 def feature_names(data):
     """var_names of an AnnData/sctidy_object (None for anything else)."""
-    adata = getattr(data, '_adata', data)
+    adata = _adata(data)
     return getattr(adata, 'var_names', None)
 
 
-def resolve_species(species, features=None, *, caller):
-    """Validate ``species``; warn when it was omitted and features look mouse-like.
+def _adata(data):
+    for name in ('_adata', 'adata'):
+        value = getattr(data, name, None)
+        if value is not None and hasattr(value, 'uns'):
+            return value
+    return data if hasattr(data, 'uns') and hasattr(data, 'var') else None
 
-    ``features`` may be any iterable of feature names (or a callable returning
-    one, evaluated only when the check runs). Returns a plain str.
+
+def recorded_species(data):
+    """Species recorded on an object (``uns['sctidy']['species']``), or None."""
+    adata = _adata(data)
+    root = adata.uns.get('sctidy') if adata is not None else None
+    value = root.get('species') if isinstance(root, Mapping) else None
+    return None if value is None else check_species(value, param="uns['sctidy']['species']")
+
+
+def record_species(adata, species):
+    """Write ``species`` to ``uns['sctidy']['species']`` (the uns root is copied, not mutated)."""
+    root = adata.uns.get('sctidy')
+    root = dict(root) if isinstance(root, Mapping) else {}
+    root['species'] = check_species(species)
+    adata.uns['sctidy'] = root
+
+
+def ensembl_species(data, *, caller='species'):
+    """Species from Ensembl gene-ID prefixes, or None when there are no human/mouse Ensembl IDs.
+
+    Reads ``var['gene_ids']``/``var['gene_id']``/``var['original_id']`` and ``var_names`` of an object, or
+    the values of an ID sequence. Human (``ENSG``) and mouse (``ENSMUSG``) IDs
+    together (a combined reference) raise: the species must then be given.
     """
-    if species is DEFAULT_SPECIES:
-        if features is not None:
-            values = features() if callable(features) else features
-            reason = mouse_like(values)
-            if reason:
-                warnings.warn(
-                    f"{caller}: species was not given and defaults to 'human', but the feature "
-                    f"names look mouse-like ({reason}). Pass species='mouse' for mouse data, or "
-                    "species='human' to confirm human and skip this check.",
-                    UserWarning, skip_file_prefixes=(_PACKAGE_PREFIX,))
-        return 'human'
-    return check_species(species)
+    adata = _adata(data)
+    if adata is not None:
+        parts = [pd.Index(adata.var_names).astype(str)]
+        parts += [pd.Index(adata.var[c].dropna().astype(str)) for c in _ID_COLUMNS if c in adata.var]
+        values = pd.Index([]).append(parts) if len(parts) > 1 else parts[0]
+    else:
+        values = pd.Index([str(x) for x in data])
+    found = values.str.extract(r'^(ENSG|ENSMUSG)\d+(?:\.\d+)?$', expand=False).dropna().unique()
+    if len(found) > 1:
+        raise ValueError(f'{caller}: the gene IDs contain both human (ENSG) and mouse (ENSMUSG) '
+                         "Ensembl IDs (a combined reference?); pass species='human' or 'mouse'")
+    if len(found) == 0:
+        return None
+    return 'human' if found[0] == 'ENSG' else 'mouse'
+
+
+def resolve_species(species, data=None, *, caller, required=True, accepts_species=True):
+    """Species of ``data``: explicit argument > recorded > Ensembl gene IDs > error.
+
+    ``species`` is None when the caller omitted it. An explicit value is checked
+    against the record and the Ensembl IDs of ``data`` and raises on a
+    contradiction. Returns a plain 'human'/'mouse' string; with
+    ``required=False`` an unknown species returns None instead of raising.
+    ``accepts_species=False`` drops the ``species=`` hint from the error, for
+    callers that have no such parameter.
+    """
+    recorded = recorded_species(data) if data is not None else None
+    if species is not None:
+        species = check_species(species)
+        if recorded is not None and recorded != species:
+            raise ValueError(f"{caller}: species={species!r}, but the object is recorded as "
+                             f"{recorded!r} (uns['sctidy']['species']); omit species or correct the "
+                             "record with set_species")
+        try:
+            inferred = ensembl_species(data, caller=caller) if data is not None and recorded is None else None
+        except ValueError:
+            inferred = None         # human and mouse IDs together: the explicit species decides
+        if inferred is not None and inferred != species:
+            raise ValueError(f"{caller}: species={species!r}, but the Ensembl gene IDs are {inferred} "
+                             f"({_INFO[inferred]['ensembl_prefix']}...)")
+        return species
+    if recorded is not None:
+        return recorded
+    inferred = ensembl_species(data, caller=caller) if data is not None else None
+    if inferred is not None or not required:
+        return inferred
+    message = (f"{caller}: the species is unknown. Record it once with "
+               "set_species(data, 'human' or 'mouse') (load_samples and read_sc_object record it "
+               "from species= or the Ensembl gene IDs)")
+    raise ValueError(message + (", or pass species='human' or 'mouse'." if accepts_species else '.'))
+
+
+def require_species(species, ids=None, *, caller):
+    """Explicit species of a table/ID-input function, checked against Ensembl IDs in ``ids``."""
+    return resolve_species(check_species(species), ids, caller=caller)
+
+
+def samples_species(samples, *, caller):
+    """The one species shared by a mapping of samples, or None when none of them has one.
+
+    Each sample resolves as in :func:`resolve_species` without an explicit value
+    (record, else Ensembl IDs). Different species raise, and so does a mix of
+    samples with and without a species, since the merged object would otherwise
+    take a species that some samples never stated.
+    """
+    found = {name: resolve_species(None, value, caller=f'{caller} (sample {name!r})', required=False)
+             for name, value in samples.items()}
+    distinct = sorted({v for v in found.values() if v is not None})
+    if len(distinct) > 1:
+        raise ValueError(f'{caller}: the samples have different species: {found}')
+    unknown = [name for name, v in found.items() if v is None]
+    if distinct and unknown:
+        raise ValueError(f'{caller}: samples {unknown} have no recorded species while the others are '
+                         f'{distinct[0]!r}; record it with set_species on every sample')
+    return distinct[0] if distinct else None

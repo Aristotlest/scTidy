@@ -94,7 +94,7 @@ def test_visium_alignment_roundtrip(tmp_path, h5, old):
 def test_load_samples_visium_names_columns_qc_and_no_concatenation(tmp_path):
     a, b = fixture_10x(tmp_path / 'A' / 'outs'), fixture_10x(tmp_path / 'B' / 'outs')
     before = (snapshot(a), snapshot(b))
-    samples = load_samples({'second': b, 'first': a}, platform='visium', sample_column='sample')
+    samples = load_samples({'second': b, 'first': a}, platform='visium', sample_column='sample', species='human')
     assert list(samples) == ['second', 'first']
     first = samples['first']
     assert list(first.obs_names) == ['first:AA', 'first:NA']           # tissue_only=True default
@@ -112,26 +112,26 @@ def test_load_samples_visium_sequence_options_and_errors(tmp_path):
     fixture_10x(first)
     fixture_10x(second)
     samples = load_samples([first, second], platform='visium', sample_column='batch',
-                           add_qc_metrics=False, reader_options={'tissue_only': False})
+                           add_qc_metrics=False, reader_options={'tissue_only': False}, species='human')
     assert list(samples) == ['S1', 'S2']
     assert samples['S1'].obs['batch'].tolist() == ['S1'] * 3
     assert 'pct_mt' not in samples['S1'].obs
-    assert len(load_samples({'S1': first}, platform='visium')['S1'].obs) == 2
-    assert type(load_samples({'S1': first}, platform='visium', return_type='anndata')['S1']) is ad.AnnData
+    assert len(load_samples({'S1': first}, platform='visium', species='human')['S1'].obs) == 2
+    assert type(load_samples({'S1': first}, platform='visium', return_type='anndata', species='human')['S1']) is ad.AnnData
     for paths, error in [({}, 'not be empty'),
                          (pd.Series([first, second], index=['S1', 'S1']), 'unique'),
                          ({'': first}, 'unique and nonblank'),
                          ({'S1': tmp_path / 'absent'}, 'not found')]:
         with pytest.raises((ValueError, FileNotFoundError), match=error):
-            load_samples(paths, platform='visium')
+            load_samples(paths, platform='visium', species='human')
     with pytest.raises(TypeError, match='mapping'):
-        load_samples(str(first), platform='visium')
+        load_samples(str(first), platform='visium', species='human')
     with pytest.raises(TypeError, match='bool'):
-        load_samples({'S1': first}, platform='visium', add_qc_metrics=1)
+        load_samples({'S1': first}, platform='visium', add_qc_metrics=1, species='human')
     with pytest.raises(ValueError, match='already holds other values'):
-        load_samples({'S1': first}, platform='visium', sample_column='in_tissue')
+        load_samples({'S1': first}, platform='visium', sample_column='in_tissue', species='human')
     with pytest.raises(ValueError, match='sample_column'):
-        load_samples({'S1': first}, platform='visium', sample_column=' ')
+        load_samples({'S1': first}, platform='visium', sample_column=' ', species='human')
 
 
 def test_find_sample_paths_visium(tmp_path):
@@ -142,7 +142,7 @@ def test_find_sample_paths_visium(tmp_path):
     paths = find_sample_paths(tmp_path / 'runs', platform='visium')
     assert paths == {'A': str((tmp_path / 'runs' / 'A').resolve()),
                      'B': str((tmp_path / 'runs' / 'B' / 'outs').resolve())}
-    assert list(load_samples(paths, platform='visium')) == ['A', 'B']
+    assert list(load_samples(paths, platform='visium', species='human')) == ['A', 'B']
     with pytest.raises(ValueError, match="apply only to platform='10x_chromium'"):
         find_sample_paths(tmp_path / 'runs', platform='visium', matrix='raw')
     with pytest.raises(ValueError, match='one GEF/GEM file per sample'):

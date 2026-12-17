@@ -25,7 +25,8 @@ import pandas as pd
 from sctidy.core import _workflow
 from sctidy.core._threads import single_threaded
 from sctidy.core._sources import COUNTS, resolve_source
-from sctidy.core._species import DEFAULT_SPECIES, resolve_species
+from sctidy.core._species import (check_species, ensembl_species, mitochondrial_pattern,
+                                  record_species, recorded_species, resolve_species, samples_species)
 from sctidy.core._adata_utils import _copy_uns
 from sctidy._utils.checks import _mapping
 from sctidy.core.single_cell import _detach_target_metadata, _shared_copy, _writable
@@ -34,7 +35,7 @@ from sctidy._utils.checks import _warn_user as _warn
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.typing import Data
 
-__all__ = ['set_workflow', 'get_workflow', 'run_samples_integration', 'run_samples_clustering', 'rerun_umap']
+__all__ = ['set_workflow', 'get_workflow', 'set_species', 'get_species', 'run_samples_integration', 'run_samples_clustering', 'rerun_umap']
 
 _SEED_MAX = 2 ** 31 - 1           # harmony_r and find_clusters(route='seurat') accept signed 32-bit seeds
 _LOGNORM, _SCALED, _HARMONY = 'lognorm', 'scaled', 'X_pca_harmony'
@@ -209,6 +210,9 @@ def _merge_samples(samples, batch_column, *, source=None):
         workflow = _shared_workflow(dict(zip(names, parts)))
         if workflow is not None:   # the samples' workflow carries over to the merged object
             merged.uns.setdefault('sctidy', {})['defaults'] = {'workflow': workflow}
+        species = samples_species(dict(zip(names, parts)), caller='merging samples')
+        if species is not None:    # so is the samples' common species
+            record_species(merged, species)
     if not merged.obs_names.is_unique:
         raise ValueError('cell names are not unique after merging')
     merged.obs[batch_column] = pd.Categorical(merged.obs[batch_column].astype(str), categories=names)
@@ -328,6 +332,104 @@ def get_workflow(data):
     return _workflow.workflow_of(data)
 
 
+@single_threaded
+def set_species(data: Data, species, *, inplace=False) -> Data:
+    """Record the species of the data, read by every function with a species-dependent rule.
+
+    The species is stored in ``uns['sctidy']['species']``. ``load_samples``
+    records it on every sample (from ``species=`` or the Ensembl gene IDs) and
+    ``read_sc_object`` when it can; call ``set_species`` for other objects, or to
+    correct a record. Functions that need the species (QC gene patterns of
+    ``add_qc_metrics`` and ``run_samples_integration``, cell-cycle gene lists,
+    sex genes, gene-ID conversion, cell-communication resources, ...) use an
+    explicit ``species=`` argument, else this record, else the Ensembl gene-ID
+    prefixes (``ENSG`` human, ``ENSMUSG`` mouse), and raise when none gives it;
+    an explicit argument that contradicts the record raises. The record is kept
+    by subsetting and saving, and ``run_samples_integration`` carries it to the
+    merged object when all samples agree.
+
+    Parameters
+    ----------
+    data : required
+        AnnData, sctidy_object, or a mapping of sample IDs to AnnData/sctidy_object.
+    species : required
+        ``'human'`` or ``'mouse'``; Ensembl gene IDs of the other species raise.
+    inplace : default False
+        Bool; write into ``data`` (every sample of a mapping) and return it.
+
+    Returns
+    -------
+    Object of the input type with the species recorded (a mapping of copies unless
+    ``inplace=True``).
+
+    Examples
+    --------
+    >>> from sctidy.workflows.samples_workflow import set_species
+    >>> adata = set_species(adata, 'mouse')
+    """
+    from sctidy.core.tidy_object import sctidy_object
+    species = check_species(species)
+    _flag(inplace, 'inplace')
+    if isinstance(data, Mapping):
+        if not data:
+            raise ValueError('data mapping must contain at least one sample')
+        values = {}
+        for name, value in data.items():
+            if not isinstance(getattr(value, 'adata', value), ad.AnnData):
+                raise TypeError('mapping values must be AnnData or sctidy_object')
+            values[name] = set_species(value, species, inplace=inplace)
+        if inplace:
+            return data
+        result = type(data)() if isinstance(data, dict) else {}
+        result.update(values)
+        return result
+    wrapped = isinstance(data, sctidy_object)
+    adata = data.adata if wrapped else data
+    if not isinstance(adata, ad.AnnData):
+        raise TypeError('data must be AnnData, sctidy_object or a mapping of them')
+    inferred = ensembl_species(adata, caller='set_species')
+    if inferred is not None and inferred != species:
+        raise ValueError(f'set_species: species={species!r}, but the Ensembl gene IDs are {inferred}')
+    _writable(adata, not inplace)
+    if inplace:
+        record_species(adata, species)
+        return data
+    target = _shared_copy(adata)        # writes uns only; matrices shared read-only
+    record_species(target, species)
+    return sctidy_object(target, validate=False) if wrapped else target
+
+
+def get_species(data):
+    """Species recorded on ``data`` with ``set_species`` (or by ``load_samples``), else None.
+
+    Only the record is read; Ensembl gene IDs are not inspected.
+
+    Parameters
+    ----------
+    data : required
+        AnnData, sctidy_object, or a mapping of sample IDs to them (samples with different species
+        raise; ``None`` unless every sample has the species recorded).
+
+    Returns
+    -------
+    ``'human'``, ``'mouse'`` or ``None``.
+
+    Examples
+    --------
+    >>> from sctidy.workflows.samples_workflow import get_species
+    >>> get_species(adata)
+    """
+    if isinstance(data, Mapping):
+        found = {name: get_species(value) for name, value in data.items()}
+        distinct = sorted({v for v in found.values() if v is not None})
+        if len(distinct) > 1:
+            raise ValueError(f'the samples have different species: {found}')
+        return distinct[0] if distinct and None not in found.values() else None
+    if not isinstance(getattr(data, 'adata', data), ad.AnnData):
+        raise TypeError('data must be AnnData, sctidy_object or a mapping of them')
+    return recorded_species(data)
+
+
 def _batch_levels(adata, batch_column):
     if not isinstance(batch_column, str) or batch_column not in adata.obs:
         raise ValueError(f'batch_column {batch_column!r} not found in obs')
@@ -382,8 +484,7 @@ def _record(candidate, name, config):
 @sctidy_io(wrap='input')
 @single_threaded
 def run_samples_integration(data, *, source=None, route=None, batch_column='sample_id',
-                            mitochondrial_pattern='^MT-', variable_feature_count=2000,
-                            exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None,
+                            variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None,
                             regress_variables=None,
                             harmony_lambda=1., random_seed=42, max_dense_bytes=20_000_000_000,
                             overwrite=False, inplace=False, **removed):
@@ -409,9 +510,11 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
        already hold one or more batches in ``batch_column``. Doublets are not
        removed here: pass samples already cleaned by ``remove_doublets_scdblfinder``
        (the R script's in-workflow scDblFinder step is a separate call).
-    2. ``pct_mt`` when absent: Seurat ``PercentageFeatureSet(pattern=
-       mitochondrial_pattern)`` on ``source`` (Python ``re.search``; 100 x
-       matched / total counts, NaN for zero totals). An existing column is kept.
+    2. ``pct_mt`` when absent: Seurat ``PercentageFeatureSet`` with the
+       mitochondrial pattern of the object's species (``^MT-`` human, ``^mt-``
+       mouse; see ``set_species``) on ``source`` (Python ``re.search``; 100 x
+       matched / total counts, NaN for zero totals). An existing column, e.g.
+       from ``load_samples``, is kept.
     3. ``normalize_log1p(route=flavor)`` into ``layers['lognorm']`` (Seurat
        LogNormalize, or Scanpy ``normalize_total`` + ``log1p``; 10,000 per cell).
     4. ``select_highly_variable(route=flavor, n_top_genes=
@@ -425,8 +528,8 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
        ``variable_feature_count`` features remain, as in the R script.
     5. ``run_cell_cycle=True``: ``score_cell_cycle`` on ``layer:lognorm`` (split
        by ``batch_column`` when there are several batches) with the gene lists
-       intersected with ``var_names``; fewer than 5 matched S or G2M genes warn
-       and skip it, as in R. ``S_Score``/``G2M_Score`` are appended to the
+       intersected with ``var_names`` (default lists for the object's species);
+       fewer than 5 matched S or G2M genes warn and skip it, as in R. ``S_Score``/``G2M_Score`` are appended to the
        regression variables (Seurat route only).
     6. Regression variables missing from ``obs`` warn and are dropped;
        ``scale_data(route=flavor, mask_var='highly_variable', max_value=10)``
@@ -469,29 +572,26 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
     batch_column : default 'sample_id'
         Obs column of nonblank string batch labels (Seurat split layers and Harmony ``group.by``);
         written from the mapping keys for mapping input.
-    mitochondrial_pattern : default '^MT-'
-        Regular expression (Python ``re.search``) for mitochondrial genes, used only when
-        ``obs['pct_mt']`` is absent (Seurat ``PercentageFeatureSet``; NaN for zero totals).
     variable_feature_count : default 2000
         Integer >= 2; number of variable features (capped at ``n_vars``).
     exclude_genes : default None
         Optional gene IDs removed from the variable features; at least two must remain.
     exclude_sex_genes : default False
-        ``False``, ``True``, ``'human'`` or ``'mouse'``. Also removes the built-in sex-linked genes
-        of ``sex_genes`` (all chrY genes plus ``XIST``/``TSIX``, or ``Xist``/``Tsix`` in mouse;
-        gene names and Ensembl IDs, matched to ``var_names``) from the variable features, like
-        ``exclude_genes``. ``True`` means ``'human'`` and warns when the feature names look
-        mouse-like. No match warns and excludes nothing. Use it when samples of both sexes are
-        integrated.
+        Bool. ``True`` also removes the built-in sex-linked genes of ``sex_genes`` for the object's
+        species (all chrY genes plus ``XIST``/``TSIX``, or ``Xist``/``Tsix`` in mouse; gene names
+        and Ensembl IDs, matched to ``var_names``) from the variable features, like
+        ``exclude_genes``. No match warns and excludes nothing. Use it when samples of both sexes
+        are integrated.
     run_cell_cycle : default False
         Bool; ``score_cell_cycle`` on ``layer:lognorm`` (split by batch when there are several) and
         regress ``S_Score`` and ``G2M_Score``; fewer than 5 matched S or G2M genes warn and skip
         it. Seurat route only (``True`` with ``route='scanpy'`` raises).
     s_genes : default None
-        S-phase genes; ``None`` uses Seurat ``cc.genes.updated.2019`` (human symbols). Give
-        together with ``g2m_genes``.
+        S-phase genes; ``None`` uses the list of the object's species (Seurat
+        ``cc.genes.updated.2019``, or its mouse orthologues ``CC_GENES_2019_MOUSE``). Give together
+        with ``g2m_genes``.
     g2m_genes : default None
-        G2/M-phase genes; ``None`` uses Seurat ``cc.genes.updated.2019`` (human symbols).
+        G2/M-phase genes; ``None`` uses the list of the object's species (see ``s_genes``).
     regress_variables : default None
         Obs columns regressed out in ``scale_data``; missing columns warn and are dropped; an empty
         sequence disables regression. ``None``: ``('pct_mt',)`` on the Seurat route, none on the
@@ -536,6 +636,9 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
             raise TypeError(f'run_samples_integration no longer removes doublets ({", ".join(old)} '
                             'removed); call remove_doublets_scdblfinder(samples, ...) first and pass '
                             'its result')
+        if 'mitochondrial_pattern' in removed:
+            raise TypeError("mitochondrial_pattern was removed; pct_mt uses the mitochondrial "
+                            "pattern of the object's species (set_species(data, 'human' or 'mouse'))")
         raise TypeError('run_samples_integration() got unexpected keyword argument(s): '
                         + ', '.join(removed))
     _flag(inplace, 'inplace'); _flag(overwrite, 'overwrite'); _flag(run_cell_cycle, 'run_cell_cycle')
@@ -547,19 +650,10 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
     n_features = _int(variable_feature_count, 'variable_feature_count', 2)
     lamb = None if harmony_lambda is None else _real(harmony_lambda, 'harmony_lambda')
     budget = _real(max_dense_bytes, 'max_dense_bytes')
-    if not isinstance(mitochondrial_pattern, str) or not mitochondrial_pattern:
-        raise ValueError('mitochondrial_pattern must be a nonempty regular expression')
-    try:
-        re.compile(mitochondrial_pattern)
-    except re.error as exc:
-        raise ValueError(f'mitochondrial_pattern is not a valid regular expression: {exc}') from None
     excluded = list(_strings(exclude_genes, 'exclude_genes'))
-    if isinstance(exclude_sex_genes, bool):
-        sex_species = 'human' if exclude_sex_genes else None
-    elif isinstance(exclude_sex_genes, str) and exclude_sex_genes in ('human', 'mouse'):
-        sex_species = exclude_sex_genes
-    else:
-        raise ValueError("exclude_sex_genes must be False, True, 'human' or 'mouse'")
+    if not isinstance(exclude_sex_genes, bool):
+        raise TypeError("exclude_sex_genes must be True or False; the species comes from the object "
+                        "(set_species)")
     if regress_variables is None:
         regress_variables = _workflow.INTEGRATION_REGRESSION[flavor]
     regress = list(dict.fromkeys(_strings(regress_variables, 'regress_variables')))
@@ -601,13 +695,16 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
         candidate = _private_copy(adata)
     levels = _batch_levels(candidate, batch_column)
     multi = len(levels) > 1
-    sex_present = []
-    if sex_species is not None:
+    computed_mt = 'pct_mt' not in candidate.obs
+    default_cc = run_cell_cycle and s_genes is None
+    # Resolved only when a species-dependent rule is used (record, else Ensembl IDs).
+    species = resolve_species(None, candidate, caller='run_samples_integration',
+                              required=exclude_sex_genes or computed_mt or default_cc,
+                              accepts_species=False)
+    sex_present, sex_species = [], species if exclude_sex_genes else None
+    if exclude_sex_genes:
         # Gene names and Ensembl IDs of the built-in list, matched against var_names.
         from sctidy.core.gene_positions import sex_genes
-        if exclude_sex_genes is True:
-            sex_species = resolve_species(DEFAULT_SPECIES, candidate.var_names,
-                                          caller='run_samples_integration(exclude_sex_genes=True)')
         listed = dict.fromkeys(sex_genes(species=sex_species)
                                + sex_genes(species=sex_species, gene_key='gene_id'))
         sex_present = [g for g in listed if g in candidate.var_names]
@@ -616,9 +713,9 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
                   'nothing was excluded')
         excluded = list(dict.fromkeys(excluded + sex_present))
 
-    computed_mt = 'pct_mt' not in candidate.obs
     if computed_mt:
-        candidate.obs['pct_mt'] = _percentage_feature_set(candidate, source, mitochondrial_pattern)
+        candidate.obs['pct_mt'] = _percentage_feature_set(candidate, source,
+                                                          mitochondrial_pattern(species))
 
     normalize_log1p(candidate, source=source, target_sum=10000.0, layer=_LOGNORM, route=flavor,
                     overwrite=overwrite, inplace=True)
@@ -640,14 +737,12 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
 
     cell_cycle = 'off'
     if run_cell_cycle:
-        from sctidy.pp.cell_cycle import CC_GENES_2019, score_cell_cycle
-        s_all = list(CC_GENES_2019['s_genes']) if s_genes is None else s_list
-        g2m_all = list(CC_GENES_2019['g2m_genes']) if g2m_genes is None else g2m_list
+        from sctidy.pp.cell_cycle import _cell_cycle_genes, score_cell_cycle
+        s_all, g2m_all = _cell_cycle_genes(species) if default_cc else (s_list, g2m_list)
         s_use = [g for g in s_all if g in candidate.var_names]
         g2m_use = [g for g in g2m_all if g in candidate.var_names]
         if len(s_use) < 5 or len(g2m_use) < 5:
-            _warn('Too few cell-cycle genes matched in object; skipping score_cell_cycle. The default '
-                  'list is human; pass s_genes and g2m_genes for other species.')
+            _warn('Too few cell-cycle genes matched in object; skipping score_cell_cycle.')
             cell_cycle = 'skipped_too_few_genes'
         else:
             score_cell_cycle(candidate, source='layer:' + _LOGNORM, s_genes=s_use, g2m_genes=g2m_use,
@@ -686,7 +781,9 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
     config = dict(config_version='1.0', source=source, route=flavor, batch_column=batch_column,
                   batches=[str(b) for b in levels], n_cells=int(candidate.n_obs),
                   pct_mt='computed' if computed_mt else 'existing',
-                  mitochondrial_pattern=mitochondrial_pattern, n_variable_features=n_hvg,
+                  species=species,
+                  mitochondrial_pattern=mitochondrial_pattern(species) if computed_mt else None,
+                  n_variable_features=n_hvg,
                   hvg_batch_combine=flavor if multi else 'none',
                   excluded_genes=excluded_present, cell_cycle=cell_cycle,
                   sex_genes='off' if sex_species is None else sex_species,
@@ -1236,7 +1333,7 @@ def _label_columns(child, route, cluster_method, leiden_method, resolutions, res
 @single_threaded
 def rerun_subclustering(data: Data, *, groupby, groups, resolutions=None, source=None, route=None,
                         batch_column=None, variable_feature_count=2000,
-                        mitochondrial_pattern='^MT-', exclude_genes=None, exclude_sex_genes=False,
+                        exclude_genes=None, exclude_sex_genes=False,
                         run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None,
                         harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9,
                         resolution_step=0.1, cluster_method=None, leiden_method=None,
@@ -1284,8 +1381,6 @@ def rerun_subclustering(data: Data, *, groupby, groups, resolutions=None, source
         ``run_samples_integration`` batch column, else ``'sample_id'``.
     variable_feature_count : default 2000
         Integer >= 2; number of variable features (capped at ``n_vars``).
-    mitochondrial_pattern : default '^MT-'
-        As in ``run_samples_integration``; used only when ``obs['pct_mt']`` is absent.
     exclude_genes : default None
         As in ``run_samples_integration``.
     exclude_sex_genes : default False
@@ -1373,7 +1468,6 @@ def rerun_subclustering(data: Data, *, groupby, groups, resolutions=None, source
                          'cluster_prefix to name the subcluster columns')
     run_samples_integration(
         child, source=source, route=route, batch_column=batch_column,
-        mitochondrial_pattern=mitochondrial_pattern,
         variable_feature_count=variable_feature_count, exclude_genes=exclude_genes,
         exclude_sex_genes=exclude_sex_genes, run_cell_cycle=run_cell_cycle, s_genes=s_genes,
         g2m_genes=g2m_genes, regress_variables=regress_variables, harmony_lambda=harmony_lambda,

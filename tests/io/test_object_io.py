@@ -104,3 +104,22 @@ class TestObjectIO(unittest.TestCase):
             self.assertEqual(obj.adata.shape,(2,2)); self.assertEqual(obj.adata.var_names.tolist(),['g1','g2'])
             (p/'matrix.mtx').write_text(''); (p/'features.tsv').write_text('g1\n'); (p/'barcodes.tsv').write_text('c1\n'); (p/'x.h5ad').touch()
             with self.assertRaisesRegex(ValueError,'exactly one'): read_sc_object(p)
+
+
+def test_read_sc_object_records_species(tmp_path):
+    import pytest
+    from sctidy.workflows.samples_workflow import get_species
+    p = tmp_path / 'table.csv'
+    p.write_text('id,ENSMUSG00000000001,ENSMUSG00000000002\nc1,10,15\n')
+    assert get_species(read_sc_object(p, format='csv', orientation='cells_by_features')) == 'mouse'
+    with pytest.raises(ValueError, match="species='human', but the Ensembl gene IDs are mouse"):
+        read_sc_object(p, format='csv', orientation='cells_by_features', species='human')
+    q = tmp_path / 'symbols.csv'
+    q.write_text('id,Actb,Gapdh\nc1,10,15\n')
+    assert get_species(read_sc_object(q, format='csv', orientation='cells_by_features')) is None
+    obj = read_sc_object(q, format='csv', orientation='cells_by_features', species='mouse')
+    assert get_species(obj) == 'mouse'
+    obj.adata.write_h5ad(tmp_path / 'a.h5ad')       # a saved record is read back
+    assert get_species(read_sc_object(tmp_path / 'a.h5ad')) == 'mouse'
+    with pytest.raises(ValueError, match="recorded as 'mouse'"):
+        read_sc_object(tmp_path / 'a.h5ad', species='human')

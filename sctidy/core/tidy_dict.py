@@ -10,7 +10,6 @@ dict, :meth:`sctidy_dict.write_h5ad` and
 This module imports nothing heavy (no pandas, AnnData or SciPy).
 """
 
-from sctidy.core._species import DEFAULT_SPECIES
 
 __all__ = ['sctidy_dict']
 
@@ -217,7 +216,7 @@ class sctidy_dict(dict):
         from sctidy.core._h5ad_io import write_dict
         write_dict(self, directory, overwrite=overwrite, **kwargs)
 
-    def load_samples(self, *, platform, matrix='filtered', species=DEFAULT_SPECIES, min_cells=None,
+    def load_samples(self, *, platform, matrix='filtered', species=None, min_cells=None,
                      min_features=None, gene_expression_name='Gene Expression',
                      sample_column='sample_id', add_qc_metrics=True, reader_options=None,
                      return_type='object', split_by=None, gene_symbol_column=None):
@@ -233,9 +232,12 @@ class sctidy_dict(dict):
             every gene kept). ``'raw'`` on a matrix named as filtered raises ``ValueError``, and so
             does cell or gene filtering of a matrix named as raw. Spatial platforms accept only
             ``'filtered'``; select another matrix with ``reader_options={'matrix_file': ...}``.
-        species : default DEFAULT_SPECIES
-            ``'human'`` or ``'mouse'``; gene patterns of ``add_qc_metrics``. When omitted, human is
-            used and mouse-like gene names emit a ``UserWarning``.
+        species : default None
+            ``'human'`` or ``'mouse'``, recorded on every sample (``uns['sctidy']['species']``, see
+            ``set_species``) and used by later functions, e.g. for the gene patterns of
+            ``add_qc_metrics``. ``None`` takes it from the Ensembl gene IDs (``var['gene_ids']`` of
+            10x/Space Ranger output: ``ENSG`` human, ``ENSMUSG`` mouse) or from a species already
+            recorded on AnnData input, and raises when neither gives it.
         min_cells : default None
             ``'10x_chromium'`` only. Non-negative number; genes detected in fewer cells are removed
             (``min.cells``). ``None`` uses 3 for ``matrix='filtered'`` and 0 for ``'raw'``, which
@@ -353,7 +355,7 @@ class sctidy_dict(dict):
                            counts_source=False, cluster_column=None, contamination=None,
                            cluster_resolution=0.5, cluster_dims=30, n_variable_features=2000,
                            round_to_int=True, random_seed=42, soup_range=(0, 100),
-                           recompute_qc=True, species=DEFAULT_SPECIES, estimate_arguments=None,
+                           recompute_qc=True, species=None, estimate_arguments=None,
                            decontx_arguments=None, overwrite=False):
         """remove_ambient_rna on this ``{sample_id: object}`` dict.
 
@@ -417,8 +419,10 @@ class sctidy_dict(dict):
         recompute_qc : default True
             Python bool. Recomputes existing ``nCount_RNA``, ``nFeature_RNA``, ``pct_mt``,
             ``pct_hb`` and ``pct_rb`` columns from the corrected counts.
-        species : default DEFAULT_SPECIES
+        species : default None
             ``'human'`` or ``'mouse'``: gene patterns of the recomputed percentage columns.
+            ``None`` uses the species recorded on each sample (or its Ensembl gene IDs); it is
+            needed only when percentage columns are recomputed and raises then when unknown.
         estimate_arguments : default None
             Optional dict of extra arguments for ``auto_estimate_ambient_contamination`` (e.g.
             ``{'tfidf_min': 1.0, 'soup_quantile': 0.9}``). SoupX only.
@@ -560,6 +564,43 @@ class sctidy_dict(dict):
         from sctidy.workflows.samples_workflow import get_workflow
         return get_workflow(self)
 
+    def set_species(self, species, *, inplace=False):
+        """set_species on every sample of this ``{sample_id: object}`` dict.
+
+        Parameters
+        ----------
+        species : required
+            ``'human'`` or ``'mouse'``; Ensembl gene IDs of the other species raise.
+        inplace : default False
+            Bool; write into the samples of this dict and return it.
+
+        Returns
+        -------
+        ``sctidy_dict`` of the samples with the species recorded (this dict when ``inplace=True``).
+
+        Examples
+        --------
+        >>> samples = samples.set_species('mouse')
+        """
+        from sctidy.core._boundary import to_sctidy
+        from sctidy.workflows.samples_workflow import set_species
+        result = set_species(self, species, inplace=inplace)
+        return result if inplace else to_sctidy(result)
+
+    def get_species(self):
+        """Species shared by the samples of this dict (``None`` unless every sample records it).
+
+        Returns
+        -------
+        ``'human'``, ``'mouse'`` or ``None``.
+
+        Examples
+        --------
+        >>> samples.get_species()
+        """
+        from sctidy.workflows.samples_workflow import get_species
+        return get_species(self)
+
     def run_seurat_umap(self, *, reduction='pca', dims=None, n_neighbors=30, n_components=2,
                         metric='cosine', n_epochs=None, learning_rate=1.0, min_dist=0.3, spread=1.0,
                         set_op_mix_ratio=1.0, local_connectivity=1, repulsion_strength=1.0,
@@ -688,7 +729,7 @@ class sctidy_dict(dict):
         return to_sctidy({k: function(v, **options) for k, v in self.items()})
 
     def run_samples_integration(self, *, source=None, route=None, batch_column='sample_id',
-                                mitochondrial_pattern='^MT-', variable_feature_count=2000,
+                                variable_feature_count=2000,
                                 exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
                                 g2m_genes=None, regress_variables=None, harmony_lambda=1.0,
                                 random_seed=42, max_dense_bytes=20_000_000_000, overwrite=False):
@@ -711,29 +752,26 @@ class sctidy_dict(dict):
         batch_column : default 'sample_id'
             Obs column of nonblank string batch labels (Seurat split layers and Harmony
             ``group.by``); written from the mapping keys for mapping input.
-        mitochondrial_pattern : default '^MT-'
-            Regular expression (Python ``re.search``) for mitochondrial genes, used only when
-            ``obs['pct_mt']`` is absent (Seurat ``PercentageFeatureSet``; NaN for zero totals).
         variable_feature_count : default 2000
             Integer >= 2; number of variable features (capped at ``n_vars``).
         exclude_genes : default None
             Optional gene IDs removed from the variable features; at least two must remain.
         exclude_sex_genes : default False
-            ``False``, ``True``, ``'human'`` or ``'mouse'``. Also removes the built-in sex-linked
-            genes of ``sex_genes`` (all chrY genes plus ``XIST``/``TSIX``, or ``Xist``/``Tsix`` in
-            mouse; gene names and Ensembl IDs, matched to ``var_names``) from the variable
-            features, like ``exclude_genes``. ``True`` means ``'human'`` and warns when the feature
-            names look mouse-like. No match warns and excludes nothing. Use it when samples of both
+            Bool. ``True`` also removes the built-in sex-linked genes of ``sex_genes`` for the
+            object's species (all chrY genes plus ``XIST``/``TSIX``, or ``Xist``/``Tsix`` in mouse;
+            gene names and Ensembl IDs, matched to ``var_names``) from the variable features, like
+            ``exclude_genes``. No match warns and excludes nothing. Use it when samples of both
             sexes are integrated.
         run_cell_cycle : default False
             Bool; ``score_cell_cycle`` on ``layer:lognorm`` (split by batch when there are several)
             and regress ``S_Score`` and ``G2M_Score``; fewer than 5 matched S or G2M genes warn and
             skip it. Seurat route only (``True`` with ``route='scanpy'`` raises).
         s_genes : default None
-            S-phase genes; ``None`` uses Seurat ``cc.genes.updated.2019`` (human symbols). Give
+            S-phase genes; ``None`` uses the list of the object's species (Seurat
+            ``cc.genes.updated.2019``, or its mouse orthologues ``CC_GENES_2019_MOUSE``). Give
             together with ``g2m_genes``.
         g2m_genes : default None
-            G2/M-phase genes; ``None`` uses Seurat ``cc.genes.updated.2019`` (human symbols).
+            G2/M-phase genes; ``None`` uses the list of the object's species (see ``s_genes``).
         regress_variables : default None
             Obs columns regressed out in ``scale_data``; missing columns warn and are dropped; an
             empty sequence disables regression. ``None``: ``('pct_mt',)`` on the Seurat route, none
@@ -760,7 +798,6 @@ class sctidy_dict(dict):
         from sctidy.workflows.samples_workflow import run_samples_integration
         return to_sctidy(run_samples_integration(
             self, source=source, route=route, batch_column=batch_column,
-            mitochondrial_pattern=mitochondrial_pattern,
             variable_feature_count=variable_feature_count, exclude_genes=exclude_genes,
             exclude_sex_genes=exclude_sex_genes,
             run_cell_cycle=run_cell_cycle, s_genes=s_genes, g2m_genes=g2m_genes,

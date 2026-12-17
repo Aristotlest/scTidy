@@ -19,7 +19,7 @@ from sctidy.qc.metrics import add_qc_metrics
 QC = ['nCount_RNA', 'nFeature_RNA', 'pct_mt']
 
 
-def _counts_object(name='S1', n=120, seed=1, mito='MT-', registered=True):
+def _counts_object(name='S1', n=120, seed=1, mito='MT-', registered=True, species='auto'):
     rng = np.random.default_rng(seed)
     genes = [f'{mito}G{i}' for i in range(4)] + [f'GENE{i}' for i in range(40)]
     x = sp.csr_matrix(rng.poisson(rng.gamma(2., 1., len(genes)), (n, len(genes))).astype(np.float32))
@@ -29,6 +29,10 @@ def _counts_object(name='S1', n=120, seed=1, mito='MT-', registered=True):
         a.layers['counts'] = a.X.copy()
         a.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
                            'defaults': {'source': 'layer:counts'}, 'schema_version': '1.0'}
+    if species == 'auto':
+        species = {'MT-': 'human', 'mt-': 'mouse'}.get(mito)
+    if species is not None:                      # as recorded by load_samples
+        a.uns['sctidy'] = {**a.uns.get('sctidy', {}), 'species': species}
     return a
 
 
@@ -84,6 +88,9 @@ def test_inplace_keeps_columns_preview_does_not():
 
 def test_unclear_species_and_missing_counts_raise():
     a = _counts_object(mito='XX-')
+    with pytest.raises(ValueError, match=r'run_qc_report \(computing pct_mt\): the species is unknown.*set_species'):
+        _quiet(run_qc_report, a)
+    a = _counts_object(mito='XX-', species='human')
     with pytest.raises(ValueError, match="obs lacks pct_mt.*add_qc_metrics"):
         _quiet(run_qc_report, a)
     assert list(a.obs.columns) == ['sample_id']

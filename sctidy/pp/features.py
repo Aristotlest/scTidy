@@ -8,7 +8,7 @@ import pandas as pd
 from sctidy.core.single_cell import _validate, _ids, _detach_target_metadata, _shared_copy
 from sctidy.core._api_utils import is_name_sequence
 from sctidy._utils.tidy_table import _copy_metadata
-from sctidy.core._species import DEFAULT_SPECIES, resolve_species
+from sctidy.core._species import resolve_species
 from sctidy.core._threads import single_threaded
 from sctidy._utils.typing import Data
 from sctidy.core._adata_utils import _memory_only
@@ -64,7 +64,7 @@ def _custom_sets(value, ids):
 
 
 @single_threaded
-def annotate_sc_features(data: Data, *, species=DEFAULT_SPECIES, from_type='auto', strip_ensembl_version=True,
+def annotate_sc_features(data: Data, *, species=None, from_type='auto', strip_ensembl_version=True,
                          qc_feature_sets=None, overwrite=False, inplace=False) -> Data:
     """Annotate original feature IDs using only the internal species SQLite snapshot.
 
@@ -75,9 +75,9 @@ def annotate_sc_features(data: Data, *, species=DEFAULT_SPECIES, from_type='auto
     ----------
     data : required
         In-memory AnnData or sctidy_object (same type returned).
-    species : default DEFAULT_SPECIES
-        ``'human'`` or ``'mouse'``; when omitted, defaults to human and warns if features look
-        mouse-like.
+    species : default None
+        ``'human'`` or ``'mouse'``; ``None`` uses the species recorded on the object (or its
+        Ensembl gene IDs) and raises when it is unknown.
     from_type : default 'auto'
         Input ID type: ``'auto'``, ``'ENSEMBL'``, ``'ENTREZID'`` or ``'SYMBOL'``.
     strip_ensembl_version : default True
@@ -112,7 +112,7 @@ def annotate_sc_features(data: Data, *, species=DEFAULT_SPECIES, from_type='auto
     a = data.adata if wrapper else data
     if not isinstance(a, ad.AnnData):
         raise TypeError('data must be AnnData or sctidy_object')
-    species = resolve_species(species, a.var_names, caller='annotate_sc_features')
+    species = resolve_species(species, a, caller='annotate_sc_features')
     _memory_only(a)
     if a.is_view and inplace:
         raise ValueError('view inplace writes rejected; use inplace=False')

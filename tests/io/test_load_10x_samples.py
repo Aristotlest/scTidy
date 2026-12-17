@@ -93,10 +93,10 @@ def test_single_declared_modality_must_match_expression_type(tmp_path):
     _write_10x(path, np.array([[1, 2], [3, 4]]), features, ['001', '002'], gz=False)
     options = dict(platform='10x_chromium', min_cells=0, min_features=0, add_qc_metrics=False)
     with pytest.raises(ValueError, match='Gene Expression'):
-        load_samples({'s': path}, **options)
+        load_samples({'s': path}, **options, species='human')
     features[2] = 'Custom RNA'
     features.to_csv(path / 'features.tsv', sep='\t', index=False, header=False)
-    samples = load_samples({'s': path}, gene_expression_name='Custom RNA', **options)
+    samples = load_samples({'s': path}, gene_expression_name='Custom RNA', **options, species='human')
     assert samples['s'].obs['nCount_RNA'].tolist() == [4, 6]
 
 
@@ -229,7 +229,8 @@ def _small_matrix(directory, barcodes, *, h5=None):
 
 
 def _read(path, **kw):
-    kw = {'add_qc_metrics': False, 'return_type': 'anndata', 'min_cells': 0, 'min_features': 0, **kw}
+    kw = {'add_qc_metrics': False, 'return_type': 'anndata', 'min_cells': 0, 'min_features': 0,
+          'species': 'human', **kw}
     if kw.get('matrix') == 'raw':
         kw.pop('min_cells'); kw.pop('min_features')
     return load_samples({'S1': path}, platform='10x_chromium', **kw)['S1']
@@ -272,19 +273,19 @@ def test_starsolo_layout_gets_the_cellranger_suffix(tmp_path):
 def test_platform_is_required_and_checked(tmp_path):
     s1 = _small_matrix(tmp_path / 'S1', ['AAAC-1', 'CCCG-1'])
     with pytest.raises(TypeError, match='platform'):
-        load_samples({'S1': s1})
+        load_samples({'S1': s1}, species='human')
     with pytest.raises(ValueError, match="use platform='10x_chromium'"):
-        load_samples({'S1': s1}, platform='single_cell')
+        load_samples({'S1': s1}, platform='single_cell', species='human')
     with pytest.raises(ValueError, match='explicitly one of'):
-        load_samples({'S1': s1}, platform='10x')
+        load_samples({'S1': s1}, platform='10x', species='human')
     with pytest.raises(ValueError, match='reader_options applies only'):
-        load_samples({'S1': s1}, platform='10x_chromium', reader_options={'tissue_only': False})
+        load_samples({'S1': s1}, platform='10x_chromium', reader_options={'tissue_only': False}, species='human')
     with pytest.raises(ValueError, match="accepts only matrix='filtered'"):
-        load_samples({'S1': s1}, platform='visium', matrix='raw')
+        load_samples({'S1': s1}, platform='visium', matrix='raw', species='human')
     with pytest.raises(ValueError, match='min_cells and min_features apply only'):
-        load_samples({'S1': s1}, platform='visium', min_cells=3)
+        load_samples({'S1': s1}, platform='visium', min_cells=3, species='human')
     with pytest.raises(ValueError, match='cannot set sample_id'):
-        load_samples({'S1': s1}, platform='visium', reader_options={'sample_id': 'x'})
+        load_samples({'S1': s1}, platform='visium', reader_options={'sample_id': 'x'}, species='human')
 
 
 def test_removed_names_are_gone():

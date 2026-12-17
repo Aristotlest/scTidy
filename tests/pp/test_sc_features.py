@@ -149,7 +149,7 @@ def test_removed_high_level_arguments(legacy):
     with pytest.raises(TypeError): sctidy_object(fixture()).annotate_sc_features(species='human', **{legacy:'x'})
 
 
-@pytest.mark.parametrize('kwargs,error', [({'species':'rat'},ValueError),({'species':None},ValueError),({'species':'human','overwrite':1},TypeError),({'species':'human','qc_feature_sets':{'bad':[]}},ValueError),({'species':'human','qc_feature_sets':{'mt':['missing']}},ValueError)])
+@pytest.mark.parametrize('kwargs,error', [({'species':'rat'},ValueError),({'species':'hsa'},ValueError),({'species':'human','overwrite':1},TypeError),({'species':'human','qc_feature_sets':{'bad':[]}},ValueError),({'species':'human','qc_feature_sets':{'mt':['missing']}},ValueError)])
 def test_invalid_options_preflight(kwargs,error):
     with pytest.raises(error): annotate_sc_features(fixture(), **kwargs)
 

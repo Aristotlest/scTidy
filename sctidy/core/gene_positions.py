@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from sctidy.core._api_utils import accepts_sctidy_object
-from sctidy.core._species import DEFAULT_SPECIES, check_species
+from sctidy.core._species import check_species
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy._utils.typing import Data
@@ -264,7 +264,7 @@ def _sex_gene_records(gtf, species):
 
 
 @single_threaded
-def sex_genes(*, species=DEFAULT_SPECIES, gtf=None, gene_key='gene_name'):
+def sex_genes(*, species, gtf=None, gene_key='gene_name'):
     """Sex-linked genes to keep out of highly variable gene selection: all chrY genes plus
     the X-inactivation genes (``XIST``/``TSIX`` in human, ``Xist``/``Tsix`` in mouse).
 
@@ -280,9 +280,8 @@ def sex_genes(*, species=DEFAULT_SPECIES, gtf=None, gene_key='gene_name'):
 
     Parameters
     ----------
-    species : default DEFAULT_SPECIES
-        ``'human'`` (default) or ``'mouse'``; selects the built-in list and the X-inactivation gene
-        names.
+    species : required
+        ``'human'`` or ``'mouse'``; selects the built-in list and the X-inactivation gene names.
     gtf : default None
         Local GTF path (``.gtf`` or ``.gtf.gz``). ``None`` uses the built-in list.
     gene_key : default 'gene_name'

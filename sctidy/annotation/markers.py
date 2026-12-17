@@ -27,7 +27,7 @@ from sctidy.core._boundary import sctidy_io
 
 _QC_GENE = re.compile(r'^(?:MT-|mt-|RPL|Rpl|RPS|Rps|HSP(?!G)|Hsp(?!g))')
 _QC_NAMES = frozenset({'MALAT1', 'Malat1'})
-_ENSEMBL = re.compile(r'^ENSG[0-9]+(?:\.[0-9]+)?$')
+_ENSEMBL = re.compile(r'^ENS[A-Z]*G[0-9]+(?:\.[0-9]+)?$')
 _CORE_COLUMNS = ['p_value', 'avg_log2_fc', 'pct_1', 'pct_2', 'adjusted_p_value', 'cluster', 'gene_id']
 _SCANPY_EXTRA = ['score', 'pct_difference', 'marker_score', 'n_cells_group', 'n_cells_out_group']
 _SAMPLE_COLUMNS = ['n_samples_group', 'n_samples_out_group']
@@ -1367,7 +1367,7 @@ def filter_all_markers(markers, *, adjusted_p_value_cutoff=0.05, final_min_log2_
     final_min_pct_difference : default 0.1
         Keep rows with ``pct_1 - pct_2`` strictly above this.
     exclude_ensembl : default True
-        Drop Ensembl ``ENSG`` IDs.
+        Drop Ensembl gene IDs (``ENSG...``, ``ENSMUSG...``).
     exclude_qc_genes : default True
         Drop genes matching ``qc_gene_pattern`` or listed in ``qc_gene_names``.
     qc_gene_pattern : default _R_QC_GENE
@@ -1897,7 +1897,7 @@ def find_all_cluster_markers(data, *, source=None, groupby, logfc_threshold=0.1,
     exclude_qc_genes : default True
         Drop genes matching ``qc_gene_pattern`` from both marker tables.
     exclude_ensembl : default True
-        Drop bare Ensembl human gene IDs (``ENSG...``) from both marker tables.
+        Drop bare Ensembl gene IDs (``ENSG...``, ``ENSMUSG...``) from both marker tables.
     qc_gene_pattern : default r'^(?:MT-|RPL|RPS|HSP(?!G))|^MALAT1$'
         Regular expression of QC genes, R's default (human; for mouse use
         ``^(?:mt-|Rpl|Rps|Hsp(?!g))|^Malat1$``).

@@ -15,7 +15,8 @@ from urllib.parse import quote
 import numpy as np
 import pandas as pd
 
-from sctidy.core._species import DEFAULT_SPECIES, check_species, kegg_code, resolve_species, species_from_code
+from sctidy.core._species import (check_species, kegg_code, mitochondrial_pattern, require_species,
+                                  resolve_species, species_from_code)
 from sctidy._utils.paths import PACKAGE_DIR, SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -397,19 +398,18 @@ def _query_native(ids, *, db_path=None, species, from_type='auto', strip_ensembl
 
 
 @single_threaded
-def convert_gene_ids(ids, *, db_path=None, species=DEFAULT_SPECIES, from_type='auto',
+def convert_gene_ids(ids, *, db_path=None, species, from_type='auto',
                      strip_ensembl_version=True, target_species=None, orthology_db_path=None):
     """Query an offline SQLite ID-to-symbol table, not an expression renamer.
 
-    ``ids`` is an ID sequence; ``species`` ('human' default, or 'mouse') always
+    ``ids`` is an ID sequence; ``species`` ('human' or 'mouse', required) always
     describes the input, never the output. ``from_type='auto'`` recognizes
     SYMBOL before ENSEMBL/ENTREZID; Ensembl IDs are looked up without their
     ``.N`` version suffix unless ``strip_ensembl_version=False``. With target_species=None, returns a
     DataFrame indexed by feature_id with a gene_symbol column and provenance
     attrs. One-to-many mappings may expand rows; unmatched IDs have a missing
     symbol. ``target_species`` (the other species) maps through the separate
-    offline MGI orthology table contract. An omitted species with mouse-like
-    IDs warns (never switches).
+    offline MGI orthology table contract. Ensembl IDs of the other species raise.
 
     R API gap: convert_gene_ids_to_symbol.R renames Seurat/bulk features without
     aggregation and preserves expression values, layers, order and assay-linked
@@ -423,9 +423,9 @@ def convert_gene_ids(ids, *, db_path=None, species=DEFAULT_SPECIES, from_type='a
     db_path : default None
         Annotation SQLite built by ``build_gene_annotation_db``; ``None`` searches the default
         locations for ``hsa.sqlite`` / ``mmu.sqlite``.
-    species : default DEFAULT_SPECIES
-        Species of the input IDs, ``'human'`` (default) or ``'mouse'``; an omitted species with
-        mouse-like IDs warns but is not switched.
+    species : required
+        Species of the input IDs, ``'human'`` or ``'mouse'``; Ensembl IDs of the other species
+        raise.
     from_type : default 'auto'
         ``'auto'`` (SYMBOL first, then ENSEMBL/ENTREZID by pattern), ``'ENSEMBL'``, ``'ENTREZID'``
         or ``'SYMBOL'``.
@@ -455,7 +455,7 @@ def convert_gene_ids(ids, *, db_path=None, species=DEFAULT_SPECIES, from_type='a
     """
     listed = (not isinstance(ids, (str, bytes)) and
               (isinstance(ids, (Sequence, pd.Index, pd.Series)) or hasattr(ids, 'tolist')))
-    species = resolve_species(species, ids if listed else None, caller='convert_gene_ids')
+    species = require_species(species, ids if listed else None, caller='convert_gene_ids')
     if target_species is not None:
         target = check_species(target_species, param='target_species')
         if target == species:
@@ -483,7 +483,7 @@ def _id_list(ids):
 
 
 @single_threaded
-def map_gene_ids(ids, *, from_type, to_type, species=DEFAULT_SPECIES, db_path=None):
+def map_gene_ids(ids, *, from_type, to_type, species, db_path=None):
     """Map gene IDs between SYMBOL, ENSEMBL, ENTREZID and UNIPROT (clusterProfiler ``bitr``-like).
 
     Every direction joins through the Entrez GeneID: SYMBOL/ENSEMBL/ENTREZID
@@ -510,9 +510,9 @@ def map_gene_ids(ids, *, from_type, to_type, species=DEFAULT_SPECIES, db_path=No
         Input ID type: ``'SYMBOL'``, ``'ENSEMBL'``, ``'ENTREZID'`` or ``'UNIPROT'``.
     to_type : required
         Output ID type, one of the same four and different from ``from_type``.
-    species : default DEFAULT_SPECIES
-        ``'human'`` (default) or ``'mouse'``; an omitted species with mouse-like IDs warns but is
-        not switched.
+    species : required
+        Species of the input IDs, ``'human'`` or ``'mouse'``; Ensembl IDs of the other species
+        raise.
     db_path : default None
         Annotation SQLite built by ``build_gene_annotation_db`` (UNIPROT directions need the
         ``uniprot_*`` build arguments); ``None`` searches the default locations.
@@ -536,7 +536,7 @@ def map_gene_ids(ids, *, from_type, to_type, species=DEFAULT_SPECIES, db_path=No
         raise ValueError('from_type and to_type must differ')
     listed = (not isinstance(ids, (str, bytes)) and
               (isinstance(ids, (Sequence, pd.Index, pd.Series)) or hasattr(ids, 'tolist')))
-    species = resolve_species(species, ids if listed else None, caller='map_gene_ids')
+    species = require_species(species, ids if listed else None, caller='map_gene_ids')
     code = kegg_code(species)
     ids = _id_list(ids)
     path = _internal_db_path(code) if db_path is None else _path(db_path)
@@ -586,8 +586,6 @@ def map_gene_ids(ids, *, from_type, to_type, species=DEFAULT_SPECIES, db_path=No
 _SYMBOL_COLUMNS = ('gene_symbols', 'gene_symbol', 'gene_name', 'gene_names', 'feature_name',
                    'symbol', 'gene_short_name')
 _ENSEMBL_ID = re.compile(r'^ENS[A-Z]*G[0-9]{6,}(?:\.[0-9]+)?$')
-_MITO_PATTERN = {'human': '^MT-', 'mouse': '^mt-'}
-
 
 def _symbol_values(values):
     """Column values as symbols: blank, NA, 'NA' and 'nan' become None."""
@@ -750,7 +748,7 @@ def _rename_frame(data, *, species, gene_column=None, from_type='auto', ambiguou
     if (mapping['status'] == 'mapped_builtin').any():
         from sctidy.core._mito_genes_data import MITO_GENE_SOURCES
         mapping.attrs['builtin_mitochondrial_genes'] = _mito_source_text(MITO_GENE_SOURCES[species])
-    pattern = _MITO_PATTERN.get(species)
+    pattern = mitochondrial_pattern(species)
     if (pattern and ids and np.mean([kind == 'ENSEMBL' for kind in detected]) >= 0.5
             and not mapping['output_id'].str.contains(pattern).any()):
         warnings.warn(f'convert_gene_ids_to_symbol: no output name matches {pattern!r}, so '
@@ -934,7 +932,7 @@ def _commit_var_names(target, new, columns, uns):
 
 @sctidy_io
 @single_threaded
-def convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=None,
+def convert_gene_ids_to_symbol(data, *, species=None, gene_column=None,
                                from_type='auto', ambiguous='keep', db_path=None, inplace=False,
                                reference_policy='error', gene_symbol_column=None) -> Any:
     """Rename feature IDs to gene symbols offline (R convert_gene_ids_to_symbol).
@@ -942,8 +940,9 @@ def convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=Non
     ``data`` is either a pandas DataFrame (features in rows: the index, or the
     column named/positioned by ``gene_column``) or an in-memory AnnData /
     sctidy_object (the var axis; single-cell or bulk object). ``species`` is
-    'human' (default) or 'mouse' and describes the input IDs; an omitted
-    species with mouse-like IDs warns (never switches).
+    'human' or 'mouse' and describes the input IDs; ``None`` uses the species
+    recorded on the object, else the Ensembl gene-ID prefixes, and raises when
+    neither gives it.
 
     Rules shared by both inputs: IDs must be unique nonblank strings; ENSEMBL
     versions are stripped only for exact lookup, not output; unmapped and
@@ -963,9 +962,10 @@ def convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=Non
     ----------
     data : required
         ``pandas.DataFrame`` (features in rows), ``AnnData`` or ``sctidy_object`` (in memory).
-    species : default DEFAULT_SPECIES
-        Species of the input IDs, ``'human'`` (default) or ``'mouse'``; an omitted species with
-        mouse-like IDs warns but is not switched.
+    species : default None
+        Species of the input IDs, ``'human'`` or ``'mouse'``. ``None`` uses the species recorded on
+        the object, else the Ensembl gene-ID prefixes (``ENSG`` human, ``ENSMUSG`` mouse), and
+        raises when neither gives it (e.g. a DataFrame of symbols).
     gene_column : default None
         DataFrame only: column name or zero-based position holding the IDs; ``None`` uses the
         index.
@@ -1024,7 +1024,7 @@ def convert_gene_ids_to_symbol(data, *, species=DEFAULT_SPECIES, gene_column=Non
     if gene_column is not None:
         raise ValueError('gene_column applies only to DataFrame input; AnnData renames var_names')
     adata = data.adata if isinstance(data, sctidy_object) else data
-    species = resolve_species(species, adata.var_names, caller='convert_gene_ids_to_symbol')
+    species = resolve_species(species, adata, caller='convert_gene_ids_to_symbol')
     result = _rename_anndata(adata, species=species, from_type=from_type, ambiguous=ambiguous,
                              db_path=db_path, inplace=inplace, reference_policy=reference_policy,
                              gene_symbol_column=gene_symbol_column)
