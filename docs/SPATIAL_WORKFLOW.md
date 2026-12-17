@@ -436,7 +436,10 @@ python -B examples/spatial_platforms.py
 `spatial/analysis.py` accepts native AnnData and `sctidy_object` through the same
 implementation. Graph construction returns the same container type and copies
 by default; `inplace=True` returns the input. Table functions are read-only.
-No additional wrapper pipeline or implicit default expression source is created.
+No additional wrapper pipeline is created. As elsewhere in scTidy, `source=None` takes the
+registered source of the kind the function needs (log1p values for Moran I, mark variogram,
+BANKSY and spatial feature plots; raw counts for RCTD and the spatial SCT kernels), and
+`coordinate_key` defaults to `'spatial'`, where the spatial readers store coordinates.
 
 ```python
 from sctidy.spatial.analysis import (

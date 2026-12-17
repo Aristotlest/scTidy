@@ -12,6 +12,7 @@ from scipy import sparse
 
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core.single_cell import get_expression, _ids
+from sctidy.core._sources import COUNTS, resolve_source
 from sctidy._vendor.rctd import fit, likelihood, tables
 from sctidy._r.random import _RUnif, _sample_int, _sample_int_fast
 from sctidy.core._threads import single_threaded
@@ -51,8 +52,8 @@ def _dense(x):
 
 @sctidy_io
 @single_threaded
-def run_rctd(reference, spatial, *, cell_type_column, reference_source,
-             spatial_source, coordinate_key, library_column, library, units,
+def run_rctd(reference, spatial, *, cell_type_column, reference_source=None,
+             spatial_source=None, coordinate_key='spatial', library_column, library, units,
              mode='full', genes=None, gene_cutoff=.000125, fc_cutoff=.5,
              gene_cutoff_reg=.0002, fc_cutoff_reg=.75, random_seed=0,
              max_dense_bytes=800_000_000, max_multi_types=4,
@@ -63,7 +64,7 @@ def run_rctd(reference, spatial, *, cell_type_column, reference_source,
     return_type='spatial' returns annotated copy, 'both' returns a named dict
     with spatial/rctd. Metadata uses exact type IDs in weight suffixes, not R
     make.names repair. overwrite=False rejects collisions before fitting;
-    inplace=True commits only obs. No saving or inferred coordinate/source units.
+    inplace=True commits only obs. No saving and no inferred units.
 
     Full weights are unnormalized; doublet/multi restricted weights sum to one.
     Doublet retains both fitted candidates even for a singlet/reject class.
@@ -114,14 +115,19 @@ def run_rctd(reference, spatial, *, cell_type_column, reference_source,
     cell_type_column : required
         Reference ``obs`` column of complete nonempty string labels; at least two types are
         required.
-    reference_source : required
+    reference_source : default None
         Reference count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; finite nonnegative integer
-        counts.
-    spatial_source : required
+        counts. ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
+    spatial_source : default None
         Spatial count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; finite nonnegative integer
-        counts.
-    coordinate_key : required
-        Spatial ``obsm`` key of finite numeric n x 2 coordinates for the selected library.
+        counts. ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
+    coordinate_key : default 'spatial'
+        Spatial ``obsm`` key of finite numeric n x 2 coordinates for the selected library. Default
+        ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
     library_column : required
         Spatial ``obs`` column identifying libraries; must have no missing values.
     library : required
@@ -213,6 +219,8 @@ def run_rctd(reference, spatial, *, cell_type_column, reference_source,
                 or (name == 'random_seed' and v > 2147483647)):
             raise ValueError(f'{name} must be an integer in range')
     r, a = _native(reference), _native(spatial)
+    reference_source = resolve_source(r, reference_source, COUNTS)
+    spatial_source = resolve_source(a, spatial_source, COUNTS)
     _ids(r.obs_names, 'reference barcodes'); _ids(a.obs_names, 'spatial barcodes')
     if not isinstance(units, str) or not units.strip():
         raise ValueError('units must explicitly describe coordinate units')
@@ -489,8 +497,8 @@ def run_rctd(reference, spatial, *, cell_type_column, reference_source,
 
 @sctidy_io
 @single_threaded
-def run_rctd_list(reference, *, cell_type_column, reference_source, spatial_objects,
-                  spatial_source, coordinate_key, library_column, units, libraries=None,
+def run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects,
+                  spatial_source=None, coordinate_key='spatial', library_column, units, libraries=None,
                   genes=None, random_seed=42, **kwargs):
     """Run RCTD on several spatial slices with one shared reference and gene set.
 
@@ -507,15 +515,22 @@ def run_rctd_list(reference, *, cell_type_column, reference_source, spatial_obje
     cell_type_column : required
         Reference ``obs`` column of complete nonempty string labels; at least two types are
         required.
-    reference_source : required
-        Reference count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``.
+    reference_source : default None
+        Reference count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``. ``None`` picks the source
+        registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``,
+        else the only counts source (the object default from ``set_default_source`` chooses among
+        several); it raises when there is none.
     spatial_objects : required
         Mapping of slice name -> spatial AnnData/``sctidy_object``, or a sequence of them (named
         ``slice1`` ... ``sliceN``). Names must be nonblank strings and unique.
-    spatial_source : required
-        Spatial count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``.
-    coordinate_key : required
-        Spatial ``obsm`` key of finite numeric n x 2 coordinates in every slice.
+    spatial_source : default None
+        Spatial count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``. ``None`` picks the source
+        registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``,
+        else the only counts source (the object default from ``set_default_source`` chooses among
+        several); it raises when there is none. Resolved for each slice from its own registry.
+    coordinate_key : default 'spatial'
+        Spatial ``obsm`` key of finite numeric n x 2 coordinates in every slice. Default
+        ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
     library_column : required
         Spatial ``obs`` column identifying libraries; must be complete in every slice.
     units : required
@@ -559,8 +574,12 @@ def run_rctd_list(reference, *, cell_type_column, reference_source, spatial_obje
     if len(set(names)) != len(names):
         raise ValueError('spatial_objects names must be unique')
     native = [_native(s) for s in slices]
+    # source=None resolves per object: each slice and the reference use their own registry.
+    spatial_sources = [resolve_source(a, spatial_source, COUNTS) for a in native]
+    reference_source = resolve_source(_native(reference), reference_source, COUNTS)
     # Feature IDs of the count sources actually fitted (raw may differ from var_names).
-    features = [list(get_expression(a, source=spatial_source, copy=False).feature_ids) for a in native]
+    features = [list(get_expression(a, source=s, copy=False).feature_ids)
+                for a, s in zip(native, spatial_sources)]
     shared = features[0]
     for other in features[1:]:
         present = set(other)
@@ -598,10 +617,10 @@ def run_rctd_list(reference, *, cell_type_column, reference_source, spatial_obje
                                  'pass libraries to select one per slice')
             selected[name] = unique.iloc[0]
     results = {}
-    for name, spatial in zip(names, slices):
+    for name, spatial, source in zip(names, slices, spatial_sources):
         results[name] = run_rctd(reference, spatial, cell_type_column=cell_type_column,
                                  reference_source=reference_source,
-                                 spatial_source=spatial_source,
+                                 spatial_source=source,
                                  coordinate_key=coordinate_key,
                                  library_column=library_column, library=selected[name],
                                  units=units, genes=shared, random_seed=random_seed,

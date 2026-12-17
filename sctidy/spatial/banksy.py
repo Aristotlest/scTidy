@@ -94,12 +94,12 @@ def _expression(a, source):
 
 
 @single_threaded
-def build_banksy_matrix(data: Data, *, source, coordinate_key, lambda_value, n_neighbors=15,
+def build_banksy_matrix(data: Data, *, source=None, coordinate_key='spatial', lambda_value, n_neighbors=15,
                         nbr_weight_decay='scaled_gaussian', max_m=1) -> Data:
     """Build the BANKSY neighbourhood-augmented feature matrix (pybanksy 1.3.5).
 
     Runs the vendored upstream ``initialize_banksy`` and
-    ``generate_banksy_matrix`` on the explicitly selected expression and
+    ``generate_banksy_matrix`` on the selected expression source and
     two-dimensional spatial coordinates. Upstream expects normalised (e.g.
     log-normalised) expression of selected (e.g. highly variable) features;
     nothing is transformed or selected here. Subset features beforehand, for
@@ -156,7 +156,8 @@ def build_banksy_matrix(data: Data, *, source, coordinate_key, lambda_value, n_n
     from sctidy._vendor import banksy as backend
     from sctidy.core.tidy_object import sctidy_object
 
-    source = _source(source)
+    if source is not None:
+        source = _source(source)
     lambda_value = _lambda(lambda_value)
     n_neighbors = _integer(n_neighbors, 'n_neighbors', 1)
     max_m = _integer(max_m, 'max_m', 0)
@@ -165,6 +166,9 @@ def build_banksy_matrix(data: Data, *, source, coordinate_key, lambda_value, n_n
     if nbr_weight_decay == 'ranked' and max_m != 0:
         raise ValueError("nbr_weight_decay='ranked' requires max_m=0 (upstream limitation)")
     a, wrapped = _native(data)
+    if source is None:
+        from sctidy.core._sources import LOG1P, resolve_source
+        source = _source(resolve_source(a, None, LOG1P))
     coords = _coordinates(a, coordinate_key)
     if a.n_obs <= n_neighbors * (max_m + 1):
         raise ValueError(f'n_obs must exceed n_neighbors * (max_m + 1) = {n_neighbors * (max_m + 1)}')

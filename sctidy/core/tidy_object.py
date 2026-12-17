@@ -1891,9 +1891,10 @@ class sctidy_object:
         Parameters
         ----------
         coordinate_key : default None
-            ``obsm`` key whose first two columns are x then y. Exactly one of ``coordinate_key`` or
-            ``coordinate_columns`` is required. With ``visium``, must hold full-resolution pixel
-            coordinates (column, row).
+            ``obsm`` key whose first two columns are x then y. Give at most one of
+            ``coordinate_key`` or ``coordinate_columns``; with neither, ``obsm['spatial']`` is used
+            (where the scTidy spatial readers store coordinates). With ``visium``, must hold
+            full-resolution pixel coordinates (column, row).
         coordinate_columns : default None
             Two ``obs`` column names (x then y).
         cell_type_column : default None
@@ -1902,8 +1903,13 @@ class sctidy_object:
         features : default None
             Feature name or list of names for continuous colour plots; one panel per feature.
         source : default None
-            Required with ``features``: ``'X'``, ``'raw'``, ``'layer:<key>'`` or ``'obs'`` (read
-            features as numeric ``obs`` columns). Must be ``None`` for categorical plots.
+            With ``features``: ``'X'``, ``'raw'``, ``'layer:<key>'`` or ``'obs'`` (read features as
+            numeric ``obs`` columns); ``None`` picks the one source registered as natural-log1p
+            normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+            ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
+            reproduces LogNormalize); among several the object default (``set_default_source``)
+            chooses, otherwise it raises, as it does when there is none. Must be ``None`` for
+            categorical plots.
         split_by : default None
             Optional ``obs`` column whose values define facets (missing values kept in a final "NA"
             facet); levels are categories, or sorted labels for strings.
@@ -2327,9 +2333,10 @@ class sctidy_object:
         Parameters
         ----------
         coordinate_key : default None
-            ``obsm`` key whose first two columns are x then y. Exactly one of ``coordinate_key`` or
-            ``coordinate_columns`` is required. With ``visium``, must hold full-resolution pixel
-            coordinates (column, row).
+            ``obsm`` key whose first two columns are x then y. Give at most one of
+            ``coordinate_key`` or ``coordinate_columns``; with neither, ``obsm['spatial']`` is used
+            (where the scTidy spatial readers store coordinates). With ``visium``, must hold
+            full-resolution pixel coordinates (column, row).
         coordinate_columns : default None
             Two ``obs`` column names (x then y).
         cell_type_column : default None
@@ -2338,8 +2345,13 @@ class sctidy_object:
         features : default None
             Feature name or list of names for continuous colour plots; one panel per feature.
         source : default None
-            Required with ``features``: ``'X'``, ``'raw'``, ``'layer:<key>'`` or ``'obs'`` (read
-            features as numeric ``obs`` columns). Must be ``None`` for categorical plots.
+            With ``features``: ``'X'``, ``'raw'``, ``'layer:<key>'`` or ``'obs'`` (read features as
+            numeric ``obs`` columns); ``None`` picks the one source registered as natural-log1p
+            normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+            ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
+            reproduces LogNormalize); among several the object default (``set_default_source``)
+            chooses, otherwise it raises, as it does when there is none. Must be ``None`` for
+            categorical plots.
         split_by : default None
             Optional ``obs`` column whose values define facets (missing values kept in a final "NA"
             facet); levels are categories, or sorted labels for strings.
@@ -6276,7 +6288,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def build_spatial_neighbors(self, *, coordinate_key, library_column, key_added, units,
+    def build_spatial_neighbors(self, *, coordinate_key='spatial', library_column, key_added, units,
                                 k=None, radius=None, overwrite=False,
                                 inplace=False) -> 'sctidy_object':
         """Builds a binary, symmetric, off-diagonal CSR connectivity graph and a matching Euclidean
@@ -6289,8 +6301,9 @@ class sctidy_object:
 
         Parameters
         ----------
-        coordinate_key : required
-            ``obsm`` key holding finite real coordinates with at least two columns.
+        coordinate_key : default 'spatial'
+            ``obsm`` key holding finite real coordinates with at least two columns. Default
+            ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
         library_column : required
             ``obs`` column identifying libraries/sections; must exist and have no missing values.
             Graphs are built separately per library.
@@ -6331,7 +6344,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def build_banksy_matrix(self, *, source, coordinate_key, lambda_value, n_neighbors=15,
+    def build_banksy_matrix(self, *, source=None, coordinate_key='spatial', lambda_value, n_neighbors=15,
                             nbr_weight_decay='scaled_gaussian', max_m=1) -> 'sctidy_object':
         """Runs upstream ``initialize_banksy`` and ``generate_banksy_matrix`` on the selected
         expression and 2D coordinates, producing own-expression, neighbour-mean and azimuthal Gabor
@@ -6344,12 +6357,17 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Expression source: ``'X'``, ``'raw'`` or ``'layer:<key>'``; values must be finite real
-            numeric.
-        coordinate_key : required
+            numeric. ``None`` picks the one source registered as natural-log1p normalized in
+            ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+            ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
+            among several the object default (``set_default_source``) chooses, otherwise it raises,
+            as it does when there is none.
+        coordinate_key : default 'spatial'
             ``obsm`` key of finite (x, y) coordinates with exactly two columns. All cells form one
             coordinate frame (no per-library graphs); offset or split multi-sample data first.
+            Default ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
         lambda_value : required
             Neighbourhood contribution in [0, 1] (upstream ``lambda_param``); the own-expression
             block is scaled by sqrt(1 - lambda).
@@ -6382,7 +6400,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def build_niche_assay(self, *, coordinate_key, groupby, library_column=None, n_neighbors=20,
+    def build_niche_assay(self, *, coordinate_key='spatial', groupby, library_column=None, n_neighbors=20,
                           n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches',
                           overwrite=False, inplace=False) -> 'sctidy_object':
         """For each cell, counts the labels of its ``n_neighbors`` nearest cells in physical space
@@ -6395,8 +6413,9 @@ class sctidy_object:
 
         Parameters
         ----------
-        coordinate_key : required
-            ``obsm`` key of finite real (x, y) coordinates with exactly two columns.
+        coordinate_key : default 'spatial'
+            ``obsm`` key of finite real (x, y) coordinates with exactly two columns. Default
+            ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
         groupby : required
             ``obs`` column of cell labels without missing values; label order is category order of
             present categories, or sorted strings.

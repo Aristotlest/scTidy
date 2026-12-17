@@ -90,7 +90,7 @@ def _seurat_sparse_scale(counts):
 
 
 @single_threaded
-def build_niche_assay(data: Data, *, coordinate_key, groupby, library_column=None, n_neighbors=20,
+def build_niche_assay(data: Data, *, coordinate_key='spatial', groupby, library_column=None, n_neighbors=20,
                       n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches',
                       overwrite=False, inplace=False) -> Data:
     """Cluster cells into spatial niches by their neighbourhood label composition.
@@ -131,8 +131,9 @@ def build_niche_assay(data: Data, *, coordinate_key, groupby, library_column=Non
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    coordinate_key : required
-        ``obsm`` key of finite real (x, y) coordinates with exactly two columns.
+    coordinate_key : default 'spatial'
+        ``obsm`` key of finite real (x, y) coordinates with exactly two columns. Default
+        ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
     groupby : required
         ``obs`` column of cell labels without missing values; label order is category order of
         present categories, or sorted strings.

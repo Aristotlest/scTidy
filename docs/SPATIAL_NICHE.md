@@ -1,6 +1,6 @@
 # Spatial niches: `build_niche_assay`
 
-`spatial_niche.build_niche_assay(data, *, coordinate_key, groupby, library_column=None, n_neighbors=20, n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches', overwrite=False, inplace=False)` ports Seurat 6.0.1 `BuildNicheAssay(object, fov, group.by, neighbors.k, niches.k)`. Each cell is described by the cell-type (label) composition of its spatial neighbourhood, and the cells are clustered into niches with k-means.
+`spatial_niche.build_niche_assay(data, *, coordinate_key='spatial', groupby, library_column=None, n_neighbors=20, n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches', overwrite=False, inplace=False)` ports Seurat 6.0.1 `BuildNicheAssay(object, fov, group.by, neighbors.k, niches.k)`. Each cell is described by the cell-type (label) composition of its spatial neighbourhood, and the cells are clustered into niches with k-means.
 
 ## Algorithm (Seurat 6.0.1, R 4.6.2)
 

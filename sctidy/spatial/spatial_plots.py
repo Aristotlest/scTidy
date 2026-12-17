@@ -194,8 +194,9 @@ def prepare_spatial(data, *, coordinate_key=None, coordinate_columns=None,
     data : required
         AnnData or ``sctidy_object``.
     coordinate_key : default None
-        ``obsm`` key whose first two columns are x then y. Exactly one of ``coordinate_key`` or
-        ``coordinate_columns`` is required. With ``visium``, must hold full-resolution pixel
+        ``obsm`` key whose first two columns are x then y. Give at most one of ``coordinate_key``
+        or ``coordinate_columns``; with neither, ``obsm['spatial']`` is used (where the scTidy
+        spatial readers store coordinates). With ``visium``, must hold full-resolution pixel
         coordinates (column, row).
     coordinate_columns : default None
         Two ``obs`` column names (x then y).
@@ -205,8 +206,12 @@ def prepare_spatial(data, *, coordinate_key=None, coordinate_columns=None,
     features : default None
         Feature name or list of names for continuous colour plots; one panel per feature.
     source : default None
-        Required with ``features``: ``'X'``, ``'raw'``, ``'layer:<key>'`` or ``'obs'`` (read
-        features as numeric ``obs`` columns). Must be ``None`` for categorical plots.
+        With ``features``: ``'X'``, ``'raw'``, ``'layer:<key>'`` or ``'obs'`` (read features as
+        numeric ``obs`` columns); ``None`` picks the one source registered as natural-log1p
+        normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the object default (``set_default_source``) chooses, otherwise it raises, as it
+        does when there is none. Must be ``None`` for categorical plots.
     split_by : default None
         Optional ``obs`` column whose values define facets (missing values kept in a final "NA"
         facet); levels are categories, or sorted labels for strings.
@@ -251,6 +256,11 @@ def prepare_spatial(data, *, coordinate_key=None, coordinate_columns=None,
     if isinstance(data, sctidy_object):
         data = data.adata
     _start(data)
+    if coordinate_key is None and coordinate_columns is None:
+        coordinate_key = 'spatial'                   # where the spatial readers store coordinates
+    if features is not None and source is None:
+        from sctidy.core._sources import LOG1P, resolve_source
+        source = resolve_source(data, None, LOG1P)
     if visium is not None:
         return _prepare_visium(data, visium=visium, coordinate_key=coordinate_key,
             coordinate_columns=coordinate_columns, cell_type_column=cell_type_column,
@@ -298,8 +308,6 @@ def prepare_spatial(data, *, coordinate_key=None, coordinate_columns=None,
     continuous = features is not None
     if continuous:
         names = list(_requests([features] if isinstance(features, str) else features, 'features'))
-        if source is None:
-            raise ValueError('features require explicit source X/raw/layer:<key>/obs')
     else:
         if source is not None:
             raise ValueError('source applies only to continuous features')

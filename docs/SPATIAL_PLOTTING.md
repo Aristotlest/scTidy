@@ -16,12 +16,15 @@ plot = plot_spatial(prepared, y_direction='down', plot_n_columns=2)
 
 ## Explicit inputs and retained evidence
 
-- Choose exactly one: `coordinate_key` (first two obsm columns are x/y), or
-  `coordinate_columns=['x_column', 'y_column']` in obs. No default key or axis
-  orientation is inferred. Barcode order must exactly match obs; there is no
+- Choose at most one: `coordinate_key` (first two obsm columns are x/y), or
+  `coordinate_columns=['x_column', 'y_column']` in obs; with neither, `obsm['spatial']`
+  (where the scTidy spatial readers store coordinates) is used. No axis orientation
+  is inferred. Barcode order must exactly match obs; there is no
   position-only join of independently indexed tables.
 - Choose `cell_type_column` for discrete obs labels, OR one/many `features`.
-  Continuous features require `source='X'`, `'raw'`, `'layer:<key>'`, or `'obs'`.
+  Continuous features read `source='X'`, `'raw'`, `'layer:<key>'`, or `'obs'`;
+  `source=None` takes the one source registered as natural-log1p normalized
+  (Seurat `SpatialFeaturePlot` plots the log-normalized `data` layer).
   Raw uses its own feature index/order. One feature column is materialized at a
   time; the entire expression matrix is not densified.
 - `metadata` is a detached full obs copy, including nested object cells.

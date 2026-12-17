@@ -19,7 +19,7 @@ __all__ = ['sctransform_nb_offset', 'sctransform_nb',
 
 @sctidy_io
 @single_threaded
-def sctransform_glmgampoi(adata, *, source, library_column, predictors, covariates,
+def sctransform_glmgampoi(adata, *, source=None, library_column, predictors, covariates,
                           random_seed, min_cells=5, n_cells=None, n_genes=2000,
                           theta_regularization="od_factor", bw_adjust=3,
                           min_variance="umi_median", res_clip_range=None, scale_factor=None,
@@ -63,9 +63,12 @@ def sctransform_glmgampoi(adata, *, source, library_column, predictors, covariat
     ----------
     adata : required
         Input AnnData; not modified (a copy is returned).
-    source : required
+    source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
-        Its feature axis must equal ``var_names``.
+        Its feature axis must equal ``var_names``. ``None`` picks the source registered as raw
+        counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only
+        counts source (the object default from ``set_default_source`` chooses among several); it
+        raises when there is none.
     library_column : required
         ``None`` fits one pooled library; otherwise an obs column of nonempty strings, and each
         library is fitted independently.
@@ -167,7 +170,7 @@ def sctransform_glmgampoi(adata, *, source, library_column, predictors, covariat
 
 @sctidy_io
 @single_threaded
-def sctransform_v2(adata, *, source, library_column, covariates, random_seed,
+def sctransform_v2(adata, *, source=None, library_column, covariates, random_seed,
                    min_cells=5, sctransform_version='0.4.3',
                    n_cells=2000, n_genes=2000, theta_regularization="od_factor",
                    bw_adjust=3, min_variance="umi_median", res_clip_range=None, scale_factor=None,
@@ -211,9 +214,12 @@ def sctransform_v2(adata, *, source, library_column, covariates, random_seed,
     ----------
     adata : required
         Input AnnData; not modified (a copy is returned).
-    source : required
+    source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
-        Its feature axis must equal ``var_names``.
+        Its feature axis must equal ``var_names``. ``None`` picks the source registered as raw
+        counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only
+        counts source (the object default from ``set_default_source`` chooses among several); it
+        raises when there is none.
     library_column : required
         ``None`` fits one pooled library; otherwise an obs column of nonempty strings, and each
         library is fitted independently.
@@ -315,7 +321,7 @@ def sctransform_v2(adata, *, source, library_column, covariates, random_seed,
 
 @sctidy_io
 @single_threaded
-def sctransform_glmgampoi_offset(adata, *, source, library_column, covariates, random_seed,
+def sctransform_glmgampoi_offset(adata, *, source=None, library_column, covariates, random_seed,
                                 min_cells=5, n_cells=None, n_genes=2000,
                                 theta_regularization="od_factor", bw_adjust=3,
                                 min_variance="umi_median", res_clip_range=None, scale_factor=None,
@@ -359,9 +365,12 @@ def sctransform_glmgampoi_offset(adata, *, source, library_column, covariates, r
     ----------
     adata : required
         Input AnnData; not modified (a copy is returned).
-    source : required
+    source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
-        Its feature axis must equal ``var_names``.
+        Its feature axis must equal ``var_names``. ``None`` picks the source registered as raw
+        counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only
+        counts source (the object default from ``set_default_source`` chooses among several); it
+        raises when there is none.
     library_column : required
         ``None`` fits one pooled library; otherwise an obs column of nonempty strings, and each
         library is fitted independently.
@@ -457,7 +466,7 @@ def sctransform_glmgampoi_offset(adata, *, source, library_column, covariates, r
 
 @sctidy_io
 @single_threaded
-def sctransform_nb_offset(adata, *, source, library_column, covariates, random_seed,
+def sctransform_nb_offset(adata, *, source=None, library_column, covariates, random_seed,
                           min_cells=5):
     """Return a copied AnnData with SCT layers; never overwrite X or counts.
 
@@ -471,9 +480,12 @@ def sctransform_nb_offset(adata, *, source, library_column, covariates, random_s
     ----------
     adata : required
         Input AnnData; not modified (a copy is returned).
-    source : required
+    source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
-        Its feature axis must equal ``var_names``.
+        Its feature axis must equal ``var_names``. ``None`` picks the source registered as raw
+        counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only
+        counts source (the object default from ``set_default_source`` chooses among several); it
+        raises when there is none.
     library_column : required
         ``None`` fits one pooled library; otherwise an obs column of nonempty strings, and each
         library is fitted independently.
@@ -505,7 +517,7 @@ def sctransform_nb_offset(adata, *, source, library_column, covariates, random_s
 
 @sctidy_io
 @single_threaded
-def sctransform_nb(adata, *, source, library_column, covariates, random_seed, min_cells=5):
+def sctransform_nb(adata, *, source=None, library_column, covariates, random_seed, min_cells=5):
     """Copy-only SCT 0.4.3 nb: MASS free log10-depth slope and theta.
 
     Regularize intercept, slope and od_factor; exclude Poisson genes from
@@ -520,9 +532,12 @@ def sctransform_nb(adata, *, source, library_column, covariates, random_seed, mi
     ----------
     adata : required
         Input AnnData; not modified (a copy is returned).
-    source : required
+    source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
-        Its feature axis must equal ``var_names``.
+        Its feature axis must equal ``var_names``. ``None`` picks the source registered as raw
+        counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only
+        counts source (the object default from ``set_default_source`` chooses among several); it
+        raises when there is none.
     library_column : required
         ``None`` fits one pooled library; otherwise an obs column of nonempty strings, and each
         library is fitted independently.
@@ -554,7 +569,7 @@ def sctransform_nb(adata, *, source, library_column, covariates, random_seed, mi
 
 @sctidy_io
 @single_threaded
-def sctransform_nb_theta_given(adata, *, source, library_column, predictors, covariates,
+def sctransform_nb_theta_given(adata, *, source=None, library_column, predictors, covariates,
                               random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000,
                               theta_regularization='od_factor', bw_adjust=3,
                               min_variance='umi_median', res_clip_range=None, scale_factor=None,
@@ -581,9 +596,12 @@ def sctransform_nb_theta_given(adata, *, source, library_column, predictors, cov
     ----------
     adata : required
         Input AnnData; not modified (a copy is returned).
-    source : required
+    source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
-        Its feature axis must equal ``var_names``.
+        Its feature axis must equal ``var_names``. ``None`` picks the source registered as raw
+        counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only
+        counts source (the object default from ``set_default_source`` chooses among several); it
+        raises when there is none.
     library_column : required
         ``None`` fits one pooled library; otherwise an obs column of nonempty strings, and each
         library is fitted independently.
@@ -787,6 +805,8 @@ def _sctransform(adata, *, source, library_key, covariates, seed, min_cells, met
     if method in ('glmgampoi', 'glmgampoi_offset', 'v2', 'nb_theta_given') and dense_bytes > max_dense_bytes:
         raise ValueError(f'max_dense_bytes exceeded: dense SCT residual/corrected layers need {dense_bytes} bytes '
                          f'(> {int(max_dense_bytes)})')
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(adata, source, COUNTS)
     counts, var = _counts(adata, source)
     counts.sum_duplicates()
     counts.eliminate_zeros()

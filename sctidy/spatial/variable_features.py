@@ -14,6 +14,7 @@ from scipy.spatial import cKDTree
 
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core.single_cell import _source, _ids
+from sctidy.core._sources import LOG1P, resolve_source
 from sctidy._utils.checks import _positive_int, _positive_real
 from sctidy._utils._matrix import _dense_values
 from sctidy.core._threads import single_threaded
@@ -52,7 +53,7 @@ def _density(weights, setup, r):
 
 
 @single_threaded
-def find_spatially_variable_features(data, *, source, features, coordinate_key,
+def find_spatially_variable_features(data, *, source=None, features, coordinate_key='spatial',
                                     library_column, library, units, r_metric=5.0,
                                     n_features=2000, max_pairs=2000000):
     """Return one native DataFrame; no mutation, saving, normalization or R.
@@ -71,14 +72,22 @@ def find_spatially_variable_features(data, *, source, features, coordinate_key,
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    source : required
+    source : default None
         Expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; must be real numeric in-memory
-        storage.
+        storage. ``None`` picks the one source registered as natural-log1p normalized in
+        ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the object default (``set_default_source``) chooses, otherwise it raises, as it
+        does when there is none. Seurat's default input is ``scale.data``; the normalized mark
+        variogram does not change when a feature is shifted or multiplied by a positive constant,
+        so log1p values give the same result as per-feature scaled values without clipping or
+        regression.
     features : required
         Nonempty list of unique exact feature IDs of the source; output keeps this order.
-    coordinate_key : required
+    coordinate_key : default 'spatial'
         ``obsm`` key of a finite real n x 2 coordinate matrix; selected points must be
-        noncoincident and span a positive-area bounding box.
+        noncoincident and span a positive-area bounding box. Default ``'spatial'``, where the
+        scTidy spatial readers (and scanpy) store coordinates.
     library_column : required
         ``obs`` column identifying libraries; must have no missing values.
     library : required
@@ -138,6 +147,7 @@ def find_spatially_variable_features(data, *, source, features, coordinate_key,
         raise ValueError('coordinate bounding rectangle must have finite positive area')
     if len(np.unique(coords, axis=0)) != len(coords):
         raise ValueError('coincident coordinates are unsupported; no points are silently removed')
+    source = resolve_source(a, source, LOG1P)
     x, var = _source(a, source)
     names = _ids(features, 'features')
     if not len(names) or not names.isin(var.index).all():

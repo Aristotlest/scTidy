@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Spatial functions pick their expression source and coordinates when not given. `source=None`
+  uses the source registry like the other scTidy functions: raw counts (`layer:counts`, else
+  `X`) for `run_rctd` / `run_rctd_list` (`reference_source`, `spatial_source`, resolved per
+  slice) and the `sctransform_*` kernels of `sctidy.spatial.sct`; the registered log1p layer
+  (`layer:lognorm` after `normalize_log1p`) for `spatial_autocorrelation`,
+  `find_spatially_variable_features`, `build_banksy_matrix` and gene features of
+  `prepare_spatial` / `plot_spatial` (before, these raised without a source). Moran I and the
+  mark variogram do not change under per-feature shifting and scaling, so log1p values give
+  the same results as Seurat's default `scale.data` without clipping. `coordinate_key` defaults
+  to `'spatial'` (where the spatial readers store coordinates) in `build_spatial_neighbors`,
+  `find_spatially_variable_features`, `build_banksy_matrix`, `build_niche_assay`, `run_rctd`
+  and `run_rctd_list`, and `prepare_spatial` uses `obsm['spatial']` when neither
+  `coordinate_key` nor `coordinate_columns` is given. Calls with explicit arguments give the
+  same results as before.
+
 ## 0.7.1
 
 Spatial QC defaults use the Spatial assay's metrics (`nFeature_Spatial`/`nCount_Spatial`; spots

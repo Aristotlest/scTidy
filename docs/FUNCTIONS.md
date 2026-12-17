@@ -8159,7 +8159,7 @@ Spatial SCTransform (sctransform 0.4.3-compatible) entries; each returns a copy 
 #### `sctransform_glmgampoi`
 
 ```python
-sctransform_glmgampoi(adata, *, source, library_column, predictors, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_glmgampoi(adata, *, source=None, library_column, predictors, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
 ```
 
 sctransform 0.4.3 glmGamPoi entry with a free log10-depth slope and explicit regularized NB predictors. Defaults use all cells and up to 2000 fitting genes; no runtime R or fallback.
@@ -8167,7 +8167,7 @@ sctransform 0.4.3 glmGamPoi entry with a free log10-depth slope and explicit reg
 | Parameter | Default | Description |
 |---|---|---|
 | `adata` | — | Input AnnData; not modified (a copy is returned). |
-| `source` | — | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. |
+| `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `predictors` | — | Explicit list of unique obs columns used as regularized NB design (latent_var) terms. Numeric or explicit categorical (treatment contrasts); categorical predictors require `as_is=True` or `return_corrected_umi=False`. |
 | `covariates` | — | Explicit list of unique finite numeric obs columns used only in the post-clipping OLS (not NB predictors); `[]` disables the OLS. |
@@ -8208,7 +8208,7 @@ adata = sctransform_glmgampoi(adata, source='layer:counts', library_column='samp
 #### `sctransform_v2`
 
 ```python
-sctransform_v2(adata, *, source, library_column, covariates, random_seed, min_cells=5, sctransform_version='0.4.3', n_cells=2000, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_v2(adata, *, source=None, library_column, covariates, random_seed, min_cells=5, sctransform_version='0.4.3', n_cells=2000, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
 ```
 
 Native sctransform vst v2 0.4.3 with fixed-offset CR NB fitting and fitting subsampling (local PCG64 streams, so subsets are not R-identical). Poisson exclusion is forced on; an explicit `-Inf` floor becomes `umi_median`.
@@ -8216,7 +8216,7 @@ Native sctransform vst v2 0.4.3 with fixed-offset CR NB fitting and fitting subs
 | Parameter | Default | Description |
 |---|---|---|
 | `adata` | — | Input AnnData; not modified (a copy is returned). |
-| `source` | — | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. |
+| `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `covariates` | — | Explicit list of unique finite numeric obs columns used only in the post-clipping OLS (not NB predictors); `[]` disables the OLS. |
 | `random_seed` | — | Unsigned 32-bit integer seed for sampling. |
@@ -8257,7 +8257,7 @@ adata = sctransform_v2(adata, source='layer:counts', library_column='sample', co
 #### `sctransform_glmgampoi_offset`
 
 ```python
-sctransform_glmgampoi_offset(adata, *, source, library_column, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_glmgampoi_offset(adata, *, source=None, library_column, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
 ```
 
 sctransform 0.4.3 glmGamPoi_offset entry: `log(mu) = intercept + log(depth)` (slope fixed at ln(10) on log10 depth) when `batch_column` is None; with `batch_column`, batch-specific free slopes. Defaults use all cells and up to 2000 fitting genes.
@@ -8265,7 +8265,7 @@ sctransform 0.4.3 glmGamPoi_offset entry: `log(mu) = intercept + log(depth)` (sl
 | Parameter | Default | Description |
 |---|---|---|
 | `adata` | — | Input AnnData; not modified (a copy is returned). |
-| `source` | — | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. |
+| `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `covariates` | — | Explicit list of unique finite numeric obs columns used only in the post-clipping OLS (not NB predictors); `[]` disables the OLS. |
 | `random_seed` | — | Unsigned 32-bit integer seed for sampling. |
@@ -8305,7 +8305,7 @@ adata = sctransform_glmgampoi_offset(adata, source='layer:counts', library_colum
 #### `sctransform_nb_offset`
 
 ```python
-sctransform_nb_offset(adata, *, source, library_column, covariates, random_seed, min_cells=5)
+sctransform_nb_offset(adata, *, source=None, library_column, covariates, random_seed, min_cells=5)
 ```
 
 sctransform 0.4.3 nb_offset-compatible SCT; fits all eligible genes and cells without subsampling. Rejected genes keep NaN residuals and zero corrected counts.
@@ -8313,7 +8313,7 @@ sctransform 0.4.3 nb_offset-compatible SCT; fits all eligible genes and cells wi
 | Parameter | Default | Description |
 |---|---|---|
 | `adata` | — | Input AnnData; not modified (a copy is returned). |
-| `source` | — | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. |
+| `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `covariates` | — | Explicit list of unique finite numeric obs columns used only in the post-clipping OLS (not NB predictors); `[]` disables the OLS. |
 | `random_seed` | — | Unsigned 32-bit integer seed; validated and recorded only, since this method does no subsampling. |
@@ -8331,7 +8331,7 @@ adata = sctransform_nb_offset(adata, source='layer:counts', library_column='samp
 #### `sctransform_nb`
 
 ```python
-sctransform_nb(adata, *, source, library_column, covariates, random_seed, min_cells=5)
+sctransform_nb(adata, *, source=None, library_column, covariates, random_seed, min_cells=5)
 ```
 
 sctransform 0.4.3 `nb` method: MASS-style free log10-depth slope and theta, regularizing intercept, slope and od_factor. Failed numerical fits raise; residual floor, corrected UMI, clipping and OLS match `sctransform_nb_offset`.
@@ -8339,7 +8339,7 @@ sctransform 0.4.3 `nb` method: MASS-style free log10-depth slope and theta, regu
 | Parameter | Default | Description |
 |---|---|---|
 | `adata` | — | Input AnnData; not modified (a copy is returned). |
-| `source` | — | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. |
+| `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `covariates` | — | Explicit list of unique finite numeric obs columns used only in the post-clipping OLS (not NB predictors); `[]` disables the OLS. |
 | `random_seed` | — | Unsigned 32-bit integer seed; validated and recorded only, since this method does no subsampling. |
@@ -8357,7 +8357,7 @@ adata = sctransform_nb(adata, source='layer:counts', library_column='sample', co
 #### `sctransform_nb_theta_given`
 
 ```python
-sctransform_nb_theta_given(adata, *, source, library_column, predictors, covariates, random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_nb_theta_given(adata, *, source=None, library_column, predictors, covariates, random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
 ```
 
 sctransform 0.4.3 `nb_theta_given`: NB mean fitting with user-supplied per-gene theta, plus optional regularized predictors. No runtime MASS/R or Poisson fallback.
@@ -8365,7 +8365,7 @@ sctransform 0.4.3 `nb_theta_given`: NB mean fitting with user-supplied per-gene 
 | Parameter | Default | Description |
 |---|---|---|
 | `adata` | — | Input AnnData; not modified (a copy is returned). |
-| `source` | — | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. |
+| `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `predictors` | — | Explicit list of unique obs columns used as regularized NB design (latent_var) terms. Numeric or explicit categorical (treatment contrasts); categorical predictors require `as_is=True` or `return_corrected_umi=False`. |
 | `covariates` | — | Explicit list of unique finite numeric obs columns used only in the post-clipping OLS (not NB predictors); `[]` disables the OLS. |
@@ -15960,7 +15960,7 @@ Library-local spatial coordinate graphs and descriptive spatial summaries (Moran
 #### `build_spatial_neighbors`
 
 ```python
-build_spatial_neighbors(data: Data, *, coordinate_key, library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False)
+build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False)
 ```
 
 Builds a binary, symmetric, off-diagonal CSR connectivity graph and a matching Euclidean distance graph independently within each library (no cross-library edges), using either k nearest neighbours or a fixed radius; the kNN union is symmetrised. Accepts AnnData or `sctidy_object`; by default returns a detached object of the input type and does not modify the input.
@@ -15968,7 +15968,7 @@ Builds a binary, symmetric, off-diagonal CSR connectivity graph and a matching E
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | In-memory AnnData or `sctidy_object` (backed and empty objects are rejected). |
-| `coordinate_key` | — | `obsm` key holding finite real coordinates with at least two columns. |
+| `coordinate_key` | `'spatial'` | `obsm` key holding finite real coordinates with at least two columns. Default `'spatial'`, where the scTidy spatial readers (and scanpy) store coordinates. |
 | `library_column` | — | `obs` column identifying libraries/sections; must exist and have no missing values. Graphs are built separately per library. |
 | `key_added` | — | Nonblank string; writes `obsp['<key_added>_connectivities']`, `obsp['<key_added>_distances']` and metadata in `uns[key_added]`. |
 | `units` | — | Nonblank string describing the coordinate units; recorded in metadata, no conversion is done. |
@@ -15989,7 +15989,7 @@ spatial_nn = build_spatial_neighbors(spatial, coordinate_key='spatial', library_
 #### `spatial_autocorrelation`
 
 ```python
-spatial_autocorrelation(data, *, source, graph_key, library_column, features, n_permutations, random_seed)
+spatial_autocorrelation(data, *, source=None, graph_key, library_column, features, n_permutations, random_seed)
 ```
 
 Computes global Moran's I per library and feature on a binary symmetric graph, excluding isolated observations, with an optional right-tail permutation p-value and per-library Benjamini-Hochberg adjustment over the full requested feature family. This is a descriptive per-library statistic with no patient-level inference. Read-only.
@@ -15997,7 +15997,7 @@ Computes global Moran's I per library and feature on a binary symmetric graph, e
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | In-memory AnnData or `sctidy_object`. |
-| `source` | — | Expression source: `'X'`, `'layer:<key>'` or `'raw'`; must be real numeric in-memory storage, and requested features must be finite. |
+| `source` | `None` | Expression source: `'X'`, `'layer:<key>'` or `'raw'`; must be real numeric in-memory storage, and requested features must be finite. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. Seurat's default input is `scale.data`; Moran I does not change when a feature is shifted or multiplied by a positive constant, so log1p values give the same result as per-feature scaled values without clipping or regression. |
 | `graph_key` | — | `obsp` key of a sparse, finite, binary (weights 1), symmetric graph with no cross-library edges; self loops are ignored. |
 | `library_column` | — | `obs` column identifying libraries; no missing values. |
 | `features` | — | Nonempty list of exact source feature IDs; request order is preserved. |
@@ -16044,7 +16044,7 @@ Single-library ranking of spatially variable features by the translation-correct
 #### `find_spatially_variable_features`
 
 ```python
-find_spatially_variable_features(data, *, source, features, coordinate_key, library_column, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000)
+find_spatially_variable_features(data, *, source=None, features, coordinate_key='spatial', library_column, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000)
 ```
 
 Computes the mark variogram value at `r_metric` for each requested feature within one explicitly selected library (other libraries are ignored, not pooled), using the coordinates' bounding box as the window. Lower values rank first. Sparse expression is densified one feature at a time; the input is not modified and no normalization is applied.
@@ -16052,9 +16052,9 @@ Computes the mark variogram value at `r_metric` for each requested feature withi
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object`. |
-| `source` | — | Expression source: `'X'`, `'layer:<key>'` or `'raw'`; must be real numeric in-memory storage. |
+| `source` | `None` | Expression source: `'X'`, `'layer:<key>'` or `'raw'`; must be real numeric in-memory storage. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. Seurat's default input is `scale.data`; the normalized mark variogram does not change when a feature is shifted or multiplied by a positive constant, so log1p values give the same result as per-feature scaled values without clipping or regression. |
 | `features` | — | Nonempty list of unique exact feature IDs of the source; output keeps this order. |
-| `coordinate_key` | — | `obsm` key of a finite real n x 2 coordinate matrix; selected points must be noncoincident and span a positive-area bounding box. |
+| `coordinate_key` | `'spatial'` | `obsm` key of a finite real n x 2 coordinate matrix; selected points must be noncoincident and span a positive-area bounding box. Default `'spatial'`, where the scTidy spatial readers (and scanpy) store coordinates. |
 | `library_column` | — | `obs` column identifying libraries; must have no missing values. |
 | `library` | — | Scalar value of `library_column` selecting the single library to analyse (at least three observations). |
 | `units` | — | Nonblank string describing coordinate units; recorded in `attrs`, no conversion is done. |
@@ -16145,7 +16145,7 @@ Spatial niches from local cell-type composition; ports Seurat 6.0.1 `BuildNicheA
 #### `build_niche_assay`
 
 ```python
-build_niche_assay(data: Data, *, coordinate_key, groupby, library_column=None, n_neighbors=20, n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches', overwrite=False, inplace=False)
+build_niche_assay(data: Data, *, coordinate_key='spatial', groupby, library_column=None, n_neighbors=20, n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches', overwrite=False, inplace=False)
 ```
 
 For each cell, counts the labels of its `n_neighbors` nearest cells in physical space (exact Euclidean kNN, the cell itself included), scales each label column as Seurat sparse `ScaleData` (clipped at 10), and clusters cells with R-compatible `kmeans` (Hartigan-Wong) after `set.seed(random_seed)`. By default returns a detached object of the input type; the input is not modified.
@@ -16153,7 +16153,7 @@ For each cell, counts the labels of its `n_neighbors` nearest cells in physical 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object`. |
-| `coordinate_key` | — | `obsm` key of finite real (x, y) coordinates with exactly two columns. |
+| `coordinate_key` | `'spatial'` | `obsm` key of finite real (x, y) coordinates with exactly two columns. Default `'spatial'`, where the scTidy spatial readers (and scanpy) store coordinates. |
 | `groupby` | — | `obs` column of cell labels without missing values; label order is category order of present categories, or sorted strings. |
 | `library_column` | `None` | Optional `obs` column (no missing values) of tissue sections; neighbours are searched within each library only, while scaling and k-means run once over all cells so niche labels are shared. |
 | `n_neighbors` | `20` | Positive integer number of neighbours including the cell itself; reduced to `n - 1` with a warning when a library has fewer cells. |
@@ -16181,7 +16181,7 @@ BANKSY neighbourhood-augmented spatial feature construction through a vendored p
 #### `build_banksy_matrix`
 
 ```python
-build_banksy_matrix(data: Data, *, source, coordinate_key, lambda_value, n_neighbors=15, nbr_weight_decay='scaled_gaussian', max_m=1)
+build_banksy_matrix(data: Data, *, source=None, coordinate_key='spatial', lambda_value, n_neighbors=15, nbr_weight_decay='scaled_gaussian', max_m=1)
 ```
 
 Runs upstream `initialize_banksy` and `generate_banksy_matrix` on the selected expression and 2D coordinates, producing own-expression, neighbour-mean and azimuthal Gabor filter (AGF) blocks with per-feature z-scoring and lambda mixing. Upstream expects normalized expression of pre-selected (e.g. highly variable) features; nothing is transformed or selected here, and the selected matrix is densified. The input is never modified.
@@ -16189,8 +16189,8 @@ Runs upstream `initialize_banksy` and `generate_banksy_matrix` on the selected e
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | In-memory AnnData or `sctidy_object` (cells or spots x features). |
-| `source` | — | Expression source: `'X'`, `'raw'` or `'layer:<key>'`; values must be finite real numeric. |
-| `coordinate_key` | — | `obsm` key of finite (x, y) coordinates with exactly two columns. All cells form one coordinate frame (no per-library graphs); offset or split multi-sample data first. |
+| `source` | `None` | Expression source: `'X'`, `'raw'` or `'layer:<key>'`; values must be finite real numeric. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
+| `coordinate_key` | `'spatial'` | `obsm` key of finite (x, y) coordinates with exactly two columns. All cells form one coordinate frame (no per-library graphs); offset or split multi-sample data first. Default `'spatial'`, where the scTidy spatial readers (and scanpy) store coordinates. |
 | `lambda_value` | — | Neighbourhood contribution in [0, 1] (upstream `lambda_param`); the own-expression block is scaled by sqrt(1 - lambda). |
 | `n_neighbors` | `15` | Integer >= 1, spatial neighbours of the m = 0 graph; the order-m AGF graph uses `n_neighbors * (m + 1)`. Requires `n_obs > n_neighbors * (max_m + 1)`. |
 | `nbr_weight_decay` | `'scaled_gaussian'` | Neighbour weight decay: `'scaled_gaussian'`, `'reciprocal'`, `'reciprocal_squared'`, `'uniform'` or `'ranked'` (`'ranked'` only with `max_m=0`). Rows are normalized to sum 1. |
@@ -16212,7 +16212,7 @@ Native CPU implementation of RCTD cell-type deconvolution derived from spacexr 2
 #### `run_rctd`
 
 ```python
-run_rctd(reference, spatial, *, cell_type_column, reference_source, spatial_source, coordinate_key, library_column, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800_000_000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False)
+run_rctd(reference, spatial, *, cell_type_column, reference_source=None, spatial_source=None, coordinate_key='spatial', library_column, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800_000_000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False)
 ```
 
 Builds per-type reference profiles from reference cells with at least 100 UMI (each type needs at least 25 such cells), selects marker genes, fits a bulk platform effect and sigma, and fits cell-type weights for every filtered spot of one selected spatial library. Both sources must hold raw integer counts. Other libraries and filtered spots keep NA rows. Inputs are not modified unless `inplace=True` (which writes only `obs`).
@@ -16222,9 +16222,9 @@ Builds per-type reference profiles from reference cells with at least 100 UMI (e
 | `reference` | — | Single-cell reference AnnData or `sctidy_object`. |
 | `spatial` | — | Spatial AnnData or `sctidy_object`. |
 | `cell_type_column` | — | Reference `obs` column of complete nonempty string labels; at least two types are required. |
-| `reference_source` | — | Reference count source: `'X'`, `'layer:<key>'` or `'raw'`; finite nonnegative integer counts. |
-| `spatial_source` | — | Spatial count source: `'X'`, `'layer:<key>'` or `'raw'`; finite nonnegative integer counts. |
-| `coordinate_key` | — | Spatial `obsm` key of finite numeric n x 2 coordinates for the selected library. |
+| `reference_source` | `None` | Reference count source: `'X'`, `'layer:<key>'` or `'raw'`; finite nonnegative integer counts. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
+| `spatial_source` | `None` | Spatial count source: `'X'`, `'layer:<key>'` or `'raw'`; finite nonnegative integer counts. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
+| `coordinate_key` | `'spatial'` | Spatial `obsm` key of finite numeric n x 2 coordinates for the selected library. Default `'spatial'`, where the scTidy spatial readers (and scanpy) store coordinates. |
 | `library_column` | — | Spatial `obs` column identifying libraries; must have no missing values. |
 | `library` | — | Nonmissing scalar selecting one library; libraries are never pooled. |
 | `units` | — | Nonblank string describing coordinate units; recorded in `fit`, no conversion is done. |
@@ -16258,7 +16258,7 @@ weights = rctd_res['weights']
 #### `run_rctd_list`
 
 ```python
-run_rctd_list(reference, *, cell_type_column, reference_source, spatial_objects, spatial_source, coordinate_key, library_column, units, libraries=None, genes=None, random_seed=42, **kwargs)
+run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects, spatial_source=None, coordinate_key='spatial', library_column, units, libraries=None, genes=None, random_seed=42, **kwargs)
 ```
 
 Runs RCTD separately on several spatial slices that share one single-cell reference. The shared gene set is the intersection of the slices' feature names (optionally intersected with `genes`, whose order is kept); each slice is fitted with that gene set and the same seed, so its result matches a standalone `run_rctd` call with those genes. Slices are never pooled, and nothing is saved.
@@ -16267,10 +16267,10 @@ Runs RCTD separately on several spatial slices that share one single-cell refere
 | --- | --- | --- |
 | `reference` | — | Single-cell reference AnnData or `sctidy_object`, shared by every slice. |
 | `cell_type_column` | — | Reference `obs` column of complete nonempty string labels; at least two types are required. |
-| `reference_source` | — | Reference count source: `'X'`, `'layer:<key>'` or `'raw'`. |
+| `reference_source` | `None` | Reference count source: `'X'`, `'layer:<key>'` or `'raw'`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `spatial_objects` | — | Mapping of slice name -> spatial AnnData/`sctidy_object`, or a sequence of them (named `slice1` ... `sliceN`). Names must be nonblank strings and unique. |
-| `spatial_source` | — | Spatial count source: `'X'`, `'layer:<key>'` or `'raw'`. |
-| `coordinate_key` | — | Spatial `obsm` key of finite numeric n x 2 coordinates in every slice. |
+| `spatial_source` | `None` | Spatial count source: `'X'`, `'layer:<key>'` or `'raw'`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. Resolved for each slice from its own registry. |
+| `coordinate_key` | `'spatial'` | Spatial `obsm` key of finite numeric n x 2 coordinates in every slice. Default `'spatial'`, where the scTidy spatial readers (and scanpy) store coordinates. |
 | `library_column` | — | Spatial `obs` column identifying libraries; must be complete in every slice. |
 | `units` | — | Nonblank string describing coordinate units; recorded in every `fit`. |
 | `libraries` | `None` | Mapping of slice name -> nonmissing scalar library, or `None` when each slice holds exactly one library value. Other libraries are never pooled. |
@@ -16302,11 +16302,11 @@ Builds detached per-panel plotting tables (coordinates, colour values, split lab
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object`. |
-| `coordinate_key` | `None` | `obsm` key whose first two columns are x then y. Exactly one of `coordinate_key` or `coordinate_columns` is required. With `visium`, must hold full-resolution pixel coordinates (column, row). |
+| `coordinate_key` | `None` | `obsm` key whose first two columns are x then y. Give at most one of `coordinate_key` or `coordinate_columns`; with neither, `obsm['spatial']` is used (where the scTidy spatial readers store coordinates). With `visium`, must hold full-resolution pixel coordinates (column, row). |
 | `coordinate_columns` | `None` | Two `obs` column names (x then y). |
 | `cell_type_column` | `None` | `obs` column for a categorical colour plot. Exactly one of `cell_type_column` or `features` is required. |
 | `features` | `None` | Feature name or list of names for continuous colour plots; one panel per feature. |
-| `source` | `None` | Required with `features`: `'X'`, `'raw'`, `'layer:<key>'` or `'obs'` (read features as numeric `obs` columns). Must be `None` for categorical plots. |
+| `source` | `None` | With `features`: `'X'`, `'raw'`, `'layer:<key>'` or `'obs'` (read features as numeric `obs` columns); `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. Must be `None` for categorical plots. |
 | `split_by` | `None` | Optional `obs` column whose values define facets (missing values kept in a final "NA" facet); levels are categories, or sorted labels for strings. |
 | `max_cell_count` | `200000` | Positive integer; when there are more observations, this many are sampled with the R-compatible RNG. `None` disables sampling. |
 | `random_seed` | `42` | Integer in 0..2147483647 for the sampling RNG. |

@@ -12,6 +12,7 @@ from scipy.spatial import cKDTree
 from sctidy.core._adata_utils import _native_adata as _native, _candidate
 from sctidy.core.tidy_object import sctidy_object
 from sctidy.core.single_cell import _source, _ids
+from sctidy.core._sources import LOG1P, resolve_source
 from sctidy._utils.checks import _positive_int, _positive_real, _bool_flag as _bool
 from sctidy._utils.tidy_table import _copy_metadata, _library_rows
 from sctidy._utils._matrix import _dense_values
@@ -31,7 +32,7 @@ def _libraries(a, column):
 
 
 @single_threaded
-def build_spatial_neighbors(data: Data, *, coordinate_key, library_column, key_added,
+def build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_column, key_added,
                             units, k=None, radius=None, overwrite=False, inplace=False) -> Data:
     """Build binary symmetric off-diagonal CSR graphs, independently per library.
 
@@ -44,8 +45,9 @@ def build_spatial_neighbors(data: Data, *, coordinate_key, library_column, key_a
     ----------
     data : required
         In-memory AnnData or ``sctidy_object`` (backed and empty objects are rejected).
-    coordinate_key : required
-        ``obsm`` key holding finite real coordinates with at least two columns.
+    coordinate_key : default 'spatial'
+        ``obsm`` key holding finite real coordinates with at least two columns. Default
+        ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
     library_column : required
         ``obs`` column identifying libraries/sections; must exist and have no missing values.
         Graphs are built separately per library.
@@ -186,7 +188,7 @@ def _bh_full(p):
 
 
 @single_threaded
-def spatial_autocorrelation(data, *, source, graph_key, library_column,
+def spatial_autocorrelation(data, *, source=None, graph_key, library_column,
                             features, n_permutations, random_seed):
     """Global Moran I per library/feature, excluding isolates; no patient inference.
 
@@ -198,9 +200,15 @@ def spatial_autocorrelation(data, *, source, graph_key, library_column,
     ----------
     data : required
         In-memory AnnData or ``sctidy_object``.
-    source : required
+    source : default None
         Expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; must be real numeric in-memory
-        storage, and requested features must be finite.
+        storage, and requested features must be finite. ``None`` picks the one source registered as
+        natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+        ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces
+        LogNormalize); among several the object default (``set_default_source``) chooses, otherwise
+        it raises, as it does when there is none. Seurat's default input is ``scale.data``; Moran I
+        does not change when a feature is shifted or multiplied by a positive constant, so log1p
+        values give the same result as per-feature scaled values without clipping or regression.
     graph_key : required
         ``obsp`` key of a sparse, finite, binary (weights 1), symmetric graph with no cross-library
         edges; self loops are ignored.
@@ -229,6 +237,7 @@ def spatial_autocorrelation(data, *, source, graph_key, library_column,
     b = _positive_int(n_permutations, 'n_permutations', minimum=0)
     random_seed = _positive_int(random_seed, 'random_seed', minimum=0)
     w, libs, levels = _graph(a, graph_key, library_column)
+    source = resolve_source(a, source, LOG1P)
     x, var = _source(a, source)
     names = _ids(features, 'features')
     if not len(names) or not names.isin(var.index).all():

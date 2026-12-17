@@ -281,6 +281,7 @@ CI_TEST_FILES = [
     'tests/spatial/test_spatial_sct_glmgampoi.py',
     'tests/spatial/test_spatial_sct_options.py',
     'tests/spatial/test_spatial_sct_v2.py',
+    'tests/spatial/test_spatial_source_defaults.py',
     'tests/spatial/test_spatial_variable_features.py',
     'tests/test_species_convention.py',
     'tests/io/test_starsolo_workflow.py',

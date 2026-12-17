@@ -3,8 +3,9 @@
 `from spatial_deconvolution import run_rctd` is a native NumPy/SciPy CPU
 implementation of the spacexr 2.2.1 full-mode model, not NNLS or label transfer.
 There is no runtime R, torch, network, automatic download, save or mutation.
-Reference and spatial inputs are native AnnData or sctidy_object. Explicit
-`reference_source` / `spatial_source` select `X`, `layer:<key>` or `raw`;
+Reference and spatial inputs are native AnnData or sctidy_object.
+`reference_source` / `spatial_source` select `X`, `layer:<key>` or `raw`; with `None`
+(default) each object's registered raw counts are used (`layer:counts`, else `X`);
 `raw` retains its independent feature axis. These must be raw integer counts,
 not normalized or residual expression. Total UMI is computed before gene restriction.
 
@@ -180,8 +181,8 @@ legacy `'identity'` marker. No initial-full weights matrix is returned in restri
 
 ## Multi-slice wrapper
 
-`run_rctd_list(reference, *, cell_type_column, reference_source, spatial_objects,
-spatial_source, coordinate_key, library_column, units, libraries=None, genes=None,
+`run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects,
+spatial_source=None, coordinate_key='spatial', library_column, units, libraries=None, genes=None,
 random_seed=42, **kwargs)` mirrors R `run_rctd_list`. Every slice must be a native
 AnnData/`sctidy_object` with the same reference columns; names come from the mapping
 (a plain sequence is named `slice1` ... `sliceN`). The shared gene set is the

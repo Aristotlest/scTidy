@@ -8,7 +8,12 @@ No runtime R, normalization, SCT, RCTD, graph construction, plotting or saving.
 
 ## Contract
 
-Explicit `source='X'`, `'layer:<name>'` or `'raw'`; raw has its own feature axis.
+`source='X'`, `'layer:<name>'` or `'raw'`; raw has its own feature axis. `source=None`
+takes the one source registered as natural-log1p normalized (`layer:lognorm` after
+`normalize_log1p`). Seurat's default is `scale.data`; the normalized mark variogram
+does not change when a feature is shifted or multiplied by a positive constant, so
+log1p values rank as per-feature scaled values without clipping or regression do.
+`coordinate_key` defaults to `'spatial'`.
 Input is AnnData or sctidy_object. `features` are nonempty unique exact source IDs.
 `coordinate_key` names a finite real n×2 obsm matrix; `library_column` must be
 complete. `library` selects exactly one slice; all other libraries are ignored,

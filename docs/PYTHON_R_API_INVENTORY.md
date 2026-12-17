@@ -1457,9 +1457,9 @@ Class (not a top-level function): `sctidy_object`
     "run_slingshot": "self, *, groupby, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False",
     "set_metadata": "self, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
     "map_annotations": "self, *, groupby, mapping, column, overwrite=False, unmapped='error', inplace=False",
-    "build_spatial_neighbors": "self, *, coordinate_key, library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False",
-    "build_banksy_matrix": "self, *, source, coordinate_key, lambda_value, n_neighbors=15, nbr_weight_decay='scaled_gaussian', max_m=1",
-    "build_niche_assay": "self, *, coordinate_key, groupby, library_column=None, n_neighbors=20, n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches', overwrite=False, inplace=False",
+    "build_spatial_neighbors": "self, *, coordinate_key='spatial', library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False",
+    "build_banksy_matrix": "self, *, source=None, coordinate_key='spatial', lambda_value, n_neighbors=15, nbr_weight_decay='scaled_gaussian', max_m=1",
+    "build_niche_assay": "self, *, coordinate_key='spatial', groupby, library_column=None, n_neighbors=20, n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches', overwrite=False, inplace=False",
     "add_ucell_score": "self, *, signatures, source='X', max_rank=1500, ties_method='average', missing_genes='impute', chunk_size=500, w_neg=1.0, suffix='_UCell', n_jobs=1, overwrite=True, inplace=False, store_ranks=False, ranks=None",
     "run_diffusion_map": "self, *, source, mask_var=None, n_comps=20, metric='cosine', distance_matrix=None, weight_by_var=True, key_added='diffmap', random_seed=101, overwrite=False, inplace=False",
     "normalize_log1p": "self, *, source=None, target_sum=10000.0, layer='lognorm', set_x=False, route=None, overwrite=False, inplace=False",
@@ -2294,8 +2294,8 @@ select_pyscenic_candidates(table, *, min_delta_auc=0, min_rss=None, min_consiste
 Source: [spatial/analysis.py](../sctidy/spatial/analysis.py); package module.
 
 ```python
-build_spatial_neighbors(data: Data, *, coordinate_key, library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False) -> Data
-spatial_autocorrelation(data, *, source, graph_key, library_column, features, n_permutations, random_seed)
+build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False) -> Data
+spatial_autocorrelation(data, *, source=None, graph_key, library_column, features, n_permutations, random_seed)
 summarize_spatial_neighborhoods(data, *, graph_key, library_column, annotation_column)
 ```
 
@@ -2304,7 +2304,7 @@ summarize_spatial_neighborhoods(data, *, graph_key, library_column, annotation_c
 Source: [spatial/banksy.py](../sctidy/spatial/banksy.py); package module.
 
 ```python
-build_banksy_matrix(data: Data, *, source, coordinate_key, lambda_value, n_neighbors=15, nbr_weight_decay='scaled_gaussian', max_m=1) -> Data
+build_banksy_matrix(data: Data, *, source=None, coordinate_key='spatial', lambda_value, n_neighbors=15, nbr_weight_decay='scaled_gaussian', max_m=1) -> Data
 ```
 
 ### `spatial/deconvolution.py`
@@ -2312,8 +2312,8 @@ build_banksy_matrix(data: Data, *, source, coordinate_key, lambda_value, n_neigh
 Source: [spatial/deconvolution.py](../sctidy/spatial/deconvolution.py); package module.
 
 ```python
-run_rctd(reference, spatial, *, cell_type_column, reference_source, spatial_source, coordinate_key, library_column, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800000000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False)
-run_rctd_list(reference, *, cell_type_column, reference_source, spatial_objects, spatial_source, coordinate_key, library_column, units, libraries=None, genes=None, random_seed=42, **kwargs)
+run_rctd(reference, spatial, *, cell_type_column, reference_source=None, spatial_source=None, coordinate_key='spatial', library_column, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800000000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False)
+run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects, spatial_source=None, coordinate_key='spatial', library_column, units, libraries=None, genes=None, random_seed=42, **kwargs)
 ```
 
 ### `spatial/neighborhood_statistics.py`
@@ -2330,7 +2330,7 @@ compare_spatial_neighborhoods(library_statistics, *, libraries, patient_column, 
 Source: [spatial/niche.py](../sctidy/spatial/niche.py); package module.
 
 ```python
-build_niche_assay(data: Data, *, coordinate_key, groupby, library_column=None, n_neighbors=20, n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches', overwrite=False, inplace=False) -> Data
+build_niche_assay(data: Data, *, coordinate_key='spatial', groupby, library_column=None, n_neighbors=20, n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches', overwrite=False, inplace=False) -> Data
 ```
 
 ### `spatial/sct.py`
@@ -2338,12 +2338,12 @@ build_niche_assay(data: Data, *, coordinate_key, groupby, library_column=None, n
 Source: [spatial/sct.py](../sctidy/spatial/sct.py); package module.
 
 ```python
-sctransform_glmgampoi(adata, *, source, library_column, predictors, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
-sctransform_v2(adata, *, source, library_column, covariates, random_seed, min_cells=5, sctransform_version='0.4.3', n_cells=2000, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
-sctransform_glmgampoi_offset(adata, *, source, library_column, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
-sctransform_nb_offset(adata, *, source, library_column, covariates, random_seed, min_cells=5)
-sctransform_nb(adata, *, source, library_column, covariates, random_seed, min_cells=5)
-sctransform_nb_theta_given(adata, *, source, library_column, predictors, covariates, random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_glmgampoi(adata, *, source=None, library_column, predictors, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_v2(adata, *, source=None, library_column, covariates, random_seed, min_cells=5, sctransform_version='0.4.3', n_cells=2000, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_glmgampoi_offset(adata, *, source=None, library_column, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_nb_offset(adata, *, source=None, library_column, covariates, random_seed, min_cells=5)
+sctransform_nb(adata, *, source=None, library_column, covariates, random_seed, min_cells=5)
+sctransform_nb_theta_given(adata, *, source=None, library_column, predictors, covariates, random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
 ```
 
 ### `spatial/spatial_plots.py`
@@ -2360,7 +2360,7 @@ plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color
 Source: [spatial/variable_features.py](../sctidy/spatial/variable_features.py); package module.
 
 ```python
-find_spatially_variable_features(data, *, source, features, coordinate_key, library_column, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000)
+find_spatially_variable_features(data, *, source=None, features, coordinate_key='spatial', library_column, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000)
 ```
 
 ### `stats/_fgsea_core.py`

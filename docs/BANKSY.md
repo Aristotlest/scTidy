@@ -3,15 +3,15 @@
 `spatial_banksy.build_banksy_matrix` wraps a pinned copy of the BANKSY feature-construction closure of pybanksy 1.3.5 (`sctidy/_vendor/banksy`, GPL-3.0; LICENSE, NOTICE and SOURCE_MANIFEST.json with original and vendored SHA-256 hashes and every extraction change are shipped with it). The vendored code keeps upstream names and numerics; it only uses relative imports, drops imports and functions outside the closure (plotting, Leiden clustering) and rejects plot flags with `NotImplementedError`. External pybanksy (`banksy`, `banksy_utils`), scanpy, leidenalg, igraph, umap, matplotlib and seaborn are not imported at runtime. scTidy conventions are applied only in the adapter, which runs the vendored `initialize_banksy` and `generate_banksy_matrix` on an isolated temporary AnnData and discards their console output.
 
 ```python
-build_banksy_matrix(data, *, source, coordinate_key, lambda_value, n_neighbors=15,
+build_banksy_matrix(data, *, source=None, coordinate_key='spatial', lambda_value, n_neighbors=15,
                     nbr_weight_decay='scaled_gaussian', max_m=1)
 ```
 
 ## Input contract
 
-- Expression is chosen explicitly with `source` (`X`, `raw`, `layer:<key>`). BANKSY expects normalised (for example log-normalised) expression of selected features (for example highly variable genes); nothing is normalised or selected here. Subset first, e.g. `data[:, data.var['highly_variable']]` (views are read, not written). Values must be finite real numbers.
+- Expression is chosen with `source` (`X`, `raw`, `layer:<key>`); `source=None` takes the one source registered as natural-log1p normalized (`layer:lognorm` after `normalize_log1p`), as the other log1p consumers do. BANKSY expects normalised (for example log-normalised) expression of selected features (for example highly variable genes); nothing is normalised or selected here. Subset first, e.g. `data[:, data.var['highly_variable']]` (views are read, not written). Values must be finite real numbers.
 - The selected matrix is densified as upstream, and the result has `(max_m + 2) * n_features` dense float64 columns; memory is about `n_obs * n_features * (max_m + 2) * 8` bytes plus upstream intermediates, so restrict features before calling.
-- Coordinates: `coordinate_key` (required, no default, as in the other spatial functions) names an `obsm` entry with exactly two finite numeric columns (x, y). All cells form one coordinate frame: there is no per-library graph, so offset or split multi-sample data before calling.
+- Coordinates: `coordinate_key` (default `'spatial'`, where the scTidy spatial readers store coordinates, as in the other spatial functions) names an `obsm` entry with exactly two finite numeric columns (x, y). All cells form one coordinate frame: there is no per-library graph, so offset or split multi-sample data before calling.
 - `n_obs` must exceed `n_neighbors * (max_m + 1)` (the order-m graph uses `n_neighbors * (m + 1)` neighbours, as upstream).
 - `nbr_weight_decay='ranked'` requires `max_m=0` (upstream fails with a shape error otherwise). Coincident coordinates that give non-finite weights (zero median nearest-neighbour distance under `scaled_gaussian`, zero distances under the reciprocal decays) are rejected.
 - The computation is deterministic (exact ball-tree kNN), so there is no `random_seed`; there is no parallel stage, so there is no `n_jobs`.
