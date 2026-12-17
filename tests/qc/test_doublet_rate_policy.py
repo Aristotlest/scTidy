@@ -97,5 +97,6 @@ def test_threshold_sd_override_sets_band():
 def test_remove_doublets_scdblfinder_forwards_rate_sd():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        got = remove_doublets_scdblfinder(_sample(), doublet_rate_sd=.4)
+        got = remove_doublets_scdblfinder(_sample(), source='layer:counts', library_column='sample_id',
+                                          doublet_rate_sd=.4)
     assert got.adata.uns['sctidy']['scdblfinder']['config']['rate_sd'] == .4

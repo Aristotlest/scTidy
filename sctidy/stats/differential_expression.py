@@ -163,7 +163,7 @@ def _fit_deseq2(fitted, x, vector, alpha, cooks_two_group_heuristic):
 @sctidy_io(wrap='input')
 @single_threaded
 @_record_aliases(method=DE_METHOD_ALIASES)
-def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, reference,
+def run_pseudobulk_de(adata, *, source=None, group, condition, biological_unit, reference,
                       contrast, design_mode='independent', sample_column='sample_id',
                       groupby='group', categorical_covariates=None, numeric_covariates=None,
                       min_count=10, min_samples=2, alpha=0.05, max_values=1000000,
@@ -222,8 +222,12 @@ def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, refer
     ----------
     adata : required
         In-memory pseudobulk AnnData or ``sctidy_object`` (e.g. from ``aggregate_pseudobulk``).
-    source : required
-        Count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; nonnegative integer counts.
+    source : default None
+        Count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; nonnegative integer counts. ``None``
+        picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
+        ``aggregate_pseudobulk`` registers its ``X`` as counts.
     group : required
         Group label selecting rows where ``obs[groupby] == group``.
     condition : required
@@ -283,6 +287,8 @@ def run_pseudobulk_de(adata, *, source, group, condition, biological_unit, refer
     """
     leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
     _validate(adata)
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(adata, source, COUNTS)
     method = _method(method, robust)
     if adata.isbacked:
         raise ValueError('backed data require explicit to_memory()')

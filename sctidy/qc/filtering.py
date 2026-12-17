@@ -88,11 +88,19 @@ def _numeric(series, name):
     return values
 
 
+def _missing_batch(column):
+    """Error for a batch column absent from obs (e.g. the default 'sample_id')."""
+    return ValueError(f'the obs column {column!r} is missing; pass batch_column=None for one batch '
+                      'or the obs column that labels samples')
+
+
 def _batches(a, column):
     if column is None:
         return pd.Series(['all_cells'] * a.n_obs, index=a.obs_names)
-    if not isinstance(column, str) or not column.strip() or column not in a.obs:
+    if not isinstance(column, str) or not column.strip():
         raise ValueError('batch_column must name an existing nonblank obs column')
+    if column not in a.obs:
+        raise _missing_batch(column)
     values = a.obs[column]
     kinds = set()
     for value in values:
@@ -263,7 +271,7 @@ def _candidate(a, keep, record):
 @single_threaded
 @single_cell_only
 def filter_qc(data, *, method='mad', thresholds=None, qc_columns=None,
-              batch_column=None, n_mads=4, directions=None, log_columns=None,
+              batch_column='sample_id', n_mads=4, directions=None, log_columns=None,
               min_cells=3, missing='drop', overwrite=False, inplace=False,
               return_type='object', min_diff='auto'):
     """Filter cells by inclusive fixed or per-batch MAD bounds; preserve all features.
@@ -287,9 +295,11 @@ def filter_qc(data, *, method='mad', thresholds=None, qc_columns=None,
         (``uns['sctidy']['assay'] == 'Spatial'``) only ``nFeature_Spatial`` and ``nCount_Spatial``
         (no ``pct_mt`` unless listed). Must be ``None`` for ``'fixed'`` (metrics come from
         ``thresholds``).
-    batch_column : default None
+    batch_column : default 'sample_id'
         Obs column defining batches for per-batch bounds; values must be nonmissing and all strings
-        or all numbers. ``None`` treats all cells as one batch.
+        or all numbers. The default gives per-sample bounds, as in ``preview_qc_mad`` and
+        ``run_qc_report``; ``None`` treats all cells as one batch. A column absent from ``obs``
+        raises and names it; pass ``None`` or the column that labels the samples.
     n_mads : default 4
         Finite positive real: number of scaled MADs from the median.
     directions : default None
@@ -616,6 +626,8 @@ def _r_columns(a, metrics, batch_column):
     if absent:
         _check_assay_names(absent, qc_assay(a))
         check_renamed(absent, qc_assay(a))
+        if absent == [batch_column]:
+            raise _missing_batch(batch_column)
         raise ValueError(f'The following columns are missing from obs: {", ".join(absent)}')
     return columns
 
@@ -876,7 +888,7 @@ def preview_qc_mad(data, *, qc_columns=None, batch_column='sample_id', n_mads=4,
 @sctidy_io
 @single_threaded
 @single_cell_only
-def filter_qc_mad(data, *, qc_columns=None, batch_column=None, n_mads=4,
+def filter_qc_mad(data, *, qc_columns=None, batch_column='sample_id', n_mads=4,
                      directions=None, log_columns=None, return_table=True,
                      fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto'):
     """R filter_qc_mad: per-batch scuttle MAD filter (or fixed thresholds) on obs metrics.
@@ -903,8 +915,10 @@ def filter_qc_mad(data, *, qc_columns=None, batch_column=None, n_mads=4,
         Obs metric columns. ``None`` uses the assay defaults: ``('nFeature_RNA', 'nCount_RNA',
         'pct_mt')`` for RNA, ``('nFeature_Spatial', 'nCount_Spatial')`` for Spatial (spots are not
         filtered on ``pct_mt`` unless it is listed). Same collision rules as ``preview_qc_mad``.
-    batch_column : default None
-        Obs column defining batches, or ``None`` for one batch.
+    batch_column : default 'sample_id'
+        Obs column defining batches (default: per-sample bounds, as in ``preview_qc_mad``), or
+        ``None`` for one batch. A column absent from ``obs`` raises and names it; pass ``None`` or
+        the column that labels the samples.
     n_mads : default 4
         Finite positive number of scaled MADs.
     directions : default None
@@ -1309,10 +1323,10 @@ def _qc_group_overviews(plots, a, after, thresholds, groups, setup):
         sample_before = a[in_before]
         lim = _qc_limits(sample_before.obs, own, setup)
         plots['before'][sid] = plot_qc_overview(
-            sample_before, title=f'{sid}: before QC', thresholds=own, **lim,
+            sample_before, title=f'{sid}: before QC', thresholds=own, batch_column=None, **lim,
             **setup['shared'])
         plots['after'][sid] = (plot_qc_overview(
-            after[in_after], title=f'{sid}: after QC', thresholds=own, **lim,
+            after[in_after], title=f'{sid}: after QC', thresholds=own, batch_column=None, **lim,
             **setup['shared']) if in_after.any() else None)
 
 
@@ -1438,8 +1452,9 @@ def run_qc_list(datasets, *, qc_columns=None, batch_column=None, n_mads=4,
         Obs metric columns, as in ``filter_qc_mad`` (``None``: the defaults of each sample's
         assay).
     batch_column : default None
-        Optional obs column for per-batch MAD bounds inside each sample; the default filters each
-        sample as one batch.
+        Optional obs column for per-batch MAD bounds inside each sample. The default filters each
+        sample as one batch: the samples are already separate, so, unlike ``filter_qc_mad``, no
+        sample column is needed.
     n_mads : default 4
         Finite positive number of scaled MADs.
     directions : default None

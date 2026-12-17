@@ -51,6 +51,26 @@ cannot be read from Ensembl gene IDs raise until `set_species` is called.
   (`TypeError` naming `set_species`); `pct_mt` uses `^MT-` or `^mt-` by species.
   `exclude_sex_genes` takes only `True`/`False`.
 - `filter_qc` and the QC functions computing a missing `pct_mt` use the species' pattern.
+- `filter_qc`, `filter_qc_mad`, `flag_sc_qc`, `preview_qc`, `plot_qc_metrics` and
+  `plot_qc_overview` (and their `sctidy_object` methods) default to `batch_column='sample_id'`,
+  as `preview_qc_mad` and `run_qc_report` already did, so a default call applies the per-sample
+  bounds the previews show. Before, they pooled all cells into one batch; `batch_column=None`
+  still does. A missing column raises: "the obs column 'sample_id' is missing; pass
+  batch_column=None for one batch or the obs column that labels samples". `run_qc_list` keeps
+  `None` (it filters each sample separately).
+- `run_infercnv` and `score_ithgex` default to `source=None`, the registered log1p source
+  (`layer:lognorm` after `normalize_log1p`); before, they read `X`.
+- `remove_doublets_scdblfinder` (function and `sctidy_dict` method): `source=None` takes the
+  registered raw counts of each object (before, `'layer:counts'`), and `library_column` is
+  required, as in `run_scrublet` and `run_scdblfinder` (before, `'sample_id'`). Pass
+  `library_column='sample_id'` for `load_samples` output with one library per sample.
+- `infer_cellchat_native`: `source=None` (default) uses the source recorded in the selection;
+  an explicit source that differs still raises.
+- `aggregate_pseudobulk`, `run_pseudobulk_de` and `run_pseudobulk_design_de` default to
+  `source=None`, the registered raw-counts source; `aggregate_pseudobulk` registers its output
+  `X` as counts, so the DE functions find it. `run_trajectory_de` defaults to
+  `counts_source=None` (registered counts) and `data_source=None` (registered log1p source).
+  Explicit sources give the same results as before.
 
 ### Removed
 

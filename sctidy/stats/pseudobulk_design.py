@@ -254,7 +254,7 @@ def build_pseudobulk_design(samples, *, condition, biological_unit, design_mode,
 @sctidy_io(wrap='input')
 @single_threaded
 @_record_aliases(method=DE_METHOD_ALIASES)
-def run_pseudobulk_design_de(adata, *, source, group, condition, biological_unit,
+def run_pseudobulk_design_de(adata, *, source=None, group, condition, biological_unit,
                              design_mode, design, contrast, sample_column='sample_id',
                              groupby='group', min_count=10, min_samples=2,
                              alpha=0.05, max_values=1000000, method='deseq2', robust=False):
@@ -288,8 +288,12 @@ def run_pseudobulk_design_de(adata, *, source, group, condition, biological_unit
     ----------
     adata : required
         In-memory pseudobulk AnnData or ``sctidy_object`` (e.g. from ``aggregate_pseudobulk``).
-    source : required
-        Count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; nonnegative integer counts.
+    source : default None
+        Count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; nonnegative integer counts. ``None``
+        picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
+        ``aggregate_pseudobulk`` registers its ``X`` as counts.
     group : required
         Group label selecting rows where ``obs[groupby] == group``.
     condition : required
@@ -339,6 +343,8 @@ def run_pseudobulk_design_de(adata, *, source, group, condition, biological_unit
     >>> de_table = run_pseudobulk_design_de(pseudobulk, source='X', group='T cell', condition='condition', biological_unit='donor', design_mode='independent', design=design, contrast=contrast_weights)
     """
     _validate(adata)
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(adata, source, COUNTS)
     method = _method(method, robust)
     if adata.isbacked:
         raise ValueError('backed data require explicit to_memory()')

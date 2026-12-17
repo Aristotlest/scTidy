@@ -44,7 +44,7 @@ def test_return_table_summary_and_per_sample_mad():
     for name, obj in [('a', a), ('b', b)]:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', UserWarning)
-            single = filter_qc_mad(obj, n_mads=3, return_table=True)
+            single = filter_qc_mad(obj, batch_column=None, n_mads=3, return_table=True)
         pd.testing.assert_frame_equal(result['qc_tables'][name], single['qc_table'])
         self_kept = single['obj_filtered'].n_obs
         kept.append(self_kept)

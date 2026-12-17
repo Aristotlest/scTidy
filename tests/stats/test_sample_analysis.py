@@ -304,10 +304,18 @@ class PseudobulkTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'finite nonnegative'):
                     _counts(a, 'layer:c')
 
-    def test_explicit_source_required(self):
-        with self.assertRaises(TypeError):
-            pseudobulk(fixture(), sample_column='sample', groupby='kind')
-        for source in ['counts', 'layer:absent', 'auto', None]:
+    def test_source_none_reads_the_registered_counts(self):
+        # No registry: source=None has nothing to resolve to.
+        with self.assertRaisesRegex(ValueError, "kind='counts'"):
+            pseudobulk(fixture(), sample_column='sample', groupby='kind', missing='drop')
+        a = fixture()
+        a.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}}}
+        got = pseudobulk(a, sample_column='sample', groupby='kind', missing='drop')
+        want = self.pb(a)
+        np.testing.assert_array_equal(got.X.toarray(), want.X.toarray())
+        pd.testing.assert_frame_equal(got.obs, want.obs)
+        self.assertEqual(got.uns['sctidy']['sources'], {'X': {'kind': 'counts'}})
+        for source in ['counts', 'layer:absent', 'auto']:
             with self.assertRaises(ValueError):
                 self.pb(source=source)
         a = fixture()

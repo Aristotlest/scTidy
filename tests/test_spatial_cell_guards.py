@@ -23,7 +23,7 @@ def _spatial(unit):
 CALLS = [
     (run_scrublet, dict(source='layer:counts', library_column='sample_id')),
     (run_scdblfinder, dict(source='layer:counts', library_column='sample_id')),
-    (remove_doublets_scdblfinder, {}),
+    (remove_doublets_scdblfinder, dict(source='layer:counts', library_column='sample_id')),
     (remove_ambient_rna, dict(method='decontx')),
 ]
 

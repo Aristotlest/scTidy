@@ -90,14 +90,14 @@ def test_qc_metrics_facet_none_regression(plot_type, batch):
 def test_qc_metrics_facet_n_columns_effect_and_invalid():
     t = table()
     for ncol in (1, 2):
-        p = metrics(t, plot_type='density', facet_n_columns=ncol)
+        p = metrics(t, plot_type='density', batch_column=None, facet_n_columns=ncol)
         p.draw()
         assert p.layout.layout['COL'].max() == ncol
     for bad in (0, -1, 1.5, True, '2'):
         with pytest.raises(ValueError):
-            metrics(t, facet_n_columns=bad)
+            metrics(t, batch_column=None, facet_n_columns=bad)
         with pytest.raises(ValueError):
-            metrics(t, facet_column='tissue', facet_n_columns=bad)
+            metrics(t, batch_column=None, facet_column='tissue', facet_n_columns=bad)
 
 
 @pytest.mark.parametrize('fn', [scatter, metrics])

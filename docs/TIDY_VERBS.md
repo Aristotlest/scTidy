@@ -87,7 +87,7 @@ explicit: `source="layer:counts"` (raw counts) or `"layer:lognorm"`
 | `Read10X()` + `CreateSeuratObject(min.cells = 3, min.features = 200)`, per sample | `st.find_sample_paths("data", platform="10x_chromium").load_samples(platform="10x_chromium")` | sample dict; same feature names, filters and QC columns |
 | `readRDS("obj.rds")` | `st.read_sc_object("obj.rds")` | also h5ad and 10x matrices |
 | `obj.list[c("A", "B")]` | `samples.pick_sub_dict(["A", "B"])` | still a sample dict |
-| `scDblFinder(sce, samples = "sample")` + `subset(singlets)` | `samples.remove_doublets_scdblfinder()` | per sample; or `run_scdblfinder` + `remove_doublets` |
+| `scDblFinder(sce, samples = "sample")` + `subset(singlets)` | `samples.remove_doublets_scdblfinder(library_column='sample_id')` | per sample; or `run_scdblfinder` + `remove_doublets` |
 | `PercentageFeatureSet` + MAD thresholds + `subset` | `samples.run_qc_report()["obj_filtered"]` | thresholds per sample, with tables and plots |
 | SoupX `load10X` + `autoEstCont` + `adjustCounts` | `filtered.remove_ambient_rna(raw)` | `raw = st.find_sample_paths("data", platform="10x_chromium", matrix="raw").load_samples(platform="10x_chromium", matrix="raw")` |
 | `merge(x, y = list(...), add.cell.ids = names)` + `JoinLayers` | inside `st.run_samples_integration(samples, ...)` | union of genes; cells `<sample>_<barcode>` |

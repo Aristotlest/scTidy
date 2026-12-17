@@ -315,7 +315,7 @@ filtered-on-read object passed as `raw` raises.
 import sctidy as st
 samples = st.load_samples(st.find_sample_paths('data', platform='10x_chromium'),
                           platform='10x_chromium', min_cells=0)
-filtered = st.run_qc_report(st.remove_doublets_scdblfinder(samples))['obj_filtered']
+filtered = st.run_qc_report(st.remove_doublets_scdblfinder(samples, library_column='sample_id'))['obj_filtered']
 raw = st.load_samples(st.find_sample_paths('data', platform='10x_chromium', matrix='raw'),
                       platform='10x_chromium', matrix='raw')
 corrected = filtered.remove_ambient_rna(raw)  # or a dict / path template 'data/{sample}/outs/raw_feature_bc_matrix'

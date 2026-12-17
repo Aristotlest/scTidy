@@ -19,6 +19,8 @@ def _sample(name, n=150, seed=0):
     a = ad.AnnData(counts.copy(), obs=obs,
                    var=pd.DataFrame(index=[f'g{j:03}' for j in range(counts.shape[1])]))
     a.layers['counts'] = counts
+    # source=None resolves to 'layer:counts' (preferred over X)
+    a.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}}}
     return a
 
 
@@ -36,7 +38,7 @@ def _manual(a, **kw):
 def test_single_object_matches_the_manual_chain():
     a = _sample('S1')
     before = a.obs.copy(deep=True)
-    got = _quiet(remove_doublets_scdblfinder, a)
+    got = _quiet(remove_doublets_scdblfinder, a, library_column='sample_id')
     want = _manual(a)
     assert isinstance(got, sctidy_object)
     assert got.adata.obs_names.tolist() == want.obs_names.tolist()
@@ -50,7 +52,7 @@ def test_single_object_matches_the_manual_chain():
 
 def test_mapping_returns_one_object_per_sample_in_order():
     samples = {'S2': _sample('S2', seed=2), 'S1': sctidy_object(_sample('S1', seed=1))}
-    got = _quiet(remove_doublets_scdblfinder, samples, expected_doublet_rate=.05)
+    got = _quiet(remove_doublets_scdblfinder, samples, library_column='sample_id', expected_doublet_rate=.05)
     assert list(got) == ['S2', 'S1']
     for name, obj in samples.items():
         a = obj.adata if isinstance(obj, sctidy_object) else obj
@@ -58,6 +60,15 @@ def test_mapping_returns_one_object_per_sample_in_order():
         assert isinstance(got[name], sctidy_object)
         assert got[name].adata.obs_names.tolist() == want.obs_names.tolist()
         assert {'scDblFinder_score', 'scDblFinder_class'} <= set(got[name].adata.obs)
+
+
+def test_default_source_is_the_registered_counts_layer():
+    a = _sample('S1')
+    got = _quiet(remove_doublets_scdblfinder, a, library_column='sample_id', n_iter=1)
+    want = _quiet(remove_doublets_scdblfinder, a, library_column='sample_id', source='layer:counts', n_iter=1)
+    pd.testing.assert_frame_equal(got.adata.obs, want.adata.obs)
+    with pytest.raises(TypeError, match='library_column'):
+        remove_doublets_scdblfinder(a)
 
 
 def test_top_level_export():
@@ -73,7 +84,7 @@ def test_top_level_export():
 ])
 def test_invalid_input(data, kw, error, match):
     with pytest.raises(error, match=match):
-        remove_doublets_scdblfinder(_sample('S1') if data is None else data, **kw)
+        remove_doublets_scdblfinder(_sample('S1') if data is None else data, **{'library_column': 'sample_id', **kw})
 
 
 def test_sc_tidy_dict_method_batch():
@@ -104,11 +115,12 @@ def test_scoring_defaults_match_run_scdblfinder():
 
 def test_scoring_parameters_are_forwarded():
     a = _sample('S1')
-    got = _quiet(remove_doublets_scdblfinder, a, n_iter=2, random_seed=7, n_artificial=200)
+    got = _quiet(remove_doublets_scdblfinder, a, library_column='sample_id', n_iter=2, random_seed=7,
+                 n_artificial=200)
     want = _manual(a, n_iter=2, random_seed=7, n_artificial=200)
     assert got.adata.obs_names.tolist() == want.obs_names.tolist()
     pd.testing.assert_series_equal(got.adata.obs['scDblFinder_score'], want.obs['scDblFinder_score'])
-    default = _quiet(remove_doublets_scdblfinder, a)          # the parameters are not ignored
+    default = _quiet(remove_doublets_scdblfinder, a, library_column='sample_id')   # parameters not ignored
     common = got.adata.obs_names.intersection(default.adata.obs_names)
     assert not np.allclose(got.adata.obs.loc[common, 'scDblFinder_score'],
                            default.adata.obs.loc[common, 'scDblFinder_score'])

@@ -79,8 +79,9 @@ def test_each_sample_uses_its_own_cutoffs_and_shared_axes():
 
 def test_pct_mt_axis_is_cut_to_the_bulk_of_cells():
     a = _adata()
+    # Pooled cells (batch_column=None): the axis cut is checked on all cells together.
     mt = a.obs['pct_mt'].to_numpy()
-    panel = _panels(plot_qc_overview(a, thresholds={'pct_mt': (None, 20.)}))[2]
+    panel = _panels(plot_qc_overview(a, batch_column=None, thresholds={'pct_mt': (None, 20.)}))[2]
     q1, q3 = np.quantile(mt, [.25, .75])
     want = max(q3 + 3. * (q3 - q1), 20.)
     lo = mt.min()
@@ -92,12 +93,12 @@ def test_pct_mt_axis_is_cut_to_the_bulk_of_cells():
     hist = next(l for l in panel.layers if type(l.geom).__name__ == 'geom_histogram')
     np.testing.assert_allclose(hist.stat.params['binwidth'], (_xlim(panel)[1] - lo) / 50, rtol=1e-12)
     # A cutoff beyond the bulk stays visible; a short-tailed column is not cut.
-    far = _panels(plot_qc_overview(a, thresholds={'pct_mt': (None, 70.)}))[2]
+    far = _panels(plot_qc_overview(a, batch_column=None, thresholds={'pct_mt': (None, 70.)}))[2]
     assert _xlim(far)[1] >= 70.
     # Without the sqrt axis the long pct_mt tail is still cut; raw_limits={} shows the full range.
-    raw = _panels(plot_qc_overview(a, sqrt_columns=None))[2]
-    assert _xlim(raw) == _xlim(_panels(plot_qc_overview(a))[2])
-    full = _panels(plot_qc_overview(a, raw_limits={}))[2]
+    raw = _panels(plot_qc_overview(a, batch_column=None, sqrt_columns=None))[2]
+    assert _xlim(raw) == _xlim(_panels(plot_qc_overview(a, batch_column=None))[2])
+    full = _panels(plot_qc_overview(a, batch_column=None, raw_limits={}))[2]
     assert full.labels.x == 'pct_mt' and full.coordinates.limits.x is None
 
 

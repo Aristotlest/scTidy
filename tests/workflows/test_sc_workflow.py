@@ -439,7 +439,8 @@ def test_cleaned_sample_dict_input_and_no_doublet_step():
     from sctidy.core.tidy_dict import sctidy_dict
     a = _adata(('s1', 's2'), per=120)
     parts = {s: a[a.obs['sample_id'] == s].copy() for s in ('s1', 's2')}
-    cleaned = _quiet(remove_doublets_scdblfinder, parts, source='layer:counts', min_cells=50)
+    cleaned = _quiet(remove_doublets_scdblfinder, parts, source='layer:counts', library_column='sample_id',
+                     min_cells=50)
     assert type(cleaned) is sctidy_dict
     out = _quiet(run_samples_integration, cleaned, source='layer:counts',
                  variable_feature_count=FEATURES)

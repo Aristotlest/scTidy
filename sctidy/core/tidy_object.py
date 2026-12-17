@@ -3781,7 +3781,7 @@ class sctidy_object:
 
     @single_threaded
     def preview_qc(self, *, method='mad', thresholds=None, qc_columns=None,
-                  batch_column=None, n_mads=4, directions=None, log_columns=None,
+                  batch_column='sample_id', n_mads=4, directions=None, log_columns=None,
                   min_cells=3, missing='drop', min_diff='auto'):
         """Read-only preview that runs exactly the ``filter_qc`` decision engine with
         ``return_type='report'`` on existing obs metrics; no expression data is read and the input
@@ -3802,9 +3802,11 @@ class sctidy_object:
             ``nCount_RNA`` and ``pct_mt``, or for spatial spots (``uns['sctidy']['assay'] ==
             'Spatial'``) only ``nFeature_Spatial`` and ``nCount_Spatial`` (no ``pct_mt`` unless
             listed). Must be ``None`` for ``'fixed'``.
-        batch_column : default None
+        batch_column : default 'sample_id'
             Obs column whose values define batches for per-batch MAD bounds (nonmissing strings or
-            numbers of one kind). ``None`` treats all cells as one batch.
+            numbers of one kind). The default gives per-sample bounds, as ``filter_qc`` applies
+            them; ``None`` treats all cells as one batch. A column absent from ``obs`` raises and
+            names it; pass ``None`` or the column that labels the samples.
         n_mads : default 4
             Finite positive number of scaled MADs (MAD x 1.4826) from the median.
         directions : default None
@@ -3848,7 +3850,7 @@ class sctidy_object:
 
     @single_threaded
     def filter_qc(self, *, method='mad', thresholds=None, qc_columns=None,
-                 batch_column=None, n_mads=4, directions=None, log_columns=None,
+                 batch_column='sample_id', n_mads=4, directions=None, log_columns=None,
                  min_cells=3, missing='drop', overwrite=False, inplace=False, return_type='object',
                  min_diff='auto'):
         """Removes cells whose obs QC metrics fall outside fixed inclusive bounds or outside per-batch
@@ -3875,9 +3877,11 @@ class sctidy_object:
             (``uns['sctidy']['assay'] == 'Spatial'``) only ``nFeature_Spatial`` and
             ``nCount_Spatial`` (no ``pct_mt`` unless listed). Must be ``None`` for ``'fixed'``
             (metrics come from ``thresholds``).
-        batch_column : default None
+        batch_column : default 'sample_id'
             Obs column defining batches for per-batch bounds; values must be nonmissing and all
-            strings or all numbers. ``None`` treats all cells as one batch.
+            strings or all numbers. The default gives per-sample bounds, as in ``preview_qc_mad``
+            and ``run_qc_report``; ``None`` treats all cells as one batch. A column absent from
+            ``obs`` raises and names it; pass ``None`` or the column that labels the samples.
         n_mads : default 4
             Finite positive real: number of scaled MADs from the median.
         directions : default None
@@ -4163,7 +4167,7 @@ class sctidy_object:
 
     @single_threaded
     def flag_sc_qc(self, *, method='mad', thresholds=None, qc_columns=None,
-                 batch_column=None, n_mads=4, directions=None, log_columns=None,
+                 batch_column='sample_id', n_mads=4, directions=None, log_columns=None,
                  min_cells=3, missing='error', review_metrics=None,
                  overwrite=False, inplace=False, min_diff='auto') -> 'sctidy_object':
         """Marks each cell's QC status from existing obs metrics without subsetting. For each metric a
@@ -4188,8 +4192,10 @@ class sctidy_object:
             ``pct_mt``, or for spatial spots (``uns['sctidy']['assay'] == 'Spatial'``) only
             ``nFeature_Spatial`` and ``nCount_Spatial`` (no ``pct_mt`` unless listed). Must be
             ``None`` for ``'fixed'``.
-        batch_column : default None
-            Obs column defining batches for per-batch bounds; ``None`` uses one batch.
+        batch_column : default 'sample_id'
+            Obs column defining batches for per-batch bounds (default: per-sample bounds, as in
+            ``filter_qc``); ``None`` uses one batch. A column absent from ``obs`` raises and names
+            it; pass ``None`` or the column that labels the samples.
         n_mads : default 4
             Finite positive number of scaled MADs.
         directions : default None
@@ -5357,7 +5363,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def run_infercnv(self, *, source='X', reference_column=None, reference_categories=None,
+    def run_infercnv(self, *, source=None, reference_column=None, reference_categories=None,
                      reference=None, lfc_clip=3, window_size=100, step=10, dynamic_threshold=1.5,
                      exclude_chromosomes=('chrX', 'chrY'), chunk_size=5000, key_added='cnv',
                      calculate_gene_values=False, n_jobs=1, overwrite=False,
@@ -5372,8 +5378,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : default 'X'
-            ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite real values.
+        source : default None
+            ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite real values. ``None`` picks the one
+            source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+            (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object
+            whose ``data`` layer reproduces LogNormalize); among several the object default
+            (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
         reference_column : default None
             ``obs`` column marking normal reference cells (upstream ``reference_key``); given
             together with ``reference_categories``.
@@ -5463,7 +5473,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def score_ithgex(self, *, groupby, source='X', key_added='ithgex', overwrite=False,
+    def score_ithgex(self, *, groupby, source=None, key_added='ithgex', overwrite=False,
                      inplace=False) -> 'sctidy_object':
         """Expression heterogeneity ITHGEX per group (infercnvpy ``ithgex``; Wu et al. 2021):
         interquartile range of all cell-cell Pearson correlations of the selected expression within
@@ -5476,8 +5486,12 @@ class sctidy_object:
         ----------
         groupby : required
             ``obs`` column with groups (no missing values).
-        source : default 'X'
-            ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite real values.
+        source : default None
+            ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite real values. ``None`` picks the one
+            source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+            (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object
+            whose ``data`` layer reproduces LogNormalize); among several the object default
+            (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
         key_added : default 'ithgex'
             Lowercase snake_case output ``obs`` column; must differ from ``groupby``.
         overwrite : default False
@@ -7367,7 +7381,7 @@ class sctidy_object:
     @single_threaded
     def plot_qc_overview(self, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'),
                          log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',),
-                         thresholds=None, batch_column=None, scatter_x='nCount_RNA',
+                         thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA',
                          scatter_y='nFeature_RNA', color_column='pct_mt', title=None,
                          metric_limits=None, raw_limits=None, bins=50, point_size=0.3,
                          point_alpha=0.5):
@@ -7390,8 +7404,9 @@ class sctidy_object:
         thresholds : default None
             ``None`` (no lines), the ``thresholds`` table returned by ``filter_qc_mad`` /
             ``run_qc_report``, or ``{metric: (min, max)}`` on the raw scale (``None`` = no bound).
-        batch_column : default None
-            Optional obs column; one density curve (and cutoff line colour) per batch.
+        batch_column : default 'sample_id'
+            Obs column; one density curve (and cutoff line colour) per batch. ``None`` draws one
+            curve for all cells; a column absent from ``obs`` raises.
         scatter_x : default 'nCount_RNA'
             Numeric obs column for the scatter x axis.
         scatter_y : default 'nFeature_RNA'

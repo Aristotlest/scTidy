@@ -21,7 +21,7 @@ SingleR, Monocle, CellChat, limma, DESeq2, ...) are listed in
 | --- | --- | --- |
 | Find and read all samples | `st.find_sample_paths("data", platform="10x_chromium").load_samples(...)` → `{sample_id: object}` | a loop over folders with `Read10X` + `CreateSeuratObject`, or `sc.read_10x_mtx` |
 | Read several Seurat files into one dict | `st.read_sc_objects({"ctrl": "ctrl.rds", "treat": "treat.rds"})` | `readRDS` in a loop; in Python, one conversion per file |
-| Score and remove doublets per sample | `samples.remove_doublets_scdblfinder()` | scDblFinder through a `SingleCellExperiment` conversion, per sample |
+| Score and remove doublets per sample | `samples.remove_doublets_scdblfinder(library_column='sample_id')` | scDblFinder through a `SingleCellExperiment` conversion, per sample |
 | QC with per-sample MAD thresholds, tables and before/after plots | `samples.run_qc_report()` → dict with `obj_filtered`, `thresholds`, `summary_table`, `plots` | thresholds computed by hand (e.g. `scater::isOutlier`), then `subset` and separate plots |
 | The same MAD filter on every sample, without the report | `run_qc_list(samples)`; a sample that would lose every cell is named after all samples are tried | a loop around `isOutlier` + `subset` |
 | Ambient RNA per sample (SoupX) | `filtered.remove_ambient_rna(raw)` | `SoupChannel` + `autoEstCont` + `adjustCounts` per sample in R |

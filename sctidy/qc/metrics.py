@@ -429,7 +429,7 @@ def calculate_qc_metrics(data: Data, *, source=None, overwrite=False, inplace=Fa
 @single_threaded
 @single_cell_only
 def preview_qc(data, *, method='mad', thresholds=None, qc_columns=None,
-               batch_column=None, n_mads=4, directions=None, log_columns=None,
+               batch_column='sample_id', n_mads=4, directions=None, log_columns=None,
                min_cells=3, missing='drop', min_diff='auto'):
     """Return a read-only QC report using exactly the filtering decision engine.
 
@@ -451,9 +451,11 @@ def preview_qc(data, *, method='mad', thresholds=None, qc_columns=None,
         ``nCount_RNA`` and ``pct_mt``, or for spatial spots (``uns['sctidy']['assay'] ==
         'Spatial'``) only ``nFeature_Spatial`` and ``nCount_Spatial`` (no ``pct_mt`` unless
         listed). Must be ``None`` for ``'fixed'``.
-    batch_column : default None
+    batch_column : default 'sample_id'
         Obs column whose values define batches for per-batch MAD bounds (nonmissing strings or
-        numbers of one kind). ``None`` treats all cells as one batch.
+        numbers of one kind). The default gives per-sample bounds, as ``filter_qc`` applies them;
+        ``None`` treats all cells as one batch. A column absent from ``obs`` raises and names it;
+        pass ``None`` or the column that labels the samples.
     n_mads : default 4
         Finite positive number of scaled MADs (MAD x 1.4826) from the median.
     directions : default None

@@ -4,7 +4,7 @@
 
 ## Input contract
 
-- Expression is chosen explicitly with `source` (`X`, `raw`, `layer:<key>`); infercnvpy expects log-normalised expression. Values must be finite; storage (dense/CSR/CSC) is kept.
+- Expression is chosen with `source` (`X`, `raw`, `layer:<key>`); infercnvpy expects log-normalised expression, so `source=None` (the default of `run_infercnv` and `score_ithgex`) reads the one source registered as natural-log1p normalized (`'layer:lognorm'` after `normalize_log1p`) and raises when there is none. Values must be finite; storage (dense/CSR/CSC) is kept.
 - The var table of that source (`raw.var` for `raw`) must contain `chromosome`, `start`, `end`. Missing chromosome means "no position" (skipped with a warning). Only chromosomes named `chr*` other than `chrM` are smoothed; `exclude_chromosomes` defaults to `chrX`, `chrY`. No BioMart/GTF lookup.
 - Reference: either `reference_column` + `reference_categories` (several categories use upstream's bounded min/max difference), or an explicit `reference` array on the source feature axis, or neither (mean of all cells, with upstream's warning).
 - `dynamic_threshold` is applied per cell chunk of `chunk_size` cells, so `chunk_size` can change the result exactly as in upstream. `chunk_size` is therefore listed in `_methods_registry.RESULT_AFFECTING` and the Methods text states its effective value (default 5000), like the key parameters.
@@ -25,7 +25,7 @@
 | infercnvpy 0.6.1 | scTidy |
 | --- | --- |
 | `tl.infercnv(adata, ...)` | `run_infercnv(data, ...)` |
-| `layer=None` (X) / `layer='<key>'` | `source='X'` / `source='layer:<key>'`; also `source='raw'` |
+| `layer=None` (X) / `layer='<key>'` | `source='X'` / `source='layer:<key>'`; also `source='raw'`; the default `source=None` reads the registered log1p source (`'layer:lognorm'` after `normalize_log1p`) |
 | `reference_key`, `reference_cat` | `reference_column`, `reference_categories` |
 | `chunksize` | `chunk_size` |
 | `n_jobs=None` (all cores, process pool) | `n_jobs=1` only (serial) |
@@ -34,7 +34,7 @@
 | `layers['gene_values_<key_added>']` | `layers['<key_added>_gene_values']` |
 | `obsm['X_<key_added>']`, `uns[key_added]['chr_pos']` (NumPy ints) | unchanged keys; `chr_pos` values plain `int` |
 | `tl.cnv_score(adata, groupby='cnv_leiden', use_rep='cnv', obs_key=...)` | `score_cnv(data, groupby=<required>, reduction='cnv')`; deprecated `obs_key` dropped |
-| `tl.ithgex(adata, groupby, use_raw=..., layer=...)` | `score_ithgex(data, groupby=..., source='X')` |
+| `tl.ithgex(adata, groupby, use_raw=..., layer=...)` | `score_ithgex(data, groupby=..., source=None)` (registered log1p source; `'X'` as upstream) |
 | `tl.ithcna(adata, groupby, use_rep='X_cnv')` | `score_ithcna(data, groupby=..., reduction='cnv')` |
 | score `inplace=False` returns a per-group dict; `inplace=True` fails for groups with one cell | always `obs[key_added]` per cell; groups with < 2 cells get NaN in ITHGEX/ITHCNA |
 

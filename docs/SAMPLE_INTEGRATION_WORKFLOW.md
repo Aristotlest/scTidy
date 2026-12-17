@@ -17,7 +17,7 @@ to `run_samples_integration`.
 from sctidy.qc.doublets import remove_doublets_scdblfinder
 from sctidy.workflows.samples_workflow import run_samples_integration, run_samples_clustering
 
-cleaned = remove_doublets_scdblfinder({'s1': a1, 's2': a2})   # sctidy_dict
+cleaned = remove_doublets_scdblfinder({'s1': a1, 's2': a2}, library_column='sample_id')   # sctidy_dict
 adata = run_samples_integration(cleaned, source='layer:counts')
 adata = run_samples_clustering(adata, reduction='pca_harmony', dims=30, default_resolution=0.5)
 # Scanpy route: scanpy neighbours, Leiden and UMAP
@@ -74,7 +74,7 @@ from sctidy import load_samples
 WORKFLOW = 'scanpy_default'        # or 'sctidy' (default), 'seurat_default'
 integrated = (load_samples(paths, platform='10x_chromium')
               .set_workflow(WORKFLOW)
-              .remove_doublets_scdblfinder()
+              .remove_doublets_scdblfinder(library_column='sample_id')
               .run_qc_report()['obj_filtered']
               .run_samples_integration(source='layer:counts'))
 clustered = integrated.run_samples_clustering(reduction='pca_harmony', dims=30,

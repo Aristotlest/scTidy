@@ -322,7 +322,7 @@ from sctidy.communication._cellchat_native import (  # noqa: F401  (public re-ex
 
 @sctidy_io
 @single_threaded
-def infer_cellchat_native(data, *, selection, source, groupby, species=None, **kwargs):
+def infer_cellchat_native(data, *, selection, source=None, groupby, species=None, **kwargs):
     """Bridge a native selected resource, scaling by the full data.signaling universe.
 
     Native cofactor rows resolve to groups of genes. In the pinned RNA equations
@@ -337,9 +337,10 @@ def infer_cellchat_native(data, *, selection, source, groupby, species=None, **k
         Dict returned by ``select_cellchat_resource``, containing the database tables and metadata,
         provenance, ``signaling_genes`` and ``selected_interactions``. Its cell labels and
         signaling axis must match ``data``; otherwise rerun the selection.
-    source : required
-        Expression matrix (``'X'``, ``'raw'`` or ``'layer:<key>'``). It must match the selection's
-        ``source``.
+    source : default None
+        Expression matrix (``'X'``, ``'raw'`` or ``'layer:<key>'``). ``None`` uses the source
+        recorded in the selection (``selection['provenance']['source']``); an explicit source must
+        match it.
     groupby : required
         ``obs`` column with the cell-group labels. It must match the selection's ``groupby``.
     species : default None
@@ -362,6 +363,8 @@ def infer_cellchat_native(data, *, selection, source, groupby, species=None, **k
     >>> cellchat_res = infer_cellchat_native(adata, selection=cellchat_selection, source='layer:lognorm', groupby='celltype', species='human', n_boot=100)
     """
     from sctidy.communication._cellchat_native import _flatten_interactions
+    if source is None:      # the source the selection was built from
+        source = selection['provenance']['source']
     species = resolve_species(species, data, caller="infer_cellchat_native")
     db = import_cellchat_db(species=species, metadata=selection['database']['metadata'],
                             tables=selection['database']['tables'])

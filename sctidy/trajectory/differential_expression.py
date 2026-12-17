@@ -174,7 +174,7 @@ def _real(value, name, positive=False, nonneg=False):
 
 
 @single_threaded
-def run_trajectory_de(adata, *, trajectory_column, counts_source, data_source,
+def run_trajectory_de(adata, *, trajectory_column, counts_source=None, data_source=None,
                        latent_columns=None, cells=None, features=None,
                        log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1,
                        min_count=10, pseudocount=1.0, complete_results=False):
@@ -192,13 +192,17 @@ def run_trajectory_de(adata, *, trajectory_column, counts_source, data_source,
     trajectory_column : str
         Numeric ``obs`` column (R ``traj.var``; exactly one).  Must be finite
         on the selected cells.
-    counts_source, data_source : str
+    counts_source, data_source : str or None
         ``'X'``, ``'layer:<key>'`` or ``'raw'``.  ``counts_source`` holds raw
         counts (R: ``TrajDETest`` always forces ``layer = "counts"``); it must
         be finite non-negative whole numbers.  ``data_source`` holds the
         log1p-normalised ``data`` layer used only for ``avg_log2_fc``/``pct``
         (R ``FoldChange`` on ``LayerData(object, "data")``).  Both sources must
-        have identical feature IDs and order.
+        have identical feature IDs and order.  ``None`` takes the source
+        registered in ``uns['sctidy']['sources']``: raw counts
+        (``'layer:counts'``, else ``X``) for ``counts_source``, the one
+        natural-log1p source (``'layer:lognorm'`` after ``normalize_log1p``)
+        for ``data_source``.
     latent_columns : sequence of str, optional
         ``obs`` columns added to the design (R ``latent.vars``): numeric as is,
         bool as ``<name>TRUE``, strings as factors with C-locale sorted levels,
@@ -278,6 +282,9 @@ def run_trajectory_de(adata, *, trajectory_column, counts_source, data_source,
     if not all(0 <= q <= 1 for q in quantile_breaks):
         raise ValueError("quantile_breaks must lie in [0, 1] ('probs' outside [0,1])")
 
+    from sctidy.core._sources import COUNTS, LOG1P, resolve_source
+    counts_source = resolve_source(adata, counts_source, COUNTS)
+    data_source = resolve_source(adata, data_source, LOG1P)
     counts, counts_var = _source(adata, counts_source)
     data, data_var = _source(adata, data_source)
     if not counts_var.index.equals(data_var.index):

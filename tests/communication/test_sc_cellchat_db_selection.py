@@ -206,6 +206,17 @@ def test_scaling_uses_all_db_signaling_not_all_source():
     np.testing.assert_allclose(baseline['interactions'].prob,got['interactions'].prob,rtol=RTOL,atol=ATOL)
 
 
+def test_native_source_defaults_to_the_selection_source():
+    # source=None takes selection['provenance']['source']; an explicit other source still raises.
+    a=expression(); s=select(a)
+    got=cc.infer_cellchat_native(a,selection=s,groupby='group',species='human',n_boot=1)
+    want=cc.infer_cellchat_native(a,selection=s,source='X',groupby='group',species='human',n_boot=1)
+    pd.testing.assert_frame_equal(got['interactions'],want['interactions'])
+    a.layers['copy']=a.X.copy(); a.uns['sctidy']['sources']['layer:copy']={'kind':'log1p_normalized'}
+    with pytest.raises(ValueError,match='selection source/groupby mismatch'):
+        cc.infer_cellchat_native(a,selection=s,source='layer:copy',groupby='group',species='human',n_boot=1)
+
+
 def test_flatten_matches_native_bridge():
     # flatten_cellchat_db on the selected interactions gives the resource infer_cellchat_native scores.
     a=expression(); s=select(a)

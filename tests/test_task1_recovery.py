@@ -54,7 +54,7 @@ class RecoveryTests(unittest.TestCase):
             index=['a', 'b', 'c', 'd']))
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            flagged = flag_sc_qc(a, method='fixed', thresholds={'total_counts': (1, None)})
+            flagged = flag_sc_qc(a, method='fixed', thresholds={'total_counts': (1, None)}, batch_column=None)
             kept = filter_flagged_cells(flagged, sample_column='sample')
         report = summarize_cell_retention(kept, sample_column='sample')
         self.assertEqual(report['cells'].loc['a', 'sample_id'], 's1')

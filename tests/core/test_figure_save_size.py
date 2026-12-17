@@ -90,7 +90,7 @@ def _cells(n=40):
 def test_composition_save_uses_width_and_height(tmp_path):
     from plotnine import theme
     from sctidy.qc.plotting import plot_qc_overview
-    p = plot_qc_overview(_cells())                     # a plotnine Beside of five panels
+    p = plot_qc_overview(_cells(), batch_column=None)  # a plotnine Beside of five panels
     p.draw()                                           # e.g. shown in a notebook before saving
     p.save(tmp_path / 'own.png', dpi=10)                # plotnine 0.15 alone: KeyError here
     assert _png_size(tmp_path / 'own.png') == (220, 46)

@@ -74,17 +74,19 @@ def test_precise_old_keys_and_source_independence(inplace):
 @pytest.mark.parametrize('inplace', [False, True])
 def test_filter_metadata_raw_registry_and_actual_results(inplace):
     a = fixture()
-    _, messages = stale(lambda: filter_qc(a, method='fixed', thresholds={'q': (1, 20)}, inplace=inplace))
+    _, messages = stale(lambda: filter_qc(a, method='fixed', thresholds={'q': (1, 20)}, batch_column=None,
+                                          inplace=inplace))
     assert not messages
     a = fixture()
     a.obsm['old_embedding'] = np.ones((24, 2))
     a.obsp['old_graph'] = sparse.eye(24, format='csr')
-    b, messages = stale(lambda: filter_qc(a, method='fixed', thresholds={'q': (1, 20)}, inplace=inplace))
+    b, messages = stale(lambda: filter_qc(a, method='fixed', thresholds={'q': (1, 20)}, batch_column=None,
+                                          inplace=inplace))
     assert len(messages) == 1 and 'old_embedding' in messages[0] and 'old_graph' in messages[0]
     assert b.raw.n_vars == 12
     a = fixture()
     a.obsm['old_embedding'] = np.ones((24, 2))
-    _, messages = stale(lambda: filter_qc(a, method='fixed', thresholds={'q': (0, None)}))
+    _, messages = stale(lambda: filter_qc(a, method='fixed', thresholds={'q': (0, None)}, batch_column=None))
     assert not messages
 
 

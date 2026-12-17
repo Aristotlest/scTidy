@@ -56,7 +56,7 @@ PAIRS = [
     (calculate_qc, 'calculate_qc', {'source': 'layer:counts'}),
     (calculate_gene_qc, 'calculate_gene_qc', {'source': 'layer:counts'}),
     (calculate_qc_metrics, 'calculate_qc_metrics', {'source': 'layer:counts'}),
-    (filter_qc, 'filter_qc', {'method': 'fixed', 'thresholds': {'nCount_RNA': (1, None)}}),
+    (filter_qc, 'filter_qc', {'method': 'fixed', 'thresholds': {'nCount_RNA': (1, None)}, 'batch_column': None}),
     (w.normalize_log1p, 'normalize_log1p', {'source': 'layer:counts'}),
     (w.select_highly_variable, 'select_highly_variable',
      {'source': 'layer:lognorm', 'route': 'scanpy', 'n_top_genes': 10}),

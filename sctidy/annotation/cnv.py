@@ -94,7 +94,7 @@ def _positions(a, source, feature_ids, exclude):
 
 
 @single_threaded
-def run_infercnv(data: Data, *, source='X', reference_column=None, reference_categories=None,
+def run_infercnv(data: Data, *, source=None, reference_column=None, reference_categories=None,
                  reference=None, lfc_clip=3, window_size=100, step=10, dynamic_threshold=1.5,
                  exclude_chromosomes=('chrX', 'chrY'), chunk_size=5000, key_added='cnv',
                  calculate_gene_values=False, n_jobs=1, overwrite=False, inplace=False) -> Data:
@@ -111,8 +111,12 @@ def run_infercnv(data: Data, *, source='X', reference_column=None, reference_cat
         genes with a missing chromosome are skipped with a warning. Only
         chromosomes named ``chr*`` (excluding ``chrM``) are smoothed, as upstream.
         No BioMart/GTF annotation is downloaded or inferred.
-    source : str, default 'X'
-        Explicit 'X', 'raw', or 'layer:<key>'.
+    source : str or None, default None
+        'X', 'raw', or 'layer:<key>'. ``None`` picks the one source registered
+        as natural-log1p normalized in ``uns['sctidy']['sources']``
+        (``'layer:lognorm'`` after ``normalize_log1p``); among several the
+        object default (``set_default_source``) chooses, otherwise it raises,
+        as it does when there is none.
     reference_column, reference_categories : str and str/sequence, optional
         obs column and its category/categories marking normal reference cells
         (upstream ``reference_key``/``reference_cat``). Must be given together.
@@ -159,8 +163,9 @@ def run_infercnv(data: Data, *, source='X', reference_column=None, reference_cat
     >>> adata = run_infercnv(adata, source='layer:lognorm', reference_column='celltype', reference_categories=['T cells', 'B cells'])
     """
     from sctidy._vendor import infercnvpy as backend
+    from sctidy.core._sources import LOG1P, resolve_source
 
-    source = _source(source)
+    source = _source(resolve_source(data, source, LOG1P))
     n_jobs = require_single_thread(n_jobs, 'n_jobs')
     _nonnegative_real(lfc_clip, 'lfc_clip', positive=True)
     window_size = _positive_int(window_size, 'window_size')
@@ -336,13 +341,14 @@ def score_cnv(data: Data, *, groupby, reduction='cnv', key_added='cnv_score', ov
 
 
 @single_threaded
-def score_ithgex(data: Data, *, groupby, source='X', key_added='ithgex', overwrite=False, inplace=False) -> Data:
+def score_ithgex(data: Data, *, groupby, source=None, key_added='ithgex', overwrite=False, inplace=False) -> Data:
     """Expression heterogeneity ITHGEX per group (infercnvpy ``ithgex``; Wu et al. 2021).
 
     The interquartile range of all cell-cell Pearson correlations of the
     selected expression within each ``obs[groupby]`` group, written to every
-    cell of the group in ``obs[key_added]`` (float64). ``source`` is explicit
-    'X', 'raw' or 'layer:<key>'. Each group's expression is densified
+    cell of the group in ``obs[key_added]`` (float64). ``source`` is 'X',
+    'raw', 'layer:<key>' or ``None`` (the registered log1p source). Each
+    group's expression is densified
     (cells x genes) and a cells x cells correlation matrix is formed, as
     upstream. Groups with fewer than two cells get NaN (upstream skips them).
     Existing ``key_added`` columns require ``overwrite=True``. Returns the
@@ -354,8 +360,12 @@ def score_ithgex(data: Data, *, groupby, source='X', key_added='ithgex', overwri
         AnnData or ``sctidy_object``.
     groupby : required
         ``obs`` column with groups (no missing values).
-    source : default 'X'
-        ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite real values.
+    source : default None
+        ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite real values. ``None`` picks the one
+        source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+        (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose
+        ``data`` layer reproduces LogNormalize); among several the object default
+        (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
     key_added : default 'ithgex'
         Lowercase snake_case output ``obs`` column; must differ from ``groupby``.
     overwrite : default False
@@ -373,8 +383,9 @@ def score_ithgex(data: Data, *, groupby, source='X', key_added='ithgex', overwri
     >>> adata = score_ithgex(adata, groupby='sample', source='layer:lognorm')
     """
     from sctidy._vendor import infercnvpy as backend
+    from sctidy.core._sources import LOG1P, resolve_source
 
-    source = _source(source)
+    source = _source(resolve_source(data, source, LOG1P))
 
     def compute(a, groups):
         expression = get_expression(a, source=source, copy=False)

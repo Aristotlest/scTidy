@@ -38,6 +38,7 @@ def fixture(vals=(0., 1., 2., 3., 100.)):
 
 
 def run(a, **kw):
+    kw.setdefault('batch_column', None)     # the fixture has no sample_id: one pooled batch
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', UserWarning)
         return filter_qc(a, **kw)
@@ -68,7 +69,7 @@ def test_fixed_inclusive_single_double_zero(bounds, ids):
                                  (1,False),(3,1),('1',2),(1+2j,3),[1],1])
 def test_invalid_bounds(pair):
     with pytest.raises((ValueError,TypeError)):
-        filter_qc(fixture(),method='fixed',thresholds={'q':pair},inplace=True)
+        filter_qc(fixture(),method='fixed',thresholds={'q':pair},batch_column=None,inplace=True)
 
 
 @pytest.mark.parametrize('policy,kept', [('drop',['c1']),('keep',['c1','c2'])])
@@ -139,7 +140,7 @@ def test_unbalanced_batch_missing_and_minimum(policy):
 def test_mad_zero_warning_true_cutoff():
     a=fixture([1.,1.,1.,2.])
     with pytest.warns(UserWarning) as w:
-        b=filter_qc(a,qc_columns=['q'])
+        b=filter_qc(a,qc_columns=['q'],batch_column=None)
     assert sum('MAD=0' in str(x.message) for x in w)==1
     assert record(b)['thresholds'].eval_upper.tolist()==[1.]
     assert b.n_obs==3
@@ -169,7 +170,7 @@ def test_types_identity_alias_and_all_slots(wrapper,inplace):
 
 
 def test_nested_isolation_and_wrapper_forwarding():
-    a=fixture(); b=sctidy_object(a).filter_qc(method='fixed',thresholds={'q':(1,3)})
+    a=fixture(); b=sctidy_object(a).filter_qc(method='fixed',thresholds={'q':(1,3)},batch_column=None)
     b.meta.iloc[0]['nested']['x'].append(99)
     b.features.iloc[0]['nested']['x'].append(99)
     b.adata.raw.var.iloc[0]['nested']['x'].append(99)
@@ -185,7 +186,7 @@ def test_nested_isolation_and_wrapper_forwarding():
 def test_induced_graph_warning_once():
     a=fixture(); a.obsp['graph']=sparse.csr_matrix(np.arange(25).reshape(5,5))
     with pytest.warns(UserWarning,match='induced graphs') as w:
-        b=filter_qc(a,method='fixed',thresholds={'q':(1,3)})
+        b=filter_qc(a,method='fixed',thresholds={'q':(1,3)},batch_column=None)
     assert len(w)==1
     np.testing.assert_array_equal(b.obsp['graph'].toarray(),np.arange(25).reshape(5,5)[1:4,1:4])
     assert b.uns['old_analysis']==a.uns['old_analysis']
@@ -213,7 +214,7 @@ def test_h5ad_full_audit_na_inf_schema_and_categories(tmp_path):
     dict(directions='upper'),dict(log_columns=['absent']),dict(batch_column='absent')])
 def test_bad_parameters_no_mutation(kw):
     a=fixture(); saved=deepcopy(a)
-    options=dict(qc_columns=['q'],inplace=True); options.update(kw)
+    options=dict(qc_columns=['q'],batch_column=None,inplace=True); options.update(kw)
     with pytest.raises((ValueError,TypeError)): filter_qc(a,**options)
     pd.testing.assert_frame_equal(a.obs,saved.obs); pd.testing.assert_frame_equal(a.var,saved.var)
     assert a.uns==saved.uns and a.n_obs==5
@@ -288,7 +289,7 @@ def test_views_backed_lazy_and_missing_data(tmp_path):
 def test_partial_warning_and_explicit_unknown_threshold():
     a=fixture(); a.obs['pct_mt']=[0,1,2,3,4]; a.obs['pct_mt_unknown']=[0,0,5,0,0]
     with pytest.warns(UserWarning) as ws:
-        b=filter_qc(a,method='fixed',thresholds={'pct_mt':(None,10)})
+        b=filter_qc(a,method='fixed',thresholds={'pct_mt':(None,10)},batch_column=None)
     assert sum('lower bound' in str(w.message) for w in ws)==1 and b.n_obs==5
     b=run(a,method='fixed',thresholds={'pct_mt_unknown':(None,0)})
     assert b.n_obs==4 and record(b)['cells'].loc['c2','reasons']=='upper:pct_mt_unknown'

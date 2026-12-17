@@ -44,7 +44,7 @@ def test_scdblfinder_mapping_warns_once_and_not_about_absent_results():
     samples = {'S1': _sample('S1', seed=1), 'S2': _sample('S2', seed=2)}
     with warnings.catch_warnings(record=True) as record:
         warnings.simplefilter('always')
-        remove_doublets_scdblfinder(samples)
+        remove_doublets_scdblfinder(samples, library_column='sample_id')
     texts = _messages(record)
     rate = [t for t in texts if '10x heuristic' in t]
     assert len(rate) == 1 and rate[0].endswith('[samples: S1, S2]')

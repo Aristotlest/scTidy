@@ -138,7 +138,7 @@ def plot_qc_scatter(table, *, x='nCount_RNA',y='nFeature_RNA',point_size=.8,poin
 
 @single_threaded
 def plot_qc_metrics(table, *, qc_columns=('nFeature_RNA','nCount_RNA','pct_mt'),
-        batch_column=None,plot_type='violin',facet_n_columns=None,point_size=.2,point_alpha=.7,random_seed=0,
+        batch_column='sample_id',plot_type='violin',facet_n_columns=None,point_size=.2,point_alpha=.7,random_seed=0,
         facet_column=None,raw_limits=None):
     """QC metrics, grouped by existing flags; never normalize or detect outliers.
 
@@ -161,9 +161,10 @@ def plot_qc_metrics(table, *, qc_columns=('nFeature_RNA','nCount_RNA','pct_mt'),
         DataFrame from ``prepare_qc_plots``.
     qc_columns : default ('nFeature_RNA', 'nCount_RNA', 'pct_mt')
         Sequence (not a string) of unique numeric metric columns.
-    batch_column : default None
-        Optional column without missing values; violin plots facet by batch, density plots use
-        metric rows x batch columns, each panel with its own x axis and one x range per metric.
+    batch_column : default 'sample_id'
+        Column without missing values; violin plots facet by batch, density plots use metric rows x
+        batch columns, each panel with its own x axis and one x range per metric. ``None`` draws
+        all cells as one batch; a column absent from the table raises.
     plot_type : default 'violin'
         ``'violin'`` or ``'density'``.
     facet_n_columns : default None
@@ -204,7 +205,10 @@ def plot_qc_metrics(table, *, qc_columns=('nFeature_RNA','nCount_RNA','pct_mt'),
     if isinstance(random_seed,(bool,np.bool_)) or not isinstance(random_seed,(int,np.integer)) or not 0<=random_seed<2**32:
         raise ValueError('random_seed must be a non-bool integer in [0,2**32)')
     if batch_column is not None:
-        if batch_column not in table or table[batch_column].isna().any():raise ValueError('invalid batch column')
+        if batch_column not in table:
+            from sctidy.qc.filtering import _missing_batch
+            raise _missing_batch(batch_column)
+        if table[batch_column].isna().any():raise ValueError('invalid batch column')
     if isinstance(raw_limits,str) and raw_limits=='auto':
         raw_limits=_tail_limits(table,columns)
     else:
@@ -460,7 +464,7 @@ def _fmt(v):
 @single_threaded
 def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'),
         log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None,
-        batch_column=None, scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt',
+        batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt',
         title=None, metric_limits=None, raw_limits=None, bins=50, point_size=.3, point_alpha=.5):
     """R plot_qc_overview: QC distributions with cutoffs plus scatters in one row.
 
@@ -500,8 +504,9 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
     thresholds : default None
         ``None`` (no lines), the ``thresholds`` table returned by ``filter_qc_mad`` /
         ``run_qc_report``, or ``{metric: (min, max)}`` on the raw scale (``None`` = no bound).
-    batch_column : default None
-        Optional obs column; one density curve (and cutoff line colour) per batch.
+    batch_column : default 'sample_id'
+        Obs column; one density curve (and cutoff line colour) per batch. ``None`` draws one curve
+        for all cells; a column absent from ``obs`` raises.
     scatter_x : default 'nCount_RNA'
         Numeric obs column for the scatter x axis.
     scatter_y : default 'nFeature_RNA'
@@ -572,7 +577,10 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
     absent = [c for c in needed + ([batch_column] if batch_column is not None else []) if c not in obs]
     if absent:
         from sctidy.core._api_utils import check_renamed
+        from sctidy.qc.filtering import _missing_batch
         check_renamed(absent)
+        if absent == [batch_column]:
+            raise _missing_batch(batch_column)
         raise ValueError(f'The following columns are missing from obs: {", ".join(absent)}')
     for column in needed:
         _numeric(obs[column], column)

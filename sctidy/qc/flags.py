@@ -97,7 +97,7 @@ def _review_set(metrics, review_metrics):
 @single_threaded
 @single_cell_only
 def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
-               batch_column=None, n_mads=4, directions=None, log_columns=None,
+               batch_column='sample_id', n_mads=4, directions=None, log_columns=None,
                min_cells=3, missing='error', review_metrics=None,
                overwrite=False, inplace=False, min_diff='auto'):
     """Mark per-cell QC status without subsetting or changing expression.
@@ -123,8 +123,10 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
         ``pct_mt``, or for spatial spots (``uns['sctidy']['assay'] == 'Spatial'``) only
         ``nFeature_Spatial`` and ``nCount_Spatial`` (no ``pct_mt`` unless listed). Must be ``None``
         for ``'fixed'``.
-    batch_column : default None
-        Obs column defining batches for per-batch bounds; ``None`` uses one batch.
+    batch_column : default 'sample_id'
+        Obs column defining batches for per-batch bounds (default: per-sample bounds, as in
+        ``filter_qc``); ``None`` uses one batch. A column absent from ``obs`` raises and names it;
+        pass ``None`` or the column that labels the samples.
     n_mads : default 4
         Finite positive number of scaled MADs.
     directions : default None

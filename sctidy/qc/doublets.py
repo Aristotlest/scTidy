@@ -720,7 +720,7 @@ def _rate_policy(a, expected_doublet_rate, doublet_rate_sd):
 
 
 @sctidy_io
-def remove_doublets_scdblfinder(data, *, source='layer:counts', library_column='sample_id',
+def remove_doublets_scdblfinder(data, *, source=None, library_column,
                                 unassessed='keep', expected_doublet_rate=None, doublet_rate_sd=None,
                                 cluster_column=None,
                                 n_features=1352, n_components=20, n_artificial=None, n_iter=3,
@@ -739,10 +739,15 @@ def remove_doublets_scdblfinder(data, *, source='layer:counts', library_column='
     data : required
         ``AnnData`` or ``sctidy_object``, or a non-empty mapping ``{sample_id: AnnData or
         sctidy_object}`` (e.g. the output of ``load_samples``).
-    source : default 'layer:counts'
-        Integer counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
-    library_column : default 'sample_id'
-        Obs column of capture-library labels; must exist in every object.
+    source : default None
+        Integer counts source: ``'X'``, ``'raw'`` or ``'layer:<key>'``. ``None`` picks the source
+        registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``,
+        else the only counts source (the object default from ``set_default_source`` chooses among
+        several); it raises when there is none. Resolved for each object from its own registry.
+    library_column : required
+        Obs column of capture-library labels; must exist in every object. Required, as in
+        ``run_scrublet`` and ``run_scdblfinder``: a sample is not assumed to be one capture
+        library. For ``load_samples`` output with one library per sample pass ``'sample_id'``.
     unassessed : default 'keep'
         Cells with NA class (libraries below ``min_cells``): ``'keep'``, ``'drop'`` or ``'error'``,
         as in ``remove_doublets``.
@@ -787,8 +792,8 @@ def remove_doublets_scdblfinder(data, *, source='layer:counts', library_column='
     Examples
     --------
     >>> from sctidy.qc.doublets import remove_doublets_scdblfinder
-    >>> cleaned = remove_doublets_scdblfinder(samples)  # {sample_id: sctidy_object}
-    >>> cleaned = remove_doublets_scdblfinder(samples, expected_doublet_rate=0.06, random_seed=1)
+    >>> cleaned = remove_doublets_scdblfinder(samples, library_column='sample_id')  # {sample_id: sctidy_object}
+    >>> cleaned = remove_doublets_scdblfinder(samples, library_column='sample_id', expected_doublet_rate=0.06, random_seed=1)
     """
     from sctidy.core.tidy_object import sctidy_object
     scoring = dict(expected_doublet_rate=expected_doublet_rate, doublet_rate_sd=doublet_rate_sd,

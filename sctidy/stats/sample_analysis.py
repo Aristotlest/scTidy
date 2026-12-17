@@ -132,7 +132,7 @@ def summarize_composition(adata, *, sample_column, groupby, samples=None, groups
 
 @sctidy_io(wrap='input')
 @single_threaded
-def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples=None,
+def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source=None, samples=None,
                          groups=None, min_cells=1, missing='error') -> Data:
     """Sum declared counts into CSR int64 X; never average or normalize.
 
@@ -148,9 +148,12 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples
         ``obs`` column of nonempty string sample IDs.
     groupby : required
         ``obs`` column of nonempty string group labels.
-    source : required
+    source : default None
         Count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; must be finite nonnegative integers
-        representable in int64.
+        representable in int64. ``None`` picks the source registered as raw counts in
+        ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts source
+        (the object default from ``set_default_source`` chooses among several); it raises when
+        there is none.
     samples : default None
         Optional DataFrame with ``sample_id`` covering every ``obs`` sample; its columns become
         pseudobulk ``obs`` covariates.
@@ -165,8 +168,9 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples
     -------
     AnnData (``sctidy_object`` for a ``sctidy_object`` input) with one observation per included
     sample x group (IDs ``pb000001``, ...), ``obs`` with sample covariates, ``group`` and support
-    counts, source ``var``, and ``uns['sctidy']['pseudobulk']`` recording parameters and the full
-    ``support`` table (including excluded combinations).
+    counts, source ``var``, ``X`` registered as raw counts in ``uns['sctidy']['sources']`` (so
+    ``source=None`` in ``run_pseudobulk_de`` finds it), and ``uns['sctidy']['pseudobulk']``
+    recording parameters and the full ``support`` table (including excluded combinations).
 
     Examples
     --------
@@ -175,6 +179,8 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples
     """
     if isinstance(min_cells, (bool, np.bool_)) or not isinstance(min_cells, (int, np.integer)) or min_cells < 1:
         raise ValueError('min_cells must be a positive non-bool integer')
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(adata, source, COUNTS)
     support, positions, support_rows = _support(adata, sample_column, groupby, samples, groups, missing)
     # Sparse multiplication allocates the output. Never modify the input CSR.
     counts, var = _counts(adata, source, copy=False)
@@ -195,7 +201,9 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source, samples
     obs = _copy_metadata(support.loc[included].drop(columns=['included', 'pseudobulk_id']).reset_index(drop=True))
     obs.index = pd.Index(ids)
     pb = ad.AnnData(X=(indicator @ counts).tocsr(), obs=obs, var=var)
-    pb.uns['sctidy'] = {'data_type': 'bulk', 'value_type': 'counts', 'pseudobulk': {
+    # X is registered as counts so source=None finds it downstream (run_pseudobulk_de).
+    pb.uns['sctidy'] = {'data_type': 'bulk', 'value_type': 'counts',
+                        'sources': {'X': {'kind': 'counts'}}, 'pseudobulk': {
         'source': source, 'sample_column': sample_column, 'groupby': groupby,
         'min_cells': int(min_cells), 'missing': missing, 'support': support,
     }}

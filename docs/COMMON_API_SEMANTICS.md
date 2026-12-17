@@ -85,7 +85,7 @@ calculate_qc_metrics(data, *, source, overwrite=False, inplace=False)
 ### sc_qc_filter
 
 ```python
-filter_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False)
+filter_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False)
 ```
 
 ### scanpy_workflow

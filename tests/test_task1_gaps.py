@@ -133,6 +133,7 @@ class QCFlagTests(unittest.TestCase):
     def run_flags(self, a, **kwargs):
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', UserWarning)
+            kwargs.setdefault('batch_column', None)     # flag_fixture has no sample_id
             return flag_sc_qc(a, **kwargs)
 
     def fixed(self, a, missing='flag', **kwargs):
@@ -205,10 +206,10 @@ class QCFlagTests(unittest.TestCase):
         a = flag_fixture()
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', UserWarning)
-            flagged = flag_sc_qc(a, method='mad', qc_columns=['nCount_RNA'],
+            flagged = flag_sc_qc(a, method='mad', qc_columns=['nCount_RNA'], batch_column=None,
                                  directions={'nCount_RNA': 'both'},
                                  log_columns=['nCount_RNA'], n_mads=1.0)
-            filtered = filter_qc(a, method='mad', qc_columns=['nCount_RNA'],
+            filtered = filter_qc(a, method='mad', qc_columns=['nCount_RNA'], batch_column=None,
                                  directions={'nCount_RNA': 'both'},
                                  log_columns=['nCount_RNA'], n_mads=1.0,
                                  missing='keep')
@@ -239,13 +240,13 @@ class QCFlagTests(unittest.TestCase):
         obj = sctidy_object(flag_fixture())
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', UserWarning)
-            result = obj.flag_sc_qc(method='fixed',
+            result = obj.flag_sc_qc(method='fixed', batch_column=None,
                                   thresholds={'nCount_RNA': (None, 100),
                                               'nFeature_RNA': (50, None),
                                               'pct_mt': (None, 20)},
                                   missing='flag')
             self.assertIsInstance(result, sctidy_object)
-            self.assertIs(obj.flag_sc_qc(method='fixed',
+            self.assertIs(obj.flag_sc_qc(method='fixed', batch_column=None,
                                        thresholds={'nCount_RNA': (None, 100),
                                                    'nFeature_RNA': (50, None),
                                                    'pct_mt': (None, 20)},
@@ -521,7 +522,7 @@ class EndToEndTests(unittest.TestCase):
             warnings.simplefilter('ignore', UserWarning)
             qc = calculate_gene_qc(calculate_qc := __import__('sctidy.qc.metrics', fromlist=['_']).calculate_qc(a, source='layer:counts'),
                                    source='layer:counts')
-            flagged = flag_sc_qc(qc, method='fixed',
+            flagged = flag_sc_qc(qc, method='fixed', batch_column=None,
                                  thresholds={'nCount_RNA': (20, None),
                                              'nFeature_RNA': (5, None),
                                              'pct_mt': (None, 50)},

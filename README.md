@@ -174,7 +174,7 @@ raw = (
 filtered = (
     paths.load_samples(platform="10x_chromium", species="human")
     .set_workflow("sctidy")                    # route: "sctidy" (default), "seurat_default", "scanpy_default"
-    .remove_doublets_scdblfinder()             # 2 - scDblFinder on each sample
+    .remove_doublets_scdblfinder(library_column="sample_id")  # 2 - scDblFinder on each sample
     .run_qc_report()["obj_filtered"]           # 3 - per-sample MAD thresholds
     .remove_ambient_rna(raw)                   # OPTIONAL - SoupX per sample; delete to skip
 )
@@ -204,7 +204,7 @@ print(st.methods_text(session=True))
 Every method is also a function of the same name: `clustered.find_all_markers(...)` is
 `st.find_all_markers(clustered, ...)`, and `run_qc_report` returns a dict of results whose
 `"obj_filtered"` entry is the filtered samples. To keep the QC report, assign it first
-(`qc = samples.remove_doublets_scdblfinder().run_qc_report()`, with `samples` the
+(`qc = samples.remove_doublets_scdblfinder(library_column="sample_id").run_qc_report()`, with `samples` the
 `load_samples` result) and continue from `qc["obj_filtered"]`.
 
 **What each step did, per sample.** Every step writes a record into each

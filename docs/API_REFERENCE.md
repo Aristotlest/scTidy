@@ -438,7 +438,7 @@ AnnData input returns AnnData, and wrapper input returns a wrapper; `sctidy_obje
 ## filter_qc (basic workflow step 4)
 
 ```python
-filter_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False)
+filter_qc(data, *, method='mad', thresholds=None, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, min_cells=3, missing='drop', overwrite=False, inplace=False)
 ```
 
 Independent `sc_qc_filter` module; returns the same type for AnnData/sctidy_object, and the wrapper method imports and forwards locally. By default it returns an independent filtered subset. In inplace mode the wrapper replaces `_adata`, and native AnnData keeps its identity using AnnData `_inplace_subset_obs` (a private API dependency). It only reads obs and does not recompute QC/reductions/graphs. All features are kept; raw has its own axis and its features are not trimmed. fixed/MAD, missing values, per-cell audit, h5ad constraints and runnable examples are in [FILTER_QC.md](FILTER_QC.md). These are descriptive filtering rules, not a statistical test or a doublet call. preview_qc/doublet/normalize are not implemented, and the old Scanpy API is unchanged.
@@ -447,7 +447,7 @@ Independent `sc_qc_filter` module; returns the same type for AnnData/sctidy_obje
 
 ```python
 preview_qc_mad(data, *, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, min_diff='auto')
-filter_qc_mad(data, *, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto')
+filter_qc_mad(data, *, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto')
 run_qc_report(data, *, sample_name='sample', qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, scatter_x=None, scatter_y=None, facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto')
 ```
 

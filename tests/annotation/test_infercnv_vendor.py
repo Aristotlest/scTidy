@@ -45,6 +45,7 @@ def _adata(storage=sparse.csr_matrix, n=48, seed=0):
                        index=[f'c{i}' for i in range(n)])
     a = ad.AnnData(storage(x), obs=obs, var=var)
     a.layers['lognorm'] = storage(x * 1.0)
+    a.uns['sctidy'] = {'sources': {'X': {'kind': 'log1p_normalized'}}}   # source=None reads X
     return a
 
 
@@ -137,7 +138,7 @@ def test_matches_installed_infercnvpy(storage, reference, chunk, genes, threshol
         if threshold is None:  # thresholded all-zero CNV rows make upstream correlations NaN
             assert np.isfinite(scored.obs['ithcna']).all()
     pd.testing.assert_frame_equal(a.obs, before.obs)
-    assert not a.obsm and not a.uns and list(a.layers) == ['lognorm']
+    assert not a.obsm and a.uns == before.uns and list(a.layers) == ['lognorm']
 
 
 @needs_infercnvpy
@@ -187,9 +188,10 @@ def test_scanpy_free_runtime_and_vendor_provenance(tmp_path):
                             'end': np.arange(60) + 1}, index=[f'g{i}' for i in range(60)])
         a = ad.AnnData(np.log1p(rng.poisson(2., (12, 60)).astype(float)), var=var,
                        obs=pd.DataFrame({'g': ['a', 'b'] * 6}, index=[f'c{i}' for i in range(12)]))
-        out = run_infercnv(a, reference_column='g', reference_categories='a', window_size=10,
-                           step=2, chunk_size=5)
-        out = score_ithgex(score_ithcna(score_cnv(out, groupby='g'), groupby='g'), groupby='g')
+        out = run_infercnv(a, source='X', reference_column='g', reference_categories='a',
+                           window_size=10, step=2, chunk_size=5)
+        out = score_ithgex(score_ithcna(score_cnv(out, groupby='g'), groupby='g'), groupby='g',
+                           source='X')
         assert out.obsm['X_cnv'].shape == (12, 22)
         assert not any(n.split('.')[0] in {'infercnvpy', 'scanpy', 'tqdm'} for n in sys.modules)
         print('vendored infercnv smoke passed')
@@ -360,4 +362,4 @@ def test_validation_errors_do_not_mutate():
     np.testing.assert_array_equal(a.X.toarray(), before.X.toarray())
     pd.testing.assert_frame_equal(a.obs, before.obs)
     pd.testing.assert_frame_equal(a.var, before.var)
-    assert not a.obsm and not a.uns
+    assert not a.obsm and a.uns == before.uns

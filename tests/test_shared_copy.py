@@ -237,7 +237,7 @@ def _qc_ready():
 
 @pytest.mark.parametrize('name, step', [
     ('flag_sc_qc', lambda a: __import__('sctidy.qc.flags', fromlist=['x']).flag_sc_qc(
-        a, method='mad', qc_columns=['nCount_RNA', 'nFeature_RNA'])),
+        a, method='mad', qc_columns=['nCount_RNA', 'nFeature_RNA'], batch_column=None)),
     ('run_scdblfinder', lambda a: __import__('sctidy.qc.doublets', fromlist=['x']).run_scdblfinder(
         a, source='layer:counts', library_column='library', n_features=20, n_components=3, min_cells=20)),
     ('run_scrublet', lambda a: __import__('sctidy.qc.doublets', fromlist=['x']).run_scrublet(
