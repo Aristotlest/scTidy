@@ -1236,6 +1236,15 @@ CellTypist 1.7.1 (Teichmann Lab, MIT) `train` and `annotate`. Training returns a
 checked for every cell. Results equal the installed celltypist on the synthetic oracle tests.
 [CELLTYPIST.md](CELLTYPIST.md).
 
+`consensus_labels(data, columns, *, hierarchy, min_agree=None, abstain=None, ...)`
+(`sctidy.annotation.consensus`; also a `sctidy_object` method) combines prediction columns of
+several annotation methods with a label hierarchy: a label all methods give is kept, otherwise
+the lowest common ancestor of the predictions is used, and no label when they share none
+(`min_agree` relaxes "all" to a number of methods). Writes obs `<key>_label`, `<key>_status`,
+`<key>_n_agree`, `<key>_n_voters`, `<key>_depth` and a record under
+`uns['sctidy']['annotation']['consensus_labels'][key]`; copy by default, no autosave.
+[CONSENSUS_LABELS.md](CONSENSUS_LABELS.md).
+
 `estimate_maturity(data, *, signatures=None, reference=None, ...)` (`sctidy.stats.maturity`;
 also a `sctidy_object` method) scores query sample x cell type pseudobulks with stage gene
 signatures (UCell z against expression-matched random sets; a ranking index) and, with a

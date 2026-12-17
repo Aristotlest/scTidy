@@ -4217,6 +4217,20 @@ Delegates to `sctidy.annotation.celltypist.run_celltypist`.
 obj = obj.run_celltypist(model, source='layer:lognorm', majority_voting=True, groupby='seurat_leiden_res_2')
 ```
 
+##### `sctidy_object.consensus_labels`
+
+```python
+sctidy_object.consensus_labels(columns, *, hierarchy, min_agree=None, abstain=None, return_type='query', key_added='consensus', overwrite=False, inplace=False)
+```
+
+Delegates to `sctidy.annotation.consensus.consensus_labels`.
+
+**Example:**
+
+```python
+obj = obj.consensus_labels(['singler_labels', 'celltypist_labels'], hierarchy=tree)
+```
+
 ##### `sctidy_object.estimate_maturity`
 
 ```python
@@ -10072,6 +10086,40 @@ Annotate query cells with a CellTypist model (`celltypist.annotate` 1.7.1). Quer
 ```python
 from sctidy.annotation.celltypist import run_celltypist
 adata = run_celltypist(adata, model, source='layer:lognorm', majority_voting=True, groupby='seurat_leiden_res_2')
+```
+
+### `sctidy.annotation.consensus`
+
+Hierarchical consensus of several label predictions (for example SingleR, CellTypist and Seurat anchor transfer): labels on which the methods agree are kept, otherwise the result falls back to their lowest common ancestor in a user-supplied label hierarchy. See [CONSENSUS_LABELS.md](CONSENSUS_LABELS.md).
+
+#### `consensus_labels`
+
+```python
+consensus_labels(data, columns, *, hierarchy, min_agree=None, abstain=None, return_type='query', key_added='consensus', overwrite=False, inplace=False)
+```
+
+Combine several label predictions into one label using a label hierarchy. For each cell the non-missing predictions in `columns` vote. With `min_agree=None` all of them must agree: the same label is kept (`'agree'`); otherwise the deepest node shared by all predictions, their lowest common ancestor, is used (`'ancestor'`), and no label is given when they share no node (`'conflict'`). With an integer `min_agree` the deepest node supported by at least that many predictions is used (`'majority'` when it is a predicted label with dissenting votes); a tie between nodes at one depth moves up a level. Cells without any prediction get `'none'`. Inputs are not modified unless `inplace=True`; nothing is saved.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | AnnData or `sctidy_object` (in memory) with the prediction columns in `obs`. |
+| `columns` | — | Sequence of at least two distinct `obs` column names holding predicted labels (for example `['singler_labels', 'celltypist_labels', 'transfer_predicted_id']`). |
+| `hierarchy` | — | Label tree. Either a mapping `label -> ancestors` listed root first (the label itself may end the list or is appended), or a DataFrame with one column per level, coarse to fine, where each row is a path (missing values end a path early). Node names must be unique across the tree; every predicted label must be a node (any depth). |
+| `min_agree` | `None` | `None` (all non-missing predictions must support the result) or a positive integer number of predictions that must support it. |
+| `abstain` | `None` | Optional sequence of labels treated as no prediction (for example `['Unassigned']`), in addition to missing values. |
+| `return_type` | `'query'` | `'query'`, `'predictions'` or `'both'`. |
+| `key_added` | `'consensus'` | Non-blank key without whitespace or `/` used to name outputs. |
+| `overwrite` | `False` | Bool; required to replace existing outputs with the same key. |
+| `inplace` | `False` | Bool; write into `data` (not allowed with `return_type='predictions'`). |
+
+**Returns:** Object of the input type (`'query'`) with obs `<key>_label` (consensus node, NaN for `'conflict'`/`'none'`), `<key>_status` (`'agree'`, `'majority'`, `'ancestor'`, `'conflict'`, `'none'`), `<key>_n_agree` (predictions supporting the label), `<key>_n_voters` (non-missing predictions) and `<key>_depth` (depth of the label, 1 = top level, 0 without a label), plus `uns['sctidy']['annotation']['consensus_labels'][key]`; a `DataFrame` (rows = cells) with `label`, `status`, `n_agree`, `n_voters` and `depth` (`'predictions'`); or `dict` `{'query', 'predictions'}` (`'both'`).
+
+**Example:**
+
+```python
+from sctidy.annotation.consensus import consensus_labels
+tree = {'PT': ['epithelial', 'nephron'], 'DT': ['epithelial', 'nephron'], 'UB_tip': ['epithelial', 'ureteric']}
+adata = consensus_labels(adata, ['singler_labels', 'celltypist_labels'], hierarchy=tree)
 ```
 
 ### `sctidy.annotation.reference_mapping_validation`

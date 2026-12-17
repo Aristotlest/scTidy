@@ -4,6 +4,12 @@
 
 ### Added
 
+- `consensus_labels(data, columns, *, hierarchy, min_agree=None, abstain=None, ...)`
+  (`sctidy.annotation.consensus`, also a `sctidy_object` method): combines label predictions
+  of several methods with a label hierarchy. Labels all methods give are kept; otherwise the
+  lowest common ancestor of the predictions is used (status `agree` / `ancestor` / `conflict`,
+  `majority` with `min_agree`), with the number of supporting methods and the label depth.
+  See docs/CONSENSUS_LABELS.md.
 - `run_singler(..., de_method='wilcox')`: SingleR 2.16.0's Wilcoxon markers, i.e. the
   `scrapper::scoreMarkers(all.pairwise = de.n)` AUC path of `.get_genes_by_de` (scran_markers
   0.4.0, single block, scran_blocks variable weights): for each label pair the `de_n` (default

@@ -5958,6 +5958,57 @@ class sctidy_object:
             majority_voting=majority_voting, groupby=groupby, min_prop=min_prop,
             return_type=return_type, key_added=key_added, overwrite=overwrite, inplace=inplace)
 
+    def consensus_labels(self, columns, *, hierarchy, min_agree=None, abstain=None,
+                         return_type='query', key_added='consensus', overwrite=False, inplace=False):
+        """Combine several label predictions into one label using a label hierarchy.
+
+        Method form of ``sctidy.annotation.consensus.consensus_labels`` applied to this object.
+
+        Parameters
+        ----------
+        columns : required
+            Sequence of at least two distinct ``obs`` column names holding predicted labels (for
+            example ``['singler_labels', 'celltypist_labels', 'transfer_predicted_id']``).
+        hierarchy : required
+            Label tree. Either a mapping ``label -> ancestors`` listed root first (the label itself
+            may end the list or is appended), or a DataFrame with one column per level, coarse to
+            fine, where each row is a path (missing values end a path early). Node names must be
+            unique across the tree; every predicted label must be a node (any depth).
+        min_agree : default None
+            ``None`` (all non-missing predictions must support the result) or a positive integer
+            number of predictions that must support it.
+        abstain : default None
+            Optional sequence of labels treated as no prediction (for example ``['Unassigned']``),
+            in addition to missing values.
+        return_type : default 'query'
+            ``'query'``, ``'predictions'`` or ``'both'``.
+        key_added : default 'consensus'
+            Non-blank key without whitespace or ``/`` used to name outputs.
+        overwrite : default False
+            Bool; required to replace existing outputs with the same key.
+        inplace : default False
+            Bool; write into ``data`` (not allowed with ``return_type='predictions'``).
+
+        Returns
+        -------
+        Object of the input type (``'query'``) with obs ``<key>_label`` (consensus node, NaN for
+        ``'conflict'``/``'none'``), ``<key>_status`` (``'agree'``, ``'majority'``, ``'ancestor'``,
+        ``'conflict'``, ``'none'``), ``<key>_n_agree`` (predictions supporting the label),
+        ``<key>_n_voters`` (non-missing predictions) and ``<key>_depth`` (depth of the label, 1 =
+        top level, 0 without a label), plus
+        ``uns['sctidy']['annotation']['consensus_labels'][key]``; a ``DataFrame`` (rows = cells)
+        with ``label``, ``status``, ``n_agree``, ``n_voters`` and ``depth`` (``'predictions'``); or
+        ``dict`` ``{'query', 'predictions'}`` (``'both'``).
+
+        Examples
+        --------
+        >>> obj = obj.consensus_labels(['singler_labels', 'celltypist_labels'], hierarchy=tree)
+        """
+        from sctidy.annotation.consensus import consensus_labels
+        return consensus_labels(
+            self, columns, hierarchy=hierarchy, min_agree=min_agree, abstain=abstain,
+            return_type=return_type, key_added=key_added, overwrite=overwrite, inplace=inplace)
+
     def estimate_maturity(self, *, signatures=None, reference=None,
                           source=None, sample_column=None, cell_type_column=None,
                           reference_source=None, reference_age_column=None, reference_donor_column=None,
