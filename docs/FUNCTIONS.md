@@ -2775,19 +2775,19 @@ obj = obj.find_subclusters(groupby='seurat_leiden_igraph_res_0_5', groups=['3'],
 ##### `sctidy_object.rerun_subclustering`
 
 ```python
-sctidy_object.rerun_subclustering(*, groupby, groups, counts_source, resolutions, n_top_genes, n_comps, n_neighbors, output_prefix='subcluster', target_sum=10000.0, scale=False, allow_dense=False, max_dense_bytes=20_000_000_000, integration_method='none', batch_column=None, harmony_n_clusters=None, min_dist=0.5, spread=1.0, random_seed=42, hvg_route='scanpy')
+sctidy_object.rerun_subclustering(*, groupby, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, mitochondrial_pattern='^MT-', exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20_000_000_000)
 ```
 
-Reprocess the selected cells; returns the selected cells only.
+Reintegrate, reduce and recluster the selected groups; returns them as a new object.
 
-Delegates to `sctidy.clustering.subcluster.rerun_subclustering`; parameters as there.
+Delegates to `sctidy.workflows.samples_workflow.rerun_subclustering`; parameters as there.
 
 **Returns:** sctidy_object with the selected cells only.
 
 **Example:**
 
 ```python
-sub = obj.rerun_subclustering(groupby='celltype', groups=['T cell'], counts_source='layer:counts', resolutions=[0.3, 0.5], n_top_genes=2000, n_comps=30, n_neighbors=15)
+sub = obj.rerun_subclustering(groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5])
 ```
 
 ##### `sctidy_object.run_harmony`
@@ -3252,7 +3252,7 @@ Delegates to `sctidy.qc.metrics.preview_qc`.
 | --- | --- | --- |
 | `method` | `'mad'` | `'mad'` (per-batch median absolute deviation bounds) or `'fixed'` (explicit thresholds). |
 | `thresholds` | `None` | For `method='fixed'`: nonempty dict `{metric: (lower, upper)}` with finite bounds or `None` for an open side (at least one bound). Must be `None` for `'mad'`. |
-| `qc_columns` | `None` | For `'mad'`: obs metric columns to evaluate. `None` uses `nFeature_<assay>`, `nCount_<assay>` and `pct_mt`. Must be `None` for `'fixed'`. |
+| `qc_columns` | `None` | For `'mad'`: obs metric columns to evaluate. `None` uses `nFeature_RNA`, `nCount_RNA` and `pct_mt`, or for spatial spots (`uns['sctidy']['assay'] == 'Spatial'`) only `nFeature_Spatial` and `nCount_Spatial` (no `pct_mt` unless listed). Must be `None` for `'fixed'`. |
 | `batch_column` | `None` | Obs column whose values define batches for per-batch MAD bounds (nonmissing strings or numbers of one kind). `None` treats all cells as one batch. |
 | `n_mads` | `4` | Finite positive number of scaled MADs (MAD x 1.4826) from the median. |
 | `directions` | `None` | For `'mad'`: one of `'both'`, `'lower'`, `'higher'`, either as a single string or as a dict covering exactly the selected metrics. `None` uses `'both'` for count metrics and `'higher'` for others. |
@@ -3283,7 +3283,7 @@ Delegates to `sctidy.qc.filtering.filter_qc`.
 | --- | --- | --- |
 | `method` | `'mad'` | `'mad'` (per-batch MAD outlier bounds) or `'fixed'` (explicit inclusive thresholds). |
 | `thresholds` | `None` | Required for `'fixed'`: nonempty dict `{metric: (lower, upper)}` with finite real bounds, `None` for an open side, at least one bound, and `lower <= upper`. Must be `None` for `'mad'`. |
-| `qc_columns` | `None` | For `'mad'`: unique obs metric columns to evaluate (real numeric, no inf). `None` uses `nFeature_<assay>`, `nCount_<assay>` and `pct_mt`. Must be `None` for `'fixed'` (metrics come from `thresholds`). |
+| `qc_columns` | `None` | For `'mad'`: unique obs metric columns to evaluate (real numeric, no inf). `None` uses `nFeature_RNA`, `nCount_RNA` and `pct_mt`, or for spatial spots (`uns['sctidy']['assay'] == 'Spatial'`) only `nFeature_Spatial` and `nCount_Spatial` (no `pct_mt` unless listed). Must be `None` for `'fixed'` (metrics come from `thresholds`). |
 | `batch_column` | `None` | Obs column defining batches for per-batch bounds; values must be nonmissing and all strings or all numbers. `None` treats all cells as one batch. |
 | `n_mads` | `4` | Finite positive real: number of scaled MADs from the median. |
 | `directions` | `None` | For `'mad'`: `'both'`, `'lower'` or `'higher'`, given as one string for all metrics or as a dict covering exactly the selected metrics. `None` uses `'both'` for `nCount_*`/`nFeature_*` and `'higher'` otherwise. Must be `None` for `'fixed'`. |
@@ -3439,7 +3439,7 @@ Delegates to `sctidy.qc.flags.flag_sc_qc`.
 | --- | --- | --- |
 | `method` | `'mad'` | `'mad'` or `'fixed'`. |
 | `thresholds` | `None` | For `'fixed'`: nonempty dict `{metric: (lower, upper)}` (finite bounds or `None`, at least one bound). Must be `None` for `'mad'`. |
-| `qc_columns` | `None` | For `'mad'`: obs metric columns. `None` uses `nFeature_<assay>`, `nCount_<assay>` and `pct_mt`. Must be `None` for `'fixed'`. |
+| `qc_columns` | `None` | For `'mad'`: obs metric columns. `None` uses `nFeature_RNA`, `nCount_RNA` and `pct_mt`, or for spatial spots (`uns['sctidy']['assay'] == 'Spatial'`) only `nFeature_Spatial` and `nCount_Spatial` (no `pct_mt` unless listed). Must be `None` for `'fixed'`. |
 | `batch_column` | `None` | Obs column defining batches for per-batch bounds; `None` uses one batch. |
 | `n_mads` | `4` | Finite positive number of scaled MADs. |
 | `directions` | `None` | For `'mad'`: `'both'`, `'lower'` or `'higher'` as one string or a dict covering exactly the metrics. `None` uses `'both'` for count metrics and `'higher'` otherwise. |
@@ -5071,7 +5071,7 @@ decontaminated = filtered.remove_ambient_rna(method='decontx')
 ##### `sctidy_dict.run_qc_report`
 
 ```python
-sctidy_dict.run_qc_report(*, sample_name='sample', qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column='sample_id', n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto')
+sctidy_dict.run_qc_report(*, sample_name='sample', qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, scatter_x=None, scatter_y=None, facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto')
 ```
 
 Method form for a `{sample_id: object}` dict such as the output of `remove_doublets_scdblfinder`: per-sample MAD thresholds, outlier flags and before/after plots, as `run_qc_report(samples, ...)`. The dict itself is not modified.
@@ -7144,7 +7144,7 @@ Read-only preview that runs exactly the `filter_qc` decision engine with `return
 | `data` | — | `AnnData` or `sctidy_object` with QC metrics already in `obs`. |
 | `method` | `'mad'` | `'mad'` (per-batch median absolute deviation bounds) or `'fixed'` (explicit thresholds). |
 | `thresholds` | `None` | For `method='fixed'`: nonempty dict `{metric: (lower, upper)}` with finite bounds or `None` for an open side (at least one bound). Must be `None` for `'mad'`. |
-| `qc_columns` | `None` | For `'mad'`: obs metric columns to evaluate. `None` uses `nFeature_<assay>`, `nCount_<assay>` and `pct_mt`. Must be `None` for `'fixed'`. |
+| `qc_columns` | `None` | For `'mad'`: obs metric columns to evaluate. `None` uses `nFeature_RNA`, `nCount_RNA` and `pct_mt`, or for spatial spots (`uns['sctidy']['assay'] == 'Spatial'`) only `nFeature_Spatial` and `nCount_Spatial` (no `pct_mt` unless listed). Must be `None` for `'fixed'`. |
 | `batch_column` | `None` | Obs column whose values define batches for per-batch MAD bounds (nonmissing strings or numbers of one kind). `None` treats all cells as one batch. |
 | `n_mads` | `4` | Finite positive number of scaled MADs (MAD x 1.4826) from the median. |
 | `directions` | `None` | For `'mad'`: one of `'both'`, `'lower'`, `'higher'`, either as a single string or as a dict covering exactly the selected metrics. `None` uses `'both'` for count metrics and `'higher'` for others. |
@@ -7208,7 +7208,7 @@ Removes cells whose obs QC metrics fall outside fixed inclusive bounds or outsid
 | `data` | — | `AnnData` or `sctidy_object` (in memory). The return type matches the input. |
 | `method` | `'mad'` | `'mad'` (per-batch MAD outlier bounds) or `'fixed'` (explicit inclusive thresholds). |
 | `thresholds` | `None` | Required for `'fixed'`: nonempty dict `{metric: (lower, upper)}` with finite real bounds, `None` for an open side, at least one bound, and `lower <= upper`. Must be `None` for `'mad'`. |
-| `qc_columns` | `None` | For `'mad'`: unique obs metric columns to evaluate (real numeric, no inf). `None` uses `nFeature_<assay>`, `nCount_<assay>` and `pct_mt`. Must be `None` for `'fixed'` (metrics come from `thresholds`). |
+| `qc_columns` | `None` | For `'mad'`: unique obs metric columns to evaluate (real numeric, no inf). `None` uses `nFeature_RNA`, `nCount_RNA` and `pct_mt`, or for spatial spots (`uns['sctidy']['assay'] == 'Spatial'`) only `nFeature_Spatial` and `nCount_Spatial` (no `pct_mt` unless listed). Must be `None` for `'fixed'` (metrics come from `thresholds`). |
 | `batch_column` | `None` | Obs column defining batches for per-batch bounds; values must be nonmissing and all strings or all numbers. `None` treats all cells as one batch. |
 | `n_mads` | `4` | Finite positive real: number of scaled MADs from the median. |
 | `directions` | `None` | For `'mad'`: `'both'`, `'lower'` or `'higher'`, given as one string for all metrics or as a dict covering exactly the selected metrics. `None` uses `'both'` for `nCount_*`/`nFeature_*` and `'higher'` otherwise. Must be `None` for `'fixed'`. |
@@ -7232,19 +7232,19 @@ adata = filter_qc(adata, method='fixed', thresholds={'nFeature_RNA': (200, None)
 #### `preview_qc_mad`
 
 ```python
-preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, min_diff='auto')
+preview_qc_mad(data, *, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, min_diff='auto')
 ```
 
-Returns the R `preview_qc_mad` summary as a table instead of printed text; read-only and writes no file. Uses the `filter_qc` MAD engine (scuttle `isOutlier` bounds) without a `min_cells` requirement; a batch without valid values gives NaN/NA. When `qc_columns` include `nCount_RNA`, `nFeature_RNA` or `pct_mt` and `obs` lacks them, they are computed from the registered raw counts (per-cell count sum, number of detected genes, percentage of counts in genes starting with `MT-`, or `mt-` when only those exist; with no such genes, or both kinds, it raises naming the call to make) and the step prints what it computed. The input is unchanged.
+Returns the R `preview_qc_mad` summary as a table instead of printed text; read-only and writes no file. Uses the `filter_qc` MAD engine (scuttle `isOutlier` bounds) without a `min_cells` requirement; a batch without valid values gives NaN/NA. Defaults follow the object's assay (`nCount_<assay>`, `nFeature_<assay>`; see `filter_qc_mad`). When `qc_columns` include `nCount_<assay>`, `nFeature_<assay>` or `pct_mt` and `obs` lacks them, they are computed from the registered raw counts (per-cell count sum, number of detected genes, percentage of counts in genes starting with `MT-`, or `mt-` when only those exist; with no such genes, or both kinds, it raises naming the call to make) and the step prints what it computed. The input is unchanged.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` with the metrics in `obs`. |
-| `qc_columns` | `_R_QC_COLUMNS` | Sequence of unique obs metric columns; default `('nFeature_RNA', 'nCount_RNA', 'pct_mt')`. Names that collide with qc_table columns (`cell_id`, `is_outlier`, `outlier_*`, `missing_*`) are rejected. |
+| `qc_columns` | `None` | Sequence of unique obs metric columns. `None` uses the assay defaults: `('nFeature_RNA', 'nCount_RNA', 'pct_mt')` for RNA, `('nFeature_Spatial', 'nCount_Spatial')` for Spatial (spots are not filtered on `pct_mt` unless it is listed). Names that collide with qc_table columns (`cell_id`, `is_outlier`, `outlier_*`, `missing_*`) are rejected. |
 | `batch_column` | `'sample_id'` | Obs column defining batches, or `None` for one batch (`all_cells`). |
 | `n_mads` | `4` | Finite positive number of scaled MADs. |
-| `directions` | `_R_DIRECTIONS` | Per-metric `'both'`/`'lower'`/`'higher'`; length 1 (or a string) is recycled, otherwise length must equal `qc_columns`. Default `('both', 'both', 'higher')`. |
-| `log_columns` | `_R_LOG_COLUMNS` | Subset of `qc_columns` evaluated on `log10(x + 1)`; default `('nFeature_RNA', 'nCount_RNA')`. Duplicates are rejected. |
+| `directions` | `None` | Per-metric `'both'`/`'lower'`/`'higher'`; length 1 (or a string) is recycled, otherwise length must equal `qc_columns`. `None` uses `'both'` for `nCount_*`/`nFeature_*` and `'higher'` otherwise (R's `('both', 'both', 'higher')` for the RNA defaults). |
+| `log_columns` | `None` | Subset of `qc_columns` evaluated on `log10(x + 1)`. `None` uses the `nCount_*`/`nFeature_*` metrics among them. Duplicates are rejected. |
 | `min_diff` | `'auto'` | MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation scale (scuttle `isOutlier(min.diff)`). `'auto'` sets 1 percentage point for `pct_mt` when it is selected: in single-nucleus data most nuclei have `pct_mt` near 0, so the plain MAD upper bound collapses to about 0 and removes many nuclei. `None` keeps the plain MAD bounds (scuttle default); a dict `{metric: value}` (finite, >= 0) sets it per selected metric. Widened bounds are marked `min_diff_applied` in the audit thresholds and reported in one warning. |
 
 **Returns:** `pandas.DataFrame` with one row per metric x batch and columns `metric`, `direction`, `scale`, `batch`, `min`, `median`, `mean`, `max`, `lower`, `lower_n`, `upper`, `upper_n`, `missing`, `eval_lower`, `eval_upper` (bounds shown on the raw scale in `lower`/`upper`, on the evaluation scale in `eval_*`).
@@ -7259,19 +7259,19 @@ qc_preview = preview_qc_mad(adata, batch_column='sample', n_mads=4)
 #### `filter_qc_mad`
 
 ```python
-filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto')
+filter_qc_mad(data, *, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto')
 ```
 
-Port of R `filter_qc_mad`: per-batch scuttle MAD filtering on existing obs metrics with strict bounds (cells exactly on a bound are kept). A missing metric value removes the cell; a batch whose metric is entirely missing is removed instead of raising. With `fixed_thresholds`, cells outside inclusive raw-scale bounds are removed instead (values equal to a bound are kept; missing values are removed). Removing every cell raises an error. The filtered object carries the `filter_qc` audit in `uns['sctidy']['qc_filter']`. When `qc_columns` include `nCount_RNA`, `nFeature_RNA` or `pct_mt` and `obs` lacks them, they are computed from the registered raw counts (per-cell count sum, number of detected genes, percentage of counts in genes starting with `MT-`, or `mt-` when only those exist; with no such genes, or both kinds, it raises naming the call to make) and the step prints what it computed. The filtered object keeps them (the input only with `inplace=True`), and `uns['sctidy']['qc_filter']['config']['computed_qc_columns']` records the columns, counts source and, for `pct_mt`, the species, pattern and number of genes.
+Port of R `filter_qc_mad`: per-batch scuttle MAD filtering on existing obs metrics with strict bounds (cells exactly on a bound are kept). A missing metric value removes the cell; a batch whose metric is entirely missing is removed instead of raising. With `fixed_thresholds`, cells outside inclusive raw-scale bounds are removed instead (values equal to a bound are kept; missing values are removed). Removing every cell raises an error. The filtered object carries the `filter_qc` audit in `uns['sctidy']['qc_filter']`. The defaults follow the object's assay: R's `nFeature_RNA`, `nCount_RNA` and `pct_mt` for RNA; `nFeature_Spatial` and `nCount_Spatial` for spatial spots (`uns['sctidy']['assay'] == 'Spatial'`), which are not removed on `pct_mt` unless it is selected, because the mitochondrial fraction of a multi-cell spot follows the tissue region rather than marking a damaged cell. A count name of the other assay that `obs` lacks (`nCount_RNA` on spots) raises and names the assay's metrics. When `qc_columns` include `nCount_<assay>`, `nFeature_<assay>` or `pct_mt` and `obs` lacks them, they are computed from the registered raw counts (per-cell count sum, number of detected genes, percentage of counts in genes starting with `MT-`, or `mt-` when only those exist; with no such genes, or both kinds, it raises naming the call to make) and the step prints what it computed. The filtered object keeps them (the input only with `inplace=True`), and `uns['sctidy']['qc_filter']['config']['computed_qc_columns']` records the columns, counts source and, for `pct_mt`, the species, pattern and number of genes.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` with the metrics in `obs`. |
-| `qc_columns` | `_R_QC_COLUMNS` | Obs metric columns; default `('nFeature_RNA', 'nCount_RNA', 'pct_mt')`. Same collision rules as `preview_qc_mad`. |
+| `qc_columns` | `None` | Obs metric columns. `None` uses the assay defaults: `('nFeature_RNA', 'nCount_RNA', 'pct_mt')` for RNA, `('nFeature_Spatial', 'nCount_Spatial')` for Spatial (spots are not filtered on `pct_mt` unless it is listed). Same collision rules as `preview_qc_mad`. |
 | `batch_column` | `None` | Obs column defining batches, or `None` for one batch. |
 | `n_mads` | `4` | Finite positive number of scaled MADs. |
-| `directions` | `_R_DIRECTIONS` | Per-metric `'both'`/`'lower'`/`'higher'`; length 1 is recycled. Default `('both', 'both', 'higher')`. |
-| `log_columns` | `_R_LOG_COLUMNS` | Subset of `qc_columns` evaluated on `log10(x + 1)`; default `('nFeature_RNA', 'nCount_RNA')`. |
+| `directions` | `None` | Per-metric `'both'`/`'lower'`/`'higher'`; length 1 (or a string) is recycled, otherwise length must equal `qc_columns`. `None` uses `'both'` for `nCount_*`/`nFeature_*` and `'higher'` otherwise (R's `('both', 'both', 'higher')` for the RNA defaults). |
+| `log_columns` | `None` | Subset of `qc_columns` evaluated on `log10(x + 1)`. `None` uses the `nCount_*`/`nFeature_*` metrics among them. |
 | `return_table` | `True` | Python bool. `True` returns the dict with the qc_table; `False` returns only the filtered object. |
 | `fixed_thresholds` | `None` | `None` uses MAD outliers. A nonempty mapping `{metric: (min, max)}` on the raw scale (`None`/NaN for an open side, at least one finite bound, `min <= max`) switches to inclusive fixed thresholds for those columns only; `qc_columns`, `n_mads`, `directions` and `log_columns` are then ignored, as in R. |
 | `overwrite` | `False` | Must be `True` when a `qc_filter` record already exists. |
@@ -7291,7 +7291,7 @@ fixed = filter_qc_mad(adata, fixed_thresholds={'nFeature_RNA': (200, 6000), 'pct
 #### `run_qc_list`
 
 ```python
-run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, fixed_thresholds=None, overwrite=False, return_table=False, min_diff='auto')
+run_qc_list(datasets, *, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, fixed_thresholds=None, overwrite=False, return_table=False, min_diff='auto')
 ```
 
 Port of R `run_qc_list`: applies `filter_qc_mad` to every sample of one named list, so each sample gets its own MAD bounds instead of pooled thresholds. A sample that loses every cell is named after all samples have been tried, and no partial result is returned; each distinct warning is issued once with the sample names; inputs are unchanged.
@@ -7299,11 +7299,11 @@ Port of R `run_qc_list`: applies `filter_qc_mad` to every sample of one named li
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `datasets` | — | Non-empty mapping (or pandas `Series`) of unique, non-blank sample names to `AnnData`/`sctidy_object` objects with at least one cell. Input order is kept. |
-| `qc_columns` | `_R_QC_COLUMNS` | Obs metric columns, as in `filter_qc_mad`. |
+| `qc_columns` | `None` | Obs metric columns, as in `filter_qc_mad` (`None`: the defaults of each sample's assay). |
 | `batch_column` | `None` | Optional obs column for per-batch MAD bounds inside each sample; the default filters each sample as one batch. |
 | `n_mads` | `4` | Finite positive number of scaled MADs. |
-| `directions` | `_R_DIRECTIONS` | Per-metric `'both'`/`'lower'`/`'higher'`, as in `filter_qc_mad`. |
-| `log_columns` | `_R_LOG_COLUMNS` | Subset of `qc_columns` evaluated on `log10(x + 1)`. |
+| `directions` | `None` | Per-metric `'both'`/`'lower'`/`'higher'`, as in `filter_qc_mad`. |
+| `log_columns` | `None` | Subset of `qc_columns` evaluated on `log10(x + 1)`, as in `filter_qc_mad`. |
 | `fixed_thresholds` | `None` | Nonempty `{metric: (min, max)}` mapping for inclusive fixed raw-scale bounds instead of MADs, as in `filter_qc_mad`. |
 | `overwrite` | `False` | Must be `True` when a sample already carries a `qc_filter` record. |
 | `return_table` | `False` | Python bool. `False` returns only the filtered objects; `True` also returns the per-sample QC tables and the summary table. |
@@ -7322,22 +7322,22 @@ filtered = qc['datasets']
 #### `run_qc_report`
 
 ```python
-run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto')
+run_qc_report(data, *, sample_name='sample', qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, scatter_x=None, scatter_y=None, facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto')
 ```
 
-Returns the list produced by R `run_qc_report` as one dict: it runs `filter_qc_mad`, builds summary tables, three plotnine plots and before/after `plot_qc_overview` figures on shared axes, so the change made by QC can be compared directly. `plots['before']` and `plots['after']` are dicts: `'all'` pools all samples as in R, and one more overview per sample (`{sample_id: figure}`) is drawn with that sample's own cutoffs; before and after of a sample share axes. For one object (AnnData included) `obj_filtered` is a `sctidy_object`; it keeps every `obs` column of the input, such as `scDblFinder_score` and `scDblFinder_class`. Each overview is one row: nFeature_RNA, nCount_RNA and pct_mt on the raw scale, the QC scatter and the linear-fit scatter; the pct_mt x axis is cut to the bulk of cells (max(Q3 + 3 IQR, cutoffs) plus 5%, shared by before and after), so a few high values do not squeeze the curve against zero; this is display only, cutoffs and filtering stay on the raw scale. The input is unchanged. R's printed preview and file outputs are not part of this API. A mapping `{sample_id: object}`, e.g. the `sctidy_dict` from `remove_doublets_scdblfinder`, is filtered sample by sample with the same per-sample MAD bounds as the merged object with `batch_column` (the expression matrices are never concatenated); `obj_filtered` is then a `sctidy_dict` that can go straight to `run_samples_integration`; each distinct warning of the per-sample filtering is issued once with the sample names. Absent `nCount_RNA`, `nFeature_RNA` and `pct_mt` are computed as in `filter_qc_mad` (one printed line for a mapping) and kept in `obj_filtered`; the input is unchanged.
+Returns the list produced by R `run_qc_report` as one dict: it runs `filter_qc_mad`, builds summary tables, three plotnine plots and before/after `plot_qc_overview` figures on shared axes, so the change made by QC can be compared directly. `plots['before']` and `plots['after']` are dicts: `'all'` pools all samples as in R, and one more overview per sample (`{sample_id: figure}`) is drawn with that sample's own cutoffs; before and after of a sample share axes. For one object (AnnData included) `obj_filtered` is a `sctidy_object`; it keeps every `obs` column of the input, such as `scDblFinder_score` and `scDblFinder_class`. Each overview is one row: the QC metrics (by default nFeature_RNA, nCount_RNA and pct_mt; for spatial spots nFeature_Spatial and nCount_Spatial, plus the pct_mt distribution without a cutoff) on the raw scale, the QC scatter and the linear-fit scatter; the pct_mt x axis is cut to the bulk of cells (max(Q3 + 3 IQR, cutoffs) plus 5%, shared by before and after), so a few high values do not squeeze the curve against zero; this is display only, cutoffs and filtering stay on the raw scale. The input is unchanged. R's printed preview and file outputs are not part of this API. A mapping `{sample_id: object}`, e.g. the `sctidy_dict` from `remove_doublets_scdblfinder`, is filtered sample by sample with the same per-sample MAD bounds as the merged object with `batch_column` (the expression matrices are never concatenated); `obj_filtered` is then a `sctidy_dict` that can go straight to `run_samples_integration`; each distinct warning of the per-sample filtering is issued once with the sample names. Defaults follow the assay as in `filter_qc_mad`; the samples of a mapping must share one assay. Absent `nCount_<assay>`, `nFeature_<assay>` and `pct_mt` among the QC metrics and scatter axes (also with `fixed_thresholds` on a subset of them) are computed as in `filter_qc_mad` (one printed line for a mapping) and kept in `obj_filtered`; the input is unchanged.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` with at least one cell and the metrics in `obs`, or a non-empty mapping `{sample_id: AnnData or sctidy_object}` such as a `sctidy_dict`. |
 | `sample_name` | `'sample'` | Non-empty string stored as `sample_name` and as `sample_id` in the summary table (for a mapping: the title of the pooled plots; the summary table uses the mapping keys). |
-| `qc_columns` | `_R_QC_COLUMNS` | Obs metric columns; default `('nFeature_RNA', 'nCount_RNA', 'pct_mt')`. |
+| `qc_columns` | `None` | Obs metric columns. `None` uses the assay defaults: `('nFeature_RNA', 'nCount_RNA', 'pct_mt')` for RNA, `('nFeature_Spatial', 'nCount_Spatial')` for Spatial (spots are not filtered on `pct_mt` unless it is listed). |
 | `batch_column` | `'sample_id'` | Obs column defining batches; `None` for one batch (then `batch_summary_table` is `None`). Required for a mapping: present in every sample, no label in two samples. |
 | `n_mads` | `4` | Finite positive number of scaled MADs. |
-| `directions` | `_R_DIRECTIONS` | Per-metric `'both'`/`'lower'`/`'higher'`; length 1 is recycled. Default `('both', 'both', 'higher')`. |
-| `log_columns` | `_R_LOG_COLUMNS` | Subset of `qc_columns` evaluated on `log10(x + 1)`; default `('nFeature_RNA', 'nCount_RNA')`. |
-| `scatter_x` | `'nCount_RNA'` | Obs metric for the x axis of the before/after scatter plot. |
-| `scatter_y` | `'nFeature_RNA'` | Obs metric for the y axis of the scatter plot. |
+| `directions` | `None` | Per-metric `'both'`/`'lower'`/`'higher'`; length 1 (or a string) is recycled, otherwise length must equal `qc_columns`. `None` uses `'both'` for `nCount_*`/`nFeature_*` and `'higher'` otherwise (R's `('both', 'both', 'higher')` for the RNA defaults). |
+| `log_columns` | `None` | Subset of `qc_columns` evaluated on `log10(x + 1)`. `None` uses the `nCount_*`/`nFeature_*` metrics among them. |
+| `scatter_x` | `None` | Obs metric for the x axis of the before/after scatter plot; `None` uses `nCount_<assay>`. Computed like the QC metrics when absent. |
+| `scatter_y` | `None` | Obs metric for the y axis of the scatter plot; `None` uses `nFeature_<assay>`. |
 | `facet_column` | `None` | Optional categorical obs column used as an additional facet in all three plots. |
 | `fixed_thresholds` | `None` | `None` keeps MAD filtering. A mapping `{metric: (min, max)}` switches to inclusive fixed thresholds (see `filter_qc_mad`); `qc_columns` then become its names, `log_columns` empty and `directions` `'both'`, as in R. |
 | `overwrite` | `False` | Forwarded to `filter_qc_mad`; must be `True` when a `qc_filter` record already exists. |
@@ -7371,7 +7371,7 @@ Marks each cell's QC status from existing obs metrics without subsetting. For ea
 | `data` | — | `AnnData` or `sctidy_object` (in memory) with the metrics in `obs`. The return type matches the input. |
 | `method` | `'mad'` | `'mad'` or `'fixed'`. |
 | `thresholds` | `None` | For `'fixed'`: nonempty dict `{metric: (lower, upper)}` (finite bounds or `None`, at least one bound). Must be `None` for `'mad'`. |
-| `qc_columns` | `None` | For `'mad'`: obs metric columns. `None` uses `nFeature_<assay>`, `nCount_<assay>` and `pct_mt`. Must be `None` for `'fixed'`. |
+| `qc_columns` | `None` | For `'mad'`: obs metric columns. `None` uses `nFeature_RNA`, `nCount_RNA` and `pct_mt`, or for spatial spots (`uns['sctidy']['assay'] == 'Spatial'`) only `nFeature_Spatial` and `nCount_Spatial` (no `pct_mt` unless listed). Must be `None` for `'fixed'`. |
 | `batch_column` | `None` | Obs column defining batches for per-batch bounds; `None` uses one batch. |
 | `n_mads` | `4` | Finite positive number of scaled MADs. |
 | `directions` | `None` | For `'mad'`: `'both'`, `'lower'` or `'higher'` as one string or a dict covering exactly the metrics. `None` uses `'both'` for count metrics and `'higher'` otherwise. |
@@ -7496,22 +7496,23 @@ fig = plot_qc_scatter(qc_plot_table, x='nCount_RNA', y='nFeature_RNA')
 #### `plot_qc_metrics`
 
 ```python
-plot_qc_metrics(table, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column=None, plot_type='violin', facet_n_columns=None, point_size=0.2, point_alpha=0.7, random_seed=0, facet_column=None)
+plot_qc_metrics(table, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column=None, plot_type='violin', facet_n_columns=None, point_size=0.2, point_alpha=0.7, random_seed=0, facet_column=None, raw_limits=None)
 ```
 
-Violin or density plot of QC metrics grouped by the saved outlier flag; values are not normalised and outliers are not detected.
+Violin or density plot of QC metrics grouped by the saved outlier flag; values are not normalised and outliers are not detected. Density panels have free x axes (with `batch_column`, metric rows x batch columns where the batches of a metric share its x range, unlike R's `facet_grid`, which shares x down a column). With `raw_limits` a density plot cuts the x axis of long-tailed metrics (display only): their curves are the densities of all cells evaluated on the cut range, and the caption gives the range and the number of cells beyond it.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `table` | — | DataFrame from `prepare_qc_plots`. |
 | `qc_columns` | `('nFeature_RNA', 'nCount_RNA', 'pct_mt')` | Sequence (not a string) of unique numeric metric columns. |
-| `batch_column` | `None` | Optional column without missing values; violin plots facet by batch, density plots use metric rows x batch columns. |
+| `batch_column` | `None` | Optional column without missing values; violin plots facet by batch, density plots use metric rows x batch columns, each panel with its own x axis and one x range per metric. |
 | `plot_type` | `'violin'` | `'violin'` or `'density'`. |
 | `facet_n_columns` | `None` | Positive integer number of facet columns, or `None` for the plotnine default. |
 | `point_size` | `0.2` | Size of jittered points on violin plots (>= 0; `0` draws no points). Validated but not drawn for density plots. |
 | `point_alpha` | `0.7` | Value in (0, 1]; used as the fill transparency of density curves (violin points use a fixed alpha). |
 | `random_seed` | `0` | Non-bool integer in [0, 2**32) for the jitter positions. |
 | `facet_column` | `None` | Optional categorical column; replaces the panel layout with a facet over [metric (density only), batch, facet] with free scales. |
+| `raw_limits` | `None` | Density plots only. `None` draws the full range (as in R); `'auto'` cuts the x axis of each metric with a long tail at Q3 + 3 IQR plus 5% (only when values lie beyond it); or `{metric: (min, max)}` x ranges in raw units (`run_qc_report` passes the ranges of its overview figures). Metrics whose range covers all their values are drawn unchanged. |
 
 **Returns:** plotnine `ggplot`.
 
@@ -7528,14 +7529,14 @@ fig = plot_qc_metrics(qc_plot_table, batch_column='sample', plot_type='violin')
 plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column=None, scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5)
 ```
 
-Port of R `plot_qc_overview`, drawn as one row of panels. Draw it before QC (optionally with candidate fixed thresholds) and compare with `run_qc_report(...)['plots']['after'][sample_id]`. One panel per QC metric on the raw scale, titled `<metric> (raw scale)`, with a histogram and density curve (one density curve per batch with `batch_column`), dashed cutoff lines and a subtitle with the cutoffs and the number of valid cells outside them, so cutoffs read in raw units for a manual selection such as `obj.subset(cells="nFeature_RNA > 200")`. For `sqrt_columns` (default `pct_mt`) the x axis ends at max(Q3 + 3 IQR, cutoffs) plus 5%, so a few high values do not squeeze the bulk of cells against zero; the histogram bins cover that range, the density uses all cells, and the x label gives the cut and the number of cells beyond it. Then two grey scatters: `scatter_x` vs `scatter_y`, titled with `title` and the cell count, and `scatter_x` vs `color_column` with a least-squares line on the drawn axes and its Pearson r and Spearman ρ in the subtitle; scatter axes use log10(x + 1) for `log_columns` and a square-root axis labelled in raw units for `sqrt_columns`. With the defaults that is five panels: nFeature_RNA, nCount_RNA and pct_mt (raw scale), the QC scatter and the linear-fit scatter. Cutoff lines are red, or coloured per batch exactly as the density curves when the thresholds are per batch, in every panel. Cutoffs are always given on the raw scale; transformed axes and the cut x range are display only (R draws the distributions on the log scale and colours the first scatter by `color_column`). Read-only.
+Port of R `plot_qc_overview`, drawn as one row of panels. Draw it before QC (optionally with candidate fixed thresholds) and compare with `run_qc_report(...)['plots']['after'][sample_id]`. One panel per QC metric on the raw scale, titled `<metric> (raw scale)`, with a histogram and density curve (one density curve per batch with `batch_column`), dashed cutoff lines and a subtitle with the cutoffs and the number of valid cells outside them, so cutoffs read in raw units for a manual selection such as `obj.subset(cells="nFeature_RNA > 200")`. When a metric has a long tail (values beyond Q3 + 3 IQR plus 5%, as nCount and nFeature often have), and always for `sqrt_columns` (default `pct_mt`), the x axis ends at max(Q3 + 3 IQR, cutoffs) plus 5%, so a few high values do not squeeze the bulk of cells against zero; the histogram bins cover that range, the density uses all cells, and the x label gives the cut and the number of cells beyond it. Then two grey scatters: `scatter_x` vs `scatter_y`, titled with `title` and the cell count, and `scatter_x` vs `color_column` with a least-squares line on the drawn axes and its Pearson r and Spearman ρ in the subtitle; scatter axes use log10(x + 1) for `log_columns` and a square-root axis labelled in raw units for `sqrt_columns`. With the defaults that is five panels: nFeature_RNA, nCount_RNA and pct_mt (raw scale), the QC scatter and the linear-fit scatter. Cutoff lines are red, or coloured per batch exactly as the density curves when the thresholds are per batch, in every panel. Cutoffs are always given on the raw scale; transformed axes and the cut x range are display only (R draws the distributions on the log scale and colours the first scatter by `color_column`). Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | `AnnData` or `sctidy_object` with the QC metrics in `obs`. |
 | `qc_columns` | `('nFeature_RNA', 'nCount_RNA', 'pct_mt')` | Sequence of unique numeric obs columns, one raw-scale distribution panel each. |
 | `log_columns` | `('nFeature_RNA', 'nCount_RNA')` | Columns drawn on log10(x + 1) in the scatters. |
-| `sqrt_columns` | `('pct_mt',)` | Long-tailed columns: drawn on a square-root axis with raw-value tick labels in the scatters, and their distribution panel x axis is cut at max(Q3 + 3 IQR, cutoffs) plus 5%; ignored for columns in `log_columns`, absent from `obs` or with negative values. `None` or `()` keeps the raw scale and the full range. |
+| `sqrt_columns` | `('pct_mt',)` | Long-tailed columns: drawn on a square-root axis with raw-value tick labels in the scatters, and their distribution panel x axis is always cut at max(Q3 + 3 IQR, cutoffs) plus 5%; ignored for columns in `log_columns`, absent from `obs` or with negative values. `None` or `()` keeps the raw scatter scale; other distribution panels are still cut when they have a long tail. |
 | `thresholds` | `None` | `None` (no lines), the `thresholds` table returned by `filter_qc_mad` / `run_qc_report`, or `{metric: (min, max)}` on the raw scale (`None` = no bound). |
 | `batch_column` | `None` | Optional obs column; one density curve (and cutoff line colour) per batch. |
 | `scatter_x` | `'nCount_RNA'` | Numeric obs column for the scatter x axis. |
@@ -7543,7 +7544,7 @@ Port of R `plot_qc_overview`, drawn as one row of panels. Draw it before QC (opt
 | `color_column` | `'pct_mt'` | Numeric obs column on the y axis of the second scatter (with a linear fit and correlations); that scatter is skipped when the column is absent, `None`, or equal to `scatter_x`/`scatter_y`. |
 | `title` | `None` | Optional figure title (shown with the cell count above the first scatter). |
 | `metric_limits` | `None` | Optional `{column: (min, max)}` axis ranges on the plotted (scatter) scale, used to share axes between a before and an after figure; distribution panels not in `raw_limits` use the same ranges converted back to raw units. |
-| `raw_limits` | `None` | Optional `{column: (min, max)}` x ranges of the distribution panels in raw units, to share the cut range of `sqrt_columns` between a before and an after figure; `None` cuts `sqrt_columns` from this figure's data and cutoffs. |
+| `raw_limits` | `None` | Optional `{column: (min, max)}` x ranges of the distribution panels in raw units, to share the cut ranges between a before and an after figure; `None` cuts `sqrt_columns` and every long-tailed metric from this figure's data and cutoffs; `{}` draws every panel over its full range. |
 | `bins` | `50` | Positive number of histogram bins. |
 | `point_size` | `0.3` | Scatter point size (>= 0). |
 | `point_alpha` | `0.5` | Scatter point transparency in (0, 1]. |
@@ -8889,7 +8890,7 @@ adata = run_samples_clustering(adata, route='seurat', reduction='pca_harmony', d
 rerun_umap(data: Data, *, random_seed=None, umap_key='umap', key_added=None, min_dist=None, spread=None, overwrite=False, inplace=False)
 ```
 
-Recomputes an existing UMAP without reclustering, for another layout of the same result. The call that wrote `obsm['X_<umap_key>']` is found in the analysis history (`run_samples_clustering` of either route, `run_seurat_umap`, `run_scanpy_umap` or an earlier `rerun_umap`) and repeated with its recorded arguments on the same input: the reduction for a Seurat-route UMAP (`run_seurat_umap`), the neighbour graph for a Scanpy-route UMAP (`run_scanpy_umap`). Only `random_seed` and, when given, `min_dist` and `spread` change; graphs and cluster labels are not touched. With the recorded values it reproduces the UMAP, and a new seed gives the UMAP `run_samples_clustering` would give with that seed. Raises when no recorded call wrote the UMAP (e.g. one imported with the object), when another function (`map_umap_to_monocle3`, `reduce_monocle3_dimension`, `rerun_subclustering`, `run_scanpy_label_transfer`) wrote it last, or when the reduction (Seurat route) or graph (Scanpy route) was rebuilt after it; call `run_seurat_umap` or `run_scanpy_umap` with explicit arguments then. Also available as `sctidy.rerun_umap`.
+Recomputes an existing UMAP without reclustering, for another layout of the same result. The call that wrote `obsm['X_<umap_key>']` is found in the analysis history (`run_samples_clustering` of either route, `rerun_subclustering`, `run_seurat_umap`, `run_scanpy_umap` or an earlier `rerun_umap`) and repeated with its recorded arguments on the same input: the reduction for a Seurat-route UMAP (`run_seurat_umap`), the neighbour graph for a Scanpy-route UMAP (`run_scanpy_umap`). Only `random_seed` and, when given, `min_dist` and `spread` change; graphs and cluster labels are not touched. With the recorded values it reproduces the UMAP, and a new seed gives the UMAP `run_samples_clustering` would give with that seed. Raises when no recorded call wrote the UMAP (e.g. one imported with the object), when another function (`map_umap_to_monocle3`, `reduce_monocle3_dimension`, `run_scanpy_label_transfer`) wrote it last, or when the reduction (Seurat route) or graph (Scanpy route) was rebuilt after it; call `run_seurat_umap` or `run_scanpy_umap` with explicit arguments then. Also available as `sctidy.rerun_umap`.
 
 | Parameter | Default | Description |
 |---|---|---|
@@ -8911,9 +8912,59 @@ from sctidy.workflows.samples_workflow import rerun_umap
 adata = rerun_umap(adata, random_seed=7, key_added='umap_seed7')
 ```
 
+#### `rerun_subclustering`
+
+```python
+rerun_subclustering(data: Data, *, groupby, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, mitochondrial_pattern='^MT-', exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20_000_000_000)
+```
+
+Rerun route: the selected cells become a new object and are processed again as the samples were. They are taken without the parent's processing results (normalised and scaled layers, HVG columns, PCA, Harmony, UMAP, graphs, loadings and cluster columns other than `groupby`; counts, other layers, metadata, `raw` and `obsm['spatial']` stay), then `run_samples_integration` (normalisation, HVGs, scaling, PCA and Harmony across `batch_column`; one batch among the selected cells skips Harmony with a warning) and `run_samples_clustering` (graph, clusters and UMAP from `obsm['X_pca_harmony']`) run on them. HVGs, PCs and the UMAP describe the selected cells only and the outputs use the standard names (`layers['lognorm']`, `obsm['X_pca']`, `obsm['X_pca_harmony']`, `obsm['X_umap']`, label columns `[<cluster_prefix>_]<route>_<cluster_method>_res_<r>`). Arguments left `None` follow the workflow (`set_workflow`) as in those two functions, so `route`, the HVG method, the regression and the clustering algorithm match the parent's processing. A label column that already exists (e.g. `groupby` itself) raises; pass `cluster_prefix`.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `data` | — | AnnData or sctidy_object (same type returned). |
+| `groupby` | — | Existing obs column holding group labels. |
+| `groups` | — | Nonempty sequence of unique labels that all occur in `groupby`; at least four cells must be selected. |
+| `resolutions` | `None` | Optional explicit sequence of unique positive resolutions; `None` builds the grid from `resolution_start`, `resolution_end` and `resolution_step`. |
+| `source` | `None` | Integer counts source (`'X'`, `'raw'` or `'layer:<key>'`); `None` uses the source the parent was integrated from (`run_samples_integration` record), else the registered raw-counts source. |
+| `route` | `None` | `'seurat'` or `'scanpy'` for integration and clustering; `None` follows the workflow: `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
+| `batch_column` | `None` | Obs column of batch labels for the HVG consensus and Harmony; `None` uses the parent's `run_samples_integration` batch column, else `'sample_id'`. |
+| `variable_feature_count` | `2000` | Integer >= 2; number of variable features (capped at `n_vars`). |
+| `mitochondrial_pattern` | `'^MT-'` | As in `run_samples_integration`; used only when `obs['pct_mt']` is absent. |
+| `exclude_genes` | `None` | As in `run_samples_integration`. |
+| `exclude_sex_genes` | `False` | As in `run_samples_integration`. |
+| `run_cell_cycle` | `False` | As in `run_samples_integration` (Seurat route only). |
+| `s_genes` | `None` | As in `run_samples_integration`. |
+| `g2m_genes` | `None` | As in `run_samples_integration`. |
+| `regress_variables` | `None` | As in `run_samples_integration`: `None` regresses `pct_mt` on the Seurat route and nothing on the Scanpy route. |
+| `harmony_lambda` | `1.0` | Positive Harmony ridge penalty, or `None` for R harmony's automatic lambda. |
+| `dims` | `30` | Leading `X_pca_harmony` dimensions for the graph and UMAP (Seurat `dims = 1:dims`; capped at the number of PCs with a warning). |
+| `resolution_start` | `0.1` | First resolution of the grid. |
+| `resolution_end` | `0.9` | Last resolution of the grid. |
+| `resolution_step` | `0.1` | Grid step. |
+| `cluster_method` | `None` | As in `run_samples_clustering`; `None` uses the workflow's choice. |
+| `leiden_method` | `None` | As in `run_samples_clustering`. |
+| `cluster_prefix` | `None` | Optional prefix prepended to the label columns. |
+| `default_resolution` | `None` | Resolution whose labels become the active identity; `None` keeps the last resolution. |
+| `umap_min_dist` | `None` | As in `run_samples_clustering`. |
+| `n_neighbors` | `None` | As in `run_samples_clustering` (Scanpy route only). |
+| `spread` | `None` | As in `run_samples_clustering` (Scanpy route only). |
+| `random_seed` | `42` | Integer in [0, 2**31-1] for PCA, Harmony, graph, clustering and UMAP. |
+| `max_dense_bytes` | `20_000_000_000` | Positive byte limit forwarded to `scale_data`. |
+
+**Returns:** New object of the input type holding the selected cells, with the outputs of `run_samples_integration` and `run_samples_clustering` (their records in `uns['sctidy']['workflows']`), the active identity and the record `uns['sctidy']['subcluster']` (`groupby`, `groups`, `route`, `source`, `batch_column`, `harmony`, `cluster_columns`, cell IDs).
+
+**Example:**
+
+```python
+from sctidy.workflows.samples_workflow import rerun_subclustering
+sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5])
+sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5], variable_feature_count=1500, dims=20, cluster_prefix='t')
+```
+
 ### `sctidy.clustering.subcluster`
 
-Subclustering of selected groups, two functions with fixed result shapes. `find_subclusters` clusters the selected cells on the existing graph and returns the whole object with new label columns (Seurat `FindSubCluster`). `rerun_subclustering` reprocesses the selected cells and returns them only; `transfer_cell_labels(parent, sub, columns=[...], output_column=..., fallback_column=...)` maps its labels back onto the parent.
+Subclustering of selected groups, two functions with fixed result shapes. `find_subclusters` clusters the selected cells on the existing graph and returns the whole object with new label columns (Seurat `FindSubCluster`). `rerun_subclustering` processes the selected cells again (integration, reduction, clustering and UMAP of their own) and returns them only; `transfer_cell_labels(parent, sub, columns=[...], output_column=..., fallback_column=...)` maps its labels back onto the parent.
 
 #### `find_subclusters`
 
@@ -8945,46 +8996,6 @@ Port of Seurat `FindSubCluster`. The selected groups (one joint target populatio
 ```python
 from sctidy.clustering.subcluster import find_subclusters
 adata = find_subclusters(adata, groupby='seurat_leiden_igraph_res_0_5', groups=['3'], resolutions=[0.3, 0.5])
-```
-
-#### `rerun_subclustering`
-
-```python
-rerun_subclustering(data, *, groupby, groups, counts_source, resolutions, n_top_genes, n_comps, n_neighbors, output_prefix='subcluster', target_sum=10000.0, scale=False, allow_dense=False, max_dense_bytes=20_000_000_000, integration_method='none', batch_column=None, harmony_n_clusters=None, min_dist=0.5, spread=1.0, random_seed=42, hvg_route='scanpy')
-```
-
-Rerun route: reprocesses the selected cells' counts through log-normalisation, HVG selection, optional scaling (no regression), PCA, optional Harmony, a new neighbours graph, multi-resolution Leiden and UMAP. All outputs use `<output_prefix>_<slot>` names (`_lognorm`, `_pca`, `_neighbors`, `_umap`, HVG columns, ...) and the whole namespace must be unused; inherited HVG flags are preserved.
-
-| Parameter | Default | Description |
-|---|---|---|
-| `data` | — | AnnData or sctidy_object (same type returned). |
-| `groupby` | — | Existing obs column holding group labels. |
-| `groups` | — | Nonempty sequence of unique labels that all occur in `groupby`; at least four cells must be selected. |
-| `counts_source` | — | Integer count source (`'X'`, `'layer:<key>'` or `'raw'` with the main var axis); sources registered as non-counts are rejected. |
-| `resolutions` | — | Nonempty sequence of positive resolutions with unique formatted names. |
-| `n_top_genes` | — | Integer number of HVGs in [2, n_vars]. |
-| `n_comps` | — | Positive integer PCs, below `min(n_selected_cells, n_top_genes)`. |
-| `n_neighbors` | — | Integer in [2, n_selected_cells-1]. |
-| `output_prefix` | `'subcluster'` | Prefix for every output slot and label column. |
-| `target_sum` | `10000.0` | Library-size target for `normalize_log1p`. |
-| `scale` | `False` | Bool; scale the HVGs (`scale_data`) before PCA. |
-| `allow_dense` | `False` | Bool forwarded to `scale_data` (used only when `scale=True`). |
-| `max_dense_bytes` | `20_000_000_000` | Dense-memory limit in bytes forwarded to `scale_data` (used only when `scale=True`). |
-| `integration_method` | `'none'` | `'none'` or `'harmony'` (run `run_harmony` on the subset PCA). |
-| `batch_column` | `None` | Obs column with at least two batches among selected cells; required for, and only allowed with, `'harmony'`. |
-| `harmony_n_clusters` | `None` | `n_clusters` forwarded to `run_harmony`; only allowed with `'harmony'`. |
-| `min_dist` | `0.5` | UMAP `min_dist`. |
-| `spread` | `1.0` | UMAP `spread`. |
-| `random_seed` | `42` | Integer seed in [0, 2**32-1] shared by PCA, Harmony, graph, clustering and UMAP. |
-| `hvg_route` | `'scanpy'` | `'scanpy'` (log-normalised dispersion) or `'seurat'` (Seurat `vst` on subset raw counts; requires scikit-misc, no fallback). |
-
-**Returns:** Child object of the input type with fresh local layers, HVG columns, PCA (and Harmony), graph, label columns, UMAP and the subcluster record.
-
-**Example:**
-
-```python
-from sctidy.clustering.subcluster import rerun_subclustering
-adata = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], counts_source='layer:counts', resolutions=[0.3, 0.5], n_top_genes=2000, n_comps=30, n_neighbors=15)
 ```
 
 ### `sctidy.core.single_cell`

@@ -2883,12 +2883,17 @@ class sctidy_object:
                                 overwrite=overwrite, inplace=inplace)
 
     @single_threaded
-    def rerun_subclustering(self, *, groupby, groups, counts_source, resolutions, n_top_genes,
-                            n_comps, n_neighbors, output_prefix='subcluster', target_sum=10000.0,
-                            scale=False, allow_dense=False, max_dense_bytes=20_000_000_000,
-                            integration_method='none', batch_column=None, harmony_n_clusters=None,
-                            min_dist=0.5, spread=1.0, random_seed=42, hvg_route='scanpy') -> 'sctidy_object':
-        """Reprocess the selected cells; returns the selected cells only.
+    def rerun_subclustering(self, *, groupby, groups, resolutions=None, source=None, route=None,
+                            batch_column=None, variable_feature_count=2000,
+                            mitochondrial_pattern='^MT-', exclude_genes=None,
+                            exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
+                            g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30,
+                            resolution_start=0.1, resolution_end=0.9, resolution_step=0.1,
+                            cluster_method=None, leiden_method=None, cluster_prefix=None,
+                            default_resolution=None, umap_min_dist=None, n_neighbors=None,
+                            spread=None, random_seed=42,
+                            max_dense_bytes=20_000_000_000) -> 'sctidy_object':
+        """Reintegrate, reduce and recluster the selected groups; returns them as a new object.
 
         Parameters
         ----------
@@ -2897,44 +2902,65 @@ class sctidy_object:
         groups : required
             Nonempty sequence of unique labels that all occur in ``groupby``; at least four cells
             must be selected.
-        counts_source : required
-            Integer count source (``'X'``, ``'layer:<key>'`` or ``'raw'`` with the main var axis);
-            sources registered as non-counts are rejected.
-        resolutions : required
-            Nonempty sequence of positive resolutions with unique formatted names.
-        n_top_genes : required
-            Integer number of HVGs in [2, n_vars].
-        n_comps : required
-            Positive integer PCs, below ``min(n_selected_cells, n_top_genes)``.
-        n_neighbors : required
-            Integer in [2, n_selected_cells-1].
-        output_prefix : default 'subcluster'
-            Prefix for every output slot and label column.
-        target_sum : default 10000.0
-            Library-size target for ``normalize_log1p``.
-        scale : default False
-            Bool; scale the HVGs (``scale_data``) before PCA.
-        allow_dense : default False
-            Bool forwarded to ``scale_data`` (used only when ``scale=True``).
-        max_dense_bytes : default 20_000_000_000
-            Dense-memory limit in bytes forwarded to ``scale_data`` (used only when
-            ``scale=True``).
-        integration_method : default 'none'
-            ``'none'`` or ``'harmony'`` (run ``run_harmony`` on the subset PCA).
+        resolutions : default None
+            Optional explicit sequence of unique positive resolutions; ``None`` builds the grid
+            from ``resolution_start``, ``resolution_end`` and ``resolution_step``.
+        source : default None
+            Integer counts source (``'X'``, ``'raw'`` or ``'layer:<key>'``); ``None`` uses the
+            source the parent was integrated from (``run_samples_integration`` record), else the
+            registered raw-counts source.
+        route : default None
+            ``'seurat'`` or ``'scanpy'`` for integration and clustering; ``None`` follows the
+            workflow: ``'scanpy'`` under ``'scanpy_default'``, else ``'seurat'``.
         batch_column : default None
-            Obs column with at least two batches among selected cells; required for, and only
-            allowed with, ``'harmony'``.
-        harmony_n_clusters : default None
-            ``n_clusters`` forwarded to ``run_harmony``; only allowed with ``'harmony'``.
-        min_dist : default 0.5
-            UMAP ``min_dist``.
-        spread : default 1.0
-            UMAP ``spread``.
+            Obs column of batch labels for the HVG consensus and Harmony; ``None`` uses the
+            parent's ``run_samples_integration`` batch column, else ``'sample_id'``.
+        variable_feature_count : default 2000
+            Integer >= 2; number of variable features (capped at ``n_vars``).
+        mitochondrial_pattern : default '^MT-'
+            As in ``run_samples_integration``; used only when ``obs['pct_mt']`` is absent.
+        exclude_genes : default None
+            As in ``run_samples_integration``.
+        exclude_sex_genes : default False
+            As in ``run_samples_integration``.
+        run_cell_cycle : default False
+            As in ``run_samples_integration`` (Seurat route only).
+        s_genes : default None
+            As in ``run_samples_integration``.
+        g2m_genes : default None
+            As in ``run_samples_integration``.
+        regress_variables : default None
+            As in ``run_samples_integration``: ``None`` regresses ``pct_mt`` on the Seurat route
+            and nothing on the Scanpy route.
+        harmony_lambda : default 1.0
+            Positive Harmony ridge penalty, or ``None`` for R harmony's automatic lambda.
+        dims : default 30
+            Leading ``X_pca_harmony`` dimensions for the graph and UMAP (Seurat ``dims = 1:dims``;
+            capped at the number of PCs with a warning).
+        resolution_start : default 0.1
+            First resolution of the grid.
+        resolution_end : default 0.9
+            Last resolution of the grid.
+        resolution_step : default 0.1
+            Grid step.
+        cluster_method : default None
+            As in ``run_samples_clustering``; ``None`` uses the workflow's choice.
+        leiden_method : default None
+            As in ``run_samples_clustering``.
+        cluster_prefix : default None
+            Optional prefix prepended to the label columns.
+        default_resolution : default None
+            Resolution whose labels become the active identity; ``None`` keeps the last resolution.
+        umap_min_dist : default None
+            As in ``run_samples_clustering``.
+        n_neighbors : default None
+            As in ``run_samples_clustering`` (Scanpy route only).
+        spread : default None
+            As in ``run_samples_clustering`` (Scanpy route only).
         random_seed : default 42
-            Integer seed in [0, 2**32-1] shared by PCA, Harmony, graph, clustering and UMAP.
-        hvg_route : default 'scanpy'
-            ``'scanpy'`` (log-normalised dispersion) or ``'seurat'`` (Seurat ``vst`` on subset raw
-            counts; requires scikit-misc, no fallback).
+            Integer in [0, 2**31-1] for PCA, Harmony, graph, clustering and UMAP.
+        max_dense_bytes : default 20_000_000_000
+            Positive byte limit forwarded to ``scale_data``.
 
         Returns
         -------
@@ -2942,17 +2968,21 @@ class sctidy_object:
 
         Examples
         --------
-        >>> sub = obj.rerun_subclustering(groupby='celltype', groups=['T cell'], counts_source='layer:counts', resolutions=[0.3, 0.5], n_top_genes=2000, n_comps=30, n_neighbors=15)
+        >>> sub = obj.rerun_subclustering(groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5])
         """
-        from sctidy.clustering.subcluster import rerun_subclustering
+        from sctidy.workflows.samples_workflow import rerun_subclustering
         return rerun_subclustering(
-            self, groupby=groupby, groups=groups, counts_source=counts_source,
-            resolutions=resolutions, n_top_genes=n_top_genes, n_comps=n_comps,
-            n_neighbors=n_neighbors, output_prefix=output_prefix, target_sum=target_sum,
-            scale=scale, allow_dense=allow_dense, max_dense_bytes=max_dense_bytes,
-            integration_method=integration_method, batch_column=batch_column,
-            harmony_n_clusters=harmony_n_clusters, min_dist=min_dist, spread=spread,
-            random_seed=random_seed, hvg_route=hvg_route)
+            self, groupby=groupby, groups=groups, resolutions=resolutions, source=source,
+            route=route, batch_column=batch_column, variable_feature_count=variable_feature_count,
+            mitochondrial_pattern=mitochondrial_pattern, exclude_genes=exclude_genes,
+            exclude_sex_genes=exclude_sex_genes, run_cell_cycle=run_cell_cycle, s_genes=s_genes,
+            g2m_genes=g2m_genes, regress_variables=regress_variables,
+            harmony_lambda=harmony_lambda, dims=dims, resolution_start=resolution_start,
+            resolution_end=resolution_end, resolution_step=resolution_step,
+            cluster_method=cluster_method, leiden_method=leiden_method,
+            cluster_prefix=cluster_prefix, default_resolution=default_resolution,
+            umap_min_dist=umap_min_dist, n_neighbors=n_neighbors, spread=spread,
+            random_seed=random_seed, max_dense_bytes=max_dense_bytes)
 
     @single_threaded
     def run_harmony(self, *, batch_column, reduction='pca', key_added='X_pca_harmony',
@@ -3721,8 +3751,10 @@ class sctidy_object:
             For ``method='fixed'``: nonempty dict ``{metric: (lower, upper)}`` with finite bounds
             or ``None`` for an open side (at least one bound). Must be ``None`` for ``'mad'``.
         qc_columns : default None
-            For ``'mad'``: obs metric columns to evaluate. ``None`` uses ``nFeature_<assay>``,
-            ``nCount_<assay>`` and ``pct_mt``. Must be ``None`` for ``'fixed'``.
+            For ``'mad'``: obs metric columns to evaluate. ``None`` uses ``nFeature_RNA``,
+            ``nCount_RNA`` and ``pct_mt``, or for spatial spots (``uns['sctidy']['assay'] ==
+            'Spatial'``) only ``nFeature_Spatial`` and ``nCount_Spatial`` (no ``pct_mt`` unless
+            listed). Must be ``None`` for ``'fixed'``.
         batch_column : default None
             Obs column whose values define batches for per-batch MAD bounds (nonmissing strings or
             numbers of one kind). ``None`` treats all cells as one batch.
@@ -3792,8 +3824,10 @@ class sctidy_object:
             ``None`` for ``'mad'``.
         qc_columns : default None
             For ``'mad'``: unique obs metric columns to evaluate (real numeric, no inf). ``None``
-            uses ``nFeature_<assay>``, ``nCount_<assay>`` and ``pct_mt``. Must be ``None`` for
-            ``'fixed'`` (metrics come from ``thresholds``).
+            uses ``nFeature_RNA``, ``nCount_RNA`` and ``pct_mt``, or for spatial spots
+            (``uns['sctidy']['assay'] == 'Spatial'``) only ``nFeature_Spatial`` and
+            ``nCount_Spatial`` (no ``pct_mt`` unless listed). Must be ``None`` for ``'fixed'``
+            (metrics come from ``thresholds``).
         batch_column : default None
             Obs column defining batches for per-batch bounds; values must be nonmissing and all
             strings or all numbers. ``None`` treats all cells as one batch.
@@ -4103,8 +4137,10 @@ class sctidy_object:
             For ``'fixed'``: nonempty dict ``{metric: (lower, upper)}`` (finite bounds or ``None``,
             at least one bound). Must be ``None`` for ``'mad'``.
         qc_columns : default None
-            For ``'mad'``: obs metric columns. ``None`` uses ``nFeature_<assay>``,
-            ``nCount_<assay>`` and ``pct_mt``. Must be ``None`` for ``'fixed'``.
+            For ``'mad'``: obs metric columns. ``None`` uses ``nFeature_RNA``, ``nCount_RNA`` and
+            ``pct_mt``, or for spatial spots (``uns['sctidy']['assay'] == 'Spatial'``) only
+            ``nFeature_Spatial`` and ``nCount_Spatial`` (no ``pct_mt`` unless listed). Must be
+            ``None`` for ``'fixed'``.
         batch_column : default None
             Obs column defining batches for per-batch bounds; ``None`` uses one batch.
         n_mads : default 4
@@ -7296,9 +7332,10 @@ class sctidy_object:
             Columns drawn on log10(x + 1) in the scatters.
         sqrt_columns : default ('pct_mt',)
             Long-tailed columns: drawn on a square-root axis with raw-value tick labels in the
-            scatters, and their distribution panel x axis is cut at max(Q3 + 3 IQR, cutoffs) plus
-            5%; ignored for columns in ``log_columns``, absent from ``obs`` or with negative
-            values. ``None`` or ``()`` keeps the raw scale and the full range.
+            scatters, and their distribution panel x axis is always cut at max(Q3 + 3 IQR, cutoffs)
+            plus 5%; ignored for columns in ``log_columns``, absent from ``obs`` or with negative
+            values. ``None`` or ``()`` keeps the raw scatter scale; other distribution panels are
+            still cut when they have a long tail.
         thresholds : default None
             ``None`` (no lines), the ``thresholds`` table returned by ``filter_qc_mad`` /
             ``run_qc_report``, or ``{metric: (min, max)}`` on the raw scale (``None`` = no bound).
@@ -7320,8 +7357,9 @@ class sctidy_object:
             ``raw_limits`` use the same ranges converted back to raw units.
         raw_limits : default None
             Optional ``{column: (min, max)}`` x ranges of the distribution panels in raw units, to
-            share the cut range of ``sqrt_columns`` between a before and an after figure; ``None``
-            cuts ``sqrt_columns`` from this figure's data and cutoffs.
+            share the cut ranges between a before and an after figure; ``None`` cuts
+            ``sqrt_columns`` and every long-tailed metric from this figure's data and cutoffs;
+            ``{}`` draws every panel over its full range.
         bins : default 50
             Positive number of histogram bins.
         point_size : default 0.3

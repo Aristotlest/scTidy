@@ -139,16 +139,21 @@ def plot_qc_scatter(table, *, x='nCount_RNA',y='nFeature_RNA',point_size=.8,poin
 @single_threaded
 def plot_qc_metrics(table, *, qc_columns=('nFeature_RNA','nCount_RNA','pct_mt'),
         batch_column=None,plot_type='violin',facet_n_columns=None,point_size=.2,point_alpha=.7,random_seed=0,
-        facet_column=None):
+        facet_column=None,raw_limits=None):
     """QC metrics, grouped by existing flags; never normalize or detect outliers.
 
     R violin keeps metrics on a shared value axis, optionally facets batches
     (panel order as ggplot2: factor levels, otherwise sorted values);
-    density facets metrics (or metric rows x batch columns) with free scales.
+    density facets metrics (or metric rows x batch columns) with free scales;
+    with batches every panel has its own x axis (R's facet_grid shares x down
+    a column) and the batches of one metric share its x range.
     ``facet_column`` (R) names one categorical metadata column and replaces the
     panel layout with facet_wrap over [metric (density only), batch, facet],
     scales='free', ncol=facet_n_columns.
     Sparse/constant density groups follow plotnine's warnings, never fabricated.
+    ``raw_limits`` (density only, display only) cuts the x axis of long-tailed
+    metrics: their curves are the densities of all cells evaluated on the cut
+    range, and the caption gives the range and the number of cells beyond it.
 
     Parameters
     ----------
@@ -158,7 +163,7 @@ def plot_qc_metrics(table, *, qc_columns=('nFeature_RNA','nCount_RNA','pct_mt'),
         Sequence (not a string) of unique numeric metric columns.
     batch_column : default None
         Optional column without missing values; violin plots facet by batch, density plots use
-        metric rows x batch columns.
+        metric rows x batch columns, each panel with its own x axis and one x range per metric.
     plot_type : default 'violin'
         ``'violin'`` or ``'density'``.
     facet_n_columns : default None
@@ -174,6 +179,11 @@ def plot_qc_metrics(table, *, qc_columns=('nFeature_RNA','nCount_RNA','pct_mt'),
     facet_column : default None
         Optional categorical column; replaces the panel layout with a facet over [metric (density
         only), batch, facet] with free scales.
+    raw_limits : default None
+        Density plots only. ``None`` draws the full range (as in R); ``'auto'`` cuts the x axis of
+        each metric with a long tail at Q3 + 3 IQR plus 5% (only when values lie beyond it); or
+        ``{metric: (min, max)}`` x ranges in raw units (``run_qc_report`` passes the ranges of its
+        overview figures). Metrics whose range covers all their values are drawn unchanged.
 
     Returns
     -------
@@ -195,6 +205,11 @@ def plot_qc_metrics(table, *, qc_columns=('nFeature_RNA','nCount_RNA','pct_mt'),
         raise ValueError('random_seed must be a non-bool integer in [0,2**32)')
     if batch_column is not None:
         if batch_column not in table or table[batch_column].isna().any():raise ValueError('invalid batch column')
+    if isinstance(raw_limits,str) and raw_limits=='auto':
+        raw_limits=_tail_limits(table,columns)
+    else:
+        raw_limits=_raw_limits_arg(raw_limits)
+    if raw_limits and plot_type!='density':raise ValueError("raw_limits applies to plot_type='density' only")
     if facet_column is not None:labels,levels=_plot_facet(table,facet_column)
     ids=['cell_id','is_outlier']+([batch_column] if batch_column is not None else [])
     frame=table[ids+columns].melt(id_vars=ids,value_vars=columns,var_name='metric',value_name='value')
@@ -216,11 +231,28 @@ def plot_qc_metrics(table, *, qc_columns=('nFeature_RNA','nCount_RNA','pct_mt'),
         if batch_column is not None:p=p+free_facet_wrap('~_batch',scales='free_y',ncol=facet_n_columns)
         p=p+labs(x=None,y='Value',title='QC metrics violin plot')
     else:
-        p=ggplot(frame,aes('value',fill='_outlier',color='_outlier'))+geom_density(alpha=alpha,size=.8,na_rm=True)
+        # Long-tailed metrics: densities of all cells evaluated on the cut x range only.
+        limits={}
+        for metric,(lo,hi) in (raw_limits or {}).items():
+            v=frame.value[frame.metric==metric].to_numpy(dtype=float)
+            v=v[np.isfinite(v)]
+            if metric in columns and v.size and (v.max()>hi or v.min()<lo):limits[metric]=(lo,hi)
+        keys=['metric']+(['_batch'] if batch_column is not None else [])+(['_plot_facet'] if facet_column is not None else [])+['_outlier']
+        curves,caption=_density_curves(frame,keys,limits,alpha) if limits else (None,None)
+        # The plot keeps R's long data; geom_density draws only the metrics that are not cut.
+        p=ggplot(frame,aes('value',fill='_outlier',color='_outlier'))
+        if not limits:p=p+geom_density(alpha=alpha,size=.8,na_rm=True)
+        elif not frame.metric.isin(list(limits)).all():
+            p=p+geom_density(data=frame[~frame.metric.isin(list(limits))],alpha=alpha,size=.8,na_rm=True)
+        if curves is not None:p=p+curves
+        if caption is not None:p=p+labs(caption=caption)
+        p=p+_metric_x_span(frame,keys[:-1],limits)
         if batch_column is None:p=p+free_facet_wrap('~metric',scales='free',ncol=facet_n_columns)
         else:
-            from sctidy.plotting._plotnine_compat import free_facet_grid
-            p=p+free_facet_grid('metric ~ _batch',scales='free')
+            # Metric rows x batch columns as R's facet_grid(metric ~ batch), but each panel has its
+            # own x axis (a grid shares x down a column, which squeezes the small-valued metrics);
+            # the batches of one metric keep a common x range through _metric_x_span.
+            p=p+free_facet_wrap(['metric','_batch'],scales='free',ncol=len(frame._batch.cat.categories))
         p=p+labs(x='Value',y='Density',title='QC metrics density plot')
     if facet_column is not None:
         # R adds a second facet_wrap, which replaces the branch-specific facet.
@@ -335,6 +367,92 @@ def _overview_raw_limits(obs, columns, thresholds=None):
     return out
 
 
+def _tail_limits(obs, columns, thresholds=None, keep=()):
+    """``_overview_raw_limits`` for the columns whose long tail is cut (x range ends below the
+    data maximum), plus the columns in ``keep``. Display only."""
+    out = {}
+    for column, (lo, hi) in _overview_raw_limits(obs, columns, thresholds).items():
+        if not lo < hi:                      # constant column: nothing to cut
+            continue
+        v = pd.to_numeric(obs[column], errors='coerce').to_numpy(dtype=float, na_value=np.nan)
+        if column in keep or (np.isfinite(v).any() and hi < np.nanmax(v[np.isfinite(v)])):
+            out[column] = (lo, hi)
+    return out
+
+
+def _raw_limits_arg(value, name='raw_limits'):
+    """None, or {column: (min, max)} with finite min < max (floats)."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError(f'{name} must be None or a dict of (min, max)')
+    out = {}
+    for key, lim in value.items():
+        try:
+            lo, hi = (float(x) for x in lim)
+        except (TypeError, ValueError):
+            raise ValueError(f'{name}[{key!r}] must be (min, max)') from None
+        if not (np.isfinite(lo) and np.isfinite(hi) and lo < hi):
+            raise ValueError(f'{name}[{key!r}] must be finite with min < max')
+        out[key] = (lo, hi)
+    return out
+
+
+def _density_curves(frame, keys, limits, alpha):
+    """Density curves of the long-tailed metrics evaluated on their cut x range.
+
+    The kernel density uses all cells of a group (plotnine ``geom_density`` defaults: gaussian,
+    bw nrd0, n 1024) and is evaluated on [min, max] of ``limits[metric]`` only, so the panel's
+    free x axis covers the bulk of the cells. Returns (layer or None, caption or None).
+    """
+    from plotnine import aes, geom_area
+    from plotnine.stats.stat_density import compute_density
+    params = dict(kernel='gau', bw='nrd0', adjust=1, cut=3, gridsize=None, n=1024,
+                  clip=(-np.inf, np.inf), bounds=(-np.inf, np.inf))
+    parts, notes = [], []
+    for metric, (lo, hi) in limits.items():
+        rows = frame[frame.metric == metric]
+        v = rows.value.to_numpy(dtype=float)
+        beyond = int(((v > hi) | (v < lo)).sum())
+        notes.append(f'{metric} at {_fmt(lo)} to {_fmt(hi)} ({beyond} cells beyond)')
+        for group, part in rows.groupby(keys, observed=True, sort=False):
+            curve = compute_density(part.value.to_numpy(dtype=float), None, (lo, hi), params)
+            if len(curve):
+                curve = curve[['x', 'density']].rename(columns={'x': 'value'})
+                for key, level in zip(keys, group if isinstance(group, tuple) else (group,)):
+                    curve[key] = pd.Categorical([level] * len(curve),
+                                                categories=frame[key].cat.categories,
+                                                ordered=frame[key].cat.ordered)
+                parts.append(curve)
+    if not parts:
+        return None, None
+    curves = pd.concat(parts, ignore_index=True)
+    layer = geom_area(curves, aes('value', 'density', fill='_outlier', color='_outlier'),
+                      inherit_aes=False, alpha=alpha, size=.8, position='identity')
+    return layer, 'x axis cut for long tails: ' + '; '.join(notes)
+
+
+def _metric_x_span(frame, panels, limits):
+    """Invisible layer giving every panel of a metric the same x range: the cut range for
+    ``limits`` metrics, the finite data range across all panels otherwise."""
+    from plotnine import aes, geom_blank
+    parts = []
+    for metric, rows in frame.groupby('metric', observed=True, sort=False):
+        v = rows.value.to_numpy(dtype=float)
+        v = v[np.isfinite(v)]
+        if metric in limits:
+            span = limits[metric]
+        elif v.size:
+            span = (float(v.min()), float(v.max()))
+        else:
+            continue
+        cells = rows[panels].drop_duplicates()
+        parts.append(pd.concat([cells.assign(value=x) for x in span], ignore_index=True))
+    if not parts:
+        return geom_blank()
+    return geom_blank(pd.concat(parts, ignore_index=True), aes(x='value'), inherit_aes=False)
+
+
 def _fmt(v):
     return 'none' if pd.isna(v) else f'{v:.4g}'
 
@@ -350,11 +468,12 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
     histogram and density curve (one density curve per batch with
     ``batch_column``) and dashed cutoff lines; subtitle ``cutoff <lower> to
     <upper>`` (``per-batch cutoffs`` with several rows) and ``outside k of n
-    (p%)`` for the valid cells. For ``sqrt_columns`` (default ``pct_mt``) the x
-    axis ends at max(Q3 + 3 IQR, cutoffs) plus 5%, so a few high values do not
-    squeeze the bulk of cells against zero; the histogram bins cover that range,
-    the density uses all cells and the x label gives the number of cells beyond
-    the axis. Then grey scatters of ``scatter_x`` vs ``scatter_y`` (titled with
+    (p%)`` for the valid cells. When a metric has a long tail (values beyond
+    Q3 + 3 IQR plus 5%), and always for ``sqrt_columns`` (default ``pct_mt``),
+    the x axis ends at max(Q3 + 3 IQR, cutoffs) plus 5%, so a few high values do
+    not squeeze the bulk of cells against zero; the histogram bins cover that
+    range, the density uses all cells and the x label gives the number of cells
+    beyond the axis. Then grey scatters of ``scatter_x`` vs ``scatter_y`` (titled with
     ``title`` and the cell count) and of ``scatter_x`` vs ``color_column``, the
     latter with a least-squares line on the drawn axes and Pearson r / Spearman
     rho in the subtitle; scatter axes use log10(x + 1) for ``log_columns`` and a
@@ -374,9 +493,10 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
         Columns drawn on log10(x + 1) in the scatters.
     sqrt_columns : default ('pct_mt',)
         Long-tailed columns: drawn on a square-root axis with raw-value tick labels in the
-        scatters, and their distribution panel x axis is cut at max(Q3 + 3 IQR, cutoffs) plus 5%;
-        ignored for columns in ``log_columns``, absent from ``obs`` or with negative values.
-        ``None`` or ``()`` keeps the raw scale and the full range.
+        scatters, and their distribution panel x axis is always cut at max(Q3 + 3 IQR, cutoffs)
+        plus 5%; ignored for columns in ``log_columns``, absent from ``obs`` or with negative
+        values. ``None`` or ``()`` keeps the raw scatter scale; other distribution panels are still
+        cut when they have a long tail.
     thresholds : default None
         ``None`` (no lines), the ``thresholds`` table returned by ``filter_qc_mad`` /
         ``run_qc_report``, or ``{metric: (min, max)}`` on the raw scale (``None`` = no bound).
@@ -398,8 +518,9 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
         the same ranges converted back to raw units.
     raw_limits : default None
         Optional ``{column: (min, max)}`` x ranges of the distribution panels in raw units, to
-        share the cut range of ``sqrt_columns`` between a before and an after figure; ``None`` cuts
-        ``sqrt_columns`` from this figure's data and cutoffs.
+        share the cut ranges between a before and an after figure; ``None`` cuts ``sqrt_columns``
+        and every long-tailed metric from this figure's data and cutoffs; ``{}`` draws every panel
+        over its full range.
     bins : default 50
         Positive number of histogram bins.
     point_size : default 0.3
@@ -440,8 +561,7 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
     if metric_limits is not None and not isinstance(metric_limits, dict):
         raise ValueError('metric_limits must be None or a dict of (min, max)')
     metric_limits = metric_limits or {}
-    if raw_limits is not None and not isinstance(raw_limits, dict):
-        raise ValueError('raw_limits must be None or a dict of (min, max)')
+    raw_limits = _raw_limits_arg(raw_limits)
     if title is not None and not isinstance(title, str):
         raise ValueError('title must be None or one string')
     obs = a.obs
@@ -479,8 +599,8 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
             lim = (v.min(), v.max()) if v.size else None
         return None if lim is None else _sqrt_breaks(*lim)
 
-    zoom = (_overview_raw_limits(obs, sqrt_columns, thresholds) if raw_limits is None
-            else {k: tuple(float(x) for x in v) for k, v in raw_limits.items()})
+    zoom = (_tail_limits(obs, qc_columns, thresholds, keep=sqrt_columns) if raw_limits is None
+            else raw_limits)
 
     def raw_range(column):
         # Raw-unit x range: raw_limits / the long-tail zoom, else metric_limits converted back.

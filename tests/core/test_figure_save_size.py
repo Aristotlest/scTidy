@@ -119,3 +119,34 @@ def test_faceted_violin_stack_takes_the_requested_size(tmp_path):
     assert _png_size(tmp_path / 'violin.png') == (300, 40)
     (p & theme(figure_size=(5, 4))).save(tmp_path / 'theme.png', dpi=10)
     assert _png_size(tmp_path / 'theme.png') == (50, 40)
+
+
+def _title_color(plot):
+    title = plot.theme.themeables.get('plot_title') if plot.theme is not None else None
+    return None if title is None else title.properties.get('color')
+
+
+@single_threaded
+def _public_pair():
+    return _figure() | _figure()
+
+
+def test_composition_plus_figure_size_sizes_every_panel(tmp_path):
+    from plotnine import element_text, theme
+    p = _public_pair() + theme(figure_size=(12, 6), plot_title=element_text(color='red'))
+    first, last = list(p)
+    assert all(item.theme.themeables['figure_size'].properties['value'] == (12, 6)
+               for item in (first, last))
+    # the rest of a + theme still goes to the last plot only (plotnine's + semantics)
+    assert _title_color(last) == 'red' and _title_color(first) != 'red'
+    figure = p.draw()
+    boxes = [ax.get_position() for ax in figure.axes]
+    assert len(boxes) == 2
+    assert boxes[0].width == pytest.approx(boxes[1].width, rel=1e-6)
+    assert boxes[0].height == pytest.approx(boxes[1].height, rel=1e-6)
+    p.save(tmp_path / 'pair.png', dpi=10)
+    assert _png_size(tmp_path / 'pair.png') == (120, 60)
+    # a theme without figure_size keeps plotnine's behaviour (last plot only)
+    q = _public_pair() + theme(plot_title=element_text(color='red'))
+    first, last = list(q)
+    assert _title_color(last) == 'red' and _title_color(first) != 'red'

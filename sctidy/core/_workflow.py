@@ -36,12 +36,12 @@ DEFAULT_WORKFLOW = 'sctidy'
 ROUTED = frozenset({
     'normalize_log1p', 'select_highly_variable', 'scale_data', 'run_samples_integration',
     'build_neighbors', 'find_clusters', 'find_all_markers', 'run_samples_clustering',
-    'find_subclusters', 'run_pca',
+    'find_subclusters', 'run_pca', 'rerun_subclustering',
 })
 #: Route -> ``regress_variables`` of ``run_samples_integration`` left None.
 INTEGRATION_REGRESSION = {'seurat': ('pct_mt',), 'scanpy': ()}
 #: Functions whose Seurat-route clustering defaults come from the profile.
-CLUSTERING = ('find_clusters', 'run_samples_clustering', 'find_subclusters')
+CLUSTERING = ('find_clusters', 'run_samples_clustering', 'find_subclusters', 'rerun_subclustering')
 
 
 def _adata(data):
@@ -136,7 +136,8 @@ def recorded(function, data, arguments):
             filled['cluster_method'] = cluster_method
         if given_leiden is None and leiden_method is not None:
             filled['leiden_method'] = leiden_method
-    if function == 'run_samples_integration' and arguments.get('regress_variables') is None:
+    if function in ('run_samples_integration', 'rerun_subclustering') \
+            and arguments.get('regress_variables') is None:
         filled['regress_variables'] = list(INTEGRATION_REGRESSION.get(resolved, ()))
     if function == 'select_highly_variable' and arguments.get('batch_combine') is None \
             and arguments.get('batch_column') is not None:

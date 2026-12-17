@@ -13,7 +13,7 @@ import pytest
 from scipy import io, sparse
 
 from sctidy.pp import scanpy_workflow as w
-from sctidy.clustering import subcluster as sub
+from sctidy.workflows import samples_workflow as sub
 
 ROOT = Path(__file__).resolve().parents[2] / 'tests' / 'fixtures'
 SRC = ROOT / 'seurat_cell_cycle' / 'fixture'
@@ -51,24 +51,27 @@ def test_select_highly_variable_seurat_matches_vst():
     _check(a.var, _oracle('all'))
 
 
+def _rerun(a, **kw):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        return sub.rerun_subclustering(a, groupby='sample', groups=['A'], source='layer:counts',
+                                       batch_column='sample', resolutions=(0.3,),
+                                       variable_feature_count=N_TOP, dims=10, **kw)
+
+
 def test_rerun_seurat_uses_subset_counts_and_matches_vst():
     a = _adata()
-    b = sub.rerun_subclustering(a, groupby='sample', groups=['A'], counts_source='layer:counts',
-                                resolutions=(0.3,), n_top_genes=N_TOP, n_comps=10, n_neighbors=10,
-                                output_prefix='loc', hvg_route='seurat')
+    b = _rerun(a)                                  # default workflow: Seurat route
     assert b.n_obs == int((a.obs['sample'] == 'A').sum())
-    _check(b.var, _oracle('A_only'), prefix='loc_')
-    assert b.uns['loc_hvg']['route'] == 'seurat' and b.uns['loc_hvg']['scanpy_flavor'] == 'seurat_v3'
+    _check(b.var, _oracle('A_only'))
+    assert b.uns['hvg']['route'] == 'seurat' and b.uns['hvg']['scanpy_flavor'] == 'seurat_v3'
 
 
-def test_rerun_default_flavor_unchanged_and_invalid_rejected():
-    a = _adata()
-    kw = dict(groupby='sample', groups=['A'], counts_source='layer:counts', resolutions=(0.3,),
-              n_top_genes=N_TOP, n_comps=10, n_neighbors=10)
-    b = sub.rerun_subclustering(a, output_prefix='dflt', **kw)
-    assert b.uns['dflt_hvg']['route'] == 'scanpy'
-    assert 'dflt_dispersions_norm' in b.var and 'dflt_variances_norm' not in b.var
-    with pytest.raises(ValueError, match='hvg_route'):
-        sub.rerun_subclustering(a, output_prefix='bad', hvg_route='vst', **kw)
-    with pytest.raises(ValueError, match='hvg_route'):
-        sub.rerun_subclustering(a, output_prefix='bad', hvg_route='seurat_v3', **kw)
+def test_rerun_hvg_follows_the_workflow():
+    from sctidy.workflows.samples_workflow import set_workflow
+    b = _rerun(set_workflow(_adata(), 'scanpy_default'))
+    assert b.uns['hvg']['route'] == 'scanpy'
+    assert 'dispersions_norm' in b.var and 'variances_norm' not in b.var
+    with pytest.raises(ValueError, match='route'):
+        _rerun(_adata(), route='vst')

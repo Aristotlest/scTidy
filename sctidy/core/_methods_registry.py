@@ -155,6 +155,9 @@ TEMPLATES = {
                      'Seurat FindClusters modularity optimisation', (), SEURAT),
     'monocle3_clusters': ('Cells were clustered with a native port of Monocle3 cluster_cells', (), ()),
     'subcluster': ('Selected clusters were subclustered', ('scanpy',), ()),
+    'subcluster_rerun': ('Cells of the selected groups were taken as a new object and processed again '
+                         'as the samples were (scTidy run_samples_integration and '
+                         'run_samples_clustering)', (), ()),
     'umap': ('A UMAP embedding was computed', ('scanpy', 'umap-learn'), ()),
     'umap_rerun': ('The UMAP embedding was recomputed from its recorded input and parameters, '
                    'changing only the values listed', ('scanpy', 'umap-learn'), ()),
@@ -327,8 +330,8 @@ _MEMBERS = {
     'leiden': ('find_clusters', 'sctidy_object.find_clusters'),
     'snn_clusters': ('find_clusters', 'sctidy_object.find_clusters'),
     'monocle3_clusters': ('cluster_monocle3_cells', 'sctidy_object.cluster_monocle3_cells'),
-    'subcluster': ('find_subclusters', 'rerun_subclustering', 'sctidy_object.find_subclusters',
-                   'sctidy_object.rerun_subclustering'),
+    'subcluster': ('find_subclusters', 'sctidy_object.find_subclusters'),
+    'subcluster_rerun': ('rerun_subclustering', 'sctidy_object.rerun_subclustering'),
     'umap': ('run_scanpy_umap', 'run_seurat_umap', 'reduce_monocle3_dimension', 'sctidy_object.run_scanpy_umap',
              'sctidy_object.run_seurat_umap', 'sctidy_object.reduce_monocle3_dimension'),
     'umap_rerun': ('rerun_umap', 'sctidy_object.rerun_umap'),
@@ -439,6 +442,9 @@ KEY_PARAMETERS = {
     'snn_clusters': ('cluster_method', 'resolutions', 'random_seed'),
     'monocle3_clusters': ('k', 'cluster_method', 'resolution', 'random_seed'),
     'subcluster': ('groups', 'route', 'cluster_method', 'resolutions', 'random_seed'),
+    'subcluster_rerun': ('groupby', 'groups', 'route', 'batch_column', 'variable_feature_count',
+                         'regress_variables', 'dims', 'resolutions', 'cluster_method',
+                         'leiden_method', 'random_seed'),
     'umap': ('n_neighbors', 'min_dist', 'spread', 'n_components', 'metric', 'random_seed'),
     'umap_rerun': ('random_seed', 'min_dist', 'spread'),
     'diffmap': ('n_comps', 'metric', 'random_seed'),
@@ -629,6 +635,25 @@ def _samples_clustering(params):
     return None
 
 
+def _subcluster_rerun(params):
+    """rerun_subclustering: the integration and clustering sentences of its route, in one."""
+    if params.get('route') == 'scanpy':
+        integration, integration_packages, integration_refs = SAMPLE_INTEGRATION_SCANPY
+        integration = integration.replace('Samples were merged and processed with',
+                                          'Cells of the selected groups were taken as a new object '
+                                          'and processed again with')
+    else:
+        integration, integration_packages, integration_refs = TEMPLATES['sample_integration']
+        integration = integration.replace('Samples were merged and processed following',
+                                          'Cells of the selected groups were taken as a new object '
+                                          'and processed again following')
+    clustering = _samples_clustering(params) or TEMPLATES['samples_clustering']
+    text = integration + '; ' + clustering[0].replace('Cells were clustered', 'they were then clustered', 1)
+    packages = tuple(dict.fromkeys(integration_packages + clustering[1]))
+    refs = tuple(dict.fromkeys(integration_refs + clustering[2]))
+    return text, packages, refs
+
+
 def _flavour_template(category, params):
     """Opening for a non-default flavour of ``category``, else None."""
     if category == 'normalisation' and params.get('route') == 'seurat':
@@ -659,6 +684,8 @@ def _flavour_template(category, params):
         return SAMPLE_INTEGRATION_SCANPY
     if category == 'samples_clustering':
         return _samples_clustering(params)
+    if category == 'subcluster_rerun':
+        return _subcluster_rerun(params)
     if category == 'ambient_removal' and params.get('method') == 'decontx':
         return AMBIENT_REMOVAL_DECONTX
     if category == 'ambient_removal' and params.get('contamination') is not None:

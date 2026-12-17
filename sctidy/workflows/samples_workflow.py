@@ -1014,13 +1014,14 @@ def run_samples_clustering(data, *, route=None, reduction='pca_harmony', dims=30
 # --- rerun_umap -------------------------------------------------------------------------------------
 
 #: Functions that write a UMAP and whose recorded arguments let rerun_umap repeat it.
-_UMAP_RERUNNABLE = ('run_seurat_umap', 'run_scanpy_umap', 'run_samples_clustering', 'rerun_umap')
+_UMAP_RERUNNABLE = ('run_seurat_umap', 'run_scanpy_umap', 'run_samples_clustering', 'rerun_umap',
+                    'rerun_subclustering')
 #: Functions that write a UMAP rerun_umap cannot repeat.
-_UMAP_OTHER_WRITERS = ('map_umap_to_monocle3', 'reduce_monocle3_dimension', 'rerun_subclustering',
+_UMAP_OTHER_WRITERS = ('map_umap_to_monocle3', 'reduce_monocle3_dimension',
                        'run_scanpy_label_transfer')
 #: Functions that replace the embedding a Seurat-route UMAP is computed from.
 _REDUCTION_WRITERS = ('run_pca', 'run_harmony', 'run_seurat_integration', 'run_fastmnn',
-                      'run_samples_integration', 'run_sctransform')
+                      'run_samples_integration', 'run_sctransform', 'rerun_subclustering')
 
 
 def _umap_writes(name, args, key):
@@ -1029,7 +1030,7 @@ def _umap_writes(name, args, key):
         return args.get('reduction_name', 'umap') == key
     if name == 'run_scanpy_umap':
         return args.get('key_added', 'umap') == key
-    if name == 'run_samples_clustering':
+    if name in ('run_samples_clustering', 'rerun_subclustering'):
         return key == 'umap'
     if name == 'rerun_umap':
         return (args.get('key_added') or args.get('umap_key', 'umap')) == key
@@ -1053,7 +1054,8 @@ def _umap_spec(adata, rows, key, before):
             kwargs = {**kwargs, **{k: args[k] for k in ('random_seed', 'min_dist', 'spread')
                                    if args.get(k) is not None}}
             return route, kwargs, origin
-        if name == 'run_samples_clustering':
+        if name in ('run_samples_clustering', 'rerun_subclustering'):
+            # rerun_subclustering ends with run_samples_clustering on its child.
             config = adata.uns.get('sctidy', {}).get('workflows', {}).get('run_samples_clustering')
             if not isinstance(config, Mapping) or 'umap_min_dist' not in config:
                 raise ValueError("the run_samples_clustering record (uns['sctidy']['workflows']) is "
@@ -1138,7 +1140,7 @@ def rerun_umap(data: Data, *, random_seed=None, umap_key='umap', key_added=None,
         what = f"reduction '{kwargs.get('reduction')}'"
     else:
         changed = [name for name, args in later if name == 'build_neighbors' or (
-            name == 'run_samples_clustering' and args.get('route') == 'scanpy')]
+            name in ('run_samples_clustering', 'rerun_subclustering') and args.get('route') == 'scanpy')]
         what = f"graph '{kwargs.get('neighbors_key')}'"
     if changed:
         raise ValueError(f'the {what} may have changed since the UMAP was computed ({changed[0]} ran '
@@ -1164,3 +1166,231 @@ def rerun_umap(data: Data, *, random_seed=None, umap_key='umap', key_added=None,
                                        source=rows[origin][0],
                                        arguments={k: v for k, v in kwargs.items() if v is not None}))
     return target
+
+#: uns['sctidy'] records of the parent's processing; they describe slots the child recomputes.
+_PARENT_RECORDS = ('scanpy_workflow', 'dimensionality', 'integration', 'workflows', 'snn_clustering',
+                   'reductions', 'subcluster')
+#: obsm entries that belong to the cells themselves and stay with the selected cells.
+_CELL_OBSM = ('spatial',)
+
+
+def _fresh_child(a, ids, groupby):
+    """Selected cells without the parent's processing results (as R ``subset`` + reprocessing).
+
+    Counts, other layers, obs/var metadata, raw, spatial coordinates and records stay; the
+    parent's normalised/scaled layers, HVG columns, embeddings, graphs, loadings and cluster
+    label columns (other than ``groupby``) are removed, so every result of the child is its own.
+    """
+    import warnings
+    from sctidy.pp.scanpy_workflow import HVG_COLUMNS
+    from sctidy.core.single_cell import subset_by_ids
+    from sctidy.core._adata_utils import _detach
+    with warnings.catch_warnings():
+        warnings.filterwarnings('ignore', message='subset inherits representations')
+        child = _detach(subset_by_ids(a, obs_ids=ids))
+    root = dict(child.uns.get('sctidy', {}))
+    clusters = dict(root.get('cluster_columns', {}))
+    old = [c for c in clusters if c != groupby]
+    child.obs = child.obs.drop(columns=[c for c in old if c in child.obs])
+    child.var = child.var.drop(columns=[c for c in HVG_COLUMNS if c in child.var])
+    for axis, keep in (('obsm', _CELL_OBSM), ('obsp', ()), ('varm', ()), ('layers', None)):
+        store = getattr(child, axis)
+        drop = [_LOGNORM, _SCALED] if keep is None else [k for k in store if k not in keep]
+        for key in drop:
+            if key in store:
+                del store[key]
+    uns = dict(child.uns)
+    for key, value in list(uns.items()):
+        if (key in ('hvg', 'pca', 'umap', 'neighbors')
+                or (isinstance(value, Mapping) and 'connectivities_key' in value)
+                or (key.endswith('_colors') and key[:-len('_colors')] in old)):
+            del uns[key]
+    for key in _PARENT_RECORDS:
+        root.pop(key, None)
+    root.pop('cluster_columns', None)
+    if groupby in clusters:
+        root['cluster_columns'] = {groupby: clusters[groupby]}
+    root['defaults'] = {k: v for k, v in dict(root.get('defaults', {})).items() if k != 'idents'}
+    root['sources'] = {k: v for k, v in dict(root.get('sources', {})).items()
+                       if k not in ('layer:' + _LOGNORM, 'layer:' + _SCALED)}
+    uns['sctidy'] = root
+    child.uns = uns
+    return child
+
+
+def _label_columns(child, route, cluster_method, leiden_method, resolutions, resolution_start,
+                   resolution_end, resolution_step, cluster_prefix):
+    """Label columns run_samples_clustering will write (checked before the reprocessing)."""
+    from sctidy.core._api_utils import cluster_column
+    method = _workflow.route(child, route)
+    values = _resolution_values(resolutions, resolution_start, resolution_end, resolution_step)
+    if method == 'seurat':
+        cluster_method, leiden_method = _workflow.seurat_clustering(child, cluster_method, leiden_method)
+        token = 'leiden_igraph' if cluster_method == 'leiden' and leiden_method == 'igraph' \
+            else cluster_method
+    else:
+        token = 'leiden' if cluster_method is None else cluster_method
+    return [cluster_column(method, token, v, prefix=cluster_prefix) for v in values]
+
+
+@single_threaded
+def rerun_subclustering(data: Data, *, groupby, groups, resolutions=None, source=None, route=None,
+                        batch_column=None, variable_feature_count=2000,
+                        mitochondrial_pattern='^MT-', exclude_genes=None, exclude_sex_genes=False,
+                        run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None,
+                        harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9,
+                        resolution_step=0.1, cluster_method=None, leiden_method=None,
+                        cluster_prefix=None, default_resolution=None, umap_min_dist=None,
+                        n_neighbors=None, spread=None, random_seed=42,
+                        max_dense_bytes=20_000_000_000) -> Data:
+    """Reintegrate, reduce and recluster the selected groups as a new object.
+
+    The selected cells are taken out of the parent without its processing
+    results (normalised and scaled layers, variable genes, PCA, Harmony, UMAP,
+    graphs and cluster columns other than ``groupby``), then processed again by
+    the sample workflow: ``run_samples_integration`` (normalisation, variable
+    genes, scaling, PCA and Harmony across ``batch_column``; one batch among
+    the selected cells skips Harmony with a warning) and
+    ``run_samples_clustering`` (graph, clusters and UMAP from
+    ``obsm['X_pca_harmony']``). Variable genes, PCs and the UMAP therefore
+    describe the selected cells only, and the child's ``X_umap`` is its own
+    layout. Arguments left ``None`` follow the object's workflow
+    (``set_workflow``) exactly as in those two functions, so the child is
+    processed like its parent. The parent is not modified; labels go back with
+    ``transfer_cell_labels``. Use ``find_subclusters`` to subcluster on the
+    parent's graph instead.
+
+    Parameters
+    ----------
+    data : required
+        AnnData or sctidy_object (same type returned).
+    groupby : required
+        Existing obs column holding group labels.
+    groups : required
+        Nonempty sequence of unique labels that all occur in ``groupby``; at least four cells must
+        be selected.
+    resolutions : default None
+        Optional explicit sequence of unique positive resolutions; ``None`` builds the grid from
+        ``resolution_start``, ``resolution_end`` and ``resolution_step``.
+    source : default None
+        Integer counts source (``'X'``, ``'raw'`` or ``'layer:<key>'``); ``None`` uses the source
+        the parent was integrated from (``run_samples_integration`` record), else the registered
+        raw-counts source.
+    route : default None
+        ``'seurat'`` or ``'scanpy'`` for integration and clustering; ``None`` follows the workflow:
+        ``'scanpy'`` under ``'scanpy_default'``, else ``'seurat'``.
+    batch_column : default None
+        Obs column of batch labels for the HVG consensus and Harmony; ``None`` uses the parent's
+        ``run_samples_integration`` batch column, else ``'sample_id'``.
+    variable_feature_count : default 2000
+        Integer >= 2; number of variable features (capped at ``n_vars``).
+    mitochondrial_pattern : default '^MT-'
+        As in ``run_samples_integration``; used only when ``obs['pct_mt']`` is absent.
+    exclude_genes : default None
+        As in ``run_samples_integration``.
+    exclude_sex_genes : default False
+        As in ``run_samples_integration``.
+    run_cell_cycle : default False
+        As in ``run_samples_integration`` (Seurat route only).
+    s_genes : default None
+        As in ``run_samples_integration``.
+    g2m_genes : default None
+        As in ``run_samples_integration``.
+    regress_variables : default None
+        As in ``run_samples_integration``: ``None`` regresses ``pct_mt`` on the Seurat route and
+        nothing on the Scanpy route.
+    harmony_lambda : default 1.0
+        Positive Harmony ridge penalty, or ``None`` for R harmony's automatic lambda.
+    dims : default 30
+        Leading ``X_pca_harmony`` dimensions for the graph and UMAP (Seurat ``dims = 1:dims``;
+        capped at the number of PCs with a warning).
+    resolution_start : default 0.1
+        First resolution of the grid.
+    resolution_end : default 0.9
+        Last resolution of the grid.
+    resolution_step : default 0.1
+        Grid step.
+    cluster_method : default None
+        As in ``run_samples_clustering``; ``None`` uses the workflow's choice.
+    leiden_method : default None
+        As in ``run_samples_clustering``.
+    cluster_prefix : default None
+        Optional prefix prepended to the label columns.
+    default_resolution : default None
+        Resolution whose labels become the active identity; ``None`` keeps the last resolution.
+    umap_min_dist : default None
+        As in ``run_samples_clustering``.
+    n_neighbors : default None
+        As in ``run_samples_clustering`` (Scanpy route only).
+    spread : default None
+        As in ``run_samples_clustering`` (Scanpy route only).
+    random_seed : default 42
+        Integer in [0, 2**31-1] for PCA, Harmony, graph, clustering and UMAP.
+    max_dense_bytes : default 20_000_000_000
+        Positive byte limit forwarded to ``scale_data``.
+
+    Returns
+    -------
+    New object of the input type holding the selected cells, with the outputs of
+    ``run_samples_integration`` and ``run_samples_clustering`` (their records in
+    ``uns['sctidy']['workflows']``), the active identity and the record
+    ``uns['sctidy']['subcluster']`` (``groupby``, ``groups``, ``route``, ``source``,
+    ``batch_column``, ``harmony``, ``cluster_columns``, cell IDs).
+
+    Examples
+    --------
+    >>> from sctidy.workflows.samples_workflow import rerun_subclustering
+    >>> sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5])
+    >>> sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5], variable_feature_count=1500, dims=20, cluster_prefix='t')
+    """
+    from sctidy.clustering.subcluster import _finish, _selection
+    a, ids, wrapped = _selection(data, groupby, groups)
+    if len(ids) < 4:
+        raise ValueError('rerun_subclustering requires at least four selected cells')
+    if route is not None and route not in ('seurat', 'scanpy'):
+        raise ValueError("route must be 'seurat', 'scanpy' or None (the workflow's route)")
+    parent = a.uns.get('sctidy', {}).get('workflows', {}).get('run_samples_integration', {})
+    parent = parent if isinstance(parent, dict) else {}
+    if batch_column is None:
+        recorded = parent.get('batch_column')
+        batch_column = recorded if isinstance(recorded, str) and recorded in a.obs else 'sample_id'
+    if not isinstance(batch_column, str) or batch_column not in a.obs:
+        raise ValueError(f'batch_column {batch_column!r} not found in obs; pass the obs column '
+                         'that holds the samples (one value for all cells skips Harmony)')
+    if source is None:
+        recorded = parent.get('source')
+        if isinstance(recorded, str) and (recorded == 'X' or recorded == 'raw'
+                                          or recorded.removeprefix('layer:') in a.layers):
+            source = recorded
+    child = _fresh_child(a, ids, groupby)
+    if cluster_prefix is not None:
+        _name(cluster_prefix, 'cluster_prefix')
+    columns = _label_columns(child, route, cluster_method, leiden_method, resolutions,
+                             resolution_start, resolution_end, resolution_step, cluster_prefix)
+    taken = [c for c in columns if c in child.obs]
+    if taken:
+        raise ValueError(f'label column(s) {taken} already exist in obs (e.g. groupby); pass '
+                         'cluster_prefix to name the subcluster columns')
+    run_samples_integration(
+        child, source=source, route=route, batch_column=batch_column,
+        mitochondrial_pattern=mitochondrial_pattern,
+        variable_feature_count=variable_feature_count, exclude_genes=exclude_genes,
+        exclude_sex_genes=exclude_sex_genes, run_cell_cycle=run_cell_cycle, s_genes=s_genes,
+        g2m_genes=g2m_genes, regress_variables=regress_variables, harmony_lambda=harmony_lambda,
+        random_seed=random_seed, max_dense_bytes=max_dense_bytes, inplace=True)
+    run_samples_clustering(
+        child, route=route, reduction='pca_harmony', dims=dims, resolutions=resolutions,
+        resolution_start=resolution_start, resolution_end=resolution_end,
+        resolution_step=resolution_step, random_seed=random_seed, cluster_prefix=cluster_prefix,
+        default_resolution=default_resolution, umap_min_dist=umap_min_dist,
+        n_neighbors=n_neighbors, spread=spread, cluster_method=cluster_method,
+        leiden_method=leiden_method, inplace=True)
+    workflows = child.uns['sctidy']['workflows']
+    integration = workflows['run_samples_integration']
+    clustering = workflows['run_samples_clustering']
+    return _finish(child, wrapped, mode='rerun', groupby=groupby, groups=groups,
+        parent_n_obs=a.n_obs, seed=random_seed, route=integration['route'],
+        source=integration['source'], batch_column=batch_column,
+        harmony=integration['harmony'], cluster_columns=list(clustering['cluster_columns']),
+        idents=clustering['idents'], use_rep='X_pca_harmony', umap_key='X_umap',
+        embedding_semantics='fresh_subset_umap', graph_semantics='fresh_subset_graph')

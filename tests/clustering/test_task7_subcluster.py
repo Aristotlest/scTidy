@@ -2,6 +2,7 @@
 import importlib.util
 import pickle
 import unittest
+import warnings
 from unittest.mock import patch
 import anndata as ad
 import numpy as np
@@ -46,6 +47,11 @@ def api():
     return sc_subcluster
 
 
+def rerun_api():
+    from sctidy.workflows import samples_workflow
+    return samples_workflow
+
+
 def direct(a, **kw):
     args = dict(groupby='main', groups=['A'], resolutions=(.3,.8), route='scanpy', graph_key='given')
     args.update(kw)
@@ -53,11 +59,12 @@ def direct(a, **kw):
 
 
 def rerun(a, **kw):
-    args = dict(groupby='main', groups=['A'], resolutions=(.3,.8),
-        counts_source='layer:counts', n_top_genes=25, n_comps=5, n_neighbors=6,
-        output_prefix='local', integration_method='none')
+    args = dict(groupby='main', groups=['A'], resolutions=(.3, .8), batch_column='batch',
+                variable_feature_count=25, dims=10)
     args.update(kw)
-    return api().rerun_subclustering(a, **args)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        return rerun_api().rerun_subclustering(a, **args)
 
 
 class RouteTests(unittest.TestCase):
@@ -179,73 +186,7 @@ class RouteTests(unittest.TestCase):
         a=fixture();a.uns['sctidy']['defaults']=[]
         with self.assertRaises(ValueError):direct(a)
 
-    def test_rerun_real_normalization_pca_graph_and_counts_preserved(self):
-        a=fixture(); before=pickle.dumps(a);b=rerun(a,random_seed=19,scale=True,allow_dense=True)
-        ids=np.arange(0,96,2)
-        counts=a.layers['counts'][ids].toarray().astype(float)
-        expected=np.log1p(counts/counts.sum(axis=1,keepdims=True)*10000)
-        np.testing.assert_allclose(b.layers['local_lognorm'].toarray(),expected)
-        self.assertEqual(b.obsm['X_local_pca'].shape,(48,5))
-        self.assertEqual(b.obsm['X_local_umap'].shape,(48,2))
-        selected=b.var['local_highly_variable'].to_numpy()
-        loadings=b.varm['local_pca']
-        self.assertTrue((loadings[~selected]==0).all())
-        z=b.layers['local_scaled']
-        np.testing.assert_allclose(b.obsm['X_local_pca'],
-            (z-z.mean(axis=0)) @ loadings, atol=1e-5)
-        self.assertEqual(b.uns['local_pca']['params']['source'],'layer:local_scaled')
-        self.assertEqual(b.var['local_highly_variable'].sum(),25)
-        self.assertGreater(b.obsp['local_neighbors_connectivities'].nnz,0)
-        for op in ('run_pca','build_neighbors','cluster_leiden','run_umap'):
-            self.assertEqual(b.uns['sctidy']['dimensionality'][op]['random_state'],19)
-        self.assertEqual(b.uns['sctidy']['subcluster']['integration_method'],'none')
-        self.assert_isolated(a,b,ids,before)
-
-    def test_rerun_preserves_inherited_hvg_flags_and_stats(self):
-        a=fixture();a.var['highly_variable']=False;a.var['means']=-10.
-        a.uns['hvg']={'flavor':'historic'};before=pickle.dumps(a)
-        b=rerun(a)
-        self.assertFalse(b.var['highly_variable'].any())
-        self.assertTrue((b.var['means']==-10).all())
-        self.assertEqual(b.uns['hvg'],{'flavor':'historic'})
-        self.assertEqual(b.var['local_highly_variable'].sum(),25)
-        self.assertEqual(b.uns['local_hvg']['route'],'scanpy')
-        self.assertEqual(b.uns['local_pca']['params']['mask_var'],'local_highly_variable')
-        self.assertEqual(pickle.dumps(a),before)
-
-    def test_harmony_real_and_single_batch_rejected(self):
-        a=fixture();before=pickle.dumps(a)
-        b=rerun(a,integration_method='harmony',batch_column='batch',harmony_n_clusters=3,random_seed=17)
-        self.assertTrue(np.isfinite(b.obsm['X_local_harmony']).all())
-        self.assertEqual(b.uns['sctidy']['integration']['run_harmony']['random_state'],17)
-        self.assertEqual(b.uns['local_neighbors']['params']['use_rep'],'X_local_harmony')
-        self.assertEqual(pickle.dumps(a),before)
-        a.obs['batch']='one'
-        with self.assertRaises(ValueError):rerun(a,integration_method='harmony',batch_column='batch',harmony_n_clusters=3)
-        with self.assertRaises(ValueError):rerun(fixture(),integration_method='harmony')
-
-    def test_late_failure_leaves_parent_untouched_and_source_validation(self):
-        a=fixture();before=pickle.dumps(a)
-        with patch.object(dim,'run_scanpy_umap',side_effect=RuntimeError('late UMAP')):
-            with self.assertRaisesRegex(RuntimeError,'late UMAP'):rerun(a)
-        self.assertEqual(pickle.dumps(a),before)
-        a.layers['counts']=a.layers['counts'].astype(float)
-        a.layers['counts'].data[0]=.5
-        with self.assertRaises(ValueError):rerun(a)
-        a=fixture();a.uns['sctidy']['sources']['layer:counts']['kind']='lognorm'
-        with self.assertRaises(ValueError):rerun(a)
-
-    def test_rerun_sources_collisions_seed_default_and_wrapper(self):
-        for kwargs in ({'counts_source':'raw'},{'counts_source':'layer:missing'}, {'random_seed':True},
-                       {'n_comps':50},{'n_neighbors':48},{'integration_method':'fake'}):
-            with self.subTest(kwargs=kwargs),self.assertRaises((TypeError,ValueError)):rerun(fixture(),**kwargs)
-        for name in ('local_lognorm','local_pca','local_neighbors','local_umap','local_scanpy_leiden_res_0_3','local_highly_variable'):
-            a=fixture()
-            if name=='local_highly_variable':a.var[name]=False
-            else:a.obs[name]='old'
-            before=pickle.dumps(a)
-            with self.subTest(name=name),self.assertRaises(ValueError):rerun(a)
-            self.assertEqual(pickle.dumps(a),before)
+    def test_find_subclusters_wrapper(self):
         a=fixture();w=sctidy_object(a)
         b=w.find_subclusters(groupby='main',groups=['A','C'],resolutions=[.4],route='scanpy',graph_key='given')
         self.assertIsInstance(b,sctidy_object)
@@ -253,16 +194,111 @@ class RouteTests(unittest.TestCase):
         self.assertTrue(b.adata.obs['subcluster_scanpy_leiden_res_0_4'][a.obs['main']!='B'].astype(str).str.startswith('A+C_').all())
         self.assertEqual(b.adata.uns['sctidy']['subcluster']['random_seed'],0)
         self.assertIs(w.find_subclusters(groupby='main',groups=['A'],resolutions=[.4],route='scanpy',graph_key='given',inplace=True),w)
-        sub=w.rerun_subclustering(groupby='main',groups=['A'],counts_source='layer:counts',resolutions=[.3],
-                                  n_top_genes=25,n_comps=5,n_neighbors=6,output_prefix='local')
-        self.assertIsInstance(sub,sctidy_object); self.assertEqual(sub.adata.n_obs,48)
 
-    def test_rerun_labels_map_back_with_transfer_cell_labels(self):
+
+class RerunTests(unittest.TestCase):
+    """rerun_subclustering: the selected cells processed again by the sample workflow."""
+
+    def test_child_is_reintegrated_from_its_own_counts(self):
+        a=fixture(); before=pickle.dumps(a)
+        b=rerun(a, random_seed=19)
+        ids=a.obs_names[a.obs['main']=='A']
+        self.assertEqual(b.obs_names.tolist(), ids.tolist())
+        counts=a[ids].layers['counts'].toarray().astype(float)
+        expected=np.log1p(counts/counts.sum(axis=1,keepdims=True)*10000)
+        np.testing.assert_allclose(b.layers['lognorm'].toarray(), expected, rtol=1e-6)
+        # Only the child's own results: the parent's embedding, graphs and loadings are gone.
+        self.assertEqual(set(b.obsm), {'X_pca','X_pca_harmony','X_umap'})
+        self.assertEqual(set(b.obsp), {'snn','snn_nn'})
+        self.assertEqual(set(b.varm), {'PCs'})
+        self.assertNotIn('given', b.uns)
+        self.assertEqual(int(b.var['highly_variable'].sum()), 25)
+        self.assertFalse(np.allclose(b.obsm['X_pca_harmony'], b.obsm['X_pca']))
+        record=b.uns['sctidy']['subcluster']
+        self.assertEqual((record['mode'], record['route'], record['batch_column'], record['harmony'],
+                          record['source'], record['random_state']),
+                         ('rerun','seurat','batch','harmony_r','layer:counts',19))
+        self.assertEqual(record['cluster_columns'],
+                         ['seurat_leiden_igraph_res_0_3','seurat_leiden_igraph_res_0_8'])
+        self.assertEqual(b.uns['sctidy']['defaults']['idents'], 'seurat_leiden_igraph_res_0_8')
+        self.assertEqual(b.uns['sctidy']['workflows']['run_samples_integration']['batches'], ['s1','s2'])
+        self.assertEqual(pickle.dumps(a), before)
+
+    def test_short_call_and_wrapper(self):
+        a=fixture(); a.obs['sample_id']=a.obs['batch']
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            sub=sctidy_object(a).rerun_subclustering(groupby='main', groups=['A'], resolutions=[0.5, 0.6])
+        self.assertIsInstance(sub, sctidy_object)
+        self.assertEqual(sub.adata.n_obs, 48)
+        self.assertEqual(sub.adata.uns['sctidy']['subcluster']['batch_column'], 'sample_id')
+        self.assertIn('seurat_leiden_igraph_res_0_6', sub.adata.obs)
+
+    def test_routes_follow_the_workflow(self):
+        from sctidy.workflows.samples_workflow import set_workflow
+        a=set_workflow(fixture(), 'scanpy_default')
+        b=rerun(a)
+        self.assertEqual(b.uns['sctidy']['subcluster']['route'], 'scanpy')
+        self.assertIn('dispersions_norm', b.var)
+        self.assertIn('scanpy_leiden_res_0_3', b.obs)
+        c=rerun(fixture())
+        self.assertIn('variances_norm', c.var); self.assertNotIn('dispersions_norm', c.var)
+        d=rerun(a, route='seurat', cluster_method='louvain')
+        self.assertEqual(d.uns['sctidy']['subcluster']['route'], 'seurat')
+        self.assertIn('seurat_louvain_res_0_3', d.obs)
+
+    def test_batch_column_defaults_and_single_batch(self):
+        a=fixture()
+        a.uns['sctidy']['workflows']={'run_samples_integration': {'batch_column': 'batch'}}
+        b=rerun(a, batch_column=None)
+        self.assertEqual(b.uns['sctidy']['subcluster']['batch_column'], 'batch')
+        with self.assertRaisesRegex(ValueError, 'batch_column'):
+            rerun(fixture(), batch_column=None)          # no record and no sample_id column
+        a=fixture(); a.obs['batch']='one'
+        with self.assertWarnsRegex(UserWarning, 'Harmony was not run'):
+            b=rerun_api().rerun_subclustering(a, groupby='main', groups=['A'], resolutions=[.3],
+                                        batch_column='batch', variable_feature_count=25, dims=10)
+        self.assertEqual(b.uns['sctidy']['subcluster']['harmony'], 'copy_of_pca')
+
+    def test_parent_cluster_columns_removed_and_collisions(self):
+        a=fixture(); a.obs['seurat_leiden_igraph_res_0_3']=a.obs['main']
+        a.uns['sctidy']['cluster_columns']={'seurat_leiden_igraph_res_0_3': {'resolution': .3}}
+        a.obs['old_clusters']='x'
+        a.uns['sctidy']['cluster_columns']['old_clusters']={'resolution': 1.}
+        b=rerun(a)
+        self.assertNotIn('old_clusters', b.obs)
+        self.assertNotIn('old_clusters', b.uns['sctidy']['cluster_columns'])
+        with self.assertRaisesRegex(ValueError, 'cluster_prefix'):
+            rerun(a, groupby='seurat_leiden_igraph_res_0_3')
+        c=rerun(a, groupby='seurat_leiden_igraph_res_0_3', cluster_prefix='sub')
+        self.assertIn('sub_seurat_leiden_igraph_res_0_3', c.obs)
+        self.assertTrue((c.obs['seurat_leiden_igraph_res_0_3']=='A').all())
+
+    def test_failures_leave_parent_untouched(self):
+        from sctidy.workflows import samples_workflow
+        a=fixture(); before=pickle.dumps(a)
+        with patch.object(samples_workflow, 'run_samples_clustering', side_effect=RuntimeError('late')):
+            with self.assertRaisesRegex(RuntimeError, 'late'):
+                rerun(a)
+        self.assertEqual(pickle.dumps(a), before)
+        for kwargs in ({'source': 'layer:missing'}, {'route': 'vst'}, {'groups': ['Z']},
+                       {'batch_column': 'missing'}, {'resolutions': [-1]}):
+            with self.subTest(kwargs=kwargs), self.assertRaises((TypeError, ValueError)):
+                rerun(fixture(), **kwargs)
+        a=fixture(); a.layers['counts']=a.layers['counts'].astype(float); a.layers['counts'].data[0]=.5
+        with self.assertRaises(ValueError):
+            rerun(a, source='layer:counts')
+
+    def test_labels_map_back_and_umap_reruns(self):
         from sctidy.annotation.label_transfer import transfer_cell_labels
-        a=fixture(); sub=rerun(a,resolutions=[.3])
-        out=transfer_cell_labels(a,sub,columns=['local_scanpy_leiden_res_0_3'],
-                                 output_column='A_sub',fallback_column='main')
+        from sctidy.workflows.samples_workflow import rerun_umap
+        a=fixture(); sub=rerun(a, resolutions=[.3])
+        column='seurat_leiden_igraph_res_0_3'
+        out=transfer_cell_labels(a, sub, columns=[column], output_column='A_sub', fallback_column='main')
         sel=a.obs['main']=='A'
-        self.assertEqual(out.obs.loc[sel,'A_sub'].astype(str).tolist(),
-                         sub.obs['local_scanpy_leiden_res_0_3'].astype(str).tolist())
-        self.assertEqual(out.obs.loc[~sel,'A_sub'].astype(str).tolist(),a.obs.loc[~sel,'main'].tolist())
+        self.assertEqual(out.obs.loc[sel,'A_sub'].astype(str).tolist(), sub.obs[column].astype(str).tolist())
+        self.assertEqual(out.obs.loc[~sel,'A_sub'].astype(str).tolist(), a.obs.loc[~sel,'main'].tolist())
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            again=rerun_umap(sub)
+        np.testing.assert_allclose(again.obsm['X_umap'], sub.obsm['X_umap'], atol=1e-5)

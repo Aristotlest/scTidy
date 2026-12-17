@@ -453,11 +453,9 @@ class sctidy_dict(dict):
             recompute_qc=recompute_qc, species=species, estimate_arguments=estimate_arguments,
             decontx_arguments=decontx_arguments, overwrite=overwrite))
 
-    def run_qc_report(self, *, sample_name='sample',
-                      qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column='sample_id',
-                      n_mads=4, directions=('both', 'both', 'higher'),
-                      log_columns=('nFeature_RNA', 'nCount_RNA'), scatter_x='nCount_RNA',
-                      scatter_y='nFeature_RNA', facet_column=None, fixed_thresholds=None,
+    def run_qc_report(self, *, sample_name='sample', qc_columns=None, batch_column='sample_id',
+                      n_mads=4, directions=None, log_columns=None, scatter_x=None,
+                      scatter_y=None, facet_column=None, fixed_thresholds=None,
                       overwrite=False, min_diff='auto'):
         """run_qc_report on this ``{sample_id: object}`` dict.
 
@@ -467,23 +465,28 @@ class sctidy_dict(dict):
             Non-empty string stored as ``sample_name`` and as ``sample_id`` in the summary table
             (for a mapping: the title of the pooled plots; the summary table uses the mapping
             keys).
-        qc_columns : default _R_QC_COLUMNS
-            Obs metric columns; default ``('nFeature_RNA', 'nCount_RNA', 'pct_mt')``.
+        qc_columns : default None
+            Obs metric columns. ``None`` uses the assay defaults: ``('nFeature_RNA', 'nCount_RNA',
+            'pct_mt')`` for RNA, ``('nFeature_Spatial', 'nCount_Spatial')`` for Spatial (spots are
+            not filtered on ``pct_mt`` unless it is listed).
         batch_column : default 'sample_id'
             Obs column defining batches; ``None`` for one batch (then ``batch_summary_table`` is
             ``None``). Required for a mapping: present in every sample, no label in two samples.
         n_mads : default 4
             Finite positive number of scaled MADs.
-        directions : default _R_DIRECTIONS
-            Per-metric ``'both'``/``'lower'``/``'higher'``; length 1 is recycled. Default
-            ``('both', 'both', 'higher')``.
-        log_columns : default _R_LOG_COLUMNS
-            Subset of ``qc_columns`` evaluated on ``log10(x + 1)``; default ``('nFeature_RNA',
-            'nCount_RNA')``.
-        scatter_x : default 'nCount_RNA'
-            Obs metric for the x axis of the before/after scatter plot.
-        scatter_y : default 'nFeature_RNA'
-            Obs metric for the y axis of the scatter plot.
+        directions : default None
+            Per-metric ``'both'``/``'lower'``/``'higher'``; length 1 (or a string) is recycled,
+            otherwise length must equal ``qc_columns``. ``None`` uses ``'both'`` for
+            ``nCount_*``/``nFeature_*`` and ``'higher'`` otherwise (R's ``('both', 'both',
+            'higher')`` for the RNA defaults).
+        log_columns : default None
+            Subset of ``qc_columns`` evaluated on ``log10(x + 1)``. ``None`` uses the
+            ``nCount_*``/``nFeature_*`` metrics among them.
+        scatter_x : default None
+            Obs metric for the x axis of the before/after scatter plot; ``None`` uses
+            ``nCount_<assay>``. Computed like the QC metrics when absent.
+        scatter_y : default None
+            Obs metric for the y axis of the scatter plot; ``None`` uses ``nFeature_<assay>``.
         facet_column : default None
             Optional categorical obs column used as an additional facet in all three plots.
         fixed_thresholds : default None

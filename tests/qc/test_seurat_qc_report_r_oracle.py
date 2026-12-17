@@ -366,14 +366,17 @@ def _sqrt_axis(values, column):
         return np.sqrt(v)
 
 
-def _check_overview(fig, want, label, scatter=('nCount_RNA', 'nFeature_RNA'), logged=()):
+def _check_overview(fig, want, label, scatter=('nCount_RNA', 'nFeature_RNA'), logged=(), cut=None):
     """plot_qc_overview vs R: distribution-panel titles, subtitles (cutoffs and
     outside counts), dashed cutoff positions and shared axis limits, and the
     first scatter's limits. scTidy draws the distributions on the raw scale, so
     R positions of ``logged`` columns (R log10(x + 1) axis) are moved back to
-    raw units; the cut x range of SQRT_AXIS columns is scTidy-only (checked in
-    test_qc_overview_per_sample). Scatter positions of SQRT_AXIS columns are
-    compared on the square-root scale."""
+    raw units; the cut x range of SQRT_AXIS and long-tailed columns is
+    scTidy-only (checked in test_qc_overview_per_sample and
+    test_qc_long_tail_axes; here it must lie within R's range, and an after
+    figure keeps the range ``cut`` of its before figure). Scatter positions of
+    SQRT_AXIS columns are compared on the square-root scale. Returns the cut
+    ranges {column: (min, max)}."""
     from plotnine import geom_vline
     from plotnine import ggplot
     panels = [fig] if isinstance(fig, ggplot) else [fig[i] for i in range(len(fig))]
@@ -386,19 +389,30 @@ def _check_overview(fig, want, label, scatter=('nCount_RNA', 'nFeature_RNA'), lo
         v = _num(values)
         return 10. ** v - 1. if column in logged else v
 
+    found = {}
     for p, column, vl, xl in zip(top, want['title'], want['vlines'], want['xlim']):
         got = sorted(float(v) for l in p.layers if isinstance(l.geom, geom_vline)
                      for v in l.geom.data['x'])
         np.testing.assert_allclose(got, raw(vl, column), rtol=1e-9, atol=0, err_msg=label)
-        if column not in SQRT_AXIS:
-            np.testing.assert_allclose(_limits(p.coordinates, 'x'), raw(xl, column),
-                                       rtol=1e-9, atol=0, equal_nan=True, err_msg=label)
+        if column in SQRT_AXIS:
+            continue
+        if cut is not None and column in cut:
+            assert _limits(p.coordinates, 'x') == cut[column], label
+            continue
+        if (p.labels.x or '').startswith(f'{column} (axis cut at '):
+            r_hi = raw(xl, column)[1]
+            assert np.isnan(r_hi) or _limits(p.coordinates, 'x')[1] < r_hi * (1 + 1e-9), label
+            found[column] = _limits(p.coordinates, 'x')
+            continue
+        np.testing.assert_allclose(_limits(p.coordinates, 'x'), raw(xl, column),
+                                   rtol=1e-9, atol=0, equal_nan=True, err_msg=label)
     assert len(bottom) == want['n_scatter'][0], label
     first = bottom[0]
     np.testing.assert_allclose(_limits(first.coordinates, 'x'), _sqrt_axis(want['scatter_x'], scatter[0]),
                                rtol=1e-12, equal_nan=True, err_msg=label)
     np.testing.assert_allclose(_limits(first.coordinates, 'y'), _sqrt_axis(want['scatter_y'], scatter[1]),
                                rtol=1e-12, equal_nan=True, err_msg=label)
+    return found
 
 
 def _quiet(fn, *args, **kw):
@@ -571,9 +585,11 @@ def test_run_seurat_qc_report_matches_r(oracle, name):
     # R draws log_cols, and nCount_*/nFeature_* also with fixed thresholds, on log10(x + 1).
     logged = set(got['params']['log_cols']) | {c for c in got['params']['qc_cols']
                                                if re.match(r'^n(Count|Feature)_', c)}
+    cut = None
     for stage in ('before', 'after'):
         key = 'overview_' + stage
-        _check_overview(plots[stage]['all'], w[key], f'{name}.{key}', scatter=(x, y), logged=logged)
+        cut = _check_overview(plots[stage]['all'], w[key], f'{name}.{key}', scatter=(x, y),
+                              logged=logged, cut=cut)
     data = plots['scatter'].data
     for stage, key in (('Before filtering', 'scatter_before'), ('After filtering', 'scatter_after')):
         part = data[data._stage == stage].reset_index(drop=True)

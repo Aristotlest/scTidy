@@ -94,7 +94,10 @@ def test_pct_mt_axis_is_cut_to_the_bulk_of_cells():
     # A cutoff beyond the bulk stays visible; a short-tailed column is not cut.
     far = _panels(plot_qc_overview(a, thresholds={'pct_mt': (None, 70.)}))[2]
     assert _xlim(far)[1] >= 70.
-    full = _panels(plot_qc_overview(a, sqrt_columns=None))[2]
+    # Without the sqrt axis the long pct_mt tail is still cut; raw_limits={} shows the full range.
+    raw = _panels(plot_qc_overview(a, sqrt_columns=None))[2]
+    assert _xlim(raw) == _xlim(_panels(plot_qc_overview(a))[2])
+    full = _panels(plot_qc_overview(a, raw_limits={}))[2]
     assert full.labels.x == 'pct_mt' and full.coordinates.limits.x is None
 
 
@@ -130,7 +133,10 @@ def test_negative_column_keeps_raw_scale():
     a = _adata()
     a.obs['pct_mt'] = a.obs['pct_mt'] - 1.
     panels = _panels(plot_qc_overview(a, thresholds={'pct_mt': (None, 20.)}))
-    assert panels[2].labels.x == 'pct_mt' and panels[4].labels.y == 'pct_mt'
+    # raw scatter axis (no sqrt with negative values); the distribution still cuts the long tail
+    assert panels[4].labels.y == 'pct_mt'
+    assert panels[2].labels.x.startswith('pct_mt (axis cut at ')
+    assert _panels(plot_qc_overview(a, raw_limits={}))[2].labels.x == 'pct_mt'
     np.testing.assert_allclose(_vlines(panels[2]), [20.], rtol=1e-12)
 
 

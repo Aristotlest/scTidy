@@ -4,6 +4,7 @@ from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 import math
 import numbers
+import re
 import warnings
 
 import anndata as ad
@@ -21,12 +22,20 @@ from sctidy._utils.facets import _r_levels
 from sctidy._utils.sample_warnings import _once_per_sample
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 
-# Defaults follow the object's assay: nFeature_<assay>, nCount_<assay>, pct_mt.
 _COUNT_PREFIXES = ('nFeature_', 'nCount_')
 _PERCENTS = ('pct_mt', 'pct_rb', 'pct_hb')
 
 
 def _default_metrics(assay):
+    """Default QC metrics for the object's assay (all QC filters and flags).
+
+    RNA: ``nFeature_RNA``, ``nCount_RNA``, ``pct_mt`` (R's defaults). Spatial: ``nFeature_Spatial``
+    and ``nCount_Spatial`` only; a spot pools several cells, so its mitochondrial fraction follows
+    the tissue region rather than marking a damaged cell, and spots are not flagged or removed on
+    ``pct_mt`` unless it is selected explicitly.
+    """
+    if assay == 'Spatial':
+        return ('nFeature_Spatial', 'nCount_Spatial')
     return (f'nFeature_{assay}', f'nCount_{assay}', 'pct_mt')
 _DIRECTIONS = ('both', 'lower', 'higher')
 
@@ -274,8 +283,10 @@ def filter_qc(data, *, method='mad', thresholds=None, qc_columns=None,
         ``None`` for ``'mad'``.
     qc_columns : default None
         For ``'mad'``: unique obs metric columns to evaluate (real numeric, no inf). ``None`` uses
-        ``nFeature_<assay>``, ``nCount_<assay>`` and ``pct_mt``. Must be ``None`` for ``'fixed'``
-        (metrics come from ``thresholds``).
+        ``nFeature_RNA``, ``nCount_RNA`` and ``pct_mt``, or for spatial spots
+        (``uns['sctidy']['assay'] == 'Spatial'``) only ``nFeature_Spatial`` and ``nCount_Spatial``
+        (no ``pct_mt`` unless listed). Must be ``None`` for ``'fixed'`` (metrics come from
+        ``thresholds``).
     batch_column : default None
         Obs column defining batches for per-batch bounds; values must be nonmissing and all strings
         or all numbers. ``None`` treats all cells as one batch.
@@ -371,6 +382,7 @@ def _filter_qc(data, *, method, thresholds, qc_columns, batch_column, nmads, dir
     if not a.n_obs:
         raise ValueError('cell axis is empty')
     if any(m not in a.obs for m in metrics):
+        _check_assay_names([m for m in metrics if m not in a.obs], qc_assay(a))
         check_renamed([m for m in metrics if m not in a.obs], qc_assay(a))
         raise ValueError('selected QC metric missing from obs')
     batch = _batches(a, batch_column)
@@ -500,14 +512,12 @@ def _filter_qc(data, *, method, thresholds, qc_columns, batch_column, nmads, dir
 # ---------------------------------------------------------------------------
 # R run_qc_report.R entry points (preview / filter / report).
 # ---------------------------------------------------------------------------
-_R_QC_COLUMNS = ('nFeature_RNA', 'nCount_RNA', 'pct_mt')
-_R_DIRECTIONS = ('both', 'both', 'higher')
-_R_LOG_COLUMNS = ('nFeature_RNA', 'nCount_RNA')
-
-
-def _r_qc_options(qc_columns, batch_column, directions, log_columns):
+def _r_qc_options(qc_columns, batch_column, directions, log_columns, assay='RNA'):
     """R prepare_qc argument contract -> (metrics, directions dict, logs).
 
+    ``None`` resolves from the assay: qc_columns by ``_default_metrics``, directions ``'both'``
+    for ``nCount_*``/``nFeature_*`` and ``'higher'`` otherwise, log_columns the ``nCount_*``/
+    ``nFeature_*`` metrics (R's defaults for the RNA metrics).
     A length-1 ``directions`` (or a plain string) is recycled as in R.
     Duplicated log_columns (R would log-transform twice) and QC/batch names that
     collide with the qc_table columns (cell_id, is_outlier, outlier_*, missing_*)
@@ -515,9 +525,13 @@ def _r_qc_options(qc_columns, batch_column, directions, log_columns):
     """
     if isinstance(qc_columns, str) or isinstance(log_columns, str):
         raise ValueError('qc_columns and log_columns must be sequences of column names')
-    metrics = _names(qc_columns, 'qc_columns')
+    metrics = list(_default_metrics(assay)) if qc_columns is None else _names(qc_columns, 'qc_columns')
     if batch_column is not None and (not isinstance(batch_column, str) or not batch_column.strip()):
         raise ValueError('batch_column must be None or one nonblank column name')
+    if directions is None:
+        directions = ['both' if m.startswith(_COUNT_PREFIXES) else 'higher' for m in metrics]
+    if log_columns is None:
+        log_columns = [m for m in metrics if m.startswith(_COUNT_PREFIXES)]
     dirs = [directions] if isinstance(directions, str) else directions
     if isinstance(dirs, (Sequence, pd.Index, np.ndarray)):
         dirs = list(dirs)
@@ -600,13 +614,24 @@ def _r_columns(a, metrics, batch_column):
     columns = list(dict.fromkeys(metrics + ([batch_column] if batch_column is not None else [])))
     absent = [c for c in columns if c not in a.obs]
     if absent:
+        _check_assay_names(absent, qc_assay(a))
         check_renamed(absent, qc_assay(a))
         raise ValueError(f'The following columns are missing from obs: {", ".join(absent)}')
     return columns
 
 
-# Default QC columns that the R workflow creates on import; computed here when absent.
-_COMPUTABLE_QC = ('nCount_RNA', 'nFeature_RNA', 'pct_mt')
+def _computable_qc(assay):
+    """QC columns that the R workflow creates on import; computed here when absent."""
+    return (f'nCount_{assay}', f'nFeature_{assay}', 'pct_mt')
+
+
+def _check_assay_names(absent, assay):
+    """Absent nCount_/nFeature_ names of the other assay (``nCount_RNA`` on spots) raise."""
+    for name in absent:
+        match = re.fullmatch(r'n(Count|Feature)_(RNA|Spatial)', name) if isinstance(name, str) else None
+        if match and match.group(2) != assay:
+            raise ValueError(f"{name!r} is not in obs: this object's assay is {assay!r}, so its count "
+                             f"metrics are 'nCount_{assay}' and 'nFeature_{assay}'")
 
 
 def _mito_genes(var):
@@ -625,10 +650,12 @@ def _mito_genes(var):
 
 
 def _qc_values(a, missing, caller):
-    """nCount_RNA / nFeature_RNA / pct_mt (those in ``missing``) from the registered raw counts."""
+    """nCount_<assay> / nFeature_<assay> / pct_mt (those in ``missing``) from the raw counts."""
     from sctidy.core._adata_utils import _counts
     from sctidy.core._sources import COUNTS, resolve_source
-    hint = ('add them first: nCount_RNA/nFeature_RNA as the per-cell count sum and number of '
+    assay = qc_assay(a)
+    n_count, n_feature = f'nCount_{assay}', f'nFeature_{assay}'
+    hint = (f'add them first: {n_count}/{n_feature} as the per-cell count sum and number of '
             "detected genes, pct_mt with add_qc_metrics(source='layer:counts', species=...)")
     try:
         source = resolve_source(a, None, COUNTS)
@@ -638,10 +665,10 @@ def _qc_values(a, missing, caller):
     counts, var = _counts(a, source)
     totals = np.asarray(counts.sum(axis=1), dtype=float).ravel()
     values, note = {}, {'columns': list(missing), 'source': source}
-    if 'nCount_RNA' in missing:
-        values['nCount_RNA'] = totals
-    if 'nFeature_RNA' in missing:
-        values['nFeature_RNA'] = np.asarray((counts > 0).sum(axis=1)).ravel().astype(np.int64)
+    if n_count in missing:
+        values[n_count] = totals
+    if n_feature in missing:
+        values[n_feature] = np.asarray((counts > 0).sum(axis=1)).ravel().astype(np.int64)
     if 'pct_mt' in missing:
         species, mask = _mito_genes(var)
         if species is None:
@@ -667,11 +694,13 @@ def _note_text(note):
 def _computed_qc_columns(a, metrics, caller, *, keep=False):
     """Add the default QC columns that ``metrics`` need and obs lacks, for the block only.
 
-    They are computed from the registered raw counts and removed again on exit, so the input is
-    unchanged; with ``keep=True`` (in-place filtering) they stay when the block succeeds. Yields
+    ``nCount_<assay>``, ``nFeature_<assay>`` and ``pct_mt`` are computed from the registered raw
+    counts and removed again on exit, so the input is unchanged; with ``keep=True`` (in-place
+    filtering) they stay when the block succeeds. Count names of the other assay raise. Yields
     a note (columns, source, species) or None when nothing was missing.
     """
-    missing = [m for m in _COMPUTABLE_QC if m in metrics and m not in a.obs]
+    _check_assay_names([m for m in metrics if m not in a.obs], qc_assay(a))
+    missing = [m for m in _computable_qc(qc_assay(a)) if m in metrics and m not in a.obs]
     if not missing:
         yield None
         return
@@ -748,8 +777,8 @@ def _r_thresholds(report, logs, batch_column, fixed):
 
 @single_threaded
 @single_cell_only
-def preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', n_mads=4,
-                      directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, min_diff='auto'):
+def preview_qc_mad(data, *, qc_columns=None, batch_column='sample_id', n_mads=4,
+                      directions=None, log_columns=None, min_diff='auto'):
     """R preview_qc_mad as a table instead of printed text; read-only.
 
     One row per metric x batch (metrics in qc_columns order, batches in
@@ -758,27 +787,31 @@ def preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', 
     on the raw scale (R ``10^t - 1`` for log10(x+1) metrics; -inf/inf when the
     side is unused), lower_n/upper_n outlier counts, missing count and the
     evaluation-scale bounds. A batch without any valid value gives NaN/NA, as
-    R prints NA. No file is written. Absent nCount_RNA/nFeature_RNA/pct_mt are
-    computed from the registered counts for the preview only (printed).
+    R prints NA. No file is written. Defaults follow the assay (see
+    filter_qc_mad). Absent nCount_<assay>/nFeature_<assay>/pct_mt are computed
+    from the registered counts for the preview only (printed).
 
     Parameters
     ----------
     data : required
         ``AnnData`` or ``sctidy_object`` with the metrics in ``obs``.
-    qc_columns : default _R_QC_COLUMNS
-        Sequence of unique obs metric columns; default ``('nFeature_RNA', 'nCount_RNA',
-        'pct_mt')``. Names that collide with qc_table columns (``cell_id``, ``is_outlier``,
-        ``outlier_*``, ``missing_*``) are rejected.
+    qc_columns : default None
+        Sequence of unique obs metric columns. ``None`` uses the assay defaults: ``('nFeature_RNA',
+        'nCount_RNA', 'pct_mt')`` for RNA, ``('nFeature_Spatial', 'nCount_Spatial')`` for Spatial
+        (spots are not filtered on ``pct_mt`` unless it is listed). Names that collide with
+        qc_table columns (``cell_id``, ``is_outlier``, ``outlier_*``, ``missing_*``) are rejected.
     batch_column : default 'sample_id'
         Obs column defining batches, or ``None`` for one batch (``all_cells``).
     n_mads : default 4
         Finite positive number of scaled MADs.
-    directions : default _R_DIRECTIONS
+    directions : default None
         Per-metric ``'both'``/``'lower'``/``'higher'``; length 1 (or a string) is recycled,
-        otherwise length must equal ``qc_columns``. Default ``('both', 'both', 'higher')``.
-    log_columns : default _R_LOG_COLUMNS
-        Subset of ``qc_columns`` evaluated on ``log10(x + 1)``; default ``('nFeature_RNA',
-        'nCount_RNA')``. Duplicates are rejected.
+        otherwise length must equal ``qc_columns``. ``None`` uses ``'both'`` for
+        ``nCount_*``/``nFeature_*`` and ``'higher'`` otherwise (R's ``('both', 'both', 'higher')``
+        for the RNA defaults).
+    log_columns : default None
+        Subset of ``qc_columns`` evaluated on ``log10(x + 1)``. ``None`` uses the
+        ``nCount_*``/``nFeature_*`` metrics among them. Duplicates are rejected.
     min_diff : default 'auto'
         MAD method only. Minimum distance of a MAD bound from the batch median, on the evaluation
         scale (scuttle ``isOutlier(min.diff)``). ``'auto'`` sets 1 percentage point for ``pct_mt``
@@ -802,7 +835,8 @@ def preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', 
     """
     _positive_real(n_mads, 'n_mads')
     a = _r_native(data)
-    metrics, dirs, logs = _r_qc_options(qc_columns, batch_column, directions, log_columns)
+    metrics, dirs, logs = _r_qc_options(qc_columns, batch_column, directions, log_columns,
+                                        qc_assay(a))
     with _computed_qc_columns(a, metrics, 'preview_qc_mad') as note:
         if note is not None:
             print(f'preview_qc_mad: computed {_note_text(note)}')
@@ -843,8 +877,8 @@ def preview_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column='sample_id', 
 @sctidy_io
 @single_threaded
 @single_cell_only
-def filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4,
-                     directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, return_table=True,
+def filter_qc_mad(data, *, qc_columns=None, batch_column=None, n_mads=4,
+                     directions=None, log_columns=None, return_table=True,
                      fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto'):
     """R filter_qc_mad: per-batch scuttle MAD filter (or fixed thresholds) on obs metrics.
 
@@ -856,27 +890,32 @@ def filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4
     the R Seurat subset does. Returns ``{'obj_filtered', 'qc_table',
     'outlier_cells', 'thresholds'}`` (return_table=True) or the filtered object.
     The object carries the filter_qc audit in ``uns['sctidy']['qc_filter']``.
-    Absent nCount_RNA/nFeature_RNA/pct_mt are computed from the registered raw
-    counts (pct_mt from ``MT-``/``mt-`` genes), printed and recorded in
+    Defaults follow ``qc_assay``: R's nFeature_RNA/nCount_RNA/pct_mt for RNA,
+    nFeature_Spatial/nCount_Spatial for spots (not removed on pct_mt unless it
+    is selected). Absent nCount_<assay>/nFeature_<assay>/pct_mt are computed
+    from the registered raw counts (pct_mt from ``MT-``/``mt-`` genes), printed and recorded in
     ``config['computed_qc_columns']``; the input gets them only with inplace=True.
 
     Parameters
     ----------
     data : required
         ``AnnData`` or ``sctidy_object`` with the metrics in ``obs``.
-    qc_columns : default _R_QC_COLUMNS
-        Obs metric columns; default ``('nFeature_RNA', 'nCount_RNA', 'pct_mt')``. Same collision
-        rules as ``preview_qc_mad``.
+    qc_columns : default None
+        Obs metric columns. ``None`` uses the assay defaults: ``('nFeature_RNA', 'nCount_RNA',
+        'pct_mt')`` for RNA, ``('nFeature_Spatial', 'nCount_Spatial')`` for Spatial (spots are not
+        filtered on ``pct_mt`` unless it is listed). Same collision rules as ``preview_qc_mad``.
     batch_column : default None
         Obs column defining batches, or ``None`` for one batch.
     n_mads : default 4
         Finite positive number of scaled MADs.
-    directions : default _R_DIRECTIONS
-        Per-metric ``'both'``/``'lower'``/``'higher'``; length 1 is recycled. Default ``('both',
-        'both', 'higher')``.
-    log_columns : default _R_LOG_COLUMNS
-        Subset of ``qc_columns`` evaluated on ``log10(x + 1)``; default ``('nFeature_RNA',
-        'nCount_RNA')``.
+    directions : default None
+        Per-metric ``'both'``/``'lower'``/``'higher'``; length 1 (or a string) is recycled,
+        otherwise length must equal ``qc_columns``. ``None`` uses ``'both'`` for
+        ``nCount_*``/``nFeature_*`` and ``'higher'`` otherwise (R's ``('both', 'both', 'higher')``
+        for the RNA defaults).
+    log_columns : default None
+        Subset of ``qc_columns`` evaluated on ``log10(x + 1)``. ``None`` uses the
+        ``nCount_*``/``nFeature_*`` metrics among them.
     return_table : default True
         Python bool. ``True`` returns the dict with the qc_table; ``False`` returns only the
         filtered object.
@@ -921,7 +960,8 @@ def filter_qc_mad(data, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4
     a = _r_native(data)
     if fixed_thresholds is None:
         _positive_real(n_mads, 'n_mads')
-        metrics, dirs, logs = _r_qc_options(qc_columns, batch_column, directions, log_columns)
+        metrics, dirs, logs = _r_qc_options(qc_columns, batch_column, directions, log_columns,
+                                            qc_assay(a))
         fixed = None
     else:
         fixed = _r_fixed_thresholds(fixed_thresholds, batch_column)
@@ -965,9 +1005,9 @@ def _filter_qc_mad(data, a, metrics, batch_column, n_mads, dirs, logs, fixed, re
 @sctidy_io
 @single_threaded
 @single_cell_only
-def run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS,
-                         batch_column='sample_id', n_mads=4, directions=_R_DIRECTIONS,
-                         log_columns=_R_LOG_COLUMNS, scatter_x='nCount_RNA', scatter_y='nFeature_RNA',
+def run_qc_report(data, *, sample_name='sample', qc_columns=None,
+                         batch_column='sample_id', n_mads=4, directions=None,
+                         log_columns=None, scatter_x=None, scatter_y=None,
                          facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto'):
     """R run_qc_report's returned list as one dict; input unchanged.
 
@@ -984,8 +1024,10 @@ def run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS,
     scatter and the linear-fit scatter (display only). R's printed preview
     (``verbose``) and file outputs (output_directory/prefix/save_plot/
     save_table/plot size) are not part of this API: use preview_qc_mad and
-    save explicitly. Absent nCount_RNA/nFeature_RNA/pct_mt are computed as in
-    filter_qc_mad and kept in obj_filtered.
+    save explicitly. Defaults follow the assay as in filter_qc_mad (spatial
+    overviews add the pct_mt distribution without a cutoff). Absent
+    nCount_<assay>/nFeature_<assay>/pct_mt among the QC metrics and scatter
+    axes are computed as in filter_qc_mad and kept in obj_filtered.
 
     A mapping ``{sample_id: object}`` (e.g. the ``sctidy_dict`` from
     ``remove_doublets_scdblfinder``) is filtered sample by sample, with the
@@ -1002,23 +1044,28 @@ def run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS,
     sample_name : default 'sample'
         Non-empty string stored as ``sample_name`` and as ``sample_id`` in the summary table (for a
         mapping: the title of the pooled plots; the summary table uses the mapping keys).
-    qc_columns : default _R_QC_COLUMNS
-        Obs metric columns; default ``('nFeature_RNA', 'nCount_RNA', 'pct_mt')``.
+    qc_columns : default None
+        Obs metric columns. ``None`` uses the assay defaults: ``('nFeature_RNA', 'nCount_RNA',
+        'pct_mt')`` for RNA, ``('nFeature_Spatial', 'nCount_Spatial')`` for Spatial (spots are not
+        filtered on ``pct_mt`` unless it is listed).
     batch_column : default 'sample_id'
         Obs column defining batches; ``None`` for one batch (then ``batch_summary_table`` is
         ``None``). Required for a mapping: present in every sample, no label in two samples.
     n_mads : default 4
         Finite positive number of scaled MADs.
-    directions : default _R_DIRECTIONS
-        Per-metric ``'both'``/``'lower'``/``'higher'``; length 1 is recycled. Default ``('both',
-        'both', 'higher')``.
-    log_columns : default _R_LOG_COLUMNS
-        Subset of ``qc_columns`` evaluated on ``log10(x + 1)``; default ``('nFeature_RNA',
-        'nCount_RNA')``.
-    scatter_x : default 'nCount_RNA'
-        Obs metric for the x axis of the before/after scatter plot.
-    scatter_y : default 'nFeature_RNA'
-        Obs metric for the y axis of the scatter plot.
+    directions : default None
+        Per-metric ``'both'``/``'lower'``/``'higher'``; length 1 (or a string) is recycled,
+        otherwise length must equal ``qc_columns``. ``None`` uses ``'both'`` for
+        ``nCount_*``/``nFeature_*`` and ``'higher'`` otherwise (R's ``('both', 'both', 'higher')``
+        for the RNA defaults).
+    log_columns : default None
+        Subset of ``qc_columns`` evaluated on ``log10(x + 1)``. ``None`` uses the
+        ``nCount_*``/``nFeature_*`` metrics among them.
+    scatter_x : default None
+        Obs metric for the x axis of the before/after scatter plot; ``None`` uses
+        ``nCount_<assay>``. Computed like the QC metrics when absent.
+    scatter_y : default None
+        Obs metric for the y axis of the scatter plot; ``None`` uses ``nFeature_<assay>``.
     facet_column : default None
         Optional categorical obs column used as an additional facet in all three plots.
     fixed_thresholds : default None
@@ -1071,33 +1118,53 @@ def run_qc_report(data, *, sample_name='sample', qc_columns=_R_QC_COLUMNS,
     if not isinstance(sample_name, str) or not sample_name:
         raise ValueError('sample_name must be one non-empty string')
     _positive_real(n_mads, 'n_mads')
+    assay = _report_assay(data)
     fixed = None
     if fixed_thresholds is not None:
         fixed = _r_fixed_thresholds(fixed_thresholds, batch_column)
-        qc_columns, log_columns = list(fixed), []
-        directions = ['both'] * len(fixed)
-    given_dirs = [directions] if isinstance(directions, str) else list(directions)
-    options = dict(qc_columns=qc_columns, batch_column=batch_column, n_mads=n_mads,
-                   directions=directions, log_columns=log_columns, return_table=True,
+        metrics, log_columns = list(fixed), []
+        given_dirs = ['both'] * len(fixed)
+    else:
+        metrics, dirs, log_columns = _r_qc_options(qc_columns, batch_column, directions,
+                                                   log_columns, assay)
+        given_dirs = ([directions] if isinstance(directions, str) else list(directions)
+                      if directions is not None else [dirs[m] for m in metrics])
+    options = dict(qc_columns=metrics, batch_column=batch_column, n_mads=n_mads,
+                   directions=given_dirs, log_columns=log_columns, return_table=True,
                    fixed_thresholds=fixed, overwrite=overwrite, min_diff=min_diff)
-    metrics = list(qc_columns)
+    scatter_x = f'nCount_{assay}' if scatter_x is None else scatter_x
+    scatter_y = f'nFeature_{assay}' if scatter_y is None else scatter_y
     params = {'qc_cols': metrics, 'batch_col': batch_column, 'nmads': n_mads,
               'directions': given_dirs, 'log_cols': list(log_columns), 'fixed_thresholds': fixed,
               'min_diff': None if fixed is not None else _min_diffs(min_diff, metrics)}
+    # The scatter metrics are computed like the QC metrics when absent (plots need them too).
+    needed = list(dict.fromkeys(metrics + [scatter_x, scatter_y]))
     look = dict(metrics=metrics, log_columns=log_columns, batch_column=batch_column,
-                scatter_x=scatter_x, scatter_y=scatter_y, facet_column=facet_column)
+                scatter_x=scatter_x, scatter_y=scatter_y, facet_column=facet_column,
+                assay=assay, needed=needed)
     if isinstance(data, Mapping):
         return _qc_report_samples(data, sample_name, options, params, look)
 
     a = _r_native(data)
     if not a.n_obs:
         raise ValueError('data must contain at least one cell')
-    with _computed_qc_columns(a, metrics, 'run_qc_report') as note:
+    with _computed_qc_columns(a, needed, 'run_qc_report') as note:
         if note is not None:
             print(f'run_qc_report: computed {_note_text(note)}')
         out = _qc_report_one(data, a, sample_name, options, params, look, metrics, batch_column)
     _record_computed(out['obj_filtered'], note)
     return out
+
+
+def _report_assay(data):
+    """qc_assay of the object, or the one assay shared by every sample of a mapping."""
+    if not isinstance(data, Mapping):
+        return qc_assay(data)
+    assays = {qc_assay(value) for value in data.values()}
+    if len(assays) > 1:
+        raise ValueError('the samples mix RNA and Spatial assays; run run_qc_report on each '
+                         'assay separately')
+    return assays.pop() if assays else 'RNA'
 
 
 def _qc_report_one(data, a, sample_name, options, params, look, metrics, batch_column):
@@ -1184,37 +1251,44 @@ def _qc_overview_setup(obs, look):
     from sctidy.qc.plotting import _sqrt_display
     metrics = look['metrics']
     columns = list(dict.fromkeys(metrics + [look['scatter_x'], look['scatter_y'], 'pct_mt']))
+    # Spots are not filtered on pct_mt by default; its distribution is still shown (no cutoff).
+    panels = (metrics + ['pct_mt'] if look['assay'] == 'Spatial' and 'pct_mt' in obs
+              and 'pct_mt' not in metrics else metrics)
     # nCount_*/nFeature_* are drawn on log10(x + 1) also with fixed thresholds (display only), as in R.
     logged = list(dict.fromkeys(list(look['log_columns']) + [c for c in columns
                                                              if re.match(r'^n(Count|Feature)_', c)]))
     # pct_mt: square-root axis in the scatter, cut x range in its distribution (display only).
     root = _sqrt_display(obs, ['pct_mt'], logged)
-    shared = dict(qc_columns=metrics, log_columns=logged, sqrt_columns=root,
+    shared = dict(qc_columns=panels, log_columns=logged, sqrt_columns=root,
                   scatter_x=look['scatter_x'], scatter_y=look['scatter_y'])
     return dict(columns=columns, log=logged, sqrt=root, shared=shared)
 
 
 def _qc_limits(obs, thresholds, setup):
-    """Shared before/after axes: plotted-scale limits and the raw-unit long-tail zoom."""
-    from sctidy.qc.plotting import _overview_limits, _overview_raw_limits
+    """Shared before/after axes: plotted-scale limits and the raw-unit long-tail zoom
+    (sqrt columns and every distribution panel with a long tail)."""
+    from sctidy.qc.plotting import _overview_limits, _tail_limits
     return dict(metric_limits=_overview_limits(obs, setup['columns'], setup['log'], thresholds,
                                                setup['sqrt']),
-                raw_limits=_overview_raw_limits(obs, setup['sqrt'], thresholds))
+                raw_limits=_tail_limits(obs, setup['shared']['qc_columns'], thresholds,
+                                        keep=setup['sqrt']))
 
 
 def _qc_pooled_plots(a, after, plot_table, thresholds, sample_name, setup, look):
     """scatter/violin/density and the pooled 'all' before/after overviews (as in R)."""
     from sctidy.qc.plotting import plot_qc_metrics, plot_qc_overview, plot_qc_scatter
     metrics, batch_column, facet = look['metrics'], look['batch_column'], look['facet_column']
+    lim = _qc_limits(a.obs, thresholds, setup)
     plots = {
         'scatter': plot_qc_scatter(plot_table, x=look['scatter_x'], y=look['scatter_y'],
                                    facet_column=facet),
         'violin': plot_qc_metrics(plot_table, qc_columns=metrics, batch_column=batch_column,
                                   plot_type='violin', facet_column=facet),
+        # Same long-tail x ranges as the overview distribution panels (display only).
         'density': plot_qc_metrics(plot_table, qc_columns=metrics, batch_column=batch_column,
-                                   plot_type='density', facet_column=facet),
+                                   plot_type='density', facet_column=facet,
+                                   raw_limits=lim['raw_limits']),
     }
-    lim = _qc_limits(a.obs, thresholds, setup)
     plots['before'] = {'all': plot_qc_overview(
         a, title=f'{sample_name}: before QC', thresholds=thresholds, batch_column=batch_column,
         **lim, **setup['shared'])}
@@ -1277,7 +1351,8 @@ def _qc_report_samples(data, sample_name, options, params, look):
         natives[name] = a
     _no_sample_named_all(owner)
     with ExitStack() as stack:
-        notes = {n: stack.enter_context(_computed_qc_columns(natives[n], metrics, 'run_qc_report'))
+        notes = {n: stack.enter_context(_computed_qc_columns(natives[n], look['needed'],
+                                                             'run_qc_report'))
                  for n in names}
         done = {n: v for n, v in notes.items() if v is not None}
         if done:
@@ -1345,8 +1420,8 @@ def _qc_report_merged(data, natives, names, sample_name, options, params, look):
             'batch_summary_table': batch_summary, 'plots': _plot_order(plots)}
 
 @single_threaded
-def run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads=4,
-                directions=_R_DIRECTIONS, log_columns=_R_LOG_COLUMNS, fixed_thresholds=None,
+def run_qc_list(datasets, *, qc_columns=None, batch_column=None, n_mads=4,
+                directions=None, log_columns=None, fixed_thresholds=None,
                 overwrite=False, return_table=False, min_diff='auto'):
     """R run_qc_list: the same MAD QC applied to every sample of one named list.
 
@@ -1360,17 +1435,18 @@ def run_qc_list(datasets, *, qc_columns=_R_QC_COLUMNS, batch_column=None, n_mads
     datasets : required
         Non-empty mapping (or pandas ``Series``) of unique, non-blank sample names to
         ``AnnData``/``sctidy_object`` objects with at least one cell. Input order is kept.
-    qc_columns : default _R_QC_COLUMNS
-        Obs metric columns, as in ``filter_qc_mad``.
+    qc_columns : default None
+        Obs metric columns, as in ``filter_qc_mad`` (``None``: the defaults of each sample's
+        assay).
     batch_column : default None
         Optional obs column for per-batch MAD bounds inside each sample; the default filters each
         sample as one batch.
     n_mads : default 4
         Finite positive number of scaled MADs.
-    directions : default _R_DIRECTIONS
+    directions : default None
         Per-metric ``'both'``/``'lower'``/``'higher'``, as in ``filter_qc_mad``.
-    log_columns : default _R_LOG_COLUMNS
-        Subset of ``qc_columns`` evaluated on ``log10(x + 1)``.
+    log_columns : default None
+        Subset of ``qc_columns`` evaluated on ``log10(x + 1)``, as in ``filter_qc_mad``.
     fixed_thresholds : default None
         Nonempty ``{metric: (min, max)}`` mapping for inclusive fixed raw-scale bounds instead of
         MADs, as in ``filter_qc_mad``.

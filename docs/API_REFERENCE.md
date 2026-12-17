@@ -446,12 +446,12 @@ Independent `sc_qc_filter` module; returns the same type for AnnData/sctidy_obje
 ### R run_qc_report entry points
 
 ```python
-preview_qc_mad(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column='sample_id', n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'))
-filter_qc_mad(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column=None, n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_table=True, overwrite=False, inplace=False)
-run_qc_report(data, *, sample_name='sample', qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column='sample_id', n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), scatter_x='nCount_RNA', scatter_y='nFeature_RNA', facet_column=None, overwrite=False)
+preview_qc_mad(data, *, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, min_diff='auto')
+filter_qc_mad(data, *, qc_columns=None, batch_column=None, n_mads=4, directions=None, log_columns=None, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto')
+run_qc_report(data, *, sample_name='sample', qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, scatter_x=None, scatter_y=None, facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto')
 ```
 
-`sc_qc_filter` reproduces the R preview (returns a DataFrame, does not print), filter (`{'obj_filtered', 'qc_table', 'outlier_cells'}` or an object) and report (a dict with the same keys as the R list, including plotnine plots). The engine is the scuttle MAD rule of filter_qc (C log10, R order of operations, removal of batches that are entirely missing). No files are written and there is no verbose printing. The R defect where `removed_fraction` is always 1/total is not reproduced. R oracle scope and differences: [FILTER_QC.md](FILTER_QC.md#r-run_qc_reportr-entry-point).
+`sc_qc_filter` reproduces the R preview (returns a DataFrame, does not print), filter (`{'obj_filtered', 'qc_table', 'outlier_cells'}` or an object) and report (a dict with the same keys as the R list, including plotnine plots). The engine is the scuttle MAD rule of filter_qc (C log10, R order of operations, removal of batches that are entirely missing). No files are written and there is no verbose printing. `None` defaults follow the assay: R's `nFeature_RNA`/`nCount_RNA`/`pct_mt` for RNA, `nFeature_Spatial`/`nCount_Spatial` for spatial spots (no `pct_mt` filtering unless selected). The R defect where `removed_fraction` is always 1/total is not reproduced. R oracle scope and differences: [FILTER_QC.md](FILTER_QC.md#r-run_qc_reportr-entry-point).
 
 ## Trajectory input
 
@@ -1327,11 +1327,11 @@ Dot plots use the single entry `sc_dotplot.prepare_dotplot(data, *, source, cell
 
 ## Subclustering (7.1)
 
-`find_subclusters` clusters the selected groups again on the existing graph and returns the whole object with new label columns (Seurat `FindSubCluster`); route and clustering method follow the workflow profile. `rerun_subclustering` reprocesses the selected cells from explicit counts, with optional Harmony, and returns the subset; `transfer_cell_labels` maps its labels back. See [SUBCLUSTER_WORKFLOW.md](SUBCLUSTER_WORKFLOW.md). For 7.2 see [SPLIT_BY_SAMPLE.md](SPLIT_BY_SAMPLE.md). The signatures below are generated from the actual AST.
+`find_subclusters` clusters the selected groups again on the existing graph and returns the whole object with new label columns (Seurat `FindSubCluster`); route and clustering method follow the workflow profile. `rerun_subclustering` takes the selected cells as a new object and runs `run_samples_integration` and `run_samples_clustering` on them (HVG, PCA, Harmony across samples, graph, clusters and UMAP of their own; routes follow the workflow profile) and returns the subset (module `sctidy.workflows.samples_workflow`, as it calls the sample workflow); `transfer_cell_labels` maps its labels back. See [SUBCLUSTER_WORKFLOW.md](SUBCLUSTER_WORKFLOW.md). For 7.2 see [SPLIT_BY_SAMPLE.md](SPLIT_BY_SAMPLE.md). The signatures below are generated from the actual AST.
 
 ```python
 find_subclusters(data, *, groupby, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, inplace=False)
-rerun_subclustering(data, *, groupby, groups, counts_source, resolutions, n_top_genes, n_comps, n_neighbors, output_prefix='subcluster', target_sum=10000.0, scale=False, allow_dense=False, max_dense_bytes=20_000_000_000, integration_method='none', batch_column=None, harmony_n_clusters=None, min_dist=0.5, spread=1.0, random_seed=42, hvg_route='scanpy')
+rerun_subclustering(data, *, groupby, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, mitochondrial_pattern='^MT-', exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20_000_000_000)
 ```
 
 `sctidy_object.find_subclusters` and `sctidy_object.rerun_subclustering` delegate.

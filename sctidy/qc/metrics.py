@@ -447,8 +447,10 @@ def preview_qc(data, *, method='mad', thresholds=None, qc_columns=None,
         For ``method='fixed'``: nonempty dict ``{metric: (lower, upper)}`` with finite bounds or
         ``None`` for an open side (at least one bound). Must be ``None`` for ``'mad'``.
     qc_columns : default None
-        For ``'mad'``: obs metric columns to evaluate. ``None`` uses ``nFeature_<assay>``,
-        ``nCount_<assay>`` and ``pct_mt``. Must be ``None`` for ``'fixed'``.
+        For ``'mad'``: obs metric columns to evaluate. ``None`` uses ``nFeature_RNA``,
+        ``nCount_RNA`` and ``pct_mt``, or for spatial spots (``uns['sctidy']['assay'] ==
+        'Spatial'``) only ``nFeature_Spatial`` and ``nCount_Spatial`` (no ``pct_mt`` unless
+        listed). Must be ``None`` for ``'fixed'``.
     batch_column : default None
         Obs column whose values define batches for per-batch MAD bounds (nonmissing strings or
         numbers of one kind). ``None`` treats all cells as one batch.

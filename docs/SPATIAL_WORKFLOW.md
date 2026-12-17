@@ -404,7 +404,10 @@ histology analysis are not implemented. Ordinary
 expression neighbors are not spatial neighbors. QC must first receive `qc_mt`, `qc_ribo`, `qc_hb`
 annotations (possibly explicitly unknown); readers intentionally do not infer
 species or fabricate these flags. Bins/spots are not single cells, so ordinary
-single-cell thresholds and cell-calling assumptions need scientific review; the doublet and
+single-cell thresholds and cell-calling assumptions need scientific review. On a Spatial object
+`run_qc_report`, `filter_qc_mad` and `preview_qc_mad` default to MAD bounds on `nFeature_Spatial`
+and `nCount_Spatial` only: spots are not removed on `pct_mt` unless it is selected, and the report
+shows its distribution without a cutoff ([FILTER_QC.md](FILTER_QC.md)). The doublet and
 ambient-RNA calls (`run_scrublet`, `run_scdblfinder`, `remove_doublets_scdblfinder`,
 `remove_ambient_rna`) raise on spots and bins. [ROUTES.md](ROUTES.md) maps the spatial layer onto
 the Seurat and scanpy routes.

@@ -21,7 +21,8 @@ def test_top_level_export_is_the_module_function():
 
 
 def test_submodule_functions_become_bare_names(loaded):
-    from sctidy.clustering.subcluster import find_subclusters, rerun_subclustering
+    from sctidy.clustering.subcluster import find_subclusters
+    from sctidy.workflows.samples_workflow import rerun_subclustering
     from sctidy.communication.cellchat import import_cellchat_db
     from sctidy.core.verbs import case_when, col
     from sctidy.io.object_io import read_sc_object

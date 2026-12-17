@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Spatial QC: `run_qc_report`, `filter_qc_mad`, `preview_qc_mad`, `run_qc_list` and
+  `sctidy_dict.run_qc_report` now take their defaults from the object's assay (`qc_columns`,
+  `directions`, `log_columns`, `scatter_x`, `scatter_y` default to `None`). RNA objects keep R's
+  `nFeature_RNA`/`nCount_RNA`/`pct_mt`. Spatial objects use `nFeature_Spatial`/`nCount_Spatial`,
+  which are computed from the counts when absent; before, the report computed and filtered
+  `nCount_RNA`/`nFeature_RNA`, which spatial QC does not use. Spots are no longer removed on `pct_mt` by
+  default (select it in `qc_columns` or `fixed_thresholds` to filter on it); the spatial report
+  still shows its distribution. `nCount_RNA` on a Spatial object (or `nCount_Spatial` on RNA)
+  raises with the name to use. With explicit `qc_columns`, `directions=None` gives `'both'` for
+  count metrics and `'higher'` otherwise, and `log_columns=None` the count metrics. Fixed: `run_qc_report` with
+  `fixed_thresholds` on some of the metrics (e.g. only `pct_mt`) no longer fails with
+  `missing QC metric column`; the scatter metrics are computed as well. `flag_sc_qc`,
+  `filter_qc` and `preview_qc` (functions and methods) use the same defaults: on a Spatial object
+  `qc_columns=None` now means `nFeature_Spatial`/`nCount_Spatial` only, so spots are no longer
+  flagged or removed on `pct_mt` unless it is listed; RNA objects are unchanged.
+- `rerun_subclustering` (function and `sctidy_object` method) reanalyses the selected cells as a
+  new object. The child no longer keeps the parent's layers, HVG columns, PCA, Harmony, UMAP,
+  graphs or cluster columns (other than `groupby`); it runs `run_samples_integration` and
+  `run_samples_clustering` on `X_pca_harmony`, so HVGs, regression, Harmony across
+  `batch_column` (multi-batch selections), graph, clusters and UMAP are its own and the HVG,
+  clustering and UMAP routes follow `set_workflow`. Results use the standard names (`X_pca`,
+  `X_pca_harmony`, `X_umap`, unprefixed label columns such as `seurat_leiden_igraph_res_0_5`)
+  and `rerun_umap` works on the child. Before, the child kept the parent's `X_umap`, so plots
+  showed the parent's layout, Harmony was off by default and HVGs always used the Scanpy
+  dispersion route. Parameters now follow the two workflow functions (`source`, `route`,
+  `batch_column`, `variable_feature_count`, `regress_variables`, `dims=30`, `resolutions` or the
+  `resolution_*` grid, `cluster_prefix`, `umap_min_dist`, ...); `counts_source`, `n_top_genes`,
+  `n_comps`, `output_prefix`, `target_sum`, `scale`, `allow_dense`, `integration_method`,
+  `harmony_n_clusters`, `min_dist` and `hvg_route` are removed without alias, and `resolutions`
+  is optional. The function moves from `sctidy.clustering.subcluster` to
+  `sctidy.workflows.samples_workflow` (`from sctidy.workflows.samples_workflow import
+  rerun_subclustering`); the method `sctidy_object.rerun_subclustering` is unchanged.
+- QC plots with long-tailed metrics (`run_qc_report`, `plot_qc_overview`, `plot_qc_metrics`):
+  a few cells with very high `nCount`/`nFeature` (RNA or Spatial) no longer squeeze the other
+  cells into a narrow strip. When values lie beyond Q3 + 3 IQR (and the cutoffs) plus 5%, the
+  x axis of that metric ends there; the density still uses all cells, and the x label (overview)
+  or caption (density plot) gives the number of cells beyond the axis. Previously only `pct_mt`
+  was cut in the overview. `plot_qc_metrics(raw_limits=None)` keeps the full range unless
+  `raw_limits='auto'` or explicit `{metric: (min, max)}` is given; `run_qc_report` passes the
+  overview ranges. With `batch_column`, the density plot gives every panel its own x axis
+  (metric rows x batch columns, one x range per metric); before, all metrics of a batch column
+  shared one x axis. Display only: thresholds, flags and filtered cells are unchanged.
+- Compositions returned by scTidy plot functions (multi-feature `plot_umap`, `plot_sc_violin`,
+  `plot_qc_overview`, ...): `p + theme(figure_size=(w, h))` now sizes every panel; plotnine
+  applied the size to the last panel only, so panels were laid out for different sizes (e.g.
+  `plot_umap(features=['Wt1', 'Plk1']) + theme(figure_size=(12, 6))` drew one square and one
+  rectangular panel). Other theme settings added with `+` still go to the last panel; use `&`
+  for all panels.
+
 ## 0.7.0
 
 Annotation release: CellTypist, SCT (Azimuth-style) anchor transfer with mapping scores and

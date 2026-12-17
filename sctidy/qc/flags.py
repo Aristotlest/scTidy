@@ -20,6 +20,7 @@ from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.qc.filtering import (
     _batches,
     _candidate,
+    _check_assay_names,
     _log10p1,
     _floored_bounds,
     _min_diff_note,
@@ -118,8 +119,10 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
         For ``'fixed'``: nonempty dict ``{metric: (lower, upper)}`` (finite bounds or ``None``, at
         least one bound). Must be ``None`` for ``'mad'``.
     qc_columns : default None
-        For ``'mad'``: obs metric columns. ``None`` uses ``nFeature_<assay>``, ``nCount_<assay>``
-        and ``pct_mt``. Must be ``None`` for ``'fixed'``.
+        For ``'mad'``: obs metric columns. ``None`` uses ``nFeature_RNA``, ``nCount_RNA`` and
+        ``pct_mt``, or for spatial spots (``uns['sctidy']['assay'] == 'Spatial'``) only
+        ``nFeature_Spatial`` and ``nCount_Spatial`` (no ``pct_mt`` unless listed). Must be ``None``
+        for ``'fixed'``.
     batch_column : default None
         Obs column defining batches for per-batch bounds; ``None`` uses one batch.
     n_mads : default 4
@@ -194,6 +197,7 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
     if not a.n_obs:
         raise ValueError('cell axis is empty')
     if any(m not in a.obs for m in metrics):
+        _check_assay_names([m for m in metrics if m not in a.obs], qc_assay(a))
         raise ValueError('selected QC metric missing from obs')
     outputs = [_FLAG, _REVIEW, _MISSING, _SEVERITY, _REASONS] + [_PREFIX + m for m in metrics]
     if not overwrite and any(c in a.obs for c in outputs):

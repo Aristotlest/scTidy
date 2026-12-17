@@ -1,7 +1,7 @@
 """Load every public scTidy function and class into a namespace: ``load_all_functions(globals())``.
 
 ``import sctidy as st`` exposes the mainline functions only; the rest live in the submodules
-(``sctidy.clustering.subcluster.rerun_subclustering``, ``sctidy.core.verbs.case_when``, ...).
+(``sctidy.workflows.samples_workflow.rerun_subclustering``, ``sctidy.core.verbs.case_when``, ...).
 ``load_all_functions`` imports every public submodule once and binds its public names in the
 given namespace, so a notebook can call any of them by its bare name.
 

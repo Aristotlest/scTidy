@@ -458,7 +458,7 @@ Public parameter names were unified across the whole package. Only parameter nam
 | `motif_similarity_fdr` | `motif_similarity_fdr_cutoff` | `run_pyscenic_cistarget` |
 | `npcs`, `ncells`, `nboot`, `nfolds`, `ndist`, `nstart` | `n_pcs`, `n_cells`, `n_boot`, `n_folds`, `n_dist`, `n_start` | anchor transfer, `run_sctransform`, `infer_cellchat_communication`, `select_pyscenic_elastic_net`, `run_fastmnn`, `build_niche_assay` |
 | `ncenter` | `n_centers` | `ddrtree` |
-| `nclust` / `num_clusters` / `harmony_nclust` | `n_clusters` / `n_clusters` / `harmony_n_clusters` | `run_harmony` / monocle2 clustering and heatmaps / `rerun_subclustering` |
+| `nclust` / `num_clusters` / `harmony_nclust` | `n_clusters` / `n_clusters` / `harmony_n_clusters` | `run_harmony` / monocle2 clustering and heatmaps / `rerun_subclustering` (until 2026-12-17) |
 | `num_dim` | `n_dims` | monocle2/monocle3 dimensionality reduction and preprocessing |
 | `niters` / `num_iter` / `n_iterations` | `n_iter` | `call_droplet_cells` / `monocle3_cluster_cells` / `run_scdblfinder` |
 | `maxiter` / `iter_max` | `max_iter` | `run_mfuzz` / `build_niche_assay` |
@@ -675,13 +675,13 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
 - Rule: `select_highly_variable(route=)` names the route, like every other route parameter:
   `'seurat'` (default) is Seurat `FindVariableFeatures` vst on counts, run as Scanpy's
   `flavor='seurat_v3'`; `'scanpy'` is Scanpy's default dispersion rule on log-normalised values,
-  run as Scanpy's `flavor='seurat'`. `rerun_subclustering(hvg_route=)` takes the same two values.
+  run as Scanpy's `flavor='seurat'`. `rerun_subclustering(hvg_route=)` took the same two values (removed 2026-12-17).
 - The old values were Scanpy's internal names: `'seurat_v3'` (vst) and `'seurat'` (dispersion).
   Keeping them made `'seurat'` mean the scanpy route. `'seurat_v3'` now raises `ValueError` naming
   `'seurat'`; there is no alias.
 - Old `flavor='seurat'` calls now run vst instead of dispersion; pass `flavor='scanpy'` for the old
-  result. `rerun_subclustering` keeps its dispersion default under the new name
-  (`hvg_route='scanpy'`): the function is a scanpy-route chain (Scanpy normalisation and Leiden).
+  result. `rerun_subclustering` kept its dispersion default under the new name
+  (`hvg_route='scanpy'`) until 2026-12-17, when it began to follow the workflow profile.
 - `uns['hvg']` records the user value as `flavor` and the Scanpy value as `scanpy_flavor`.
   `methods_text` reads the route from the history key `route` (see the 2026-12-10 entry below).
 
@@ -699,7 +699,7 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
   wrappers and the Seurat flavors were added later without changing the default.
 - Calls that relied on the old defaults now give Seurat-route results. Internal callers keep their
   results by passing the former flavor explicitly: the SoupX quick clustering
-  (`sc_ambient_workflow`) and `rerun_subclustering` call `normalize_log1p`/`scale_data` with
+  (`sc_ambient_workflow`) and, until 2026-12-17, `rerun_subclustering` call `normalize_log1p`/`scale_data` with
   `flavor='scanpy'`. `batch_combine` is ignored without `batch_column`; with one, `'seurat'` requires
   `flavor='seurat'`. `scale_data` keeps `max_value=None` (no clipping) for both flavors; pass
   `max_value=10` for the ScaleData clip, as `run_samples_integration` does.
@@ -850,8 +850,8 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
   markers/log1p/HVG results -> `'scanpy_default'`; both -> none, with a warning; raw counts -> none.
   Recorded in `uns['sctidy']['import']['workflow']` with the evidence; one `UserWarning` per read.
 - Internal callers that must not move with the profile pin the route: `sc_nichenet` calls
-  `find_all_markers(route='seurat')`; the SoupX quick clustering and `rerun_subclustering` already
-  pass their flavor and call the Louvain port directly.
+  `find_all_markers(route='seurat')`; the SoupX quick clustering already
+  passes its flavor and calls the Louvain port directly (`rerun_subclustering` follows the profile since 2026-12-17).
 
 ### Native AnnData/Scanpy work on a `sctidy_object` (2026-12-11, user request)
 
@@ -1221,7 +1221,7 @@ Output shape rule for later steps (not yet applied to every function): one objec
 ## Subclustering: whole object or subset, no `mode=` (2026-12-10, user approved)
 
 - Rule: `find_subclusters` clusters the selected groups on the existing graph and returns the whole object (a copy by default, `inplace=True` writes in place). Selected cells get `<target>_<k>`; other cells keep their `groupby` label, as Seurat `FindSubCluster`. `route`, `cluster_method` and `leiden_method` follow the workflow profile like `find_clusters`; `graph_key` replaces `neighbors_key`; the seed default is 0 (FindSubCluster).
-- Rule: `rerun_subclustering` reprocesses the subset and returns the subset only; labels go back with `transfer_cell_labels`. `hvg_flavor=` is renamed `hvg_route=`.
+- Rule: `rerun_subclustering` reprocesses the subset and returns the subset only; labels go back with `transfer_cell_labels`. `hvg_flavor=` is renamed `hvg_route=` (superseded on 2026-12-17, below).
 - Removed without alias: `run_subcluster_workflow(mode=...)` and its `sctidy_object` method. Two functions whose return shapes differ replace one entry whose return shape depended on `mode`.
 - Reason: the R scripts return the whole object from the direct route and the subset from the rerun route; a direct subclustering that returns only the subset needs an extra step to bring the labels back.
 
@@ -1274,6 +1274,13 @@ Output shape rule for later steps (not yet applied to every function): one objec
 ## `run_singler(de_method='wilcox')` (2026-12-17, user request)
 
 - Rule: the existing `de_method` parameter accepts `'wilcox'`, ported from SingleR 2.16.0 `.get_genes_by_de` and the scran_markers/scran_blocks/topicks headers that scrapper 1.8.0 `scoreMarkers` calls, verified bit for bit against R. No new parameter; `de_n=None` means SingleR's wilcox default of 10. The record `method` becomes `singler_2.16.0_wilcox_v1` and `de_method` records the choice. `de_method='t'` (Cohen's d) stays unported.
+
+## `rerun_subclustering` reuses the sample workflow (2026-12-17, user request)
+
+- Rule: `rerun_subclustering` takes the selected cells as a new object without the parent's processing results (normalised and scaled layers, HVG columns, PCA, Harmony, UMAP and other embeddings except `spatial`, graphs, registered cluster columns other than `groupby`, and their records) and runs `run_samples_integration` and then `run_samples_clustering` on `X_pca_harmony`. Routes, clustering method, Leiden backend, HVG route, regression and UMAP follow the workflow profile, as in those functions; Harmony runs across `batch_column` when the selection has more than one batch. Results use the standard names (`X_pca`, `X_pca_harmony`, `X_umap`, unprefixed label columns), so `rerun_umap` and the plots work on the child.
+- Parameters take the names and defaults of the two functions (`source`, `route`, `batch_column`, `variable_feature_count`, `regress_variables`, `dims=30`, `resolutions` or the `resolution_*` grid, `cluster_method`, `leiden_method`, `cluster_prefix`, `umap_min_dist`, `n_neighbors`, `spread`, ...). Removed without alias: `counts_source`, `n_top_genes`, `n_comps`, `output_prefix`, `target_sum`, `scale`, `allow_dense`, `integration_method`, `harmony_n_clusters`, `min_dist`, `hvg_route`. `batch_column=None` uses the parent's integration batch column, else `'sample_id'`; `source=None` uses the parent's integration counts source.
+- Rule: the function moves from `sctidy.clustering.subcluster` to `sctidy.workflows.samples_workflow` (no alias): it calls the sample workflow, and `clustering` may not import the higher `workflows` level (docs/MODULE_LAYERS.md). `sctidy_object.rerun_subclustering` is unchanged.
+- Reason: the previous chain recomputed into `subcluster_*` slots while the child kept the parent's `X_umap`, so plots showed the parent layout; integration was off and the HVG route was fixed to `'scanpy'` whatever the workflow. A subset reanalysis should match the parent's processing.
 
 ## `sctidy_object.update_h5ad` (2026-12-14, user request)
 
@@ -2441,7 +2448,7 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `sc_subcluster.find_subclusters` | `data` [K], `*`, `groupby` [U], `groups` [K], `resolutions` [K], `route` [K], `cluster_method` [K], `leiden_method` [K], `graph_key` [K], `cluster_prefix` [K], `random_seed` [R], `overwrite` [K], `inplace` [K] |
-| `sc_subcluster.rerun_subclustering` | `data` [K], `*`, `groupby` [U], `groups` [K], `counts_source` [B], `resolutions` [K], `n_top_genes` [K], `n_comps` [U], `n_neighbors` [K], `output_prefix` [K], `target_sum` [K], `scale` [K], `allow_dense` [K], `max_dense_bytes` [R], `integration_method` [K], `batch_column` [K], `harmony_n_clusters` [R], `min_dist` [K], `spread` [K], `random_seed` [R], `hvg_route` [K] |
+| `sc_workflow.rerun_subclustering` (in `workflows/samples_workflow.py` since 2026-12-17) | `data` [K], `*`, `groupby` [U], `groups` [K], `resolutions` [K], `source` [B], `route` [K], `batch_column` [K], `variable_feature_count` [K], `mitochondrial_pattern` [K], `exclude_genes` [K], `exclude_sex_genes` [K], `run_cell_cycle` [K], `s_genes` [K], `g2m_genes` [K], `regress_variables` [K], `harmony_lambda` [K], `dims` [K], `resolution_start` [K], `resolution_end` [K], `resolution_step` [K], `cluster_method` [K], `leiden_method` [K], `cluster_prefix` [K], `default_resolution` [K], `umap_min_dist` [K], `n_neighbors` [K], `spread` [K], `random_seed` [R], `max_dense_bytes` [R] |
 
 ### `core/tidy_object.py`
 

@@ -10,8 +10,11 @@
   ``width``, ``height`` and ``units`` (both or neither, like ``ggplot.save``) and applies them
   as ``& theme(figure_size=...)``. It saves a copy without the state of an earlier draw, so a
   composition can be shown and then saved. Compositions never had a size limit;
-  ``limitsize=True`` checks 25 inches like ``ggplot.save``. Compositions whose ``save`` already takes ``width``
-  (the spatial composition) are left as they are.
+  ``limitsize=True`` checks 25 inches like ``ggplot.save``. ``composition + theme(figure_size=...)``
+  sizes the whole figure: plotnine adds a ``+`` operand to the last plot only, and a figure size
+  on one plot made the panels differ in size; the size now goes to every plot (as with ``&``)
+  and the other elements of that theme still go to the last plot. Compositions whose ``save``
+  already takes ``width`` (the spatial composition) are left as they are.
 
 Each subclass keeps the original class name, survives ``+``, ``&``, ``*`` (plotnine
 deep-copies with ``self.__class__``) and changes nothing else; plotnine's global options are
@@ -84,8 +87,22 @@ def _compose_class(base):
             target = self & theme(figure_size=size)          # a deep copy
         return super(cls, _undrawn(target)).save(filename, format=format, dpi=dpi, **kwargs)
 
-    cls = type(base.__name__, (base,), {'save': save, '__module__': __name__,
-                                        '__doc__': base.__doc__})
+    def __add__(self, rhs):
+        # plotnine adds rhs to the last plot only; a figure_size there makes the panels lay
+        # out for different figure sizes. The size goes to every plot (as with &), the rest
+        # of a partial theme to the last plot as before.
+        from copy import deepcopy
+        from plotnine import theme
+        if isinstance(rhs, theme) and not rhs.complete and 'figure_size' in rhs.themeables:
+            size = rhs.themeables['figure_size'].properties['value']
+            rest = deepcopy(rhs)
+            del rest.themeables['figure_size']
+            out = self & theme(figure_size=size)
+            return super(cls, out).__add__(rest) if rest.themeables else out
+        return super(cls, self).__add__(rhs)
+
+    cls = type(base.__name__, (base,), {'save': save, '__add__': __add__,
+                                        '__module__': __name__, '__doc__': base.__doc__})
     return cls
 
 
