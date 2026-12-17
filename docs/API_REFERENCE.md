@@ -165,7 +165,7 @@ Parameter roles: sample_column selects a column in obs/the sample table, while s
 ## CellPhoneDB statistical (independent interface)
 
 ```python
-run_cellphonedb_statistical(data, *, source, groupby, species, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None)
+run_cellphonedb_statistical(data, *, source, groupby=None, species, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None)
 ```
 
 Defined in `sc_cellphonedb`; human only, local database only. source explicitly selects X/layer/raw (raw uses its own gene axis).
@@ -262,7 +262,7 @@ Defined in `spatial_banksy`. Thin adapter over a vendored pybanksy 1.3.5 feature
 ```python
 build_milo_nhoods(data, *, neighbors_key, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False)
 run_milo_da(data, *, sample_column, design, nhoods_key='nhoods', model_contrasts=None, solver='pydeseq2', reml=True, max_iter=50, tol=1e-05)
-annotate_milo_nhoods(data, *, groupby, nhoods_key='nhoods')
+annotate_milo_nhoods(data, *, groupby=None, nhoods_key='nhoods')
 annotate_milo_nhoods_continuous(data, *, value_column, nhoods_key='nhoods')
 ```
 
@@ -271,7 +271,7 @@ Defined in `sc_milo`. Thin adapters over a vendored pertpy 1.4.0 Milo closure (`
 ## Slingshot lineages and pseudotime (pyslingshot)
 
 ```python
-run_slingshot(data, *, groupby, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False)
+run_slingshot(data, *, groupby=None, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False)
 ```
 
 Defined in `sc_slingshot`. Thin adapter over a vendored pyslingshot 0.2.0 `Slingshot` closure (`_vendor/slingshot`, declared MIT) with its vendored pcurvepy2 0.2.1 principal curves (`_vendor/pcurvepy2`, GPL-3.0); the external packages are test oracles only and results equal them exactly on identical inputs (maximum difference 0 on the synthetic oracle tests). Fits a cluster minimum spanning tree on the `reduction` embedding with `groupby` clusters, lineages from `start_cluster` (default: first category) to the leaves, optional forced `end_clusters`, and weighted principal curves with shrinkage for `n_epochs` epochs. Writes float64 `obsm['<key>_pseudotime']` and `obsm['<key>_weights']` (cells x lineages), `obs['<key>_unified_pseudotime']` (upstream `unified_pseudotime`: last lineage containing the cell's cluster) and `uns[key_added]` (labelled lineages, tree edges, branch clusters, curves, cluster numbering, parameters). Same-type copy by default, `overwrite=False` rejects collisions, h5ad round-trip safe, no random component (no `random_seed`). At clusters with three or more child curves upstream averages in a memory-address order that varies between runs; the vendored copy uses lineage order, so all fits are deterministic. Plots and pickle IO are not vendored. Upstream-to-scTidy mapping, the run-to-run variation and the kept end-cluster indexing quirk (avoided by the adapter's cluster numbering): [SLINGSHOT.md](SLINGSHOT.md).
@@ -701,13 +701,13 @@ bool; only checks the identity of known direct hooks.
 ### `sample_analysis`
 
 ```python
-summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None, denominator='all', missing='error')
+summarize_composition(adata, *, sample_column, groupby=None, samples=None, groups=None, denominator='all', missing='error')
 ```
 
 pandas.DataFrame; read-only, complete samples × groups.
 
 ```python
-aggregate_pseudobulk(adata, *, sample_column, groupby, source, samples=None, groups=None, min_cells=1, missing='error')
+aggregate_pseudobulk(adata, *, sample_column, groupby=None, source, samples=None, groups=None, min_cells=1, missing='error')
 ```
 
 New native AnnData; CSR int64 X and a complete support audit table; the input is not modified.
@@ -794,7 +794,7 @@ set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=False,
 Native AnnData; an independent copy by default; inplace=True returns the same object, modified in place. Write/overwrite families: see below.
 
 ```python
-map_annotations(adata, *, groupby, mapping, column, overwrite=False, unmapped='error', inplace=False)
+map_annotations(adata, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False)
 ```
 
 Native AnnData; an independent copy by default; inplace=True returns the same object, modified in place. Write/overwrite families: see below.
@@ -808,7 +808,7 @@ Native AnnData; an independent copy by default; inplace=True returns the same ob
 ### `visualization`
 
 ```python
-summarize_expression(adata, *, source, features, groupby, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False)
+summarize_expression(adata, *, source, features, groupby=None, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False)
 ```
 
 pandas.DataFrame; support counts plus statistics columns in the requested order; read-only. The default is still the seven columns of support/mean/threshold fraction. `statistics` can add `median`, `sd`, `min`, `max`, `q25`, `q75`, `sum`; `sample_column` switches to subgroup × sample × gene (one unit per sample, instead of pooling cells of the same group); `nonzero_only=True` computes the numeric statistics only in cells that express the gene (`pct_expressing` is still computed over all valid cells). Zeros are part of the true distribution and are counted by default. If `source='layer:counts'` contains negative or non-integer values, a warning says that the data may already be normalized/log-transformed.
@@ -1330,8 +1330,8 @@ Dot plots use the single entry `sc_dotplot.prepare_dotplot(data, *, source, cell
 `find_subclusters` clusters the selected groups again on the existing graph and returns the whole object with new label columns (Seurat `FindSubCluster`); route and clustering method follow the workflow profile. `rerun_subclustering` takes the selected cells as a new object and runs `run_samples_integration` and `run_samples_clustering` on them (HVG, PCA, Harmony across samples, graph, clusters and UMAP of their own; routes follow the workflow profile) and returns the subset (module `sctidy.workflows.samples_workflow`, as it calls the sample workflow); `transfer_cell_labels` maps its labels back. See [SUBCLUSTER_WORKFLOW.md](SUBCLUSTER_WORKFLOW.md). For 7.2 see [SPLIT_BY_SAMPLE.md](SPLIT_BY_SAMPLE.md). The signatures below are generated from the actual AST.
 
 ```python
-find_subclusters(data, *, groupby, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, inplace=False)
-rerun_subclustering(data, *, groupby, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20_000_000_000)
+find_subclusters(data, *, groupby=None, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, inplace=False)
+rerun_subclustering(data, *, groupby=None, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20_000_000_000)
 ```
 
 `sctidy_object.find_subclusters` and `sctidy_object.rerun_subclustering` delegate.

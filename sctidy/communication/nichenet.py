@@ -36,6 +36,7 @@ from sctidy._r.stats import r_mean, r_quantile7
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.checks import _positive_integral as _positive_int
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
+from sctidy.core._idents import resolve_groupby
 
 NICHENETR_VERSION = '2.2.1.1'
 NICHENETR_COMMIT = '66f90d5'
@@ -581,7 +582,7 @@ def _expressed(matrix, genes, cells, pct):
 
 
 @single_threaded
-def get_expressed_genes(data, *, source, groupby, cell_type, pct=0.10):
+def get_expressed_genes(data, *, source, groupby=None, cell_type, pct=0.10):
     """Genes detected (value > 0) in at least ``pct`` of the cells of ``cell_type``.
 
     nichenetr ``get_expressed_genes`` on the log1p-normalized ``source``;
@@ -595,8 +596,10 @@ def get_expressed_genes(data, *, source, groupby, cell_type, pct=0.10):
     source : required
         Expression source (``'X'``, ``'raw'`` or ``'layer:<key>'``) registered as
         ``kind='log1p_normalized'`` in ``uns['sctidy']['sources']``.
-    groupby : required
-        ``obs`` column with cell types (no missing labels).
+    groupby : default None
+        ``obs`` column with cell types (no missing labels). ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     cell_type : required
         Cell type label or list of labels present in ``groupby``.
     pct : default 0.1
@@ -611,6 +614,7 @@ def get_expressed_genes(data, *, source, groupby, cell_type, pct=0.10):
     >>> from sctidy.communication.nichenet import get_expressed_genes
     >>> receiver_genes = get_expressed_genes(adata, source='layer:lognorm', groupby='celltype', cell_type='Monocyte', pct=0.1)
     """
+    groupby = resolve_groupby(data, groupby, caller='get_expressed_genes')
     a = _adata(data, 'get_expressed_genes')
     pct = _fraction(pct, 'pct')
     matrix, genes = _log1p_source(a, source)
@@ -663,7 +667,7 @@ def _cells(labels, values):
 @plot_data
 @sctidy_io
 @single_threaded
-def run_nichenet(data, *, source=None, groupby, receiver, condition_column, condition_oi,
+def run_nichenet(data, *, source=None, groupby=None, receiver, condition_column, condition_oi,
                  condition_reference, sender='all', species=None, prior=None,
                  cache_dir=None, expression_pct=0.10, log2_fc_cutoff=0.25, regulation='DE',
                  filter_top_ligands=True, top_n_ligands=30, top_n_targets=200,
@@ -705,8 +709,10 @@ def run_nichenet(data, *, source=None, groupby, receiver, condition_column, cond
         after ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
         reproduces LogNormalize); among several the object default (``set_default_source``)
         chooses, otherwise it raises, as it does when there is none.
-    groupby : required
-        ``obs`` column with cell types.
+    groupby : default None
+        ``obs`` column with cell types. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     receiver : required
         Receiver cell type label(s) present in ``groupby``.
     condition_column : required
@@ -759,6 +765,7 @@ def run_nichenet(data, *, source=None, groupby, receiver, condition_column, cond
     >>> nichenet_res = run_nichenet(adata, source='layer:lognorm', groupby='celltype', receiver='Monocyte', condition_column='condition', condition_oi='treated', condition_reference='control', prior=prior)
     >>> top_ligands = nichenet_res['top_ligands']
     """
+    groupby = resolve_groupby(data, groupby, caller='run_nichenet')
     a = _adata(data, 'run_nichenet')
     species = resolve_species(species, a, caller='run_nichenet')
     expression_pct = _fraction(expression_pct, 'expression_pct')
@@ -1119,7 +1126,7 @@ def _average_expression(csc_expm1, labels, groups):
 
 @sctidy_io
 @single_threaded
-def generate_info_tables(data, *, source, groupby, senders_oi, receivers_oi, lr_network_filtered,
+def generate_info_tables(data, *, source, groupby=None, senders_oi, receivers_oi, lr_network_filtered,
                          condition_column=None, condition_oi=None, condition_reference=None,
                          scenario='case_control'):
     """Expression, cell-type DE and condition DE tables for NicheNet v2 prioritization.
@@ -1140,8 +1147,10 @@ def generate_info_tables(data, *, source, groupby, senders_oi, receivers_oi, lr_
         In-memory single-cell ``AnnData`` or ``sctidy_object``.
     source : required
         Expression source registered as ``kind='log1p_normalized'``.
-    groupby : required
-        ``obs`` column with cell types.
+    groupby : default None
+        ``obs`` column with cell types. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     senders_oi : required
         Sender cell type label(s) present in ``groupby``.
     receivers_oi : required
@@ -1169,6 +1178,7 @@ def generate_info_tables(data, *, source, groupby, senders_oi, receivers_oi, lr_
     >>> from sctidy.communication.nichenet import generate_info_tables
     >>> info = generate_info_tables(adata, source='layer:lognorm', groupby='celltype', senders_oi=['T cell', 'NK cell'], receivers_oi='Monocyte', lr_network_filtered=lr_network_filtered, condition_column='condition', condition_oi='treated', condition_reference='control')
     """
+    groupby = resolve_groupby(data, groupby, caller='generate_info_tables')
     import warnings
     from sctidy.annotation.markers import find_all_markers
     a = _adata(data, 'generate_info_tables')

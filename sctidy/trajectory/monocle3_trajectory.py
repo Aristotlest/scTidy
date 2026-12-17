@@ -22,6 +22,7 @@ from sctidy._utils.tidy_table import _rows_by_code
 from sctidy.core._boundary import sctidy_io
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
 from typing import Any
+from sctidy.core._idents import resolve_groupby
 
 __all__ = ['fit_monocle3_simpleppt', 'learn_monocle3_graph', 'order_monocle3_cells',
            'plot_monocle3_graph']
@@ -570,7 +571,7 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
 
 
 @single_threaded
-def run_monocle3_trajectory(data, *, source, cell_type_column='celltype',
+def run_monocle3_trajectory(data, *, source, cell_type_column=None,
                             root_cell_type_label=None, root_cell_ids=None,
                             umap_coordinates_file=None, n_dims=50, n_centers=None,
                             n_neighbors=15, k=20, resolution=1e-3, graph_test_k=25,
@@ -600,8 +601,10 @@ def run_monocle3_trajectory(data, *, source, cell_type_column='celltype',
     source : required
         Raw nonnegative integer counts, ``'X'`` or ``'layer:<key>'`` (``raw`` unsupported); tested
         for trajectory-associated genes.
-    cell_type_column : default 'celltype'
-        ``obs`` column of cell-type labels, used only to resolve the root.
+    cell_type_column : default None
+        ``obs`` column of cell-type labels, used only to resolve the root. ``None`` uses the active
+        identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters``
+        or ``run_samples_clustering``) and raises when none is recorded.
     root_cell_type_label : default None
         Label whose cells seed pseudotime; ignored when ``root_cell_ids`` is given.
     root_cell_ids : default None
@@ -649,6 +652,8 @@ def run_monocle3_trajectory(data, *, source, cell_type_column='celltype',
     >>> from sctidy.trajectory.monocle3_trajectory import run_monocle3_trajectory
     >>> trajectory = run_monocle3_trajectory(adata, source='layer:counts', cell_type_column='celltype', root_cell_type_label='stem')
     """
+    cell_type_column = resolve_groupby(data, cell_type_column, name='cell_type_column',
+                                       caller='run_monocle3_trajectory')
     for name, value in (('add_pseudotime', add_pseudotime), ('inplace', inplace),
                         ('overwrite', overwrite)):
         if type(value) is not bool:

@@ -302,7 +302,10 @@ def test_facades_resolve_to_module_functions_of_the_same_category():
             assert delegate is not None and '.' not in delegate, name
             assert registry.CATEGORY.get(delegate) == category, (name, delegate)
     assert _delegate('sctidy.core.tidy_object', 'sctidy_object.find_all_markers') == 'find_all_markers'
-    assert _delegate('sctidy.core.tidy_object', 'sctidy_object.set_idents') is None
+    # set_idents forwards to the free function (batch 2a); methods without a
+    # module-function import still resolve to None.
+    assert _delegate('sctidy.core.tidy_object', 'sctidy_object.set_idents') == 'set_idents'
+    assert _delegate('sctidy.core.tidy_object', 'sctidy_object.set_default_source') is None
 
 
 # ---------------------------------------------------------------- batch H1 (2026-11-30)

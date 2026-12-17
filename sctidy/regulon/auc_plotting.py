@@ -13,6 +13,7 @@ from sctidy._utils.checks import _real
 from sctidy.core._threads import single_threaded
 from sctidy._utils.checks import _whole_number as _whole
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
+from sctidy.core._idents import resolve_groupby
 
 __all__ = ['prepare_pyscenic_auc', 'plot_pyscenic_auc']
 
@@ -74,7 +75,7 @@ def _r_palette(values):
 
 @plot_data
 @single_threaded
-def prepare_pyscenic_auc(activity_result, data, *, cell_type_column,
+def prepare_pyscenic_auc(activity_result, data, *, cell_type_column=None,
         top_n=None, regulon_names=None, group_order=None, scale_rows=True,
         cluster_rows=True, row_cluster_k=None, cluster_number=None,
         row_distance_method='euclidean', row_hclust_method='complete',
@@ -104,9 +105,11 @@ def prepare_pyscenic_auc(activity_result, data, *, cell_type_column,
         barcodes) or a mapping with key ``auc_matrix`` or legacy ``auc_mtx``.
     data : required
         In-memory ``AnnData`` or ``sctidy_object`` providing cell metadata in ``obs``.
-    cell_type_column : required
+    cell_type_column : default None
         ``obs`` column with cell groups; matched cells with missing or empty labels are excluded
-        with a warning.
+        with a warning. ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``,
+        set by ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when
+        none is recorded.
     top_n : default None
         Positive integer number of highest-SD regulons to keep when ``regulon_names`` is ``None``;
         ``None`` keeps all.
@@ -152,6 +155,8 @@ def prepare_pyscenic_auc(activity_result, data, *, cell_type_column,
     >>> from sctidy.regulon.auc_plotting import prepare_pyscenic_auc
     >>> prepared = prepare_pyscenic_auc(auc_matrix, adata, cell_type_column='celltype', top_n=50)
     """
+    cell_type_column = resolve_groupby(data, cell_type_column, name='cell_type_column',
+                                       caller='prepare_pyscenic_auc')
     a = _native(data)
     if not isinstance(cell_type_column, str) or cell_type_column not in a.obs:
         raise ValueError('cell_type_column must explicitly name metadata')

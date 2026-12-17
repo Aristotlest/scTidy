@@ -6,6 +6,7 @@ import pandas as pd
 from scipy import sparse
 import anndata as ad
 from sctidy.core._species import resolve_species
+from sctidy.core._idents import resolve_groupby
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
@@ -145,7 +146,7 @@ def _score(avg, row, gene_index, Kh, n):
 @plot_data
 @sctidy_io
 @single_threaded
-def infer_cellchat_communication(data, *, source=None, groupby, species=None, resource, n_boot=100, random_seed=1, aggregator="triMean", kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None):
+def infer_cellchat_communication(data, *, source=None, groupby=None, species=None, resource, n_boot=100, random_seed=1, aggregator="triMean", kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None):
     """Computes CellChat communication probabilities for every source-target group pair and resource
     interaction. Expression is scaled by the maximum of the whole selected source matrix, and group
     averages use the chosen aggregator. Interaction scores come from Hill functions with agonist,
@@ -176,9 +177,11 @@ def infer_cellchat_communication(data, *, source=None, groupby, species=None, re
         ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces
         LogNormalize); among several the object default (``set_default_source``) chooses, otherwise
         it raises, as it does when there is none.
-    groupby : required
+    groupby : default None
         ``obs`` column with the cell-group labels. Labels must be nonmissing, nonblank strings, and
-        there must be at least 2 groups.
+        there must be at least 2 groups. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     species : default None
         ``'human'`` or ``'mouse'``. ``None`` uses the species recorded on the object (or its
         Ensembl gene IDs) and raises when it is unknown.
@@ -224,6 +227,7 @@ def infer_cellchat_communication(data, *, source=None, groupby, species=None, re
     >>> from sctidy.communication.cellchat import infer_cellchat_communication
     >>> cellchat_res = infer_cellchat_communication(adata, source='layer:lognorm', groupby='celltype', species='human', resource=lr_resource, n_boot=100)
     """
+    groupby = resolve_groupby(data, groupby, caller='infer_cellchat_communication')
     species = resolve_species(species, data, caller="infer_cellchat_communication")
     if type(population_size) is not bool: raise ValueError("population_size must be a boolean")
     if min_cells_per_group is not None and (not isinstance(min_cells_per_group, numbers.Integral) or isinstance(min_cells_per_group, (bool, np.bool_)) or min_cells_per_group < 1):
@@ -322,7 +326,7 @@ from sctidy.communication._cellchat_native import (  # noqa: F401  (public re-ex
 
 @sctidy_io
 @single_threaded
-def infer_cellchat_native(data, *, selection, source=None, groupby, species=None, **kwargs):
+def infer_cellchat_native(data, *, selection, source=None, groupby=None, species=None, **kwargs):
     """Bridge a native selected resource, scaling by the full data.signaling universe.
 
     Native cofactor rows resolve to groups of genes. In the pinned RNA equations
@@ -341,8 +345,10 @@ def infer_cellchat_native(data, *, selection, source=None, groupby, species=None
         Expression matrix (``'X'``, ``'raw'`` or ``'layer:<key>'``). ``None`` uses the source
         recorded in the selection (``selection['provenance']['source']``); an explicit source must
         match it.
-    groupby : required
+    groupby : default None
         ``obs`` column with the cell-group labels. It must match the selection's ``groupby``.
+        ``None`` uses the selection's grouping (``selection['provenance']['groupby']``); an
+        explicit value must match it.
     species : default None
         ``'human'`` or ``'mouse'``, and it must match the database species. ``None`` uses the
         species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown.
@@ -365,6 +371,8 @@ def infer_cellchat_native(data, *, selection, source=None, groupby, species=None
     from sctidy.communication._cellchat_native import _flatten_interactions
     if source is None:      # the source the selection was built from
         source = selection['provenance']['source']
+    if groupby is None:     # the grouping the selection was built from
+        groupby = selection['provenance']['groupby']
     species = resolve_species(species, data, caller="infer_cellchat_native")
     db = import_cellchat_db(species=species, metadata=selection['database']['metadata'],
                             tables=selection['database']['tables'])

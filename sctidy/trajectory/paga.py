@@ -14,6 +14,7 @@ from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core.tidy_object import sctidy_object
 from sctidy.core._threads import single_threaded
 from sctidy._utils.typing import Data
+from sctidy.core._idents import resolve_groupby
 
 _RESERVED = {'pca', 'neighbors', 'umap', 'log1p', 'hvg', 'sctidy'}
 
@@ -88,16 +89,18 @@ def _commit(data, adata, wrapper, key, operation, config, native, outputs, inpla
 
 
 @single_threaded
-def run_paga(data: Data, *, groupby, neighbors_key, key_added='trajectory_paga', inplace=False) -> Data:
+def run_paga(data: Data, *, groupby=None, neighbors_key, key_added='trajectory_paga', inplace=False) -> Data:
     """Compute native undirected Scanpy PAGA connectivity among observed groups.
 
     Parameters
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    groupby : required
+    groupby : default None
         ``obs`` column of group labels (nonblank strings or finite numbers, no missing values); at
-        least two observed groups. Categories follow order of first appearance.
+        least two observed groups. Categories follow order of first appearance. ``None`` uses the
+        active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+        ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
     neighbors_key : required
         ``uns`` key of an existing neighbors graph (its ``params.n_neighbors`` must be a positive
         integer).
@@ -118,6 +121,7 @@ def run_paga(data: Data, *, groupby, neighbors_key, key_added='trajectory_paga',
     >>> from sctidy.trajectory.paga import run_paga
     >>> paga_adata = run_paga(adata, groupby='celltype', neighbors_key='neighbors')
     """
+    groupby = resolve_groupby(data, groupby, caller='run_paga')
     adata, wrapper = _data(data)
     _bool(inplace, 'inplace')
     _writable(adata, not inplace)

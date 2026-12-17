@@ -10,10 +10,11 @@ from sctidy._utils._leave_one_out import _audit, _design_signature, _RefitUnavai
 from sctidy.core.single_cell import _input_table, _ids
 from sctidy._utils.tidy_table import _metadata_columns as _columns
 from sctidy.core._threads import single_threaded
+from sctidy.core._idents import resolve_groupby
 
 
 @single_threaded
-def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
+def run_sample_differential_abundance(adata, *, sample_column, groupby=None, samples,
                                       condition, biological_unit, reference, contrast,
                                       pair_column=None, categorical_covariates=None,
                                       numeric_covariates=None, groups=None,
@@ -34,8 +35,10 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
         Native AnnData of cells.
     sample_column : required
         ``obs`` column of sample IDs.
-    groupby : required
-        ``obs`` column of group labels (e.g. cell types).
+    groupby : default None
+        ``obs`` column of group labels (e.g. cell types). ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     samples : required
         Sample-level DataFrame with a ``sample_id`` column and the condition, unit, pair and
         covariate columns; reserved output column names are rejected.
@@ -85,6 +88,7 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby, samples,
     >>> from sctidy.stats.sample_differential_abundance import run_sample_differential_abundance
     >>> da_table = run_sample_differential_abundance(adata, sample_column='sample', groupby='celltype', samples=sample_table, condition='condition', biological_unit='donor', reference='control', contrast='treated')
     """
+    groupby = resolve_groupby(adata, groupby, caller='run_sample_differential_abundance')
     leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
     frame = _input_table(samples).reset_index(drop=True)
     _columns(frame)

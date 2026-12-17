@@ -25,6 +25,7 @@ import pandas as pd
 from sctidy.core import _workflow
 from sctidy.core._threads import single_threaded
 from sctidy.core._sources import COUNTS, resolve_source
+from sctidy.core._idents import active_ident, identity_values, record_idents
 from sctidy.core._species import (check_species, ensembl_species, mitochondrial_pattern,
                                   record_species, recorded_species, resolve_species, samples_species)
 from sctidy.core._adata_utils import _copy_uns
@@ -34,8 +35,9 @@ from sctidy._utils.tidy_table import _copy_metadata
 from sctidy._utils.checks import _warn_user as _warn
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.typing import Data
+from sctidy.core._idents import resolve_groupby
 
-__all__ = ['set_workflow', 'get_workflow', 'set_species', 'get_species', 'run_samples_integration', 'run_samples_clustering', 'rerun_umap']
+__all__ = ['set_workflow', 'get_workflow', 'set_species', 'get_species', 'set_idents', 'get_idents', 'run_samples_integration', 'run_samples_clustering', 'rerun_umap']
 
 _SEED_MAX = 2 ** 31 - 1           # harmony_r and find_clusters(route='seurat') accept signed 32-bit seeds
 _LOGNORM, _SCALED, _HARMONY = 'lognorm', 'scaled', 'X_pca_harmony'
@@ -428,6 +430,83 @@ def get_species(data):
     if not isinstance(getattr(data, 'adata', data), ad.AnnData):
         raise TypeError('data must be AnnData, sctidy_object or a mapping of them')
     return recorded_species(data)
+
+
+@single_threaded
+def set_idents(data: Data, column, *, levels=None, ordered=None, inplace=False) -> Data:
+    """Make an obs column the active identity read by grouping parameters left ``None``.
+
+    The column is stored as categorical and recorded in
+    ``uns['sctidy']['defaults']['idents']`` (Seurat ``Idents<-``). Functions that
+    group the cells of the object by identity (``groupby`` or ``cell_type_column``
+    left ``None``) use this column. ``find_clusters`` and ``run_samples_clustering``
+    set it, and ``read_sc_object`` records the Seurat ``Idents``. Plain numeric
+    labels must be converted to strings explicitly; existing numeric categorical
+    levels are kept when ``levels`` is omitted. Explicit levels must be a sequence
+    of nonempty string labels.
+
+    Parameters
+    ----------
+    data : required
+        AnnData or sctidy_object.
+    column : required
+        Existing categorical (or string) obs column to register as the active identity.
+    levels : default None
+        Sequence of unique, nonempty string categories giving the level order; ``None`` keeps
+        existing categorical levels.
+    ordered : default None
+        Bool or ``None``; whether the categorical is ordered (``None`` keeps the current setting).
+    inplace : default False
+        Bool; write into ``data`` and return it.
+
+    Returns
+    -------
+    Object of the input type with the identity registered (``data`` when ``inplace=True``).
+
+    Examples
+    --------
+    >>> from sctidy.workflows.samples_workflow import set_idents
+    >>> adata = set_idents(adata, 'celltype')
+    """
+    from sctidy.core.tidy_object import sctidy_object
+    _flag(inplace, 'inplace')
+    wrapped = isinstance(data, sctidy_object)
+    adata = data.adata if wrapped else data
+    if not isinstance(adata, ad.AnnData):
+        raise TypeError('data must be AnnData or sctidy_object')
+    values = identity_values(adata.obs, column, levels=levels, ordered=ordered)
+    _writable(adata, not inplace)
+    if inplace:
+        record_idents(adata, column, values)
+        return data
+    target = _shared_copy(adata)        # writes obs and uns only; matrices shared read-only
+    target.obs = _copy_metadata(target.obs)
+    target.var = _copy_metadata(target.var)
+    record_idents(target, column, values)
+    return sctidy_object(target) if wrapped else target
+
+
+def get_idents(data):
+    """Active identity column recorded with ``set_idents`` (or by clustering), else None.
+
+    Parameters
+    ----------
+    data : required
+        AnnData or sctidy_object.
+
+    Returns
+    -------
+    ``str`` obs column name, or ``None`` when no active identity is recorded or the recorded column
+    is not in ``obs``.
+
+    Examples
+    --------
+    >>> from sctidy.workflows.samples_workflow import get_idents
+    >>> get_idents(adata)
+    """
+    if not isinstance(getattr(data, 'adata', data), ad.AnnData):
+        raise TypeError('data must be AnnData or sctidy_object')
+    return active_ident(data)
 
 
 def _batch_levels(adata, batch_column):
@@ -1331,7 +1410,7 @@ def _label_columns(child, route, cluster_method, leiden_method, resolutions, res
 
 
 @single_threaded
-def rerun_subclustering(data: Data, *, groupby, groups, resolutions=None, source=None, route=None,
+def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, source=None, route=None,
                         batch_column=None, variable_feature_count=2000,
                         exclude_genes=None, exclude_sex_genes=False,
                         run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None,
@@ -1361,8 +1440,10 @@ def rerun_subclustering(data: Data, *, groupby, groups, resolutions=None, source
     ----------
     data : required
         AnnData or sctidy_object (same type returned).
-    groupby : required
-        Existing obs column holding group labels.
+    groupby : default None
+        Existing obs column holding group labels. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     groups : required
         Nonempty sequence of unique labels that all occur in ``groupby``; at least four cells must
         be selected.
@@ -1438,6 +1519,7 @@ def rerun_subclustering(data: Data, *, groupby, groups, resolutions=None, source
     >>> sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5])
     >>> sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5], variable_feature_count=1500, dims=20, cluster_prefix='t')
     """
+    groupby = resolve_groupby(data, groupby, caller='rerun_subclustering')
     from sctidy.clustering.subcluster import _finish, _selection
     a, ids, wrapped = _selection(data, groupby, groups)
     if len(ids) < 4:

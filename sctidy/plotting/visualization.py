@@ -19,6 +19,7 @@ from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
 from sctidy._utils.checks import _real
+from sctidy.core._idents import resolve_groupby
 
 __all__ = ['summarize_expression', 'plot_embedding', 'plot_feature',
            'plot_expression_summary',
@@ -152,7 +153,7 @@ def _obs_column(adata, name):
 @plot_data
 @sctidy_io(wrap='input')
 @single_threaded
-def summarize_expression(adata, *, source, features, groupby, groups=None,
+def summarize_expression(adata, *, source, features, groupby=None, groups=None,
                          expression_threshold=0.0, missing_groups='error', statistics=None,
                          sample_column=None, nonzero_only=False):
     """Seven-column group × feature table; means/percent use feature-valid cells.
@@ -170,8 +171,10 @@ def summarize_expression(adata, *, source, features, groupby, groups=None,
         Explicit expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``.
     features : required
         Non-empty sequence of unique feature IDs, matched exactly on the source feature axis.
-    groupby : required
-        Existing ``obs`` column of string or string-categorical labels.
+    groupby : default None
+        Existing ``obs`` column of string or string-categorical labels. ``None`` uses the active
+        identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters``
+        or ``run_samples_clustering``) and raises when none is recorded.
     groups : default None
         Optional non-empty sequence of unique groups to report, in the given order; unknown groups
         raise.
@@ -208,6 +211,7 @@ def summarize_expression(adata, *, source, features, groupby, groups=None,
     ...                            groupby='celltype', statistics=['median', 'q25', 'q75', 'sum'],
     ...                            sample_column='sample', nonzero_only=True)
     """
+    groupby = resolve_groupby(adata, groupby, caller='summarize_expression')
     _start(adata)
     threshold = _real(expression_threshold, 'expression_threshold')
     if missing_groups not in ('error', 'exclude'):

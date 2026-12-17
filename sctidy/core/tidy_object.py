@@ -1337,10 +1337,9 @@ class sctidy_object:
 
     @single_threaded
     def set_idents(self,column,*,levels=None,ordered=None,inplace=False) -> 'sctidy_object':
-        """Choose categorical identities; plain numeric labels require explicit conversion.
+        """Make an obs column the active identity, used by grouping parameters left ``None``.
 
-        Existing numeric categorical levels are preserved when levels is omitted.
-        Explicit levels must be a sequence of nonempty string labels.
+        Method form of ``sctidy.workflows.samples_workflow.set_idents`` applied to this object.
 
         Parameters
         ----------
@@ -1363,39 +1362,22 @@ class sctidy_object:
         --------
         >>> obj = obj.set_idents('celltype')
         """
-        if not isinstance(inplace,bool): raise TypeError('inplace must be bool')
-        if ordered is not None and not isinstance(ordered,bool): raise TypeError('ordered must be bool or None')
-        if column not in self.meta: raise ValueError(f'unknown metadata column {column!r}')
-        s=self.meta[column]
-        if levels is not None:
-            if isinstance(levels,str): raise TypeError('levels must be a sequence of categories, not a string')
-            cats=list(levels)
-            if len(cats)!=len(set(cats)) or not cats or any(pd.isna(x) or (isinstance(x,str) and not x.strip()) for x in cats): raise ValueError('levels must be nonempty, unique, nonmissing categories')
-            if not all(isinstance(x,str) for x in cats): raise TypeError('levels must use homogeneous string categories')
-        elif isinstance(s.dtype,pd.CategoricalDtype): cats=list(s.cat.categories)
-        else:
-            vals=s.dropna().tolist()
-            if any(not isinstance(x,str) for x in vals): raise TypeError('identity labels must be strings; convert explicitly')
-            if any(not x.strip() for x in vals): raise ValueError('identity labels cannot be empty or whitespace')
-            cats=list(dict.fromkeys(vals))
-        if any(isinstance(x,str) and not x.strip() for x in cats): raise ValueError('identity labels cannot be empty or whitespace')
-        observed=set(s.dropna().tolist())
-        missing = observed.difference(cats)
-        if missing: raise ValueError(f'levels omit observed labels: {sorted(missing)}')
-        isord=ordered if ordered is not None else (s.cat.ordered if isinstance(s.dtype,pd.CategoricalDtype) else False)
-        result=pd.Series(pd.Categorical(s,categories=cats,ordered=isord),index=s.index,name=s.name)
-        if result.isna().sum() > s.isna().sum(): raise ValueError('identity levels would discard observed labels')
-        target = self if inplace else _metadata_copy(self._adata)   # matrices shared read-only
-        r = _record(target._adata)
-        if not r:
-            r = {'schema_version':'1.0', 'sources':{}, 'reductions':{}, 'defaults':{}}
-            target._adata.uns['sctidy'] = r
-        else:
-            if 'defaults' in r and not isinstance(r.get('defaults'), dict): raise ValueError("uns[sctidy]['defaults'] must be a mapping")
-            r.setdefault('schema_version','1.0'); r.setdefault('sources',{}); r.setdefault('reductions',{}); r.setdefault('defaults',{})
-        r['defaults']['idents'] = column
-        target.meta[column] = result
-        return target
+        from sctidy.workflows.samples_workflow import set_idents
+        return set_idents(self, column, levels=levels, ordered=ordered, inplace=inplace)
+
+    def get_idents(self):
+        """Active identity column recorded with ``set_idents`` (or by clustering), else None.
+
+        Returns
+        -------
+        ``str`` obs column name, or ``None``.
+
+        Examples
+        --------
+        >>> obj.get_idents()
+        """
+        from sctidy.workflows.samples_workflow import get_idents
+        return get_idents(self)
 
     @single_threaded
     def set_workflow(self, workflow, *, inplace=False) -> 'sctidy_object':
@@ -1515,7 +1497,7 @@ class sctidy_object:
 
     @single_threaded
     def summarize_celltype_state_expression(self, *, source, group_1, group_2,
-            cell_type_column, state_column, sample_column, expression_scale,
+            cell_type_column=None, state_column, sample_column, expression_scale,
             normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000):
         """Return descriptive expression tables without changing this object.
 
@@ -1528,8 +1510,10 @@ class sctidy_object:
             numbers; typed matching).
         group_2 : required
             Two values ``(cell_type, state)`` defining group 2.
-        cell_type_column : required
-            ``obs`` column with cell-type labels.
+        cell_type_column : default None
+            ``obs`` column with cell-type labels. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         state_column : required
             ``obs`` column with state labels.
         sample_column : required
@@ -1817,7 +1801,7 @@ class sctidy_object:
             'prepare_umap')
 
     @single_threaded
-    def prepare_dotplot(self, *, source=None, cell_type_column, features=None,
+    def prepare_dotplot(self, *, source=None, cell_type_column=None, features=None,
                                additional_features=None, group_order=None, input_scale='log1p',
                                scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True,
                                facet_column=None, feature_label=None):
@@ -1832,9 +1816,11 @@ class sctidy_object:
             ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
             among several the object default (``set_default_source``) chooses, otherwise it raises,
             as it does when there is none; only with ``input_scale='log1p'``.
-        cell_type_column : required
+        cell_type_column : default None
             ``obs`` column with group labels; string groups are ordered by C-locale sort,
-            categorical groups by category order.
+            categorical groups by category order. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         features : default None
             Sequence of feature IDs, or a mapping panel name -> feature IDs (named panels);
             duplicates are removed as R ``unique()``.
@@ -1879,7 +1865,7 @@ class sctidy_object:
             feature_label=feature_label), 'prepare_dotplot')
 
     @single_threaded
-    def prepare_sc_violin(self, *, source=None, features, groupby, group_order=None,
+    def prepare_sc_violin(self, *, source=None, features, groupby=None, group_order=None,
                               facet_column=None):
         """Violin-plot table for this object; draw it with ``.plot_sc_violin()``.
 
@@ -1895,9 +1881,11 @@ class sctidy_object:
         features : required
             Feature IDs (or ``obs`` column names with ``source='obs'``); must differ from
             ``groupby``.
-        groupby : required
+        groupby : default None
             ``obs`` column with group labels (whitespace stripped; empty labels excluded). Groups
-            are sorted.
+            are sorted. ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``,
+            set by ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when
+            none is recorded.
         group_order : default None
             Groups to place first in this order; others follow.
         facet_column : default None
@@ -2203,7 +2191,7 @@ class sctidy_object:
         return figure
 
     @single_threaded
-    def plot_dotplot(self, *, source=None, cell_type_column, features=None, additional_features=None,
+    def plot_dotplot(self, *, source=None, cell_type_column=None, features=None, additional_features=None,
                            group_order=None, input_scale='log1p', scale=True, scale_min=0,
                            scale_max=2.5, sort_by_percent=True, facet_column=None,
                            feature_label=None, point_size=10, legend_position='right',
@@ -2222,9 +2210,11 @@ class sctidy_object:
             ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
             among several the object default (``set_default_source``) chooses, otherwise it raises,
             as it does when there is none; only with ``input_scale='log1p'``.
-        cell_type_column : required
+        cell_type_column : default None
             ``obs`` column with group labels; string groups are ordered by C-locale sort,
-            categorical groups by category order.
+            categorical groups by category order. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         features : default None
             Sequence of feature IDs, or a mapping panel name -> feature IDs (named panels);
             duplicates are removed as R ``unique()``.
@@ -2294,7 +2284,7 @@ class sctidy_object:
         return figure
 
     @single_threaded
-    def plot_sc_violin(self, *, source=None, features, groupby, group_order=None, facet_column=None,
+    def plot_sc_violin(self, *, source=None, features, groupby=None, group_order=None, facet_column=None,
                              stats=None, point_size=0.02, plot_n_columns=None,
                              p_value_label_offset=0.03, random_seed=42, color_values=None,
                              facet_n_columns=None):
@@ -2313,9 +2303,11 @@ class sctidy_object:
         features : required
             Feature IDs (or ``obs`` column names with ``source='obs'``); must differ from
             ``groupby``.
-        groupby : required
+        groupby : default None
             ``obs`` column with group labels (whitespace stripped; empty labels excluded). Groups
-            are sorted.
+            are sorted. ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``,
+            set by ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when
+            none is recorded.
         group_order : default None
             Groups to place first in this order; others follow.
         facet_column : default None
@@ -2885,15 +2877,17 @@ class sctidy_object:
         return remove_cell_prefix(self, prefix=prefix, identity_column=identity_column)
 
     @single_threaded
-    def find_subclusters(self, *, groupby, groups, resolutions, route=None, cluster_method=None,
+    def find_subclusters(self, *, groupby=None, groups, resolutions, route=None, cluster_method=None,
                          leiden_method=None, graph_key=None, cluster_prefix='subcluster',
                          random_seed=0, overwrite=False, inplace=False) -> 'sctidy_object':
         """Subcluster selected groups on the existing graph; labels cover all cells.
 
         Parameters
         ----------
-        groupby : required
-            Existing obs column holding group labels.
+        groupby : default None
+            Existing obs column holding group labels. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         groups : required
             Nonempty sequence of unique labels that all occur in ``groupby``.
         resolutions : required
@@ -2933,7 +2927,7 @@ class sctidy_object:
                                 overwrite=overwrite, inplace=inplace)
 
     @single_threaded
-    def rerun_subclustering(self, *, groupby, groups, resolutions=None, source=None, route=None,
+    def rerun_subclustering(self, *, groupby=None, groups, resolutions=None, source=None, route=None,
                             batch_column=None, variable_feature_count=2000, exclude_genes=None,
                             exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
                             g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30,
@@ -2946,8 +2940,10 @@ class sctidy_object:
 
         Parameters
         ----------
-        groupby : required
-            Existing obs column holding group labels.
+        groupby : default None
+            Existing obs column holding group labels. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         groups : required
             Nonempty sequence of unique labels that all occur in ``groupby``; at least four cells
             must be selected.
@@ -4321,7 +4317,7 @@ class sctidy_object:
         return summarize_cell_retention(self, sample_column=sample_column)
 
     @single_threaded
-    def annotate_cells_manual(self, *, groupby, mapping, column, evidence=None,
+    def annotate_cells_manual(self, *, groupby=None, mapping, column, evidence=None,
                             unmapped='original', uncertain_label='Uncertain',
                             overwrite=True, inplace=False) -> 'sctidy_object':
         """Assigns user-declared labels to groups of an existing ``obs`` column and records the
@@ -4333,8 +4329,11 @@ class sctidy_object:
 
         Parameters
         ----------
-        groupby : required
+        groupby : default None
             Existing ``obs`` column with string group labels or NA (numeric labels are rejected).
+            ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``, set by
+            ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when none
+            is recorded.
         mapping : required
             Mapping of observed group labels to non-blank string labels; keys not present in
             ``groupby`` are rejected.
@@ -4371,7 +4370,7 @@ class sctidy_object:
         )
 
     @single_threaded
-    def summarize_celltype_qc(self, *, sample_column, cell_type_column,
+    def summarize_celltype_qc(self, *, sample_column, cell_type_column=None,
                             qc_flag_column='qc_flag', qc_review_column='qc_review',
                             qc_missing_column='qc_missing',
                             doublet_column='scrublet_class', missing='error'):
@@ -4385,8 +4384,10 @@ class sctidy_object:
         ----------
         sample_column : required
             ``obs`` column with sample labels.
-        cell_type_column : required
-            ``obs`` column with cell-type labels.
+        cell_type_column : default None
+            ``obs`` column with cell-type labels. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         qc_flag_column : default 'qc_flag'
             Optional non-missing bool ``obs`` column counted as QC failures (``n_qc_fail``).
         qc_review_column : default 'qc_review'
@@ -4466,7 +4467,7 @@ class sctidy_object:
                               species=species, cell_calling=cell_calling)
 
     @single_threaded
-    def downsample_cells(self, *, groupby, target_cells=None, fraction=None, balance_samples=False, sample_column=None, random_seed=42, rng='numpy') -> 'sctidy_object':
+    def downsample_cells(self, *, groupby=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, random_seed=42, rng='numpy') -> 'sctidy_object':
         """Deterministically samples cells stratified by group: a global target with proportional
         allocation (at least one cell per group when the target allows), a per-group fraction, or a
         per-sample balanced cap. Selected cells keep input order; the configuration is recorded in
@@ -4477,9 +4478,11 @@ class sctidy_object:
 
         Parameters
         ----------
-        groupby : required
+        groupby : default None
             ``obs`` column of strata labels (nonblank strings or finite numbers, no missing or
-            boolean values).
+            boolean values). ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         target_cells : default None
             Positive integer total target (or per-sample cap with ``balance_samples``). Exactly one
             of ``target_cells`` and ``fraction`` is required. A target at or above the cell count
@@ -4519,7 +4522,7 @@ class sctidy_object:
                                 random_seed=random_seed, rng=rng)
 
     @single_threaded
-    def build_trajectory_input(self, *, source, groupby, min_cells_expressed=20, min_mean_counts=0.1) -> 'sctidy_object':
+    def build_trajectory_input(self, *, source, groupby=None, min_cells_expressed=20, min_mean_counts=0.1) -> 'sctidy_object':
         """Validates an explicit same-axis count source (finite, nonnegative, integer-valued) and
         keeps genes detected in enough cells and with a high enough mean count; the source itself
         is not modified. Sparse input is not densified.
@@ -4531,9 +4534,11 @@ class sctidy_object:
         source : required
             Count matrix: ``'X'`` or ``'layer:<name>'``; ``'raw'`` is rejected. A source registered
             with a kind other than ``counts`` is rejected.
-        groupby : required
+        groupby : default None
             ``obs`` column of group labels; validated (no missing/blank/boolean labels) and
-            recorded.
+            recorded. ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``,
+            set by ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when
+            none is recorded.
         min_cells_expressed : default 20
             Nonnegative integer; keep genes with counts > 0 in at least this many cells.
         min_mean_counts : default 0.1
@@ -4555,7 +4560,7 @@ class sctidy_object:
                                       min_mean_counts=min_mean_counts)
 
     @single_threaded
-    def prepare_trajectory_input(self, *, source, groupby, target_cells=None, fraction=None,
+    def prepare_trajectory_input(self, *, source, groupby=None, target_cells=None, fraction=None,
                                balance_samples=False, sample_column=None, random_seed=42,
                                min_cells_expressed=20, min_mean_counts=0.1, rng='numpy') -> 'sctidy_object':
         """Validates counts, optionally samples cells with ``downsample_cells``, then filters genes
@@ -4570,8 +4575,10 @@ class sctidy_object:
         ----------
         source : required
             Count matrix: ``'X'`` or ``'layer:<name>'``.
-        groupby : required
-            ``obs`` column of group labels used for stratified sampling.
+        groupby : default None
+            ``obs`` column of group labels used for stratified sampling. ``None`` uses the active
+            identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+            ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
         target_cells : default None
             Forwarded to ``downsample_cells``.
         fraction : default None
@@ -4605,7 +4612,7 @@ class sctidy_object:
             min_cells_expressed=min_cells_expressed, min_mean_counts=min_mean_counts, rng=rng)
 
     @single_threaded
-    def run_paga(self, *, groupby, neighbors_key, key_added='trajectory_paga', inplace=False) -> 'sctidy_object':
+    def run_paga(self, *, groupby=None, neighbors_key, key_added='trajectory_paga', inplace=False) -> 'sctidy_object':
         """Runs Scanpy ``tl.paga`` (model ``v1.2``, no RNA velocity) on an isolated copy of the
         neighbors graph and stores the undirected group connectivity. Returns a detached object by
         default; output keys must be new.
@@ -4614,9 +4621,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        groupby : required
+        groupby : default None
             ``obs`` column of group labels (nonblank strings or finite numbers, no missing values);
-            at least two observed groups. Categories follow order of first appearance.
+            at least two observed groups. Categories follow order of first appearance. ``None``
+            uses the active identity (``uns['sctidy']['defaults']['idents']``, set by
+            ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when none
+            is recorded.
         neighbors_key : required
             ``uns`` key of an existing neighbors graph (its ``params.n_neighbors`` must be a
             positive integer).
@@ -5234,7 +5244,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def run_monocle3_trajectory(self, *, source, cell_type_column='celltype',
+    def run_monocle3_trajectory(self, *, source, cell_type_column=None,
                                 root_cell_type_label=None, root_cell_ids=None,
                                 umap_coordinates_file=None, n_dims=50, n_centers=None,
                                 n_neighbors=15, k=20, resolution=0.001, graph_test_k=25,
@@ -5259,8 +5269,10 @@ class sctidy_object:
         source : required
             Raw nonnegative integer counts, ``'X'`` or ``'layer:<key>'`` (``raw`` unsupported);
             tested for trajectory-associated genes.
-        cell_type_column : default 'celltype'
-            ``obs`` column of cell-type labels, used only to resolve the root.
+        cell_type_column : default None
+            ``obs`` column of cell-type labels, used only to resolve the root. ``None`` uses the
+            active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+            ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
         root_cell_type_label : default None
             Label whose cells seed pseudotime; ignored when ``root_cell_ids`` is given.
         root_cell_ids : default None
@@ -6199,7 +6211,7 @@ class sctidy_object:
             key_added=key_added, overwrite=overwrite)
 
     @single_threaded
-    def run_slingshot(self, *, groupby, reduction, start_cluster=None, end_clusters=None,
+    def run_slingshot(self, *, groupby=None, reduction, start_cluster=None, end_clusters=None,
                       n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False,
                       inplace=False) -> 'sctidy_object':
         """Connects cluster centres by a minimum spanning tree on covariance-scaled distances, defines
@@ -6212,10 +6224,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        groupby : required
+        groupby : default None
             ``obs`` column of cluster labels: nonempty strings (categorical or object), no missing
             values, not numeric/boolean; at least two clusters. Every cluster needs more cells than
-            embedding dimensions and a nonsingular covariance.
+            embedding dimensions and a nonsingular covariance. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         reduction : required
             Reduction name (e.g. ``'umap'`` reads ``obsm['X_umap']``); dense, finite, real, at
             least two columns. Storage keys such as ``'X_umap'`` are rejected.
@@ -6297,7 +6311,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def map_annotations(self, *, groupby, mapping, column, overwrite=False, unmapped='error',
+    def map_annotations(self, *, groupby=None, mapping, column, overwrite=False, unmapped='error',
                         inplace=False) -> 'sctidy_object':
         """Maps group labels (e.g. cluster IDs) to annotations through a dict and writes them to a new
         obs column via ``set_metadata``.
@@ -6306,8 +6320,10 @@ class sctidy_object:
 
         Parameters
         ----------
-        groupby : required
-            Existing obs column whose values are looked up.
+        groupby : default None
+            Existing obs column whose values are looked up. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         mapping : required
             Mapping from group value to annotation; missing-value (NA) keys are not allowed (groups
             absent from the mapping follow ``unmapped``).
@@ -6448,7 +6464,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def build_niche_assay(self, *, coordinate_key='spatial', groupby, library_column=None, n_neighbors=20,
+    def build_niche_assay(self, *, coordinate_key='spatial', groupby=None, library_column=None, n_neighbors=20,
                           n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches',
                           overwrite=False, inplace=False) -> 'sctidy_object':
         """For each cell, counts the labels of its ``n_neighbors`` nearest cells in physical space
@@ -6464,9 +6480,11 @@ class sctidy_object:
         coordinate_key : default 'spatial'
             ``obsm`` key of finite real (x, y) coordinates with exactly two columns. Default
             ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
-        groupby : required
+        groupby : default None
             ``obs`` column of cell labels without missing values; label order is category order of
-            present categories, or sorted strings.
+            present categories, or sorted strings. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         library_column : default None
             Optional ``obs`` column (no missing values) of tissue sections; neighbours are searched
             within each library only, while scaling and k-means run once over all cells so niche
@@ -7120,23 +7138,12 @@ class sctidy_object:
         --------
         >>> obj = obj.find_clusters(route='seurat', resolutions=[0.5, 0.8])
         """
-        from sctidy.core import _workflow
         from sctidy.clustering.graph_clusters import find_clusters
-        resolved = _workflow.route(self, route)  # the route find_clusters runs (route=None: the workflow's)
-        result = find_clusters(self, route=route, cluster_method=cluster_method,
+        return find_clusters(self, route=route, cluster_method=cluster_method,
             graph_key=graph_key, resolutions=resolutions, random_seed=random_seed,
             cluster_prefix=cluster_prefix, modularity_function=modularity_function,
             n_start=n_start, n_iter=n_iter, group_singletons=group_singletons,
             leiden_method=leiden_method, overwrite=overwrite, inplace=inplace)
-        target = self if inplace else result
-        root = target.adata.uns['sctidy']
-        if resolved == 'seurat':
-            column = root['snn_clustering']['find_snn_clusters']['columns'][-1]
-        else:
-            column = root['dimensionality']['leiden_multiresolution']['keys'][-1]
-        # Active identities follow the last resolution column (Seurat FindClusters).
-        target.set_idents(column, inplace=True)
-        return target
 
     @single_threaded
     def run_scanpy_umap(self, *, neighbors_key, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False) -> 'sctidy_object':
@@ -7582,7 +7589,7 @@ class sctidy_object:
             sample_names=sample_names, facet_column=facet_column, facet_n_columns=facet_n_columns)
 
     @single_threaded
-    def summarize_expression(self, *, source, features, groupby, groups=None,
+    def summarize_expression(self, *, source, features, groupby=None, groups=None,
                              expression_threshold=0.0, missing_groups='error', statistics=None,
                              sample_column=None, nonzero_only=False):
         """Per-group expression summary table (mean, percentage expressing, ...) of selected features.
@@ -7595,8 +7602,10 @@ class sctidy_object:
             Explicit expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``.
         features : required
             Non-empty sequence of unique feature IDs, matched exactly on the source feature axis.
-        groupby : required
-            Existing ``obs`` column of string or string-categorical labels.
+        groupby : default None
+            Existing ``obs`` column of string or string-categorical labels. ``None`` uses the
+            active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+            ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
         groups : default None
             Optional non-empty sequence of unique groups to report, in the given order; unknown
             groups raise.
@@ -7632,7 +7641,7 @@ class sctidy_object:
             nonzero_only=nonzero_only), 'summarize_expression')
 
     @single_threaded
-    def summarize_composition(self, *, sample_column, groupby, samples=None, groups=None,
+    def summarize_composition(self, *, sample_column, groupby=None, samples=None, groups=None,
                               denominator='all', missing='error'):
         """Sample x group composition table (counts and proportions).
 
@@ -7642,8 +7651,10 @@ class sctidy_object:
         ----------
         sample_column : required
             ``obs`` column of nonempty string sample IDs (no missing values).
-        groupby : required
-            ``obs`` column of nonempty string group labels (e.g. cell types).
+        groupby : default None
+            ``obs`` column of nonempty string group labels (e.g. cell types). ``None`` uses the
+            active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+            ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
         samples : default None
             Optional DataFrame with a ``sample_id`` column covering every ``obs`` sample (may add
             samples and covariate columns, which are carried to the output; reserved output names
@@ -7755,7 +7766,7 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
-    def find_all_markers(self, *, source=None, groupby, route=None, features=None, groups=None,
+    def find_all_markers(self, *, source=None, groupby=None, route=None, features=None, groups=None,
                        logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None,
                        max_cells_per_ident=None, random_seed=None, min_cells_group=3,
                        return_thresh=None, pseudocount=None, base=None, test=None,
@@ -7775,8 +7786,10 @@ class sctidy_object:
             reproduces LogNormalize); among several the object default (``set_default_source``)
             chooses, otherwise it raises, as it does when there is none. A source registered as raw
             counts (``X`` and ``layers['counts']`` as loaded) raises.
-        groupby : required
-            ``obs`` column with the identities to test.
+        groupby : default None
+            ``obs`` column with the identities to test. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         route : default None
             ``'seurat'`` or ``'scanpy'``; the two are different algorithms with non-interchangeable
             statistics. ``None`` follows the object's workflow (``set_workflow``): ``'scanpy'``
@@ -7859,7 +7872,7 @@ class sctidy_object:
             gene_symbol_column=gene_symbol_column)
 
     @single_threaded
-    def find_all_cluster_markers(self, *, source=None, groupby, logfc_threshold=0.1, min_pct=0.1,
+    def find_all_cluster_markers(self, *, source=None, groupby=None, logfc_threshold=0.1, min_pct=0.1,
                                  max_cells_per_ident=2000, random_seed=42,
                                  adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25,
                                  final_min_pct_in_group=0.1, final_min_pct_difference=0.1,
@@ -7882,8 +7895,10 @@ class sctidy_object:
             reproduces LogNormalize); among several the object default (``set_default_source``)
             chooses, otherwise it raises, as it does when there is none. A source registered as raw
             counts (``X`` and ``layers['counts']`` as loaded) raises.
-        groupby : required
-            ``obs`` column with the groups (R ``group_column``).
+        groupby : default None
+            ``obs`` column with the groups (R ``group_column``). ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         logfc_threshold : default 0.1
             ``FindAllMarkers`` pre-test log2 fold-change filter (R
             ``marker_test_logfc_threshold``).
@@ -7967,7 +7982,7 @@ class sctidy_object:
             facet_column=facet_column)
 
     @single_threaded
-    def run_nichenet(self, *, source=None, groupby, receiver, condition_column, condition_oi,
+    def run_nichenet(self, *, source=None, groupby=None, receiver, condition_column, condition_oi,
                     condition_reference, sender='all', species=None, prior=None,
                     cache_dir=None, expression_pct=0.10, log2_fc_cutoff=0.25, regulation='DE',
                     filter_top_ligands=True, top_n_ligands=30, top_n_targets=200,
@@ -7989,8 +8004,10 @@ class sctidy_object:
             (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object
             whose ``data`` layer reproduces LogNormalize); among several the object default
             (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
-        groupby : required
-            ``obs`` column with cell types.
+        groupby : default None
+            ``obs`` column with cell types. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         receiver : required
             Receiver cell type label(s) present in ``groupby``.
         condition_column : required

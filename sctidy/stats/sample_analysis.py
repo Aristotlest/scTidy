@@ -15,6 +15,7 @@ from sctidy._utils.typing import Data
 from sctidy._utils.checks import _column, _strings
 from sctidy.core._adata_utils import _counts
 from sctidy.stats._sensitivity import _sensitivity_report, _panel_scores, _reference_digest
+from sctidy.core._idents import resolve_groupby
 
 _RESERVED = {'group', 'n_cells', 'n_total', 'n_labeled', 'n_missing',
              'denominator_n', 'proportion', 'included', 'pseudobulk_id'}
@@ -81,7 +82,7 @@ def _support(adata, sample_key, groupby, samples, groups, missing):
 @plot_data
 @sctidy_io(wrap='input')
 @single_threaded
-def summarize_composition(adata, *, sample_column, groupby, samples=None, groups=None,
+def summarize_composition(adata, *, sample_column, groupby=None, samples=None, groups=None,
                           denominator='all', missing='error'):
     """Complete sample × selected-group table; selection never changes denominators.
 
@@ -95,8 +96,10 @@ def summarize_composition(adata, *, sample_column, groupby, samples=None, groups
         AnnData or ``sctidy_object``.
     sample_column : required
         ``obs`` column of nonempty string sample IDs (no missing values).
-    groupby : required
-        ``obs`` column of nonempty string group labels (e.g. cell types).
+    groupby : default None
+        ``obs`` column of nonempty string group labels (e.g. cell types). ``None`` uses the active
+        identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters``
+        or ``run_samples_clustering``) and raises when none is recorded.
     samples : default None
         Optional DataFrame with a ``sample_id`` column covering every ``obs`` sample (may add
         samples and covariate columns, which are carried to the output; reserved output names are
@@ -122,6 +125,7 @@ def summarize_composition(adata, *, sample_column, groupby, samples=None, groups
     >>> from sctidy.stats.sample_analysis import summarize_composition
     >>> composition = summarize_composition(adata, sample_column='sample', groupby='celltype', denominator='all')
     """
+    groupby = resolve_groupby(adata, groupby, caller='summarize_composition')
     if denominator not in ('all', 'labeled'):
         raise ValueError("denominator must be 'all' or 'labeled'")
     support, _, _ = _support(adata, sample_column, groupby, samples, groups, missing)
@@ -132,7 +136,7 @@ def summarize_composition(adata, *, sample_column, groupby, samples=None, groups
 
 @sctidy_io(wrap='input')
 @single_threaded
-def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source=None, samples=None,
+def aggregate_pseudobulk(adata: Data, *, sample_column, groupby=None, source=None, samples=None,
                          groups=None, min_cells=1, missing='error') -> Data:
     """Sum declared counts into CSR int64 X; never average or normalize.
 
@@ -146,8 +150,10 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source=None, sa
         In-memory AnnData or ``sctidy_object``.
     sample_column : required
         ``obs`` column of nonempty string sample IDs.
-    groupby : required
-        ``obs`` column of nonempty string group labels.
+    groupby : default None
+        ``obs`` column of nonempty string group labels. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     source : default None
         Count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; must be finite nonnegative integers
         representable in int64. ``None`` picks the source registered as raw counts in
@@ -177,6 +183,7 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby, source=None, sa
     >>> from sctidy.stats.sample_analysis import aggregate_pseudobulk
     >>> pseudobulk = aggregate_pseudobulk(adata, sample_column='sample', groupby='celltype', source='layer:counts', samples=sample_table, min_cells=10)
     """
+    groupby = resolve_groupby(adata, groupby, caller='aggregate_pseudobulk')
     if isinstance(min_cells, (bool, np.bool_)) or not isinstance(min_cells, (int, np.integer)) or min_cells < 1:
         raise ValueError('min_cells must be a positive non-bool integer')
     from sctidy.core._sources import COUNTS, resolve_source

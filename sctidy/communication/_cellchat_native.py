@@ -9,6 +9,7 @@ from scipy import sparse
 from sctidy.core._species import check_species, resolve_species
 from sctidy.core._threads import single_threaded
 from sctidy._r.stats import r_wilcox_test_p
+from sctidy.core._idents import resolve_groupby
 
 SOURCE_SHA = "623f48f7bb0ddf3b317055d1581150fcc5fad4e3"
 TABLES = ("interaction", "complex", "cofactor", "geneInfo")
@@ -183,11 +184,12 @@ def _wilcoxon(x, y):
 
 
 @single_threaded
-def select_cellchat_resource(data, *, database, source, groupby, species=None,
+def select_cellchat_resource(data, *, database, source, groupby=None, species=None,
                             min_pct=0, log_fc_cutoff=0, p_value_cutoff=0.05, only_pos=True,
                             variable_both=True, do_fast=False, design='one-versus-rest',
                             memory_budget_mb=512):
     """Source-matched slow Wilcoxon branch on declared natural-log1p expression."""
+    groupby = resolve_groupby(data, groupby, caller='select_cellchat_resource')
     from sctidy.communication.cellchat import _matrix, _real_scalar
     if do_fast is not False or design != 'one-versus-rest':
         raise ValueError('only do_fast=False, unpaired one-versus-rest is supported; no covariates/datasets')

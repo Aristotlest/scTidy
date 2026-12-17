@@ -12,6 +12,7 @@ from scipy import sparse
 from sctidy.core.single_cell import get_expression
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._idents import resolve_groupby
 
 
 def _key(value, *, missing=False):
@@ -242,7 +243,7 @@ def _summarize(a, *, source, masks, labels, cell_type_column, state_column,
 @sctidy_io
 @single_threaded
 def summarize_celltype_state_expression(data, *, source, group_1, group_2,
-        cell_type_column, state_column, sample_column, expression_scale,
+        cell_type_column=None, state_column, sample_column, expression_scale,
         normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000):
     """Compare two explicit (cell type, State) intersections descriptively.
 
@@ -257,8 +258,10 @@ def summarize_celltype_state_expression(data, *, source, group_1, group_2,
         typed matching).
     group_2 : required
         Two values ``(cell_type, state)`` defining group 2.
-    cell_type_column : required
-        ``obs`` column with cell-type labels.
+    cell_type_column : default None
+        ``obs`` column with cell-type labels. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     state_column : required
         ``obs`` column with state labels.
     sample_column : required
@@ -291,6 +294,8 @@ def summarize_celltype_state_expression(data, *, source, group_1, group_2,
     >>> from sctidy.stats.expression_comparison import summarize_celltype_state_expression
     >>> comparison = summarize_celltype_state_expression(adata, source='layer:counts', group_1=('T cells', 'tumor'), group_2=('T cells', 'normal'), cell_type_column='celltype', state_column='condition', sample_column='sample', expression_scale='linear_nonnegative', normalization_method='none', size_factor_column=None, pseudocount=1.0)
     """
+    cell_type_column = resolve_groupby(data, cell_type_column, name='cell_type_column',
+                                       caller='summarize_celltype_state_expression')
     groups = [_pair(group_1, 'group_1'), _pair(group_2, 'group_2')]
     if cell_type_column is None or state_column is None:
         raise ValueError('selector columns are required')

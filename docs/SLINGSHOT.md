@@ -15,7 +15,7 @@ The Methods text cites this reference for `run_slingshot` (`_methods_registry.RE
 Each directory has the upstream LICENSE handling described above, a NOTICE, the upstream METADATA (`UPSTREAM-METADATA`) and a SOURCE_MANIFEST.json with the SHA-256 hashes of the originals (checked against the wheel RECORD), of the vendored files and of the licence, plus every change. `lineage.py`, `util.py` and `pcurve.py` are byte-identical. `slingshot.py` changes only imports and non-numerical plumbing (see [Vendored changes](#vendored-changes)). `plotter.py` is not vendored. The external pyslingshot, pcurvepy2, matplotlib, seaborn, tqdm and networkx are not imported at runtime; the installed packages are test oracles only.
 
 ```python
-run_slingshot(data, *, groupby, reduction, start_cluster=None, end_clusters=None, n_epochs=10,
+run_slingshot(data, *, groupby=None, reduction, start_cluster=None, end_clusters=None, n_epochs=10,
               approx_points=None, key_added='slingshot', overwrite=False, inplace=False)
 ```
 

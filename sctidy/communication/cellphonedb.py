@@ -20,6 +20,7 @@ from sctidy.core._species import resolve_species
 from sctidy.core._threads import require_single_thread, single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
+from sctidy.core._idents import resolve_groupby
 
 
 def _ids(values, name, unique=True):
@@ -55,7 +56,7 @@ def _real(value, name, low, high, open_low=False):
 
 @sctidy_io
 @single_threaded
-def run_cellphonedb_statistical(data, *, source=None, groupby, species=None, counts_data,
+def run_cellphonedb_statistical(data, *, source=None, groupby=None, species=None, counts_data,
                                database_zip, n_permutations=1000, threshold=0.1,
                                p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None):
     """Return all native tables plus support/provenance, without saving final files.
@@ -79,9 +80,11 @@ def run_cellphonedb_statistical(data, *, source=None, groupby, species=None, cou
         ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
         several the object default (``set_default_source``) chooses, otherwise it raises, as it
         does when there is none.
-    groupby : required
+    groupby : default None
         ``obs`` column with the cell-group labels. Labels must be nonblank strings, and there must
-        be at least 2 groups.
+        be at least 2 groups. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     species : default None
         Only ``'human'`` is supported; ``'mouse'`` raises. ``None`` uses the species recorded on
         the object (or its Ensembl gene IDs) and raises when it is unknown.
@@ -119,6 +122,7 @@ def run_cellphonedb_statistical(data, *, source=None, groupby, species=None, cou
     >>> from sctidy.communication.cellphonedb import run_cellphonedb_statistical
     >>> cpdb_res = run_cellphonedb_statistical(adata, source='layer:lognorm', groupby='celltype', counts_data='hgnc_symbol', database_zip='cellphonedb.zip', n_permutations=1000)
     """
+    groupby = resolve_groupby(data, groupby, caller='run_cellphonedb_statistical')
     from sctidy.core.tidy_object import sctidy_object
     a = data.adata if isinstance(data, sctidy_object) else data
     if not isinstance(a, ad.AnnData):

@@ -27,6 +27,7 @@ from sctidy._utils.facets import (
     _facet_labels,
     _facet_levels,
 )
+from sctidy.core._idents import resolve_groupby
 
 __all__ = ['plot_expression_violin', 'prepare_bulk_violin', 'plot_bulk_violin',
            'prepare_sc_violin', 'compare_sc_violin_groups', 'plot_sc_violin']
@@ -804,7 +805,7 @@ def _plot_bulk(result):
 
 @plot_data
 @single_threaded
-def prepare_sc_violin(data, *, source=None, features, groupby, group_order=None,
+def prepare_sc_violin(data, *, source=None, features, groupby=None, group_order=None,
                           facet_column=None):
     """Return cell x feature rows with original obs metadata, without transformation.
 
@@ -827,9 +828,11 @@ def prepare_sc_violin(data, *, source=None, features, groupby, group_order=None,
         does when there is none; metadata features still need ``source='obs'``.
     features : required
         Feature IDs (or ``obs`` column names with ``source='obs'``); must differ from ``groupby``.
-    groupby : required
+    groupby : default None
         ``obs`` column with group labels (whitespace stripped; empty labels excluded). Groups are
-        sorted.
+        sorted. ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``, set by
+        ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when none is
+        recorded.
     group_order : default None
         Groups to place first in this order; others follow.
     facet_column : default None
@@ -847,6 +850,7 @@ def prepare_sc_violin(data, *, source=None, features, groupby, group_order=None,
     >>> from sctidy.plotting.expression_violin import prepare_sc_violin
     >>> table = prepare_sc_violin(adata, source='layer:lognorm', features=['CD3E', 'MS4A1'], groupby='celltype')
     """
+    groupby = resolve_groupby(data, groupby, caller='prepare_sc_violin')
     from sctidy.core.tidy_object import sctidy_object
     if isinstance(data, sctidy_object):
         data = data.adata

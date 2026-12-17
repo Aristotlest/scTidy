@@ -35,6 +35,7 @@ from sctidy.core.single_cell import _validate
 from sctidy.core._api_utils import resolve_reduction
 from sctidy.core._threads import single_threaded
 from sctidy.core.single_cell import _finish_write as _finish
+from sctidy.core._idents import resolve_groupby
 
 __all__ = ['run_slingshot']
 
@@ -95,7 +96,7 @@ def _cluster_list(value, used, name):
 
 
 @single_threaded
-def run_slingshot(data, *, groupby, reduction, start_cluster=None, end_clusters=None,
+def run_slingshot(data, *, groupby=None, reduction, start_cluster=None, end_clusters=None,
                   n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False,
                   inplace=False):
     """Infer Slingshot lineages, per-lineage pseudotime and cell weights (pyslingshot 0.2.0 ``fit``).
@@ -163,6 +164,7 @@ def run_slingshot(data, *, groupby, reduction, start_cluster=None, end_clusters=
     >>> from sctidy.trajectory.slingshot import run_slingshot
     >>> slingshot_adata = run_slingshot(adata, groupby='celltype', reduction='umap', start_cluster='HSC')
     """
+    groupby = resolve_groupby(data, groupby, caller='run_slingshot')
     from sctidy._vendor.slingshot import Slingshot
 
     a, wrapped = _object(data, inplace)

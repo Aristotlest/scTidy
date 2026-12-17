@@ -18,6 +18,7 @@ from sctidy.core._api_utils import accepts_sctidy_object, single_cell_only, clus
 from sctidy.core._api_utils import cluster_collision_error, graph_reduction
 from sctidy.core._threads import single_threaded
 from sctidy.core import _workflow
+from sctidy.core._idents import identity_values, record_idents
 from sctidy._utils.typing import Data
 from sctidy.pp.dimensionality import _RESERVED, _conflict, _finish, _graphs, _route, _route_only, _start
 
@@ -461,7 +462,9 @@ def find_clusters(data: Data, *, route=None, cluster_method=None, graph_key=None
     existing column of the same name raises unless ``overwrite=True``. A Seurat
     graph not recorded as SNN by ``build_neighbors`` (for example its ``_nn`` kNN
     graph) is clustered as given with a warning. Arguments of one route only
-    raise for the other route.
+    raise for the other route. The last column becomes the active identity
+    (``uns['sctidy']['defaults']['idents']``, Seurat ``FindClusters``), read by
+    grouping parameters left ``None``.
 
     Arguments left ``None`` follow the object's workflow (``set_workflow``):
     ``'sctidy'`` (default) uses the Seurat route with ``cluster_method='leiden'``,
@@ -521,7 +524,8 @@ def find_clusters(data: Data, *, route=None, cluster_method=None, graph_key=None
     Object of the input type with the label columns, per-column records in
     ``uns['sctidy']['cluster_columns']`` and a call record under
     ``uns['sctidy']['dimensionality']['leiden_multiresolution']`` (``'scanpy'``) or
-    ``uns['sctidy']['snn_clustering']['find_snn_clusters']`` (``'seurat'``).
+    ``uns['sctidy']['snn_clustering']['find_snn_clusters']`` (``'seurat'``); the last column is the
+    active identity.
 
     Examples
     --------
@@ -544,10 +548,11 @@ def find_clusters(data: Data, *, route=None, cluster_method=None, graph_key=None
                     leiden_method=leiden_method)
         if isinstance(resolutions, numbers.Real) and not isinstance(resolutions, (bool, np.bool_)):
             resolutions = [resolutions]
-        return _cluster_scanpy_resolutions(data, neighbors_key=graph_key, resolutions=resolutions,
-                                           cluster_method=cluster_method,
-                                           cluster_prefix=cluster_prefix, random_seed=random_seed,
-                                           overwrite=overwrite, inplace=inplace)
+        result = _cluster_scanpy_resolutions(data, neighbors_key=graph_key, resolutions=resolutions,
+                                             cluster_method=cluster_method,
+                                             cluster_prefix=cluster_prefix, random_seed=random_seed,
+                                             overwrite=overwrite, inplace=inplace)
+        return _last_column_idents(result, 'scanpy')
     from sctidy.clustering.snn_clusters import _find_snn_clusters
     from sctidy.core._api_utils import SEURAT_CLUSTER_ALGORITHMS
     algorithms = {name: number for number, name in SEURAT_CLUSTER_ALGORITHMS.items()}
@@ -556,7 +561,7 @@ def find_clusters(data: Data, *, route=None, cluster_method=None, graph_key=None
                          f"{list(algorithms)}, not {cluster_method!r}")
     if leiden_method is not None and cluster_method != 'leiden':
         raise ValueError("find_clusters: leiden_method applies to cluster_method='leiden' only")
-    return _find_snn_clusters(
+    result = _find_snn_clusters(
         data, graph_key=graph_key, resolutions=resolutions,
         algorithm=algorithms[cluster_method],
         modularity_function=1 if modularity_function is None else modularity_function,
@@ -565,3 +570,16 @@ def find_clusters(data: Data, *, route=None, cluster_method=None, graph_key=None
         group_singletons=True if group_singletons is None else group_singletons,
         leiden_method='leidenbase' if leiden_method is None else leiden_method,
         cluster_prefix=cluster_prefix, overwrite=overwrite, inplace=inplace)
+    return _last_column_idents(result, 'seurat')
+
+
+def _last_column_idents(result, method):
+    """Make the last resolution column the active identity (Seurat ``FindClusters``)."""
+    adata = getattr(result, '_adata', result)
+    root = adata.uns['sctidy']
+    if method == 'seurat':
+        column = root['snn_clustering']['find_snn_clusters']['columns'][-1]
+    else:
+        column = root['dimensionality']['leiden_multiresolution']['keys'][-1]
+    record_idents(adata, column, identity_values(adata.obs, column))
+    return result

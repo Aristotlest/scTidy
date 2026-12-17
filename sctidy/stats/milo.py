@@ -37,6 +37,7 @@ from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.checks import _python_bool as _bool
 from sctidy._utils.typing import Data
+from sctidy.core._idents import resolve_groupby
 
 __all__ = ['build_milo_nhoods', 'run_milo_da', 'annotate_milo_nhoods',
            'annotate_milo_nhoods_continuous']
@@ -450,7 +451,7 @@ def _annotation_work(a, nhoods_key, column):
 
 @sctidy_io
 @single_threaded
-def annotate_milo_nhoods(data, *, groupby, nhoods_key='nhoods'):
+def annotate_milo_nhoods(data, *, groupby=None, nhoods_key='nhoods'):
     """Majority label of each neighbourhood (pertpy 1.4.0 ``annotate_nhoods``).
 
     Parameters
@@ -478,6 +479,7 @@ def annotate_milo_nhoods(data, *, groupby, nhoods_key='nhoods'):
     >>> from sctidy.stats.milo import annotate_milo_nhoods
     >>> nhood_annot = annotate_milo_nhoods(adata_nh, groupby='celltype')
     """
+    groupby = resolve_groupby(data, groupby, caller='annotate_milo_nhoods')
     from sctidy._vendor.milo import Milo
     a, _ = _object(data)
     column = _obs_column(a, groupby, 'groupby')

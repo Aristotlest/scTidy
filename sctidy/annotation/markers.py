@@ -24,6 +24,7 @@ from sctidy.core._api_utils import check_renamed, check_retired_stat_columns
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._idents import resolve_groupby
 
 _QC_GENE = re.compile(r'^(?:MT-|mt-|RPL|Rpl|RPS|Rps|HSP(?!G)|Hsp(?!g))')
 _QC_NAMES = frozenset({'MALAT1', 'Malat1'})
@@ -828,7 +829,7 @@ _SCANPY_ONLY = ('groups', 'adjusted_p_value_cutoff', 'final_min_log2_fc', 'final
 
 
 @single_threaded
-def find_all_markers(data, *, source=None, groupby, route=None, features=None, groups=None,
+def find_all_markers(data, *, source=None, groupby=None, route=None, features=None, groups=None,
                      logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None,
                      max_cells_per_ident=None, random_seed=None, min_cells_group=3,
                      return_thresh=None, pseudocount=None, base=None, test=None,
@@ -937,8 +938,10 @@ def find_all_markers(data, *, source=None, groupby, route=None, features=None, g
         several the object default (``set_default_source``) chooses, otherwise it raises, as it
         does when there is none. A source registered as raw counts (``X`` and ``layers['counts']``
         as loaded) raises.
-    groupby : required
-        ``obs`` column with the identities to test.
+    groupby : default None
+        ``obs`` column with the identities to test. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     route : default None
         ``'seurat'`` or ``'scanpy'``; the two are different algorithms with non-interchangeable
         statistics. ``None`` follows the object's workflow (``set_workflow``): ``'scanpy'`` under
@@ -1009,6 +1012,7 @@ def find_all_markers(data, *, source=None, groupby, route=None, features=None, g
     >>> from sctidy.annotation.markers import find_all_markers
     >>> markers = find_all_markers(adata, source='layer:lognorm', groupby='seurat_louvain_res_0_5', only_pos=True)
     """
+    groupby = resolve_groupby(data, groupby, caller='find_all_markers')
     from sctidy.core.tidy_object import sctidy_object
     method = _workflow.route(data, route)
     if not isinstance(method, str) or method not in _METHOD_DEFAULTS:
@@ -1086,7 +1090,7 @@ def _label_strings(values, name):
 
 
 @single_threaded
-def find_conserved_markers(data, *, source=None, groupby, group, grouping_column, reference=None,
+def find_conserved_markers(data, *, source=None, groupby=None, group, grouping_column, reference=None,
                            test='wilcox', features=None, logfc_threshold=0.1, min_pct=0.01,
                            min_diff_pct=-np.inf, only_pos=False, max_cells_per_ident=None,
                            random_seed=1, min_cells_group=3, pseudocount=1.0, base=2.0,
@@ -1138,8 +1142,10 @@ def find_conserved_markers(data, *, source=None, groupby, group, grouping_column
         ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
         several the object default (``set_default_source``) chooses, otherwise it raises, as it
         does when there is none.
-    groupby : required
-        ``obs`` column holding the identity labels; missing values rejected.
+    groupby : default None
+        ``obs`` column holding the identity labels; missing values rejected. ``None`` uses the
+        active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+        ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
     group : required
         One label or a list of distinct labels of ``groupby`` forming the tested side.
     grouping_column : required
@@ -1186,6 +1192,7 @@ def find_conserved_markers(data, *, source=None, groupby, group, grouping_column
     >>> from sctidy.annotation.markers import find_conserved_markers
     >>> conserved = find_conserved_markers(adata, source='layer:lognorm', groupby='celltype', group='T cells', grouping_column='condition', only_pos=True)
     """
+    groupby = resolve_groupby(data, groupby, caller='find_conserved_markers')
     import warnings
     from sctidy.core.tidy_object import sctidy_object
     a = data.adata if isinstance(data, sctidy_object) else data
@@ -1499,7 +1506,7 @@ def _row_summary(effects):
 
 @sctidy_io
 @single_threaded
-def score_markers(data, *, source=None, groupby, features=None):
+def score_markers(data, *, source=None, groupby=None, features=None):
     """scran ``scoreMarkers`` (1.34, defaults) on a log-normalized source.
 
     For every ordered pair of groups, Cohen's d (``(m1 - m2)/sqrt((v1 + v2)/2)``
@@ -1532,8 +1539,10 @@ def score_markers(data, *, source=None, groupby, features=None):
         ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
         several the object default (``set_default_source``) chooses, otherwise it raises, as it
         does when there is none.
-    groupby : required
-        ``obs`` column with the groups (categorical order or sorted labels).
+    groupby : default None
+        ``obs`` column with the groups (categorical order or sorted labels). ``None`` uses the
+        active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+        ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
     features : default None
         Restrict to these source feature IDs (scran ``subset.row``; ranks are computed within it).
 
@@ -1549,6 +1558,7 @@ def score_markers(data, *, source=None, groupby, features=None):
     >>> from sctidy.annotation.markers import score_markers
     >>> marker_scores = score_markers(adata, source='layer:lognorm', groupby='celltype')
     """
+    groupby = resolve_groupby(data, groupby, caller='score_markers')
     from sctidy.core.tidy_object import sctidy_object
     from sctidy.annotation._scran_markers import group_stats_and_auc
     a = data.adata if isinstance(data, sctidy_object) else data
@@ -1638,7 +1648,7 @@ def score_markers(data, *, source=None, groupby, features=None):
 
 @sctidy_io
 @single_threaded
-def summarize_marker_consistency(data, *, source=None, groupby, sample_column,
+def summarize_marker_consistency(data, *, source=None, groupby=None, sample_column,
                                  markers, min_cells=3, leave_one_out=False):
     """Describe within-sample detection direction, never a replicate DE test.
 
@@ -1660,8 +1670,10 @@ def summarize_marker_consistency(data, *, source=None, groupby, sample_column,
         ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
         several the object default (``set_default_source``) chooses, otherwise it raises, as it
         does when there is none.
-    groupby : required
-        ``obs`` column with the cluster labels used in ``markers``.
+    groupby : default None
+        ``obs`` column with the cluster labels used in ``markers``. ``None`` uses the active
+        identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters``
+        or ``run_samples_clustering``) and raises when none is recorded.
     sample_column : required
         ``obs`` column with sample IDs.
     markers : required
@@ -1689,6 +1701,7 @@ def summarize_marker_consistency(data, *, source=None, groupby, sample_column,
     >>> from sctidy.annotation.markers import summarize_marker_consistency
     >>> consistency = summarize_marker_consistency(adata, source='layer:lognorm', groupby='seurat_louvain_res_0_5', sample_column='sample', markers=markers)
     """
+    groupby = resolve_groupby(data, groupby, caller='summarize_marker_consistency')
     leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
     from sctidy.core.tidy_object import sctidy_object
     a = data.adata if isinstance(data, sctidy_object) else data
@@ -1817,7 +1830,7 @@ def _long_score_markers(scores, keep_names, top_n):
 
 @sctidy_io
 @single_threaded
-def find_all_cluster_markers(data, *, source=None, groupby, logfc_threshold=0.1, min_pct=0.1,
+def find_all_cluster_markers(data, *, source=None, groupby=None, logfc_threshold=0.1, min_pct=0.1,
                              max_cells_per_ident=2000, random_seed=42,
                              adjusted_p_value_cutoff=0.05, final_min_log2_fc=0.25,
                              final_min_pct_in_group=0.1, final_min_pct_difference=0.1,
@@ -1876,8 +1889,10 @@ def find_all_cluster_markers(data, *, source=None, groupby, logfc_threshold=0.1,
         LogNormalize); among several the object default (``set_default_source``) chooses, otherwise
         it raises, as it does when there is none. A source registered as raw counts (``X`` and
         ``layers['counts']`` as loaded) raises.
-    groupby : required
-        ``obs`` column with the groups (R ``group_column``).
+    groupby : default None
+        ``obs`` column with the groups (R ``group_column``). ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     logfc_threshold : default 0.1
         ``FindAllMarkers`` pre-test log2 fold-change filter (R ``marker_test_logfc_threshold``).
     min_pct : default 0.1
@@ -1943,6 +1958,7 @@ def find_all_cluster_markers(data, *, source=None, groupby, logfc_threshold=0.1,
     >>> from sctidy.annotation.markers import find_all_cluster_markers
     >>> result = find_all_cluster_markers(adata, source='layer:lognorm', groupby='seurat_louvain_res_0_5', top_n=20)
     """
+    groupby = resolve_groupby(data, groupby, caller='find_all_cluster_markers')
     from sctidy.core.tidy_object import sctidy_object
     from sctidy.annotation._marker_heatmap import _heatmap_data
     from sctidy.plotting.dotplot import prepare_dotplot

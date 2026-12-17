@@ -7,7 +7,7 @@ build_milo_nhoods(data, *, neighbors_key, reduction=None, prop=0.1, random_seed=
                   key_added='nhoods', overwrite=False, inplace=False)
 run_milo_da(data, *, sample_column, design, nhoods_key='nhoods', model_contrasts=None,
             solver='pydeseq2', reml=True, max_iter=50, tol=1e-05)
-annotate_milo_nhoods(data, *, groupby, nhoods_key='nhoods')
+annotate_milo_nhoods(data, *, groupby=None, nhoods_key='nhoods')
 annotate_milo_nhoods_continuous(data, *, value_column, nhoods_key='nhoods')
 ```
 

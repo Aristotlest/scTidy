@@ -15,6 +15,7 @@ from sctidy.core.single_cell import set_metadata, _validate
 from sctidy._utils.checks import _strings
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._idents import resolve_groupby
 
 
 def _mapping(value, label):
@@ -127,7 +128,7 @@ def annotate_clusters(data, cluster_column, cluster_annotations, *,
 
 @sctidy_io(wrap='input')
 @single_threaded
-def annotate_cells_manual(data, *, groupby, mapping, column, evidence=None,
+def annotate_cells_manual(data, *, groupby=None, mapping, column, evidence=None,
                           unmapped='original', uncertain_label='Uncertain',
                           overwrite=True, inplace=False):
     """Assign user-declared labels while recording mapping evidence.
@@ -142,8 +143,11 @@ def annotate_cells_manual(data, *, groupby, mapping, column, evidence=None,
     ----------
     data : required
         In-memory AnnData or ``sctidy_object``; views are rejected for in-place writes.
-    groupby : required
+    groupby : default None
         Existing ``obs`` column with string group labels or NA (numeric labels are rejected).
+        ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``, set by
+        ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when none is
+        recorded.
     mapping : required
         Mapping of observed group labels to non-blank string labels; keys not present in
         ``groupby`` are rejected.
@@ -173,6 +177,7 @@ def annotate_cells_manual(data, *, groupby, mapping, column, evidence=None,
     >>> from sctidy.annotation.manual_labels import annotate_cells_manual
     >>> adata = annotate_cells_manual(adata, groupby='seurat_louvain_res_0_5', mapping={'0': 'T cells', '1': 'B cells'}, column='celltype_manual', evidence={'0': 'CD3E high', '1': 'MS4A1 high'})
     """
+    groupby = resolve_groupby(data, groupby, caller='annotate_cells_manual')
     from sctidy.core.tidy_object import sctidy_object
     for name, value in (('overwrite', overwrite), ('inplace', inplace)):
         if type(value) is not bool:
@@ -280,7 +285,7 @@ def annotate_cells_manual(data, *, groupby, mapping, column, evidence=None,
 
 
 @single_threaded
-def summarize_celltype_qc(data, *, sample_column, cell_type_column,
+def summarize_celltype_qc(data, *, sample_column, cell_type_column=None,
                           qc_flag_column='qc_flag', qc_review_column='qc_review',
                           qc_missing_column='qc_missing',
                           doublet_column='scrublet_class', missing='error'):
@@ -295,8 +300,10 @@ def summarize_celltype_qc(data, *, sample_column, cell_type_column,
         In-memory AnnData or ``sctidy_object``.
     sample_column : required
         ``obs`` column with sample labels.
-    cell_type_column : required
-        ``obs`` column with cell-type labels.
+    cell_type_column : default None
+        ``obs`` column with cell-type labels. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     qc_flag_column : default 'qc_flag'
         Optional non-missing bool ``obs`` column counted as QC failures (``n_qc_fail``).
     qc_review_column : default 'qc_review'
@@ -321,6 +328,8 @@ def summarize_celltype_qc(data, *, sample_column, cell_type_column,
     >>> from sctidy.annotation.manual_labels import summarize_celltype_qc
     >>> qc_summary = summarize_celltype_qc(adata, sample_column='sample', cell_type_column='celltype')
     """
+    cell_type_column = resolve_groupby(data, cell_type_column, name='cell_type_column',
+                                       caller='summarize_celltype_qc')
     from sctidy.core.tidy_object import sctidy_object
     if not isinstance(missing, str) or missing not in ('error', 'exclude'):
         raise ValueError("missing must be 'error' or 'exclude'")

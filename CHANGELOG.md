@@ -21,6 +21,11 @@ cannot be read from Ensembl gene IDs raise until `set_species` is called.
   `CC_GENES_2019_MOUSE_SOURCE`; `score_cell_cycle` and `run_samples_integration(run_cell_cycle=True)`
   use it for mouse objects.
 - `methods_text` states the recorded species.
+- `set_idents(data, column, *, levels=None, ordered=None, inplace=False)` and `get_idents(data)`
+  (functions in `sctidy.workflows.samples_workflow`) record and read the active identity
+  `uns['sctidy']['defaults']['idents']` on AnnData or `sctidy_object`; the
+  `sctidy_object.set_idents` method forwards to the function, and `sctidy_object.get_idents` is
+  new.
 
 ### Changed
 
@@ -71,6 +76,25 @@ cannot be read from Ensembl gene IDs raise until `set_species` is called.
   `X` as counts, so the DE functions find it. `run_trajectory_de` defaults to
   `counts_source=None` (registered counts) and `data_source=None` (registered log1p source).
   Explicit sources give the same results as before.
+- Grouping parameters default to the active identity (`set_idents`; set by `find_clusters`
+  and `run_samples_clustering`). `groupby=None` (or `cell_type_column=None`) is the new default
+  of the marker functions (`find_all_markers`, `find_conserved_markers`, `score_markers`,
+  `summarize_marker_consistency`, `find_all_cluster_markers`), `find_subclusters`,
+  `rerun_subclustering`, CellChat (`select_cellchat_resource`, `infer_cellchat_communication`),
+  `run_cellphonedb_statistical`, NicheNet (`get_expressed_genes`, `run_nichenet`,
+  `generate_info_tables`), `map_annotations`, `annotate_cells_manual`, `summarize_celltype_qc`,
+  `prepare_dotplot`, `prepare_sc_violin`, `summarize_expression`, `build_niche_assay`,
+  `annotate_milo_nhoods`, `summarize_composition`, `aggregate_pseudobulk`,
+  `run_sample_differential_abundance`, `summarize_celltype_state_expression`, the trajectory
+  inputs (`downsample_cells`, `build_trajectory_input`, `prepare_trajectory_input`), `run_paga`,
+  `run_slingshot`, `prepare_pyscenic_auc` and the `sctidy_object` methods of the same name
+  (and `plot_dotplot` / `plot_sc_violin`). Without a recorded identity they raise and name the
+  parameter. `run_monocle2_trajectory` and `run_monocle3_trajectory` change
+  `cell_type_column='celltype'` to `None`: pass `cell_type_column='celltype'` for the old
+  behaviour. `infer_cellchat_native(groupby=None)` uses the selection's groupby. Explicit
+  columns give the same results as before.
+- The free `find_clusters` makes its last column the active identity, as the
+  `sctidy_object.find_clusters` method already did.
 
 ### Removed
 

@@ -23,6 +23,7 @@ from sctidy.core.tidy_object import sctidy_object
 from sctidy._utils.checks import _bool_flag as _bool, _positive_int
 from sctidy.spatial.banksy import _coordinates
 from sctidy._utils.typing import Data
+from sctidy.core._idents import resolve_groupby
 
 __all__ = ['build_niche_assay']
 
@@ -90,7 +91,7 @@ def _seurat_sparse_scale(counts):
 
 
 @single_threaded
-def build_niche_assay(data: Data, *, coordinate_key='spatial', groupby, library_column=None, n_neighbors=20,
+def build_niche_assay(data: Data, *, coordinate_key='spatial', groupby=None, library_column=None, n_neighbors=20,
                       n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches',
                       overwrite=False, inplace=False) -> Data:
     """Cluster cells into spatial niches by their neighbourhood label composition.
@@ -134,9 +135,11 @@ def build_niche_assay(data: Data, *, coordinate_key='spatial', groupby, library_
     coordinate_key : default 'spatial'
         ``obsm`` key of finite real (x, y) coordinates with exactly two columns. Default
         ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
-    groupby : required
+    groupby : default None
         ``obs`` column of cell labels without missing values; label order is category order of
-        present categories, or sorted strings.
+        present categories, or sorted strings. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     library_column : default None
         Optional ``obs`` column (no missing values) of tissue sections; neighbours are searched
         within each library only, while scaling and k-means run once over all cells so niche labels
@@ -172,6 +175,7 @@ def build_niche_assay(data: Data, *, coordinate_key='spatial', groupby, library_
     >>> from sctidy.spatial.niche import build_niche_assay
     >>> spatial_niches = build_niche_assay(spatial, coordinate_key='spatial', groupby='celltype', library_column='library_id', n_niches=4)
     """
+    groupby = resolve_groupby(data, groupby, caller='build_niche_assay')
     a = _native(data)
     _bool(overwrite, 'overwrite')
     _bool(inplace, 'inplace')

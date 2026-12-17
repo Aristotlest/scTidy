@@ -12,11 +12,12 @@ from sctidy._utils.checks import _real
 from sctidy.core._threads import single_threaded
 from sctidy._r.stats import r_mean
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
+from sctidy.core._idents import resolve_groupby
 
 
 @plot_data
 @single_threaded
-def prepare_dotplot(data, *, source=None, cell_type_column, features=None,
+def prepare_dotplot(data, *, source=None, cell_type_column=None, features=None,
         additional_features=None, group_order=None, input_scale='log1p',
         scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None,
         feature_label=None):
@@ -61,9 +62,11 @@ def prepare_dotplot(data, *, source=None, cell_type_column, features=None,
         ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
         several the object default (``set_default_source``) chooses, otherwise it raises, as it
         does when there is none; only with ``input_scale='log1p'``.
-    cell_type_column : required
+    cell_type_column : default None
         ``obs`` column with group labels; string groups are ordered by C-locale sort, categorical
-        groups by category order.
+        groups by category order. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     features : default None
         Sequence of feature IDs, or a mapping panel name -> feature IDs (named panels); duplicates
         are removed as R ``unique()``.
@@ -103,6 +106,8 @@ def prepare_dotplot(data, *, source=None, cell_type_column, features=None,
     >>> from sctidy.plotting.dotplot import prepare_dotplot
     >>> table = prepare_dotplot(adata, source='layer:lognorm', cell_type_column='celltype', features={'T cells': ['CD3E', 'CD3D'], 'B cells': ['MS4A1', 'CD79A']})
     """
+    cell_type_column = resolve_groupby(data, cell_type_column, name='cell_type_column',
+                                       caller='prepare_dotplot')
     from sctidy.core.tidy_object import sctidy_object
     data = data.adata if isinstance(data, sctidy_object) else data
     _start(data)

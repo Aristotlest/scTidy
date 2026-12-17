@@ -18,6 +18,7 @@ from sctidy._utils.tidy_table import _copy_metadata
 from sctidy._utils.tidy_table import _metadata_columns as _columns
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._idents import resolve_groupby
 
 
 class Expression(NamedTuple):
@@ -622,7 +623,7 @@ def set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=Fa
 
 @sctidy_io(wrap='input')
 @single_threaded
-def map_annotations(adata, *, groupby, mapping, column, overwrite=False,
+def map_annotations(adata, *, groupby=None, mapping, column, overwrite=False,
                     unmapped='error', inplace=False):
     """Maps group labels (e.g. cluster IDs) to annotations through a dict and writes them to a new obs
     column via ``set_metadata``.
@@ -631,8 +632,10 @@ def map_annotations(adata, *, groupby, mapping, column, overwrite=False,
     ----------
     adata : required
         AnnData or ``sctidy_object``.
-    groupby : required
-        Existing obs column whose values are looked up.
+    groupby : default None
+        Existing obs column whose values are looked up. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     mapping : required
         Mapping from group value to annotation; missing-value (NA) keys are not allowed (groups
         absent from the mapping follow ``unmapped``).
@@ -656,6 +659,7 @@ def map_annotations(adata, *, groupby, mapping, column, overwrite=False,
     >>> from sctidy.core.single_cell import map_annotations
     >>> adata = map_annotations(adata, groupby='seurat_louvain_res_0_5', mapping={'0': 'T cell', '1': 'B cell', '2': 'Monocyte'}, column='celltype_manual', unmapped='na')
     """
+    groupby = resolve_groupby(adata, groupby, caller='map_annotations')
     if not isinstance(inplace, (bool, np.bool_)):
         raise TypeError('inplace must be bool')
     copy = not inplace

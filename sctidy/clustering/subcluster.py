@@ -19,6 +19,7 @@ from sctidy.core.single_cell import subset_by_ids, _shared_copy, _writable
 from sctidy.core._threads import single_threaded
 from sctidy._utils.typing import Data
 from sctidy.core._adata_utils import _detach
+from sctidy.core._idents import resolve_groupby
 
 
 def _label(value):
@@ -65,7 +66,7 @@ def _finish(child, wrapped, *, mode, groupby, groups, parent_n_obs, seed, **conf
 
 
 @single_threaded
-def find_subclusters(data: Data, *, groupby, groups, resolutions, route=None, cluster_method=None,
+def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=None, cluster_method=None,
                      leiden_method=None, graph_key=None, cluster_prefix='subcluster',
                      random_seed=0, overwrite=False, inplace=False) -> Data:
     """Subcluster selected groups on the existing graph and label them in the whole object.
@@ -81,8 +82,10 @@ def find_subclusters(data: Data, *, groupby, groups, resolutions, route=None, cl
     ----------
     data : required
         AnnData or sctidy_object (same type returned).
-    groupby : required
-        Existing obs column holding group labels.
+    groupby : default None
+        Existing obs column holding group labels. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     groups : required
         Nonempty sequence of unique labels (nonblank strings or finite numbers) that all occur in
         ``groupby``; at least two cells must be selected.
@@ -124,6 +127,7 @@ def find_subclusters(data: Data, *, groupby, groups, resolutions, route=None, cl
     >>> from sctidy.clustering.subcluster import find_subclusters
     >>> adata = find_subclusters(adata, groupby='seurat_leiden_igraph_res_0_5', groups=['3'], resolutions=[0.3, 0.5])
     """
+    groupby = resolve_groupby(data, groupby, caller='find_subclusters')
     from sctidy.core._api_utils import record_cluster_columns
     a, ids, wrapped = _selection(data, groupby, groups)
     _prep._bool(overwrite, 'overwrite'); _prep._bool(inplace, 'inplace')

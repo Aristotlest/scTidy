@@ -16,6 +16,7 @@ from sctidy.core.tidy_object import sctidy_object
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy._utils.tidy_table import _rows_by_code
 from sctidy.core._threads import single_threaded
+from sctidy.core._idents import resolve_groupby
 
 
 def _adata(data):
@@ -165,7 +166,7 @@ def _r_downsample(group, sample, *, target_cells, fraction, balance_samples, see
 
 
 @single_threaded
-def downsample_cells(data, *, groupby, target_cells=None, fraction=None,
+def downsample_cells(data, *, groupby=None, target_cells=None, fraction=None,
                      balance_samples=False, sample_column=None, random_seed=42, rng='numpy'):
     """Return an independent, deterministically sampled object.
 
@@ -180,9 +181,11 @@ def downsample_cells(data, *, groupby, target_cells=None, fraction=None,
     ----------
     data : required
         Nonempty AnnData or ``sctidy_object``.
-    groupby : required
+    groupby : default None
         ``obs`` column of strata labels (nonblank strings or finite numbers, no missing or boolean
-        values).
+        values). ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``, set by
+        ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when none is
+        recorded.
     target_cells : default None
         Positive integer total target (or per-sample cap with ``balance_samples``). Exactly one of
         ``target_cells`` and ``fraction`` is required. A target at or above the cell count keeps
@@ -215,6 +218,7 @@ def downsample_cells(data, *, groupby, target_cells=None, fraction=None,
     >>> from sctidy.trajectory.inputs import downsample_cells
     >>> downsampled = downsample_cells(adata, groupby='celltype', target_cells=5000, random_seed=42)
     """
+    groupby = resolve_groupby(data, groupby, caller='downsample_cells')
     adata, _ = _adata(data)
     if adata.n_obs == 0:
         raise ValueError("cannot sample an empty object")
@@ -372,7 +376,7 @@ def _sampling_record(*, groupby, sample_column, mode, target_cells, fraction,
 
 
 @single_threaded
-def build_trajectory_input(data, *, source, groupby, min_cells_expressed=20, min_mean_counts=0.1):
+def build_trajectory_input(data, *, source, groupby=None, min_cells_expressed=20, min_mean_counts=0.1):
     """Filter an explicit same-axis integer count source and return a copy.
 
     Parameters
@@ -382,8 +386,11 @@ def build_trajectory_input(data, *, source, groupby, min_cells_expressed=20, min
     source : required
         Count matrix: ``'X'`` or ``'layer:<name>'``; ``'raw'`` is rejected. A source registered
         with a kind other than ``counts`` is rejected.
-    groupby : required
+    groupby : default None
         ``obs`` column of group labels; validated (no missing/blank/boolean labels) and recorded.
+        ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``, set by
+        ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when none is
+        recorded.
     min_cells_expressed : default 20
         Nonnegative integer; keep genes with counts > 0 in at least this many cells.
     min_mean_counts : default 0.1
@@ -400,6 +407,7 @@ def build_trajectory_input(data, *, source, groupby, min_cells_expressed=20, min
     >>> from sctidy.trajectory.inputs import build_trajectory_input
     >>> trajectory_input = build_trajectory_input(adata, source='layer:counts', groupby='celltype')
     """
+    groupby = resolve_groupby(data, groupby, caller='build_trajectory_input')
     adata, _ = _adata(data)
     _column(adata, groupby)
     if isinstance(min_cells_expressed, (bool, np.bool_)) or not isinstance(min_cells_expressed, (int, np.integer)) or min_cells_expressed < 0:
@@ -447,7 +455,7 @@ def build_trajectory_input(data, *, source, groupby, min_cells_expressed=20, min
 
 
 @single_threaded
-def prepare_trajectory_input(data, *, source, groupby, target_cells=None, fraction=None,
+def prepare_trajectory_input(data, *, source, groupby=None, target_cells=None, fraction=None,
                               balance_samples=False, sample_column=None, random_seed=42,
                               min_cells_expressed=20, min_mean_counts=0.1, rng='numpy'):
     """Validate counts, optionally sample cells, then construct trajectory input.
@@ -462,8 +470,10 @@ def prepare_trajectory_input(data, *, source, groupby, target_cells=None, fracti
         AnnData or ``sctidy_object``.
     source : required
         Count matrix: ``'X'`` or ``'layer:<name>'``.
-    groupby : required
-        ``obs`` column of group labels used for stratified sampling.
+    groupby : default None
+        ``obs`` column of group labels used for stratified sampling. ``None`` uses the active
+        identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters``
+        or ``run_samples_clustering``) and raises when none is recorded.
     target_cells : default None
         Forwarded to ``downsample_cells``.
     fraction : default None
@@ -491,6 +501,7 @@ def prepare_trajectory_input(data, *, source, groupby, target_cells=None, fracti
     >>> from sctidy.trajectory.inputs import prepare_trajectory_input
     >>> trajectory_input = prepare_trajectory_input(adata, source='layer:counts', groupby='celltype', target_cells=5000)
     """
+    groupby = resolve_groupby(data, groupby, caller='prepare_trajectory_input')
     adata, _ = _adata(data)
     _validate_counts(_matrix(adata, source))
     _validate_seed(random_seed)

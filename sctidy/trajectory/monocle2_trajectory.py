@@ -14,6 +14,7 @@ import pandas as pd
 from scipy.spatial.distance import cdist
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._idents import resolve_groupby
 
 __all__ = ["fit_monocle2_trajectory", "order_monocle2_cells", "run_monocle2_trajectory"]
 
@@ -436,7 +437,7 @@ def fit_monocle2_trajectory(counts, metadata, *, ordering_genes=None,
 
 @sctidy_io
 @single_threaded
-def run_monocle2_trajectory(data, *, source, cell_type_column='celltype', target_cells=None,
+def run_monocle2_trajectory(data, *, source, cell_type_column=None, target_cells=None,
                             fraction=None, balance_samples=False, sample_column=None, rng='numpy',
                             min_cells_expressed=20, min_mean_counts=0.1, ordering_genes=None,
                             min_expression=0.1, min_cells=10, lower_detection_limit=0.5,
@@ -466,9 +467,11 @@ def run_monocle2_trajectory(data, *, source, cell_type_column='celltype', target
         AnnData or ``sctidy_object`` with raw counts in ``source``; ``obs`` is the cell metadata.
     source : required
         Count matrix: ``'X'`` or ``'layer:<name>'``.
-    cell_type_column : default 'celltype'
+    cell_type_column : default None
         ``obs`` column of cell groups: strata for cell sampling (``prepare_trajectory_input``
-        ``groupby``) and the groups of the automatic ordering-gene test.
+        ``groupby``) and the groups of the automatic ordering-gene test. ``None`` uses the active
+        identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters``
+        or ``run_samples_clustering``) and raises when none is recorded.
     target_cells : default None
         Cells to keep, forwarded to ``downsample_cells``; ``None`` with ``fraction=None`` keeps all
         cells (R ``build_trajectory_input_from_seurat`` uses 6000).
@@ -574,6 +577,8 @@ def run_monocle2_trajectory(data, *, source, cell_type_column='celltype', target
     >>> from sctidy.trajectory.monocle2_trajectory import run_monocle2_trajectory
     >>> trajectory = run_monocle2_trajectory(adata, source='layer:counts', cell_type_column='celltype', root_state=1)
     """
+    cell_type_column = resolve_groupby(data, cell_type_column, name='cell_type_column',
+                                       caller='run_monocle2_trajectory')
     import warnings
     from scipy import sparse
     from sctidy.trajectory.inputs import prepare_trajectory_input, _adata, _matrix
