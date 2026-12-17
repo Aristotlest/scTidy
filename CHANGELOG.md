@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.7.1
+
+Spatial QC defaults use the Spatial assay's metrics (`nFeature_Spatial`/`nCount_Spatial`; spots
+are no longer filtered on `pct_mt` unless selected). `rerun_subclustering` reanalyses the
+selected cells with the sample workflow and has new parameters (several old ones are removed;
+see Changed). QC plots of long-tailed metrics and the sizing of returned compositions change
+display only. RNA QC results are unchanged.
 
 ### Changed
 
