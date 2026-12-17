@@ -1327,7 +1327,7 @@ def _qc_report_samples(data, sample_name, options, params, look):
     The bounds are per ``batch_column`` level, as for the merged object; only obs is pooled
     (for the plots), the expression matrices are never concatenated.
     """
-    batch_column, metrics = look['batch_column'], look['metrics']
+    batch_column = look['batch_column']
     if not data:
         raise ValueError('data mapping must contain at least one sample')
     if batch_column is None:
