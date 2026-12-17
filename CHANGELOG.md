@@ -4,6 +4,11 @@
 
 ### Added
 
+- `run_singler(..., de_method='wilcox')`: SingleR 2.16.0's Wilcoxon markers, i.e. the
+  `scrapper::scoreMarkers(all.pairwise = de.n)` AUC path of `.get_genes_by_de` (scran_markers
+  0.4.0, single block, scran_blocks variable weights): for each label pair the `de_n` (default
+  10) genes with the largest AUC above 0.5. Markers, labels and scores equal R SingleR 2.16.0;
+  pairwise AUCs equal scrapper 1.8.0 bit for bit. `de_method='t'` still raises.
 - SCT anchor transfer, the Azimuth mapping path: `find_transfer_anchors(...,
   normalization_method='SCT')` and `run_seurat_label_transfer(..., normalization_method='SCT')`
   (pcaproject; new `sct_key`). The reference `run_sctransform` scale.data is PCA'd, the query's

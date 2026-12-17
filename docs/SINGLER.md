@@ -11,13 +11,15 @@ run_singler(data, reference, *, label_column, source, reference_source,
 ```
 
 A native Python port of the single-reference path of Bioconductor SingleR
-2.16.0, i.e. `SingleR(test, ref, labels, de.method = "classic", ...)` =
+2.16.0, i.e. `SingleR(test, ref, labels, de.method = "classic" | "wilcox", ...)` =
 `trainSingleR()` + `classifySingleR()`, including classic marker choice
-(`getClassicMarkers`), Spearman scores from scaled ranks, the per-label
+(`getClassicMarkers`), Wilcoxon (AUC) marker choice (scrapper 1.8.0
+`scoreMarkers`), Spearman scores from scaled ranks, the per-label
 quantile, fine-tuning, `pruneScores` and cluster mode (`clusters=`). The
 arithmetic is taken from the installed R code and from the C++ libraries that
 SingleR calls through assorthead 1.8.0 (singlepp 3.2.0,
-singler_classic_markers 0.2.0, topicks 0.2.2, quickstats 0.2.1,
+singler_classic_markers 0.2.0, scran_markers 0.4.0, scran_blocks 0.1.4,
+topicks 0.2.2, quickstats 0.2.1,
 tatami_stats 3.1.0, scran_aggregate 0.4.1). No R runtime is used; R is only
 the test oracle. Licences and ported files: `licenses/singler/NOTICE.md`.
 
@@ -48,8 +50,8 @@ Immunol 20, 163-172 (2019). doi:10.1038/s41590-018-0276-y
 | `ref` | `reference` + `reference_source` | explicit log-expression matrix |
 | `labels` | `label_column` | reference obs column |
 | `clusters` | `groupby` | query obs column |
-| `de.method` | `de_method` | only `'classic'` |
-| `de.n` | `de_n` | `None` = `round(500 * (2/3)^log2(n_labels))` |
+| `de.method` | `de_method` | `'classic'` or `'wilcox'` (`'t'` not ported) |
+| `de.n` | `de_n` | `None` = `round(500 * (2/3)^log2(n_labels))` (classic) or 10 (wilcox) |
 | `quantile` | `quantile` | |
 | `fine.tune` | `fine_tune` | |
 | `tune.thresh` | `tune_threshold` | |
@@ -74,7 +76,7 @@ Immunol 20, 163-172 (2019). doi:10.1038/s41590-018-0276-y
   `<key>_delta_next` (float; NaN for a single-label reference);
 * obsm `<key>_scores`: cells x labels DataFrame of the initial scores;
 * `uns['sctidy']['annotation']['run_singler'][key]`: an h5ad-safe record with
-  `method` (`singler_2.16.0_classic_v1`), `singler_version`, every parameter,
+  `method` (`singler_2.16.0_classic_v1` or `singler_2.16.0_wilcox_v1`), `singler_version`, every parameter,
   `de_n_used`, `label_order`, `label_sizes`, reference-cell and gene counts,
   `marker_genes`, the `n_markers` matrix and, when it has at most 50 000 rows,
   the `markers` table (`markers_stored` says whether it was kept). Cluster
@@ -99,6 +101,18 @@ otherwise modified and nothing is saved.
   largest strictly positive median difference, ties broken by reference row
   order, `de_n` per pair (`std::round` of the default formula, halves away
   from zero). Diagonal pairs are empty.
+* **Wilcoxon markers** (`de_method='wilcox'`). As `.get_genes_by_de`, which
+  calls `scrapper::scoreMarkers(ref, labels, all.pairwise = de.n,
+  compute.auc = TRUE, top.index.only = TRUE)` (scran_markers
+  `score_markers_best`, one block, threshold 0): for each gene and ordered
+  label pair the AUC of label i over label j, from the sorted non-zero values
+  with zeros counted as one tied block and ties scored 0.5
+  (`compute_pairwise_auc`). The U statistic is exact; it is divided as the
+  single-block weighted mean does, `(U / (n_i n_j / (w_i w_j))) / (w_i w_j)`
+  with scran_blocks variable weights `w = min(n / 1000, 1)`, so every AUC is
+  bit-identical to scrapper. Each pair keeps the `de_n` (default 10) genes
+  with the largest AUC strictly above 0.5, ties broken by reference row order
+  (topicks queue, `keep_ties = false`).
 * **Scores.** The marker union (sorted by query position) is converted to
   scaled ranks per cell (tied values share their mean rank; centred; scaled
   by `0.5 / sqrt(sum of squares)`, or all zero for a constant vector). The
@@ -120,10 +134,9 @@ otherwise modified and nothing is saved.
 
 ## Not ported (raise)
 
-* `de_method='wilcox'`/`'t'` (`NotImplementedError`): SingleR uses
-  `scrapper::scoreMarkers` (libscran scran_markers), which has no exact scTidy
-  port; `sctidy/annotation/_scran_markers.py` ports scran 1.34 `scoreMarkers`, a
-  different code base.
+* `de_method='t'` (`NotImplementedError`): Cohen's d markers of
+  `scrapper::scoreMarkers` are not ported (`sctidy/annotation/_scran_markers.py`
+  ports scran 1.34 `scoreMarkers`, a different code base).
 * `aggr_ref=True` (`NotImplementedError`): `aggregateReference` uses scrapper
   k-means, which is not R `kmeans`.
 * `features` / R `restrict` (`NotImplementedError`).
@@ -147,6 +160,15 @@ scores and `delta.next` are bit-identical. For `dgCMatrix` input singlepp uses
 an algebraically equal sparse L2 formula; the difference is at most
 1e-13 absolute (observed 2.6e-15). A separate check confirms the default
 marker number against `getClassicMarkers` for 2 to 14 labels.
+
+`de_method='wilcox'` is checked in seven further configurations (default
+`de_n`, `de_n=25`, tied log counts with `de_n=40`, `dgCMatrix` input, the
+missing-label/NaN-gene/shuffled-query case, character clusters without
+fine-tuning, and three labels of 1100, 1001 and 40 cells so that both weight
+branches are used): markers, labels and pruned labels identical, dense scores
+and `delta.next` bit-identical. Every pairwise AUC of the continuous, tied and
+large-label data equals `scrapper::scoreMarkers(all.pairwise = TRUE)` bit for
+bit.
 
 Real-data feasibility (ifnb, GSE96583 batch 2): reference = all 12 315 ctrl
 demuxlet singlets with their published labels (8 types), query = 2000 stim

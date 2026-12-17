@@ -1,12 +1,13 @@
-"""Native SingleR 2.16.0 single-reference cell annotation (classic markers).
+"""Native SingleR 2.16.0 single-reference cell annotation (classic or wilcox markers).
 
 Ports ``SingleR()`` -> ``trainSingleR()`` + ``classifySingleR()`` of SingleR
-2.16.0 (R 4.6.2) for one reference with ``de.method = "classic"`` and
-``aggr.ref = FALSE``: classic marker choice (``getClassicMarkers``), Spearman
+2.16.0 (R 4.6.2) for one reference with ``de.method = "classic"`` or
+``"wilcox"`` and ``aggr.ref = FALSE``: marker choice (``getClassicMarkers``, or
+the pairwise-AUC markers of scrapper 1.8.0 ``scoreMarkers``), Spearman
 scores from scaled ranks, the per-label quantile, fine-tuning, ``pruneScores``
 and cluster mode (``clusters=``). The arithmetic follows the C++ libraries
 SingleR calls (assorthead 1.8.0: singlepp, singler_classic_markers,
-quickstats, scran_aggregate); see ``sctidy/annotation/_singler_core.py``,
+scran_markers, scran_blocks, topicks, quickstats, scran_aggregate); see ``sctidy/annotation/_singler_core.py``,
 docs/SINGLER.md and licenses/singler/NOTICE.md. No R runtime bridge.
 
 Both inputs must already be log-expression values (for example log-normalized
@@ -32,6 +33,7 @@ from sctidy.core._boundary import sctidy_io
 __all__ = ['run_singler']
 SINGLER_VERSION = core.SINGLER_VERSION
 _METHOD = f'singler_{SINGLER_VERSION}_classic_v1'
+_METHOD_WILCOX = f'singler_{SINGLER_VERSION}_wilcox_v1'
 _MAX_MARKER_ROWS = 50000
 
 
@@ -113,7 +115,7 @@ def run_singler(data, reference, *, label_column, source=None, reference_source,
                 overwrite=False, inplace=False, max_dense_bytes=268435456):
     """Annotate ``data`` with one labelled ``reference`` as SingleR 2.16.0 does.
 
-    Equivalent to ``SingleR(test, ref, labels, de.method = "classic", de.n,
+    Equivalent to ``SingleR(test, ref, labels, de.method = "classic" | "wilcox", de.n,
     quantile, fine.tune, tune.thresh, prune, clusters)`` on dense log-expression.
     ``source``/``reference_source`` ('X', 'raw' or 'layer:<key>') name the query
     and reference log-expression; ``label_column`` is a reference obs column
@@ -122,8 +124,9 @@ def run_singler(data, reference, *, label_column, source=None, reference_source,
     each group is annotated once; cells receive their group's result.
 
     ``de_n=None`` uses ``round(500 * (2/3)^log2(n_labels))`` markers per label
-    pair. ``de_method`` 'wilcox'/'t', ``aggr_ref=True`` and ``features`` (R
-    ``restrict``) are not ported and raise ``NotImplementedError``.
+    pair for ``'classic'`` and 10 for ``'wilcox'`` (genes with the largest
+    pairwise AUC above 0.5). ``de_method='t'``, ``aggr_ref=True`` and
+    ``features`` (R ``restrict``) are not ported and raise ``NotImplementedError``.
 
     Results (``return_type='query'``): obs ``<key>_labels``,
     ``<key>_pruned_labels`` (if ``prune``) and ``<key>_delta_next``; obsm
@@ -157,10 +160,11 @@ def run_singler(data, reference, *, label_column, source=None, reference_source,
         Optional query ``obs`` column used as R ``clusters``: expression is summed per group, each
         group is annotated once and cells receive their group's result.
     de_method : default 'classic'
-        Only ``'classic'`` is ported; ``'wilcox'`` and ``'t'`` raise ``NotImplementedError``.
+        ``'classic'`` (median differences, ``getClassicMarkers``) or ``'wilcox'`` (pairwise AUC >
+        0.5, scrapper ``scoreMarkers``); ``'t'`` raises ``NotImplementedError``.
     de_n : default None
         Markers per label pair (non-negative integer); ``None`` uses ``round(500 *
-        (2/3)^log2(n_labels))``.
+        (2/3)^log2(n_labels))`` for ``'classic'`` and 10 for ``'wilcox'``.
     quantile : default 0.8
         Real in [0, 1]; quantile of the per-reference-cell correlations used as each label's score.
     fine_tune : default True
@@ -204,11 +208,11 @@ def run_singler(data, reference, *, label_column, source=None, reference_source,
         raise ValueError("return_type must be 'query', 'predictions' or 'both'")
     if inplace and return_type == 'predictions':
         raise ValueError('inplace requires query output')
-    if de_method in ('wilcox', 't'):
-        raise NotImplementedError(f"de_method={de_method!r} is not ported: SingleR 2.16.0 uses scrapper::scoreMarkers "
-                                  "for it, which has no exact scTidy port; use de_method='classic'")
-    if de_method != 'classic':
-        raise ValueError("de_method must be 'classic'")
+    if de_method == 't':
+        raise NotImplementedError("de_method='t' is not ported (scrapper::scoreMarkers Cohen's d); "
+                                  "use de_method='classic' or 'wilcox'")
+    if de_method not in ('classic', 'wilcox'):
+        raise ValueError("de_method must be 'classic' or 'wilcox'")
     if aggr_ref:
         raise NotImplementedError('aggr_ref=True is not ported: aggregateReference uses scrapper k-means, '
                                   'which has no exact scTidy port')
@@ -275,15 +279,22 @@ def run_singler(data, reference, *, label_column, source=None, reference_source,
     ulabels = sorted(set(labels))
     label_index = pd.Index(ulabels).get_indexer(labels).astype(np.int64)
     L = len(ulabels)
-    num_keep = core.default_number(L) if de_n is None else int(de_n)
+    if de_n is not None:
+        num_keep = int(de_n)
+    else:
+        num_keep = core.default_number(L) if de_method == 'classic' else 10
 
-    # .identify_genes: classic markers on the reference rows in test.genes (reference order).
+    # .identify_genes: markers on the reference rows in test.genes (reference order).
     common_set = set(common)
     ref_order_genes = [g for g in r_genes if g in common_set]
     ref_order_pos = pd.Index(r_genes).get_indexer(ref_order_genes)
-    medians = core.label_medians(lambda cells, a, b: _block(r_matrix, ref_cells[cells], ref_order_pos[a:b]),
-                                 label_index, L, len(ref_order_genes), chunk_budget)
-    marker_rows = core.classic_markers(medians, num_keep)
+    if de_method == 'classic':
+        medians = core.label_medians(lambda cells, a, b: _block(r_matrix, ref_cells[cells], ref_order_pos[a:b]),
+                                     label_index, L, len(ref_order_genes), chunk_budget)
+        marker_rows = core.classic_markers(medians, num_keep)
+    else:
+        marker_rows = core.wilcox_markers(lambda a, b: _block(r_matrix, ref_cells, ref_order_pos[a:b]),
+                                          label_index, L, len(ref_order_genes), num_keep, chunk_budget)
     markers_named = {pair: [ref_order_genes[i] for i in rows] for pair, rows in marker_rows.items()}
 
     # train_single: marker union sorted by test index.
@@ -355,9 +366,9 @@ def run_singler(data, reference, *, label_column, source=None, reference_source,
         'gene': [x for g in markers_named.values() for x in g]})
     marker_frame = marker_frame.sort_values(['label', 'versus', 'rank'], kind='stable').reset_index(drop=True)
     stored = len(marker_frame) <= _MAX_MARKER_ROWS
-    config = dict(config_version='1.0', method=_METHOD, singler_version=SINGLER_VERSION,
+    config = dict(config_version='1.0', method=_METHOD if de_method == 'classic' else _METHOD_WILCOX, singler_version=SINGLER_VERSION,
                   source=source, reference_source=reference_source, label_column=label_column,
-                  mode='cluster' if groupby is not None else 'cell', de_method='classic',
+                  mode='cluster' if groupby is not None else 'cell', de_method=de_method,
                   de_n='default' if de_n is None else int(de_n), de_n_used=int(num_keep),
                   quantile=quantile, fine_tune=fine_tune, tune_thresh=tune_threshold, prune=prune,
                   aggr_ref=False, label_order=list(ulabels), label_sizes=[int(x) for x in counts],

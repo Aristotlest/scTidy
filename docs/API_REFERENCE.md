@@ -1199,15 +1199,16 @@ Details, rename table, oracle tolerances and limits:
 
 `sc_singler.run_singler(data, reference, *, label_column, source,
 reference_source, ...)`: native port of SingleR 2.16.0 `SingleR()`
-(`trainSingleR` + `classifySingleR`) for one reference with classic markers:
+(`trainSingleR` + `classifySingleR`) for one reference with classic or
+Wilcoxon (`de_method='wilcox'`, pairwise AUC) markers:
 scaled-rank Spearman scores, per-label quantile, fine-tuning, `pruneScores`
 and cluster mode (`groupby` = R `clusters`). Both sources are explicit
 log-expression. Writes obs `<key>_labels`, `<key>_pruned_labels`,
 `<key>_delta_next`, obsm `<key>_scores` and a record under
 `uns['sctidy']['annotation']['run_singler'][key]`; `return_type` is
 `'query'`, `'predictions'` or `'both'`; copy by default,
-`inplace=True`/`overwrite=True` explicit, no autosave. `de_method`
-`'wilcox'`/`'t'`, `aggr_ref=True` and `features` (R `restrict`) raise
+`inplace=True`/`overwrite=True` explicit, no autosave. `de_method='t'`,
+`aggr_ref=True` and `features` (R `restrict`) raise
 `NotImplementedError`. Rename table, reproduced behaviour, oracle and limits:
 [SINGLER.md](SINGLER.md).
 

@@ -1,7 +1,7 @@
 """Live R oracle: SingleR 2.16.0 ``SingleR()`` versus ``sctidy.annotation.singler.run_singler``.
 
 Fixed-seed synthetic log-expression only. The R side runs the real
-``SingleR(test, ref, labels, de.method = "classic", ...)`` on dense matrices
+``SingleR(test, ref, labels, de.method = "classic" | "wilcox", ...)`` on dense matrices
 (``LC_COLLATE=C``) and, in one case, on ``dgCMatrix`` inputs, which singlepp
 scores with an algebraically equal but differently rounded sparse formula.
 Discrete outputs (markers per label pair, labels, pruned labels, cluster
@@ -42,6 +42,13 @@ CASES = {
     'de_n_zero': dict(data='cont', de_n=0),
     'one_label': dict(data='one'),
     'sparse_input': dict(data='ties', sparse=True),
+    'wilcox': dict(data='cont', de_method='wilcox'),
+    'wilcox_de_n': dict(data='cont', de_method='wilcox', de_n=25),
+    'wilcox_ties': dict(data='ties', de_method='wilcox', de_n=40),
+    'wilcox_sparse': dict(data='ties', de_method='wilcox', sparse=True),
+    'wilcox_messy': dict(data='messy', de_method='wilcox'),
+    'wilcox_clusters': dict(data='cont', de_method='wilcox', clusters='chr', fine_tune=False),
+    'wilcox_large_groups': dict(data='big', de_method='wilcox', de_n=15),
 }
 PRUNE_EXPECTED = {'default', 'ties'}
 
@@ -57,7 +64,6 @@ def _datasets():
     counts_q = np.vstack([rng.poisson(profile[qcode] * 4),
                           rng.poisson(np.full((NOISE, G), profile.mean()) * 4)])
     genes = [f'gene{i:03d}' for i in range(G)]
-    rcells = [f'r{i}' for i in range(len(labels))]
     qcells = [f'q{i}' for i in range(NQ)]
     jitter_r = rng.normal(0, 0.05, counts_r.shape)
     jitter_q = rng.normal(0, 0.05, counts_q.shape)
@@ -77,8 +83,14 @@ def _datasets():
     out['messy'] = (r_m, q_m[:, perm], r_genes, [q_genes[i] for i in perm], lab)
     one = labels == 'CD4 T'
     out['one'] = (out['cont'][0][one], out['cont'][1], genes, genes, labels[one])
+    # Labels above scran_blocks' 1000-cell weight bound (weight 1) next to a small one.
+    big_sizes = [1100, 1001, 40]
+    big_code = np.repeat(np.arange(3), big_sizes)
+    big_counts = rng.poisson(profile[big_code] * 2)
+    out['big'] = (np.log1p(big_counts), out['ties'][1], genes, genes,
+                  np.repeat(np.array(['A', 'B', 'C'], dtype=object), big_sizes))
     clusters = np.array([f'k{(i * 7) % 9}' for i in range(NQ)])
-    return out, rcells, qcells, clusters
+    return out, [f'r{i}' for i in range(sum(big_sizes))], qcells, clusters
 
 
 def _adata(x, genes, cells, obs=None):
@@ -103,7 +115,8 @@ for (cc in cfg) {
     if (!is.null(cc$cluster_levels)) clusters <- factor(clusters, levels = unlist(cc$cluster_levels))
   }
   de.n <- if (is.null(cc$de_n)) NULL else as.integer(cc$de_n)
-  r <- SingleR(test, ref, labels = labels, de.method = "classic", de.n = de.n,
+  de.method <- if (is.null(cc$de_method)) "classic" else cc$de_method
+  r <- SingleR(test, ref, labels = labels, de.method = de.method, de.n = de.n,
                quantile = cc$quantile, fine.tune = cc$fine_tune, tune.thresh = cc$tune_thresh,
                prune = TRUE, clusters = clusters)
   s <- r$scores
@@ -133,7 +146,7 @@ def oracle(tmp_path_factory):
         c = dict(name=name, ref=f'ref_{case["data"]}.csv', test=f'test_{case["data"]}.csv',
                  labels=f'labels_{case["data"]}.csv', quantile=case.get('quantile', 0.8),
                  fine_tune=case.get('fine_tune', True), tune_thresh=case.get('tune_thresh', 0.05),
-                 sparse=case.get('sparse', False))
+                 sparse=case.get('sparse', False), de_method=case.get('de_method', 'classic'))
         if case.get('de_n') is not None:
             c['de_n'] = case['de_n']
         if case.get('clusters'):
@@ -178,6 +191,7 @@ def _python(oracle, name):
     src = 'layer:logcounts' if case.get('sparse') else 'X'
     return run_singler(query, ref, label_column='cell_type', source=src, reference_source=src,
                        groupby='cluster' if case.get('clusters') else None, de_n=case.get('de_n'),
+                       de_method=case.get('de_method', 'classic'),
                        quantile=case.get('quantile', 0.8), fine_tune=case.get('fine_tune', True),
                        tune_threshold=case.get('tune_thresh', 0.05), return_type='both')
 
@@ -268,3 +282,45 @@ def test_default_number_matches_r(tmp_path):
     assert got[0] == 0
     # With 900 random genes every pair has far more than default_number positive deltas.
     assert got[1:] == [default_number(L) for L in range(2, 15)]
+
+
+AUC_R = r'''
+suppressPackageStartupMessages(library(scrapper))
+invisible(Sys.setlocale("LC_COLLATE", "C"))
+for (name in c("cont", "ties", "big")) {
+  ref <- as.matrix(read.csv(paste0("ref_", name, ".csv"), row.names = 1, check.names = FALSE))
+  labels <- read.csv(paste0("labels_", name, ".csv"), check.names = FALSE)$label
+  res <- scoreMarkers(ref, groups = labels, all.pairwise = TRUE, num.threads = 1)
+  a <- res$auc
+  writeLines(c(paste(dim(a), collapse = " "), dimnames(a)[[1]], sprintf("%.17g", as.vector(a))),
+             paste0("auc_", name, ".txt"))
+}
+'''
+
+
+def test_wilcox_auc_bits_match_scrapper(tmp_path):
+    """Every pairwise AUC equals scrapper::scoreMarkers(all.pairwise = TRUE) bit for bit."""
+    from sctidy.annotation._singler_core import pairwise_auc_block
+    data, rcells, _, _ = _datasets()
+    for name in ('cont', 'ties', 'big'):
+        rx, _, rg, _, lab = data[name]
+        pd.DataFrame(rx.T, index=rg, columns=rcells[:len(lab)]).to_csv(
+            tmp_path / f'ref_{name}.csv', float_format='%.17g')
+        pd.DataFrame({'label': list(lab)}).to_csv(tmp_path / f'labels_{name}.csv', index=False)
+    (tmp_path / 'auc.R').write_text(AUC_R)
+    run = subprocess.run([R, '--vanilla', 'auc.R'], cwd=tmp_path, env=R_ENV, capture_output=True,
+                         text=True, timeout=600)
+    assert run.returncode == 0, run.stderr[-4000:]
+    for name in ('cont', 'ties', 'big'):
+        rx, _, _, _, lab = data[name]
+        lines = (tmp_path / f'auc_{name}.txt').read_text().split('\n')
+        L, L2, n_genes = (int(x) for x in lines[0].split())
+        levels = lines[1:1 + L]
+        r_auc = np.array([float(x) for x in lines[1 + L:1 + L + L * L2 * n_genes]])
+        r_auc = r_auc.reshape(n_genes, L2, L)            # column-major [i, j, gene]
+        index = pd.Index(levels).get_indexer(list(lab)).astype(np.int64)
+        totals = np.bincount(index, minlength=L).astype(np.int64)
+        mine = pairwise_auc_block(np.ascontiguousarray(rx, dtype=np.float64), index, totals)
+        off = ~np.eye(L, dtype=bool)
+        # scran_markers stores comparison (g1 over g2) at offset g2 + g1 * L.
+        np.testing.assert_array_equal(mine[:, off], r_auc[:, off])

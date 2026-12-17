@@ -5684,10 +5684,11 @@ class sctidy_object:
             Optional query ``obs`` column used as R ``clusters``: expression is summed per group,
             each group is annotated once and cells receive their group's result.
         de_method : default 'classic'
-            Only ``'classic'`` is ported; ``'wilcox'`` and ``'t'`` raise ``NotImplementedError``.
+            ``'classic'`` (median differences, ``getClassicMarkers``) or ``'wilcox'`` (pairwise AUC
+            > 0.5, scrapper ``scoreMarkers``); ``'t'`` raises ``NotImplementedError``.
         de_n : default None
             Markers per label pair (non-negative integer); ``None`` uses ``round(500 *
-            (2/3)^log2(n_labels))``.
+            (2/3)^log2(n_labels))`` for ``'classic'`` and 10 for ``'wilcox'``.
         quantile : default 0.8
             Real in [0, 1]; quantile of the per-reference-cell correlations used as each label's
             score.

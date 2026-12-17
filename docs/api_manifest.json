@@ -1044,14 +1044,18 @@
         "props": []
       },
       "aggregate_sums": "x, groups, n_groups",
-      "prune_scores": "scores, best, delta_next, nmads=3.0, min_diff_med=-math.inf, min_diff_next=0.0"
+      "prune_scores": "scores, best, delta_next, nmads=3.0, min_diff_med=-math.inf, min_diff_next=0.0",
+      "pairwise_auc_block": "x, groups, totals",
+      "wilcox_markers": "get_block, label_index, n_labels, n_genes, num_keep, budget"
     },
     "private": [
       "_scaled_ranks_into",
       "_l2_to_corr",
       "_score_from_l2",
       "_tune_label_score",
-      "_r_median"
+      "_r_median",
+      "_block_weight",
+      "_auc_sweep"
     ],
     "internal_from_imports": {
       "_r.stats": [
@@ -1071,7 +1075,9 @@
       "update_labels_in_use": "update_labels_in_use(scores, threshold, in_use)",
       "find_best_and_delta": "find_best_and_delta(scores)",
       "aggregate_sums": "aggregate_sums(x, groups, n_groups)",
-      "prune_scores": "prune_scores(scores, best, delta_next, nmads=3.0, min_diff_med=-math.inf, min_diff_next=0.0)"
+      "prune_scores": "prune_scores(scores, best, delta_next, nmads=3.0, min_diff_med=-math.inf, min_diff_next=0.0)",
+      "pairwise_auc_block": "pairwise_auc_block(x, groups, totals)",
+      "wilcox_markers": "wilcox_markers(get_block, label_index, n_labels, n_genes, num_keep, budget)"
     }
   },
   "annotation.anchor_transfer": {

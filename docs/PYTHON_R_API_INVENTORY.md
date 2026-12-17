@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **237** modules and **753** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **237** modules and **755** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -575,6 +575,8 @@ update_labels_in_use(scores, threshold, in_use)
 find_best_and_delta(scores)
 aggregate_sums(x, groups, n_groups)
 prune_scores(scores, best, delta_next, nmads=3.0, min_diff_med=-math.inf, min_diff_next=0.0)
+pairwise_auc_block(x, groups, totals)
+wilcox_markers(get_block, label_index, n_labels, n_genes, num_keep, budget)
 ```
 
 Class (not a top-level function): `FineTuner`

@@ -170,6 +170,21 @@ def test_marker_table_cap(monkeypatch):
     assert rec['markers_stored'] is False and 'markers' not in rec and rec['n_markers'].sum() > 10
 
 
+def test_wilcox_record_and_chunk_invariance():
+    query, ref, _ = _pair()
+    whole = _run(query, ref, de_method='wilcox', return_type='both')
+    rec = whole['query'].uns['sctidy']['annotation']['run_singler']['singler']
+    assert rec['de_method'] == 'wilcox' and rec['de_n'] == 'default' and rec['de_n_used'] == 10
+    assert rec['method'].endswith('_wilcox_v1')
+    assert 0 < rec['n_markers'].max() <= 10 and (np.diag(rec['n_markers']) == 0).all()
+    # Marker genes are chosen gene chunk by gene chunk under a small byte budget.
+    chunked = _run(query, ref, de_method='wilcox', return_type='both', max_dense_bytes=120000)
+    rec2 = chunked['query'].uns['sctidy']['annotation']['run_singler']['singler']
+    pd.testing.assert_frame_equal(rec['markers'], rec2['markers'])
+    pd.testing.assert_frame_equal(whole['predictions'], chunked['predictions'])
+    assert _run(query, ref, de_method='wilcox', de_n=0, return_type='predictions')['labels'].notna().all()
+
+
 def test_active_identity_guard():
     query, ref, _ = _pair()
     query.uns['sctidy'] = {'defaults': {'idents': 'singler_labels'}}
@@ -178,7 +193,6 @@ def test_active_identity_guard():
 
 
 @pytest.mark.parametrize('kwargs, error, match', [
-    (dict(de_method='wilcox'), NotImplementedError, 'scoreMarkers'),
     (dict(de_method='t'), NotImplementedError, 'scoreMarkers'),
     (dict(de_method='other'), ValueError, 'classic'),
     (dict(aggr_ref=True), NotImplementedError, 'aggr_ref'),

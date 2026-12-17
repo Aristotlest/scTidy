@@ -1,7 +1,9 @@
 """Private kernels for the native SingleR 2.16.0 single-reference port.
 
 Ported from the C++ libraries that SingleR 2.16.0 calls through assorthead 1.8.0
-(MIT): ``singler_classic_markers`` (classic marker choice), ``singlepp``
+(MIT): ``singler_classic_markers`` (classic marker choice), ``scran_markers``
+/ ``scran_blocks`` / ``topicks`` (wilcox marker choice: pairwise AUCs and
+top-gene queues, as called by scrapper 1.8.0 ``scoreMarkers``), ``singlepp``
 (scaled ranks, L2/correlation scores, quantile, fine-tuning), ``quickstats`` /
 ``tatami_stats`` (medians) and ``scran_aggregate`` (cluster sums), plus the R
 code of SingleR 2.16.0 (GPL-3) for ``pruneScores``. See licenses/singler/NOTICE.md.
@@ -408,3 +410,192 @@ def prune_scores(scores, best, delta_next, nmads=3.0, min_diff_med=-math.inf, mi
         thresh = med - nmads * mad
         keep_val[idx] = keep_val[idx] & (current >= thresh)
     return ~keep_val & ~keep_na
+
+
+# ---------------------------------------------------------------------------
+# de.method = "wilcox": scrapper 1.8.0 scoreMarkers(all.pairwise = de.n,
+# compute.auc = TRUE, top.index.only = TRUE) -> scran_markers v0.4.0
+# score_markers_best (single block, threshold 0, mean block average with the
+# scran_blocks v0.1.4 "variable" weights (0, 1000)), AUC queues of topicks.
+
+@njit(cache=True)
+def _block_weight(size):
+    """scran_blocks::compute_variable_weight with bounds (0, 1000)."""
+    s = float(size)
+    if s < 0.0 or s == 0.0:
+        return 0.0
+    if s > 1000.0:
+        return 1.0
+    return (s - 0.0) / (1000.0 - 0.0)
+
+
+@njit(cache=True)
+def _auc_sweep(vals, grp, pos, less_than, equal, u):
+    """One step of compute_pairwise_auc (no threshold): returns the new position.
+
+    Only the lower triangle u[l, g] (g < l) is accumulated, as upstream.
+    """
+    n = vals.shape[0]
+    L = less_than.shape[0]
+    cur_v = vals[pos]
+    cur_g = grp[pos]
+    pos += 1
+    tied = False
+    while pos != n and vals[pos] == cur_v:
+        tied = True
+        equal[grp[pos]] += 1.0
+        pos += 1
+    if tied:
+        equal[cur_g] += 1.0
+        for l in range(1, L):
+            num_eq = equal[l]
+            if num_eq != 0.0:
+                for g in range(l):
+                    u[l, g] += num_eq * (less_than[g] + 0.5 * equal[g])
+        for l in range(L):
+            less_than[l] += equal[l]
+            equal[l] = 0.0
+    else:
+        for g in range(cur_g):
+            u[cur_g, g] += less_than[g]
+        less_than[cur_g] += 1.0
+    return pos
+
+
+@njit(cache=True)
+def pairwise_auc_block(x, groups, totals):
+    """AUCs of every label pair for each gene of a dense cells x genes block.
+
+    Returns ``auc[gene, g1, g2]`` = AUC of label g1 over label g2 (diagonal 0).
+    Mirrors ``compute_pairwise_auc`` (zeros as one block, ties at 0.5) and
+    ``process_auc_for_rows_block_mean`` for one block, including the
+    ``(U / (n1 n2 / (w1 w2))) / (w1 w2)`` arithmetic of the weighted average.
+    """
+    n_cells, n_genes = x.shape
+    L = totals.shape[0]
+    weights = np.empty(L)
+    for g in range(L):
+        weights[g] = _block_weight(totals[g])
+    scale = np.zeros((L, L))
+    full = np.zeros((L, L))
+    for g1 in range(1, L):
+        denom1 = float(totals[g1])
+        if denom1 == 0.0:
+            continue
+        for g2 in range(g1):
+            denom2 = float(totals[g2])
+            if denom2 == 0.0:
+                continue
+            bw = weights[g1] * weights[g2]
+            s = (denom1 * denom2) / bw
+            scale[g1, g2] = s
+            scale[g2, g1] = s
+            full[g1, g2] += bw
+            full[g2, g1] += bw
+    out = np.zeros((n_genes, L, L))
+    vals = np.empty(n_cells)
+    grp = np.empty(n_cells, dtype=np.int64)
+    less_than = np.zeros(L)
+    equal = np.zeros(L)
+    num_zeros = np.zeros(L, dtype=np.int64)
+    u = np.zeros((L, L))
+    for j in range(n_genes):
+        m = 0
+        for g in range(L):
+            num_zeros[g] = totals[g]
+        for c in range(n_cells):
+            v = x[c, j]
+            if v != 0.0:
+                vals[m] = v
+                grp[m] = groups[c]
+                num_zeros[groups[c]] -= 1
+                m += 1
+        order = np.argsort(vals[:m])
+        sv = vals[:m][order]
+        sg = grp[:m][order]
+        less_than[:] = 0.0
+        equal[:] = 0.0
+        u[:, :] = 0.0
+        pos = 0
+        while pos != m and sv[pos] < 0.0:
+            pos = _auc_sweep(sv, sg, pos, less_than, equal, u)
+        for l in range(1, L):
+            num_z = num_zeros[l]
+            if num_z != 0:
+                for g in range(l):
+                    u[l, g] += num_z * (less_than[g] + 0.5 * num_zeros[g])
+        for l in range(L):
+            less_than[l] += num_zeros[l]
+        while pos != m:
+            pos = _auc_sweep(sv, sg, pos, less_than, equal, u)
+        for l in range(1, L):
+            for g in range(l):
+                prod = float(totals[l]) * float(totals[g])
+                u[g, l] = prod - u[l, g]
+        for g1 in range(L):
+            for g2 in range(L):
+                if g1 == g2:
+                    continue
+                cur = 0.0
+                s = scale[g1, g2]
+                if s != 0.0:
+                    cur += u[g1, g2] / s
+                f = full[g1, g2]
+                if f != 0.0:
+                    cur /= f
+                else:
+                    cur = np.nan
+                out[j, g1, g2] = cur
+    return out
+
+
+def wilcox_markers(get_block, label_index, n_labels, n_genes, num_keep, budget):
+    """SingleR ``.get_genes_by_de(de.method = "wilcox")`` marker rows.
+
+    ``get_block(start, stop)`` returns the dense reference cells x genes block
+    (genes in reference row order, cells matching ``label_index``). Each pair
+    (i, j), i != j, keeps the ``num_keep`` genes with the largest AUC of i over
+    j among AUC > 0.5 (open bound, NaN dropped, ``keep_ties = false``), by
+    decreasing AUC with ties broken by increasing row index. Returns
+    ``{(i, j): int array of row indices}``; diagonal pairs are empty.
+    """
+    L = n_labels
+    totals = np.bincount(label_index, minlength=L).astype(np.int64)
+    groups = np.asarray(label_index, dtype=np.int64)
+    out = {(i, i): np.empty(0, dtype=np.int64) for i in range(L)}
+    off = ~np.eye(L, dtype=bool)
+    if num_keep == 0 or n_genes == 0:
+        for i in range(L):
+            for j in range(L):
+                out[(i, j)] = np.empty(0, dtype=np.int64)
+        return out
+    # Running best per pair, kept in increasing row order so that a stable sort
+    # by decreasing AUC breaks ties by row index.
+    best_val = np.empty((0, L, L))
+    best_idx = np.empty((0, L, L), dtype=np.int64)
+    per_gene = 8 * (len(groups) + 2 * L * L)
+    step = max(1, int(budget // max(1, per_gene)))
+    for start in range(0, n_genes, step):
+        stop = min(n_genes, start + step)
+        auc = pairwise_auc_block(np.ascontiguousarray(get_block(start, stop)), groups, totals)
+        with np.errstate(invalid='ignore'):
+            auc = np.where(auc > 0.5, auc, -np.inf)          # open bound 0.5; NaN dropped
+        idx = np.broadcast_to(np.arange(start, stop, dtype=np.int64)[:, None, None], auc.shape)
+        vals = np.concatenate([best_val, auc])
+        rows = np.concatenate([best_idx, idx])
+        order = np.argsort(-vals, axis=0, kind='stable')[:num_keep]
+        top_val = np.take_along_axis(vals, order, axis=0)
+        top_idx = np.take_along_axis(rows, order, axis=0)
+        back = np.argsort(top_idx, axis=0, kind='stable')
+        best_val = np.take_along_axis(top_val, back, axis=0)
+        best_idx = np.take_along_axis(top_idx, back, axis=0)
+    for i in range(L):
+        for j in range(L):
+            if not off[i, j]:
+                continue
+            v, r = best_val[:, i, j], best_idx[:, i, j]
+            keep = np.isfinite(v)
+            v, r = v[keep], r[keep]
+            o = np.lexsort((r, -v))
+            out[(i, j)] = r[o].astype(np.int64)
+    return out

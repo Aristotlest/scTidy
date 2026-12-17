@@ -9928,7 +9928,7 @@ Native port of SingleR 2.16.0 single-reference annotation with classic markers (
 run_singler(data, reference, *, label_column, source=None, reference_source, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456)
 ```
 
-Annotates query cells (or query groups) with one labelled reference as `SingleR(..., de.method = "classic")` does: Spearman scores on the marker union, per-label quantile, optional fine-tuning and pruning. In query mode writes obs `<key>_labels`, `<key>_pruned_labels` (if `prune`), `<key>_delta_next`, obsm `<key>_scores` and a record in `uns['sctidy']['annotation']['run_singler'][key]`. Inputs are not modified unless `inplace=True`.
+Annotates query cells (or query groups) with one labelled reference as `SingleR(..., de.method = "classic")` (or `"wilcox"`) does: Spearman scores on the marker union, per-label quantile, optional fine-tuning and pruning. In query mode writes obs `<key>_labels`, `<key>_pruned_labels` (if `prune`), `<key>_delta_next`, obsm `<key>_scores` and a record in `uns['sctidy']['annotation']['run_singler'][key]`. Inputs are not modified unless `inplace=True`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -9938,8 +9938,8 @@ Annotates query cells (or query groups) with one labelled reference as `SingleR(
 | `source` | `None` | Query log-expression: `'X'`, `'raw'` or `'layer:<key>'`. `None` picks for the query the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `reference_source` | — | Reference log-expression: `'X'`, `'raw'` or `'layer:<key>'`. |
 | `groupby` | `None` | Optional query `obs` column used as R `clusters`: expression is summed per group, each group is annotated once and cells receive their group's result. |
-| `de_method` | `'classic'` | Only `'classic'` is ported; `'wilcox'` and `'t'` raise `NotImplementedError`. |
-| `de_n` | `None` | Markers per label pair (non-negative integer); `None` uses `round(500 * (2/3)^log2(n_labels))`. |
+| `de_method` | `'classic'` | `'classic'` (median differences, `getClassicMarkers`) or `'wilcox'` (pairwise AUC > 0.5, scrapper `scoreMarkers`); `'t'` raises `NotImplementedError`. |
+| `de_n` | `None` | Markers per label pair (non-negative integer); `None` uses `round(500 * (2/3)^log2(n_labels))` for `'classic'` and 10 for `'wilcox'`. |
 | `quantile` | `0.8` | Real in [0, 1]; quantile of the per-reference-cell correlations used as each label's score. |
 | `fine_tune` | `True` | Bool; run SingleR fine-tuning. |
 | `tune_threshold` | `0.05` | Finite real; labels within this distance of the top score stay in use during fine-tuning. |
