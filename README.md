@@ -10,7 +10,7 @@ handles all samples of a study, plots come with their data, and every step is
 recorded for the Methods section: see
 [What scTidy adds for everyday analysis](docs/EASE_OF_USE.md).
 
-> Status: pre-release (0.6.2). Linux, Python 3.12.
+> Status: pre-release (0.7.0). Linux, Python 3.12.
 
 ## Validation at a glance
 

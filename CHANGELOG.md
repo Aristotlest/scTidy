@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
+
+Annotation release: CellTypist, SCT (Azimuth-style) anchor transfer with mapping scores and
+UMAP projection, SingleR Wilcoxon markers, hierarchical label consensus and MetaNeighbor.
+One default changes: `annotate_cells_manual` keeps the labels of groups absent from `mapping`
+(see Changed). Other existing calls give the same results.
 
 ### Added
 
