@@ -273,9 +273,11 @@ def test_plot_velocity_result_metric_requirements_and_wrapper(result):
 ])
 def test_plot_velocity_result_validation(result, kwargs, error):
     options = {'method': 'scvelo', 'annotation_column': 'cell_type', **kwargs}
+    # Compare with figures already open: under xdist other tests on this worker may leave some.
+    before = set(plt.get_fignums())
     with pytest.raises(error):
         plot_velocity_result(result, **options)
-    assert plt.get_fignums() == []
+    assert set(plt.get_fignums()) == before
 
 
 def small(seed):
