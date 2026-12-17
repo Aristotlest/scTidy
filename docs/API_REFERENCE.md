@@ -1245,6 +1245,17 @@ the lowest common ancestor of the predictions is used, and no label when they sh
 `uns['sctidy']['annotation']['consensus_labels'][key]`; copy by default, no autosave.
 [CONSENSUS_LABELS.md](CONSENSUS_LABELS.md).
 
+`mapping_score(anchor_set, *, k_weight=50, n_dims=None, k_smooth=100, k_snn=20, ...)` and
+`map_query(anchor_set, reference=None, *, umap_key='X_umap', k_weight=50, ...)`
+(`sctidy.annotation.anchor_transfer`) take a pcaproject `find_transfer_anchors` result.
+`mapping_score` is Seurat 6.0.1 `MappingScore` (a `Series` in 0..1; low = query cell poorly
+represented by the reference), equal to R with exact neighbours. `map_query` returns MapQuery's
+anchor-corrected query embedding (`ref.pca`, equal to R) and, with a reference holding a UMAP,
+the query projected onto that UMAP (ProjectUMAP algorithm in umap-learn; not uwot coordinates).
+`run_seurat_label_transfer(..., mapping_score=True, umap_key='X_umap')` writes
+`<prefix>mapping_score`, `obsm['X_ref_pca']` and `obsm['X_ref_umap']`.
+[ANCHOR_TRANSFER.md](ANCHOR_TRANSFER.md).
+
 `estimate_maturity(data, *, signatures=None, reference=None, ...)` (`sctidy.stats.maturity`;
 also a `sctidy_object` method) scores query sample x cell type pseudobulks with stage gene
 signatures (UCell z against expression-matched random sets; a ranking index) and, with a

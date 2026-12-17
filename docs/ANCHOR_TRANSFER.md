@@ -86,6 +86,48 @@ compile against Rcpp 1.1.2), so the oracle runs the Seurat calls RunAzimuth make
 
 `run_seurat_label_transfer(reference, reference_label_column, object, ...)` reuses the exact backend described here. Sources and LogNormalize scale remain explicit; features default to existing reference HVGs. `return_type='query'|'predictions'|'both'` selects one result; both returns a named dict. Defaults are `metadata_prefix='Transfer_'`, `overwrite=True`, `inplace=False`. Optional inclusive `min_prediction_score` and `min_score_margin` thresholds produce rejection/label columns without altering raw class scores. Nonfinite scores reject when thresholds are requested. False rejects collisions before anchor computation. True replaces only fixed prediction fields and the literal prefix's `prediction_score_` namespace (fixed fields `predicted_id`, `predicted_label`, `prediction_rejected`, `prediction_score_max`, `prediction_score_margin`; Seurat `predicted.id`/`prediction.score.*` with dots replaced); unrelated metadata survives. No automatic save occurs. This wrapper adds metadata application; the lower-level functions remain read-only.
 
+## Mapping score and query mapping (`mapping_score`, `map_query`)
+
+Both take a `reduction='pcaproject'` anchor set (LogNormalize or SCT), as Seurat does: its
+MappingScore reads `pcaproject.l2` and MapQuery integrates `pcaproject`.
+
+- `mapping_score(anchor_set)` ports Seurat 6.0.1 `MappingScore.AnchorSet` /
+  `MappingScore.default` with exact neighbours (`nn.method='rann'`). On the L2-normalized
+  pcaproject embedding (dims `1..n_dims`): forward `FindWeights` of the query cells over
+  the unique query anchor cells (`k_weight`, sd 1) projects them into the reference; the
+  reverse `FindWeights` (anchors deduplicated by reference cell, first row kept; every
+  anchor row sharing the selected anchor's query cell is expanded, a row reached twice
+  keeps its later value as Eigen `setFromTriplets` with `dup = last` does) projects them
+  back. `ComputeSNN` on the first `k_snn` query neighbours and `ScoreHelper` then give the
+  ratio of transition probabilities to the back-projected cell's neighbours versus the
+  original `k_smooth` neighbours, clipped at 1. As in R, the query neighbours are found on
+  all pcaproject.l2 dimensions and the corrected cells in dims `1..n_dims`. Seurat's
+  default `ndim=50` fails when fewer dims exist; `n_dims=None` uses all `n_pcs`.
+- `map_query(anchor_set, reference)` ports MapQuery's `IntegrateEmbeddings` (`ref.pca`):
+  query pcaproject minus `W^T (query anchor - reference anchor)` with TransferData's
+  weights on unnormalized pcaproject (MapQuery reuses them). `ProjectUMAP` is followed in
+  its algorithm: the `n_neighbors` (30) nearest reference PCA cells of each corrected
+  query cell (cosine: Euclidean distance of unit vectors, Annoy's angular distance),
+  fuzzy memberships, initialization at the weighted mean of the neighbours' reference
+  UMAP coordinates and UMAP's transform optimisation with the reference fixed. It runs in
+  umap-learn 0.5.9.post2 (`smooth_knn_dist`, `compute_membership_strengths`,
+  `init_graph_transform`, `optimize_layout_euclidean`; single-threaded, seeded), not
+  uwot `umap_transform`, so coordinates are not R's. `a`/`b` come from the reference
+  UMAP's `uns[...]['params']` (scanpy / `run_seurat_umap`). The reference UMAP does not
+  have to be built from the anchor PCA; Seurat likewise searches neighbours in
+  `reference.reduction` and only places them with the UMAP model.
+- `run_seurat_label_transfer(..., mapping_score=True, umap_key='X_umap')` adds
+  `<prefix>mapping_score` and `obsm['X_ref_pca']` / `obsm['X_ref_umap']`, the outputs
+  Azimuth adds.
+
+`tests/annotation/test_anchor_mapping.py` compares `mapping_score` with R
+`MappingScore(nn.method='rann')` on three settings (including `ndim` below the anchor
+dims and `subtract.first.nn=FALSE`; maximum difference about 2e-15) and the corrected
+embedding with MapQuery's `ref.pca` (FindWeights traced to rann; about 3e-13), on
+synthetic data with a query population absent from the reference. The UMAP projection
+is tested for reproducibility and for landing query cells next to their reference
+population.
+
 ## rpca and cca (`reduction=`, `weight_reduction=`)
 
 - `rpca`: reference and query are each ScaleData'd with their own statistics and
@@ -165,7 +207,9 @@ Sources and LogNormalize scale must still be explicit.
 ## Explicitly not implemented
 
 SCT with `rpca`/`cca`, LSI (`lsiproject`), integrated
-or custom embeddings, supplied reference reductions/neighbors, mapping.score.k,
+or custom embeddings, supplied reference reductions/neighbors, mapping.score.k (MappingScore
+recomputes the query neighbours, as Seurat does without it), MappingScore/MapQuery on
+rpca/cca anchor sets, bitwise uwot UMAP coordinates,
 project.query=TRUE, arbitrary dims, scale=FALSE, custom feature means/SD,
 Annoy (`nn.method='annoy'`), randomized irlba (`approx.pca=TRUE`), custom
 max.features/features.per.dim, continuous/feature transfer,

@@ -328,6 +328,7 @@ CI_TEST_FILES = [
     'tests/annotation/test_celltypist_vendor.py',
     'tests/annotation/test_sc_anchor_transfer_sct.py',
     'tests/annotation/test_consensus_labels.py',
+    'tests/annotation/test_anchor_mapping.py',
 ]
 
 

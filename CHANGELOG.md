@@ -4,6 +4,13 @@
 
 ### Added
 
+- `mapping_score(anchor_set, ...)` and `map_query(anchor_set, reference=None, ...)`
+  (`sctidy.annotation.anchor_transfer`): Seurat 6.0.1 `MappingScore` (per query cell, 0..1) and
+  `MapQuery` (anchor-corrected query embedding `ref.pca`, and the query projected onto the
+  reference's existing UMAP). Mapping scores and the corrected embedding equal R with exact
+  neighbours; the UMAP projection runs umap-learn's transform (not uwot coordinates).
+  `run_seurat_label_transfer` gains `mapping_score=False` and `umap_key=None`, writing
+  `<prefix>mapping_score`, `obsm['X_ref_pca']` and `obsm['X_ref_umap']` as Azimuth does.
 - `consensus_labels(data, columns, *, hierarchy, min_agree=None, abstain=None, ...)`
   (`sctidy.annotation.consensus`, also a `sctidy_object` method): combines label predictions
   of several methods with a label hierarchy. Labels all methods give are kept; otherwise the

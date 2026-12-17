@@ -9664,7 +9664,7 @@ adata = transfer_cell_labels(adata, annotated_adata, columns=['celltype'], sourc
 
 ### `sctidy.annotation.anchor_transfer`
 
-Native Python port of Seurat anchor-based label transfer (`FindTransferAnchors` + `TransferData`, LogNormalize with `pcaproject`/`rpca`/`cca`, exact mode), ported from Seurat 5.4.0 and re-validated against Seurat 6.0.1. Inputs must be pre-LogNormalized expression, not counts or embeddings; no R runtime is used.
+Native Python port of Seurat anchor-based label transfer (`FindTransferAnchors` + `TransferData`, LogNormalize with `pcaproject`/`rpca`/`cca`, exact mode), ported from Seurat 5.4.0 and re-validated against Seurat 6.0.1, plus Seurat 6.0.1 `MappingScore` and `MapQuery` (corrected embedding and reference-UMAP projection). Inputs must be pre-LogNormalized expression, not counts or embeddings; no R runtime is used.
 
 #### `find_transfer_anchors`
 
@@ -9704,13 +9704,74 @@ anchor_set = find_transfer_anchors(ref, adata, reference_source='layer:lognorm',
 sct_anchors = find_transfer_anchors(ref_sct, adata, normalization_method='SCT', query_source='layer:counts', expression_scale='counts', n_pcs=30)
 ```
 
+#### `map_query`
+
+```python
+map_query(anchor_set, reference=None, *, umap_key='X_umap', k_weight=50, sd_weight=1.0, n_neighbors=30, metric='cosine', n_epochs=None, random_seed=42, max_dense_bytes=268435456)
+```
+
+Seurat `MapQuery` on a pcaproject anchor set. `embedding` is `IntegrateEmbeddings` (Seurat's `ref.pca`): each projected query cell minus the weighted query-minus-reference anchor differences, with TransferData's weights (unnormalized pcaproject, `k_weight`, `sd_weight`); it matches Seurat 6.0.1 with exact neighbours. With `reference`, `umap` places the query on the reference's existing UMAP (`ProjectUMAP`): the nearest reference cells of each corrected query cell in the reference PCA, then UMAP's transform optimisation with the reference fixed. The transform runs in umap-learn, not uwot, so the coordinates are not R's.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `anchor_set` | — | Result dict of `find_transfer_anchors` with `reduction='pcaproject'`. |
+| `reference` | `None` | Reference AnnData or `sctidy_object` holding the UMAP in `obsm[umap_key]`; `None` returns only the corrected embedding. |
+| `umap_key` | `'X_umap'` | `obsm` key of the reference UMAP; its `a`/`b` are read from `uns[<key without X_>]['params']` (scanpy / `run_seurat_umap`), else Seurat defaults with a warning. |
+| `k_weight` | `50` | Anchors weighted per query cell (Seurat TransferData `k.weight`). |
+| `sd_weight` | `1.0` | Finite positive bandwidth of the anchor weighting kernel. |
+| `n_neighbors` | `30` | Reference neighbours per query cell for the projection (Seurat uses the UMAP model's `n_neighbors`, 30 for RunUMAP). |
+| `metric` | `'cosine'` | `'cosine'` (Seurat ProjectUMAP's Annoy metric) or `'euclidean'`. |
+| `n_epochs` | `None` | Optimisation epochs; `None` gives 100 for up to 10,000 query cells, else 30 (umap-learn's transform rule). |
+| `random_seed` | `42` | Seed for the single-threaded, reproducible optimisation. |
+| `max_dense_bytes` | `268435456` | Preflight budget for dense working arrays. |
+
+**Returns:** `dict` with `'embedding'` (query x dims `DataFrame`), `'umap'` (query x 2, only with `reference`) and `'provenance'`, in query order.
+
+**Example:**
+
+```python
+from sctidy.annotation.anchor_transfer import find_transfer_anchors, map_query
+anchors = find_transfer_anchors(ref, adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize')
+mapped = map_query(anchors, ref, umap_key='X_umap')
+adata.obsm['X_ref_umap'] = mapped['umap'].loc[adata.obs_names].to_numpy()
+```
+
+#### `mapping_score`
+
+```python
+mapping_score(anchor_set, *, k_weight=50, n_dims=None, k_smooth=100, k_snn=20, snn_prune=0.0, subtract_first_nn=True, max_dense_bytes=268435456)
+```
+
+Seurat 6.0.1 `MappingScore` of each query cell (0 to 1; low means the cell is poorly represented in the reference). The query is projected into the reference through the anchors and back; the score compares the back-projected cell's neighbours with its original neighbourhood, scaled by a local SNN bandwidth. Exact-neighbour port of `MappingScore(anchors, nn.method='rann')` on the L2-normalized pcaproject embedding, so it needs a `reduction='pcaproject'` anchor set built with `l2_norm=True` (LogNormalize or SCT), as in Seurat.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `anchor_set` | — | Result dict of `find_transfer_anchors` (`reduction='pcaproject'`, `l2_norm=True`). |
+| `k_weight` | `50` | Anchors used to weight each cell in both projections (Seurat `kanchors`); at most the number of unique query and reference anchor cells. |
+| `n_dims` | `None` | Leading dimensions used (Seurat `ndim`); `None` uses all `n_pcs` (Seurat's default 50 fails unless 50 dims exist). |
+| `k_smooth` | `100` | Query neighbours for the transition probabilities (Seurat `ksmooth`); at most the number of query cells. |
+| `k_snn` | `20` | Neighbours for the SNN bandwidth (Seurat `ksnn`); at most `k_smooth`. |
+| `snn_prune` | `0.0` | SNN edges below this Jaccard value are dropped (Seurat `snn.prune`), in [0, 1]. |
+| `subtract_first_nn` | `True` | Python bool; subtract the distance to the first neighbour (Seurat `subtract.first.nn`). |
+| `max_dense_bytes` | `268435456` | Preflight budget for dense working arrays. |
+
+**Returns:** `Series` `mapping_score` indexed by query cell, in query order.
+
+**Example:**
+
+```python
+from sctidy.annotation.anchor_transfer import find_transfer_anchors, mapping_score
+anchors = find_transfer_anchors(ref, adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize')
+adata.obs['mapping_score'] = mapping_score(anchors)
+```
+
 #### `run_seurat_label_transfer`
 
 ```python
-run_seurat_label_transfer(reference, reference_label_column, query, *, features=None, reference_source=None, query_source, expression_scale, normalization_method='LogNormalize', sct_key='sct', return_type='query', metadata_prefix='Transfer_', overwrite=True, min_prediction_score=None, min_score_margin=None, rejection_label='Unassigned', inplace=False, n_pcs=30, k_anchor=5, k_score=30, k_filter=200, k_weight=50, sd_weight=1.0, max_dense_bytes=268435456, reduction='pcaproject', weight_reduction=None)
+run_seurat_label_transfer(reference, reference_label_column, query, *, features=None, reference_source=None, query_source, expression_scale, normalization_method='LogNormalize', sct_key='sct', return_type='query', metadata_prefix='Transfer_', overwrite=True, min_prediction_score=None, min_score_margin=None, rejection_label='Unassigned', inplace=False, n_pcs=30, k_anchor=5, k_score=30, k_filter=200, k_weight=50, sd_weight=1.0, max_dense_bytes=268435456, reduction='pcaproject', weight_reduction=None, mapping_score=False, umap_key=None)
 ```
 
-Runs `find_transfer_anchors` then `transfer_anchor_labels` and writes prefixed prediction columns (`predicted_id`, `prediction_score_<class>`, `prediction_score_max`, and with thresholds `prediction_score_margin`, `prediction_rejected`, `predicted_label`) to a query copy. Thresholds are inclusive; raw predictions and scores are kept for rejected cells.
+Runs `find_transfer_anchors` then `transfer_anchor_labels` and writes prefixed prediction columns (`predicted_id`, `prediction_score_<class>`, `prediction_score_max`, and with thresholds `prediction_score_margin`, `prediction_rejected`, `predicted_label`) to a query copy. Thresholds are inclusive; raw predictions and scores are kept for rejected cells. As Azimuth does, `mapping_score=True` adds `<prefix>mapping_score` (`mapping_score` with its defaults) and `umap_key` adds the `map_query` outputs `obsm['X_ref_pca']` and `obsm['X_ref_umap']`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -9739,6 +9800,8 @@ Runs `find_transfer_anchors` then `transfer_anchor_labels` and writes prefixed p
 | `max_dense_bytes` | `268435456` | Passed to both steps as the dense working-array budget. |
 | `reduction` | `'pcaproject'` | Passed to `find_transfer_anchors`. |
 | `weight_reduction` | `None` | Passed to `transfer_anchor_labels`; `None` means `'pcaproject'` (so `reduction='cca'` requires `weight_reduction='cca'`). |
+| `mapping_score` | `False` | Python bool; add `<prefix>mapping_score` from `mapping_score` with its defaults (`reduction='pcaproject'` only). |
+| `umap_key` | `None` | `obsm` key of the reference UMAP; writes `obsm['X_ref_pca']` and `obsm['X_ref_umap']` from `map_query` (with `k_weight`/`sd_weight`; `reduction='pcaproject'` and query output only; existing keys need `overwrite=True`). |
 
 **Returns:** Query object of the input type (`'query'`), the prediction `DataFrame` (`'predictions'`), or `dict` `{'query', 'predictions'}` (`'both'`).
 
@@ -9748,6 +9811,7 @@ Runs `find_transfer_anchors` then `transfer_anchor_labels` and writes prefixed p
 from sctidy.annotation.anchor_transfer import run_seurat_label_transfer
 adata = run_seurat_label_transfer(ref, 'celltype', adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize', min_prediction_score=0.5)
 adata = run_seurat_label_transfer(ref_sct, 'celltype', adata, normalization_method='SCT', query_source='layer:counts', expression_scale='counts')
+adata = run_seurat_label_transfer(ref, 'celltype', adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize', mapping_score=True, umap_key='X_umap')
 ```
 
 #### `transfer_anchor_labels`

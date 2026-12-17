@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **238** modules and **756** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **238** modules and **758** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -598,8 +598,10 @@ Source: [annotation/anchor_transfer.py](../sctidy/annotation/anchor_transfer.py)
 
 ```python
 find_transfer_anchors(reference, query, *, features=None, reference_source=None, query_source, normalization_method='LogNormalize', reduction='pcaproject', expression_scale, n_pcs=30, k_anchor=5, k_score=30, k_filter=None, l2_norm=True, nn_method='exact', approx_pca=False, sct_key='sct', max_dense_bytes=268435456)
-run_seurat_label_transfer(reference, reference_label_column, query, *, features=None, reference_source=None, query_source, expression_scale, normalization_method='LogNormalize', sct_key='sct', return_type='query', metadata_prefix='Transfer_', overwrite=True, min_prediction_score=None, min_score_margin=None, rejection_label='Unassigned', inplace=False, n_pcs=30, k_anchor=5, k_score=30, k_filter=200, k_weight=50, sd_weight=1.0, max_dense_bytes=268435456, reduction='pcaproject', weight_reduction=None)
+run_seurat_label_transfer(reference, reference_label_column, query, *, features=None, reference_source=None, query_source, expression_scale, normalization_method='LogNormalize', sct_key='sct', return_type='query', metadata_prefix='Transfer_', overwrite=True, min_prediction_score=None, min_score_margin=None, rejection_label='Unassigned', inplace=False, n_pcs=30, k_anchor=5, k_score=30, k_filter=200, k_weight=50, sd_weight=1.0, max_dense_bytes=268435456, reduction='pcaproject', weight_reduction=None, mapping_score=False, umap_key=None)
 transfer_anchor_labels(anchor_set, reference_labels, *, k_weight=50, sd_weight=1.0, weight_reduction='pcaproject', l2_norm=False, max_dense_bytes=268435456)
+mapping_score(anchor_set, *, k_weight=50, n_dims=None, k_smooth=100, k_snn=20, snn_prune=0.0, subtract_first_nn=True, max_dense_bytes=268435456)
+map_query(anchor_set, reference=None, *, umap_key='X_umap', k_weight=50, sd_weight=1.0, n_neighbors=30, metric='cosine', n_epochs=None, random_seed=42, max_dense_bytes=268435456)
 ```
 
 ### `annotation/annotated_heatmap.py`
