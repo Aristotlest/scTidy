@@ -20,6 +20,7 @@ from scipy import sparse
 from sctidy._kernels import glmgampoi_122 as _ggp
 from sctidy._utils._matrix import _block_rows, _dense_values
 from sctidy.core.single_cell import _source
+from sctidy.core._species import tag_table_species
 from sctidy.core._threads import single_threaded
 
 __all__ = ['run_trajectory_de']
@@ -368,6 +369,6 @@ def run_trajectory_de(adata, *, trajectory_column, counts_source=None, data_sour
     result = result.iloc[order]
     # Vendor (R) names -> scTidy names, applied only on the public return path.
     result = result.rename(columns=_R_TO_PUBLIC)
-    if complete_results:
-        return result
-    return result[_RESULT_COLUMNS].copy()
+    if not complete_results:
+        result = result[_RESULT_COLUMNS].copy()
+    return tag_table_species(result, adata)

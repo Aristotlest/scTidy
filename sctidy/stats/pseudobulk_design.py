@@ -24,6 +24,7 @@ from sctidy._utils.tidy_table import _metadata_columns as _columns
 from sctidy.core._threads import single_threaded
 from sctidy.core.history import _record_aliases
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._species import tag_table_species
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from sctidy.core.tidy_dict import sctidy_dict
@@ -335,7 +336,8 @@ def run_pseudobulk_design_de(adata, *, source=None, group, condition, biological
     DataFrame with one row per source feature: ``feature_id``, ``base_mean``, ``log2_fold_change``,
     ``lfc_se``, ``stat``, ``p_value``, ``fdr``, ``passed_filter`` (plus ``log_cpm`` for
     ``'edger_qlf'``, where ``stat`` is the QL F and ``lfc_se`` is NaN); filtered features have NaN
-    statistics. Design, contrast and backend metadata are in ``attrs``.
+    statistics. Design, contrast and backend metadata are in ``attrs``. When the input records a
+    species, the table carries it in ``attrs['species']``.
 
     Examples
     --------
@@ -377,7 +379,7 @@ def run_pseudobulk_design_de(adata, *, source=None, group, condition, biological
                              'shrinkage': 'not provided for arbitrary contrasts',
                              'fdr_scope': 'this group and contrast; backend testable/independently filtered genes'})
     result.attrs.update(backend_attrs)
-    return result
+    return tag_table_species(result, adata)
 
 
 def _design_attrs(group, source, design_mode, sample_column, groupby, condition, biological_unit,

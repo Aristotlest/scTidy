@@ -10,12 +10,16 @@ go = run_overrepresentation_analysis(markers, pathway_database="go", species="hu
                                    ontology="BP", simplify_go=True)
 ```
 
-The marker entry accepts `marker_table, *, pathway_database='kegg', species='human',
+The marker entry accepts `marker_table, *, pathway_database='kegg', species=None,
 log2_fc_cutoff=log2(1.5), adjusted_p_value_cutoff=0.05, top_n=None,
 ontology='BP', simplify_go=True, simplify_cutoff=0.7, cluster_column='cluster',
 gene_column='gene_id', adjusted_p_value_column='adjusted_p_value', log2_fc_column='avg_log2_fc',
 p_value_cutoff=0.05, q_value_cutoff=0.05, min_gene_set_size=10,
 max_gene_set_size=500, universe_genes=None`.
+`species=None` reads `marker_table.attrs['species']`, which marker and DE tables computed
+from an object with a recorded species (`set_species`) carry; it raises when the table has
+none, and an explicit species that contradicts it raises. The result records the species
+in `attrs['species']`, so `add_enrichment_gene_symbols(species=None)` reads it as well.
 
 Each cluster is processed in first-occurrence order; missing cluster labels are dropped.
 Select rows with adjusted p-value strictly below the marker cutoff and absolute
@@ -130,7 +134,7 @@ annotated_r = add_enrichment_gene_symbols(
 )
 ```
 
-`add_enrichment_gene_symbols(enrichment_table, *, species="human", gene_id_column="genes", gene_symbol_column="gene_symbols")` returns one DataFrame copy, without changing the input, original columns/dtypes, statistics, row order, index (including duplicates), or attrs. It is a separate display annotation step, not part of ORA/GSEA inference. Use it only when the selected column is explicitly known to contain ENTREZIDs; it never guesses the namespace. Only `'human'` and `'mouse'` are accepted (KEGG codes such as `'hsa'` raise with a suggestion). Mapping uses the shipped offline database through `convert_gene_ids(..., species=organism, from_type="ENTREZID")`; no network, R invocation, download, or save occurs. Missing/unusable databases propagate an error rather than triggering a fallback.
+`add_enrichment_gene_symbols(enrichment_table, *, species=None, gene_id_column="genes", gene_symbol_column="gene_symbols")` returns one DataFrame copy, without changing the input, original columns/dtypes, statistics, row order, index (including duplicates), or attrs. It is a separate display annotation step, not part of ORA/GSEA inference. Use it only when the selected column is explicitly known to contain ENTREZIDs; it never guesses the namespace. Only `'human'` and `'mouse'` are accepted (KEGG codes such as `'hsa'` raise with a suggestion). Mapping uses the shipped offline database through `convert_gene_ids(..., species=organism, from_type="ENTREZID")`; no network, R invocation, download, or save occurs. Missing/unusable databases propagate an error rather than triggering a fallback.
 
 A selected column must contain either tuple/list collections (native ORA output) or slash-separated strings, not both; scalar NA is permitted in either format. Tuple/list output retains the per-row container, ID positions, repeated IDs, and NA elements. Multiple candidate symbols for one ID are joined with `;` in database order. String output joins ID positions with `/`; surrounding whitespace is trimmed as in the R helper, whitespace-only strings become empty strings, and empty slash positions stay empty. Collection IDs are matched exactly, without trimming or numeric coercion; numeric `0` is invalid, while the string `"0"` is queried normally. Original scalar NA remains NA, empty collections remain empty, and empty strings remain empty.
 

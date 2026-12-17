@@ -57,7 +57,8 @@ Azimuth 0.5.1 `RunAzimuth` maps a query with Seurat `FindTransferAnchors(normali
   outside scale.data raise (Seurat would recompute their residuals with `GetResidual`; run
   `run_sctransform(..., return_only_var_genes=False)` to keep every model gene). The reference
   PCA is a full PCA (`prcomp`) of those scale.data columns; no ScaleData step.
-- Query: raw UMI counts (`query_source`, `expression_scale='counts'`, nonnegative integers).
+- Query: raw UMI counts (`query_source`, nonnegative integers; `normalization_method='SCT'`
+  fixes this scale, so there is no separate scale argument).
   `FetchResiduals_reference`: `log_umi = log10(total counts over all genes of the source)`,
   `mu = exp(intercept + slope * log_umi)`, variance `mu + mu^2 / theta` floored at 0.04
   (Seurat evaluates `min_variance = 'umi_median'` with a fixed median of 1, not the

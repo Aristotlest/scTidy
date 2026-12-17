@@ -28,7 +28,7 @@ def fixture():
 
 
 def find(a,b,**kw):
-    args = dict(features=list(a.var_names), reference_source='X', query_source='X', expression_scale='LogNormalize', n_pcs=6, k_anchor=4,k_score=9)
+    args = dict(features=list(a.var_names), reference_source='X', query_source='X', n_pcs=6, k_anchor=4,k_score=9)
     args.update(kw)
     return find_transfer_anchors(a,b,**args)
 
@@ -53,7 +53,7 @@ def test_default_features_and_filter_boundaries():
     a.obs['type'] = labels
     with pytest.warns(UserWarning, match='k.filter'):
         result = run_seurat_label_transfer(a,'type',b,reference_source='X',
-            query_source='X',expression_scale='LogNormalize',n_pcs=6,k_anchor=4,
+            query_source='X', n_pcs=6,k_anchor=4,
             k_score=9,k_weight=8,return_type='predictions')
     expected_predictions = transfer_anchor_labels(expected,labels,k_weight=8)['predictions']
     np.testing.assert_array_equal(result['Transfer_predicted_id'], expected_predictions.predicted_label)
@@ -241,7 +241,7 @@ def test_clipped_scaling_and_thin_wrapper(tmp_path):
     from sctidy.core.tidy_object import sctidy_object
     a,b,_ = fixture()
     result = sctidy_object(b).find_transfer_anchors(a, features=list(a.var_names),
-        reference_source='X',query_source='X',expression_scale='LogNormalize',
+        reference_source='X',query_source='X',
         n_pcs=6,k_anchor=4,k_score=9)
     assert len(result['anchors']) > 0
     # More than 100 cells are necessary for a single outlier to exceed z=10.

@@ -314,6 +314,12 @@ def _match_cells(csr, genes, barcodes, captures, profile):
     return positions, table, values
 
 
+def _cell_counts_source(cells, source):
+    """Counts source of the called cells: ``source``, or for ``None`` the registered counts source."""
+    from sctidy.core._sources import COUNTS, resolve_source
+    return resolve_source(cells, source, COUNTS)
+
+
 def _prepare_cells(cells, source, capture_key, counts_source, profile, cluster_key=None):
     adata = _unwrap(cells, 'cells')
     if cluster_key is not None and cluster_key == capture_key:
@@ -541,7 +547,7 @@ def estimate_ambient_profile(raw, *, source, capture_column, raw_unfiltered, cou
 
 @sctidy_io
 @single_threaded
-def estimate_ambient_contamination(cells, *, profile, negative_gene_sets, cell_mask, source,
+def estimate_ambient_contamination(cells, *, profile, negative_gene_sets, cell_mask, source=None,
                                    capture_column, counts_source=False):
     """Poisson maximum-likelihood contamination fraction from known-negative genes.
 
@@ -562,8 +568,11 @@ def estimate_ambient_contamination(cells, *, profile, negative_gene_sets, cell_m
         Boolean DataFrame indexed by ``cells.obs_names`` (same order) with one column per gene set
         (same order); ``True`` marks cells in which that set is not expressed. A gene selected
         twice for one cell through overlapping sets is rejected.
-    source : required
-        Counts source of ``cells``: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
+    source : default None
+        Counts source of ``cells``: ``'X'``, ``'raw'`` or ``'layer:<key>'``. ``None`` picks the
+        source of ``cells`` registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
     capture_column : required
         Obs column with string capture labels matching the profile captures.
     counts_source : default False
@@ -579,6 +588,7 @@ def estimate_ambient_contamination(cells, *, profile, negative_gene_sets, cell_m
     >>> from sctidy.qc.ambient_rna import estimate_ambient_contamination
     >>> contamination = estimate_ambient_contamination(adata, profile=ambient_profile, negative_gene_sets={'hb': ['HBB', 'HBA1', 'HBA2']}, cell_mask=hb_negative_mask, source='layer:counts', capture_column='sample')
     """
+    source = _cell_counts_source(cells, source)
     prep = _prepare_cells(cells, source, capture_column, counts_source, profile)
     genes, barcodes = prep['genes'], prep['barcodes']
     if not isinstance(negative_gene_sets, dict) or not negative_gene_sets:
@@ -796,7 +806,7 @@ def _auto_capture(capture, csr, cluster_labels, b, gene_ids, opts):
 
 @sctidy_io
 @single_threaded
-def auto_estimate_ambient_contamination(cells, *, profile, source, capture_column, cluster_column,
+def auto_estimate_ambient_contamination(cells, *, profile, source=None, capture_column, cluster_column,
                                         counts_source=False, tfidf_min=1.0, soup_quantile=0.9,
                                         max_markers=100, marker_fdr_cutoff=0.01, expression_cut=0.9,
                                         maximum_contamination=0.8, rho_fdr_cutoff=0.2,
@@ -819,8 +829,11 @@ def auto_estimate_ambient_contamination(cells, *, profile, source, capture_colum
         ``AnnData`` or ``sctidy_object`` of called cells matching the profile's raw droplets.
     profile : required
         Dict returned by ``estimate_ambient_profile``.
-    source : required
-        Counts source of ``cells``: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
+    source : default None
+        Counts source of ``cells``: ``'X'``, ``'raw'`` or ``'layer:<key>'``. ``None`` picks the
+        source of ``cells`` registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
     capture_column : required
         Obs column with string capture labels.
     cluster_column : required
@@ -909,6 +922,7 @@ def auto_estimate_ambient_contamination(cells, *, profile, source, capture_colum
         raise ValueError('cluster_column must name an obs column.')
     opts['prior_shape'], opts['prior_rate'] = _gamma_parameters(opts['prior_rho'],
                                                                 opts['prior_sd'])
+    source = _cell_counts_source(cells, source)
     prep = _prepare_cells(cells, source, capture_column, counts_source, profile, cluster_column)
     captures, clusters = prep['captures'], prep['clusters']
     table, values, positions = prep['table'], prep['values'], prep['positions']
@@ -1014,7 +1028,7 @@ def _cell_rho(contamination, barcodes, captures, profile):
 
 @sctidy_io
 @single_threaded
-def correct_ambient_counts(cells, *, profile, contamination, source, capture_column,
+def correct_ambient_counts(cells, *, profile, contamination, source=None, capture_column,
                            counts_source=False, cluster_column=None, round_to_int=False, random_seed=0,
                            max_dense_bytes=64 * 2 ** 20):
     """Remove ``rho * N`` ambient counts per cell (or per cluster) from raw counts.
@@ -1037,8 +1051,11 @@ def correct_ambient_counts(cells, *, profile, contamination, source, capture_col
         ``pandas.Series`` indexed by ``obs_names`` in order, or a result dict from one of the two
         estimators (all captures must be ``estimated`` and its profile must equal ``profile``; no
         fallback). Values above 0.5 trigger a warning.
-    source : required
-        Counts source of ``cells``: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
+    source : default None
+        Counts source of ``cells``: ``'X'``, ``'raw'`` or ``'layer:<key>'``. ``None`` picks the
+        source of ``cells`` registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
     capture_column : required
         Obs column with string capture labels.
     counts_source : default False
@@ -1072,6 +1089,7 @@ def correct_ambient_counts(cells, *, profile, contamination, source, capture_col
     max_dense_bytes = _positive_int(max_dense_bytes, 'max_dense_bytes')
     if cluster_column is not None and not isinstance(cluster_column, str):
         raise ValueError('cluster_column must be None or an obs column name.')
+    source = _cell_counts_source(cells, source)
     prep = _prepare_cells(cells, source, capture_column, counts_source, profile, cluster_column)
     csr, captures, barcodes = prep['csr'], prep['captures'], prep['barcodes']
     n_cells, n_genes = csr.shape

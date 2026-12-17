@@ -108,7 +108,7 @@ def _real(value, name, low=None, high=None):
 
 @sctidy_io
 @single_threaded
-def run_singler(data, reference, *, label_column, source=None, reference_source,
+def run_singler(data, reference, *, label_column, source=None, reference_source=None,
                 groupby=None, de_method='classic', de_n=None, quantile=0.8,
                 fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False,
                 features=None, return_type='query', key_added='singler',
@@ -154,8 +154,13 @@ def run_singler(data, reference, *, label_column, source=None, reference_source,
         (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose
         ``data`` layer reproduces LogNormalize); among several the object default
         (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
-    reference_source : required
-        Reference log-expression: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
+    reference_source : default None
+        Reference log-expression: ``'X'``, ``'raw'`` or ``'layer:<key>'``. ``None`` picks, on the
+        reference object, the one source registered as natural-log1p normalized in its
+        ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize); among
+        several the reference's default (``set_default_source``) chooses, otherwise it raises, as
+        it does when there is none.
     groupby : default None
         Optional query ``obs`` column used as R ``clusters``: expression is summed per group, each
         group is annotated once and cells receive their group's result.
@@ -237,6 +242,7 @@ def run_singler(data, reference, *, label_column, source=None, reference_source,
         raise ValueError('unknown groupby column in query obs')
     from sctidy.core._sources import LOG1P, resolve_source
     source = resolve_source(q, source, LOG1P)
+    reference_source = resolve_source(r, reference_source, LOG1P)
     q_genes = _source(q, source)
     r_genes = _source(r, reference_source)
 

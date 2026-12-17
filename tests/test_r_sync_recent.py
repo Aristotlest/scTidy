@@ -122,7 +122,7 @@ def test_anchor_reserved_class_name_rejected_before_computation(monkeypatch):
     monkeypatch.setattr(module, 'find_transfer_anchors', forbidden)
     with pytest.raises(ValueError, match='reserved'):
         module.run_seurat_label_transfer(a, 'label', data(), features=['g'],
-            reference_source='X', query_source='X', expression_scale='LogNormalize')
+            reference_source='X', query_source='X')
 
 
 def test_native_anchor_wrapper_matches_existing_backend():
@@ -131,7 +131,7 @@ def test_native_anchor_wrapper_matches_existing_backend():
     a, b, labels = fixture(); a.obs['label'] = labels
     expected = transfer_anchor_labels(find(a, b), labels, k_weight=10)
     out = run_seurat_label_transfer(a, 'label', b, features=list(a.var_names),
-        reference_source='X', query_source='X', expression_scale='LogNormalize',
+        reference_source='X', query_source='X',
         n_pcs=6, k_anchor=4, k_score=9, k_weight=10, return_type='both')
     np.testing.assert_allclose(out['predictions']['Transfer_prediction_score_max'],
                                expected['predictions'].prediction_score)

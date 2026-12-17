@@ -33,8 +33,7 @@ def fixture(seed=5):
 
 
 def anchors(a, b, **kw):
-    args = dict(features=list(a.var_names), reference_source='X', query_source='X',
-                expression_scale='LogNormalize', n_pcs=10, k_anchor=5, k_score=30)
+    args = dict(features=list(a.var_names), reference_source='X', query_source='X', n_pcs=10, k_anchor=5, k_score=30)
     args.update(kw)
     return find_transfer_anchors(a, b, **args)
 
@@ -165,8 +164,7 @@ def test_label_transfer_mapping_outputs():
     a, b, _ = fixture()
     s = anchors(a, b)
     ref = with_umap(a, s)
-    kw = dict(features=list(a.var_names), reference_source='X', query_source='X',
-              expression_scale='LogNormalize', n_pcs=10, k_filter=None, k_weight=30)
+    kw = dict(features=list(a.var_names), reference_source='X', query_source='X', n_pcs=10, k_filter=None, k_weight=30)
     out = run_seurat_label_transfer(ref, 'label', b, mapping_score=True, umap_key='X_umap', **kw)
     np.testing.assert_allclose(out.obs['Transfer_mapping_score'], mapping_score(s), rtol=0, atol=1e-12)
     mapped = map_query(s, ref, k_weight=30)

@@ -3,7 +3,7 @@
 ```python
 from sctidy.annotation.singler import run_singler
 
-run_singler(data, reference, *, label_column, source, reference_source,
+run_singler(data, reference, *, label_column, source=None, reference_source=None,
             groupby=None, de_method='classic', de_n=None, quantile=0.8,
             fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False,
             features=None, return_type='query', key_added='singler',

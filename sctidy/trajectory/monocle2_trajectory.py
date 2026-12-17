@@ -437,7 +437,7 @@ def fit_monocle2_trajectory(counts, metadata, *, ordering_genes=None,
 
 @sctidy_io
 @single_threaded
-def run_monocle2_trajectory(data, *, source, cell_type_column=None, target_cells=None,
+def run_monocle2_trajectory(data, *, source=None, cell_type_column=None, target_cells=None,
                             fraction=None, balance_samples=False, sample_column=None, rng='numpy',
                             min_cells_expressed=20, min_mean_counts=0.1, ordering_genes=None,
                             min_expression=0.1, min_cells=10, lower_detection_limit=0.5,
@@ -465,8 +465,11 @@ def run_monocle2_trajectory(data, *, source, cell_type_column=None, target_cells
     ----------
     data : required
         AnnData or ``sctidy_object`` with raw counts in ``source``; ``obs`` is the cell metadata.
-    source : required
-        Count matrix: ``'X'`` or ``'layer:<name>'``.
+    source : default None
+        Count matrix: ``'X'`` or ``'layer:<name>'``. ``None`` picks the source registered as raw
+        counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only
+        counts source (the object default from ``set_default_source`` chooses among several); it
+        raises when there is none.
     cell_type_column : default None
         ``obs`` column of cell groups: strata for cell sampling (``prepare_trajectory_input``
         ``groupby``) and the groups of the automatic ordering-gene test. ``None`` uses the active
@@ -582,7 +585,9 @@ def run_monocle2_trajectory(data, *, source, cell_type_column=None, target_cells
     import warnings
     from scipy import sparse
     from sctidy.trajectory.inputs import prepare_trajectory_input, _adata, _matrix
+    from sctidy.core._sources import COUNTS, resolve_source
 
+    source = resolve_source(_adata(data)[0], source, COUNTS)
     with warnings.catch_warnings():
         # Only the counts and obs of the intermediate subset are used; its inherited
         # embeddings/graphs are discarded, so the subset reassessment warning does not apply.

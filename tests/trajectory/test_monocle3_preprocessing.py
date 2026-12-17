@@ -86,9 +86,12 @@ def test_source_reads_x_or_named_layer_only():
     np.testing.assert_allclose(x.obsm['X_monocle3_pca'], layer.obsm['X_monocle3_pca'], atol=1e-10)
     assert x.uns['monocle3_preprocessing']['source'] == 'X'
     assert layer.uns['monocle3_preprocessing']['source'] == 'layer:counts'
-    for bad in ('counts', 'raw', 'layer:absent', None):
+    for bad in ('counts', 'raw', 'layer:absent'):
         with pytest.raises(ValueError, match="source must be 'X' or 'layer:<key>'"):
             preprocess_monocle3_cds(a, source=bad, n_dims=4)
+    # source=None reads the registry (2026-12-17); this fixture registers no counts source.
+    with pytest.raises(ValueError, match="kind='counts'"):
+        preprocess_monocle3_cds(a, source=None, n_dims=4)
 
 
 @pytest.mark.parametrize('method', ['leiden', 'louvain'])

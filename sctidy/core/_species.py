@@ -11,8 +11,14 @@ an explicit ``species=`` argument, else the recorded species, else the Ensembl
 gene-ID prefixes (``ENSG`` human, ``ENSMUSG`` mouse; a deterministic rule, not
 a guess from symbol casing), else an error. An explicit value that contradicts
 the record or the Ensembl IDs raises; the species is never switched or
-assumed. Functions that take a table or an ID list have no object to read and
-require ``species=``.
+assumed.
+
+Result tables carry the species too: marker and DE tables computed from an
+object with a recorded species get ``table.attrs['species']``
+(:func:`tag_table_species`), and table-consuming functions read it when
+``species=None`` (:func:`table_species`; an explicit value that contradicts it
+raises, as for objects). Functions that take an ID list have no record to read
+and require ``species=``.
 
 Species-dependent rules live in one table (:data:`_INFO`): resource keys (KEGG
 'hsa'/'mmu', NCBI taxon IDs, genome builds), the Ensembl gene-ID prefix and the
@@ -179,6 +185,43 @@ def resolve_species(species, data=None, *, caller, required=True, accepts_specie
                "set_species(data, 'human' or 'mouse') (load_samples and read_sc_object record it "
                "from species= or the Ensembl gene IDs)")
     raise ValueError(message + (", or pass species='human' or 'mouse'." if accepts_species else '.'))
+
+
+def tag_table_species(table, data):
+    """Copy the species recorded on ``data`` to ``table.attrs['species']``; return ``table``.
+
+    For marker/DE result tables computed from an object. Nothing is written when
+    ``data`` records no species (no Ensembl-ID inference here: only a recorded
+    species travels with the table).
+    """
+    species = recorded_species(data)
+    if species is not None and isinstance(table, (pd.DataFrame, pd.Series)):
+        table.attrs['species'] = species
+    return table
+
+
+def table_species(species, table, *, caller, required=False):
+    """``species``, else the species recorded on a result table (``attrs['species']``).
+
+    An explicit value that contradicts ``table.attrs['species']`` raises, as
+    :func:`resolve_species` does for an object record. Without either, returns
+    None, or raises with ``required=True``.
+    """
+    attrs = getattr(table, 'attrs', None)
+    value = attrs.get('species') if isinstance(attrs, Mapping) else None
+    recorded = None if value is None else check_species(value, param="table.attrs['species']")
+    if species is not None:
+        species = check_species(species)
+        if recorded is not None and recorded != species:
+            raise ValueError(f"{caller}: species={species!r}, but the table is recorded as "
+                             f"{recorded!r} (table.attrs['species']); omit species or pass a "
+                             "table of that species")
+        return species
+    if recorded is None and required:
+        raise ValueError(f"{caller}: the species is unknown: the table records none in "
+                         "attrs['species'] (marker and DE tables computed from an object with a "
+                         "recorded species carry it); pass species='human' or 'mouse'.")
+    return recorded
 
 
 def require_species(species, ids=None, *, caller):

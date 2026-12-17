@@ -38,9 +38,13 @@ API's validation, selection, ranking or tie policies.
 
 ## Explicit input contract
 
-Both calls require `source` (`X`, `layer:<key>`, or `raw`) and the explicit declaration
-`expression_scale='log_normalized'`. This declaration is an assumption supplied by
-the caller, not a scale inferred or verified from values. Reference and query must
+Both calls read `source` (`X`, `layer:<key>`, or `raw`) and the declaration
+`expression_scale='log_normalized'`. `source=None` takes the source registered as
+natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after
+`normalize_log1p`), and `expression_scale=None` takes `'log_normalized'` from that
+registered kind; a source registered as counts, or not registered, raises and asks for
+the value. The declaration (explicit or registered) is an assumption, not a scale
+verified from values. Reference and query must
 already have scientifically comparable log-normalization, units and gene identity.
 Do not pass counts or independently standardized values. This core performs no
 normalization or scaling. Nonnegative finite real selected values are required;

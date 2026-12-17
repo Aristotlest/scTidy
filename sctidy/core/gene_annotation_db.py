@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from sctidy.core._species import (check_species, kegg_code, mitochondrial_pattern, require_species,
-                                  resolve_species, species_from_code)
+                                  resolve_species, species_from_code, table_species)
 from sctidy._utils.paths import PACKAGE_DIR, SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -964,8 +964,9 @@ def convert_gene_ids_to_symbol(data, *, species=None, gene_column=None,
         ``pandas.DataFrame`` (features in rows), ``AnnData`` or ``sctidy_object`` (in memory).
     species : default None
         Species of the input IDs, ``'human'`` or ``'mouse'``. ``None`` uses the species recorded on
-        the object, else the Ensembl gene-ID prefixes (``ENSG`` human, ``ENSMUSG`` mouse), and
-        raises when neither gives it (e.g. a DataFrame of symbols).
+        the object (for a DataFrame, its ``attrs['species']``), else the Ensembl gene-ID prefixes
+        (``ENSG`` human, ``ENSMUSG`` mouse), and raises when neither gives it (e.g. a DataFrame of
+        symbols).
     gene_column : default None
         DataFrame only: column name or zero-based position holding the IDs; ``None`` uses the
         index.
@@ -1010,6 +1011,7 @@ def convert_gene_ids_to_symbol(data, *, species=None, gene_column=None,
             ids = data.iloc[:, gene_column]
         else:
             ids = None                       # _rename_frame raises the precise error
+        species = table_species(species, data, caller='convert_gene_ids_to_symbol')
         species = resolve_species(species, ids, caller='convert_gene_ids_to_symbol')
         # An invalid gene_column is reported by _rename_frame, before any symbol-column check.
         column = None if ids is None else _resolve_symbol_column(

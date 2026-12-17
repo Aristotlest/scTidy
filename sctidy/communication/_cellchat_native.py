@@ -184,11 +184,17 @@ def _wilcoxon(x, y):
 
 
 @single_threaded
-def select_cellchat_resource(data, *, database, source, groupby=None, species=None,
+def select_cellchat_resource(data, *, database, source=None, groupby=None, species=None,
                             min_pct=0, log_fc_cutoff=0, p_value_cutoff=0.05, only_pos=True,
                             variable_both=True, do_fast=False, design='one-versus-rest',
                             memory_budget_mb=512):
-    """Source-matched slow Wilcoxon branch on declared natural-log1p expression."""
+    """Source-matched slow Wilcoxon branch on declared natural-log1p expression.
+
+    ``source=None`` picks the one source registered as natural-log1p normalized
+    in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``);
+    among several the object default (``set_default_source``) chooses, otherwise
+    it raises, as it does when there is none.
+    """
     groupby = resolve_groupby(data, groupby, caller='select_cellchat_resource')
     from sctidy.communication.cellchat import _matrix, _real_scalar
     if do_fast is not False or design != 'one-versus-rest':
@@ -203,6 +209,8 @@ def select_cellchat_resource(data, *, database, source, groupby=None, species=No
     # Revalidate mutable dict input rather than trusting a marker or attrs.
     db = import_cellchat_db(species=species, metadata=database['metadata'], tables=database['tables'])
     db['file_sha256'] = deepcopy(database.get('file_sha256', {}))
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(data, source, LOG1P)
     a,x,genes = _matrix(data,source)
     if a.uns['sctidy']['sources'][source]['kind'] != 'log1p_normalized':
         raise ValueError('selection requires declared log1p_normalized (natural log), not linear normalized')

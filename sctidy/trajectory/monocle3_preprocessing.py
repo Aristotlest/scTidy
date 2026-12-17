@@ -91,7 +91,7 @@ def _source_matrix(a, source):
 
 @single_threaded
 @accepts_sctidy_object
-def preprocess_monocle3_cds(data: Data, *, source, method='PCA', n_dims=50,
+def preprocess_monocle3_cds(data: Data, *, source=None, method='PCA', n_dims=50,
                    normalization_method='log', use_genes=None, scaling=True, random_seed=2016,
                    output_key=None, size_factor_column='monocle3_size_factor',
                    result_key='monocle3_preprocessing', inplace=False) -> Data:
@@ -107,9 +107,12 @@ def preprocess_monocle3_cds(data: Data, *, source, method='PCA', n_dims=50,
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    source : required
+    source : default None
         Raw integer counts: ``'X'`` or ``'layer:<key>'`` naming an existing layer (``raw``
-        unsupported: its own feature axis); required.
+        unsupported: its own feature axis). ``None`` picks the source registered as raw counts in
+        ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts source
+        (the object default from ``set_default_source`` chooses among several); it raises when
+        there is none.
     method : default 'PCA'
         Reduction method: ``'PCA'`` or ``'LSI'``.
     n_dims : default 50
@@ -148,6 +151,8 @@ def preprocess_monocle3_cds(data: Data, *, source, method='PCA', n_dims=50,
     >>> preprocessed = preprocess_monocle3_cds(adata, source='layer:counts', method='PCA', n_dims=50)
     """
     a = _prepare(data, inplace)
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(a, source, COUNTS)
     raw = _source_matrix(a, source)
     if method not in ('PCA', 'LSI') or normalization_method not in ('log', 'size_only', 'none'):
         raise ValueError('method PCA/LSI and normalization_method log/size_only/none required')

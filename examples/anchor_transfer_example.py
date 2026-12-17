@@ -18,7 +18,7 @@ query = ad.AnnData(np.log1p(rng.poisson(rng.uniform(1,12,(37,16)))),
     obs=pd.DataFrame(index=[f'q{i:03}' for i in range(37)]),
     var=pd.DataFrame(index=features))
 anchors = find_transfer_anchors(reference, query, features=features,
-    reference_source='X', query_source='X', expression_scale='LogNormalize',
+    reference_source='X', query_source='X',
     n_pcs=6, k_anchor=4, k_score=9)
 labels = pd.Series(['A','B','C','A']*11, index=reference.obs_names)
 result = transfer_anchor_labels(anchors, labels, k_weight=8)

@@ -7,7 +7,7 @@ import warnings
 
 import pandas as pd
 
-from sctidy.core._species import check_species, kegg_code, require_species
+from sctidy.core._species import kegg_code, require_species, table_species
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core._api_utils import check_retired_stat_columns
@@ -28,7 +28,7 @@ _RESULT_COLUMNS = [
 def add_enrichment_gene_symbols(
     enrichment_table,
     *,
-    species,
+    species=None,
     gene_id_column="genes",
     gene_symbol_column="gene_symbols",
 ) -> pd.DataFrame:
@@ -41,15 +41,18 @@ def add_enrichment_gene_symbols(
     one ID are joined with semicolons in database order. Unmapped IDs remain
     verbatim with one UserWarning per call. Empty inputs do not query the DB.
     Statistics, row order, index, original columns and attrs are preserved.
-    ``species`` is 'human' (default) or 'mouse'; IDs are ENTREZIDs, so no
-    feature-name species check applies.
+    ``species`` is 'human' or 'mouse'; ``None`` reads the table's
+    ``attrs['species']`` (set by ``run_overrepresentation_analysis``). IDs are
+    ENTREZIDs, so no feature-name species check applies.
 
     Parameters
     ----------
     enrichment_table : required
         DataFrame with unique flat columns.
-    species : required
-        ``'human'`` or ``'mouse'``.
+    species : default None
+        ``'human'`` or ``'mouse'``. ``None`` reads ``enrichment_table.attrs['species']`` (set by
+        ``run_overrepresentation_analysis``) and raises when it is absent; an explicit value that
+        contradicts it raises.
     gene_id_column : default 'genes'
         Column of ENTREZID collections (tuple/list) or slash-separated strings, not mixed; NA
         allowed.
@@ -67,7 +70,8 @@ def add_enrichment_gene_symbols(
     """
     if not isinstance(enrichment_table, pd.DataFrame):
         raise TypeError("enrichment_table must be a pandas DataFrame.")
-    species = check_species(species)
+    species = table_species(species, enrichment_table, caller='add_enrichment_gene_symbols',
+                            required=True)
     for name, value in (("gene_id_column", gene_id_column), ("gene_symbol_column", gene_symbol_column)):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{name} must be a nonblank column name.")
@@ -299,7 +303,7 @@ def enrich_gene_sets(
 
 @single_threaded
 def run_overrepresentation_analysis(
-    marker_table, *, pathway_database='kegg', species,
+    marker_table, *, pathway_database='kegg', species=None,
     log2_fc_cutoff=0.5849625007211562, adjusted_p_value_cutoff=0.05,
     top_n=None, ontology='BP', simplify_go=True, simplify_cutoff=0.7,
     cluster_column='cluster', gene_column='gene_id', adjusted_p_value_column='adjusted_p_value',
@@ -311,8 +315,9 @@ def run_overrepresentation_analysis(
     Filter each cluster in input order, take top_n rows before offline SYMBOL
     mapping, and test live KEGG or the OrgDb/GO.db 3.24 GOALL snapshot. No
     mutation or automatic saving.
-    ``species`` ('human' or 'mouse') is required: a marker table does not
-    record its species.
+    ``species`` ('human' or 'mouse') defaults to the table's
+    ``attrs['species']``, which marker and DE tables computed from an object
+    with a recorded species carry; the result records it the same way.
     The ``gene_symbols`` column (after ``genes``) holds the offline
     ENTREZID-to-SYMBOL labels of ``add_enrichment_gene_symbols``; it is a
     scTidy addition, not part of the clusterProfiler result.
@@ -324,8 +329,11 @@ def run_overrepresentation_analysis(
         DataFrame of markers with unique flat columns.
     pathway_database : default 'kegg'
         ``'kegg'`` or ``'go'``.
-    species : required
+    species : default None
         ``'human'`` or ``'mouse'``; Ensembl IDs of the other species in ``gene_column`` raise.
+        ``None`` reads ``marker_table.attrs['species']``, which marker and DE tables computed from
+        an object with a recorded species carry, and raises when it is absent; an explicit value
+        that contradicts it raises.
     log2_fc_cutoff : default 0.5849625007211562
         Nonnegative minimum absolute log2 fold change (log2(1.5)) for marker selection.
     adjusted_p_value_cutoff : default 0.05
@@ -369,7 +377,8 @@ def run_overrepresentation_analysis(
     renamed at the public boundary; ``gene_symbols`` is a scTidy addition holding the
     ``add_enrichment_gene_symbols`` labels of ``genes``); KEGG prepends ``category``,
     ``subcategory`` (live KEGG BRITE br08901 labels), GO with ``ontology='ALL'`` prepends
-    ``ontology``. Empty results keep the same columns.
+    ``ontology``. Empty results keep the same columns. The species used is recorded in
+    ``attrs['species']``, which ``add_enrichment_gene_symbols`` reads.
 
     Examples
     --------
@@ -388,6 +397,8 @@ def run_overrepresentation_analysis(
         raise ValueError('marker_table must have unique flat columns')
     if pathway_database not in ('kegg','go'):
         raise ValueError('pathway_database must be kegg or go')
+    species = table_species(species, marker_table, caller='run_overrepresentation_analysis',
+                            required=True)
     species = require_species(
         species, marker_table[gene_column].dropna().astype(str) if gene_column in marker_table else None,
         caller='run_overrepresentation_analysis')
@@ -473,4 +484,6 @@ def run_overrepresentation_analysis(
     out = add_enrichment_gene_symbols(out, species=species)
     order = list(out.columns[:-1])
     order.insert(order.index('genes') + 1, 'gene_symbols')
-    return out[order]
+    out = out[order]
+    out.attrs['species'] = species
+    return out

@@ -17,6 +17,7 @@ from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy._utils.tidy_table import _rows_by_code
 from sctidy.core._threads import single_threaded
 from sctidy.core._idents import resolve_groupby
+from sctidy.core._sources import COUNTS, resolve_source
 
 
 def _adata(data):
@@ -376,16 +377,19 @@ def _sampling_record(*, groupby, sample_column, mode, target_cells, fraction,
 
 
 @single_threaded
-def build_trajectory_input(data, *, source, groupby=None, min_cells_expressed=20, min_mean_counts=0.1):
+def build_trajectory_input(data, *, source=None, groupby=None, min_cells_expressed=20, min_mean_counts=0.1):
     """Filter an explicit same-axis integer count source and return a copy.
 
     Parameters
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    source : required
+    source : default None
         Count matrix: ``'X'`` or ``'layer:<name>'``; ``'raw'`` is rejected. A source registered
-        with a kind other than ``counts`` is rejected.
+        with a kind other than ``counts`` is rejected. ``None`` picks the source registered as raw
+        counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only
+        counts source (the object default from ``set_default_source`` chooses among several); it
+        raises when there is none.
     groupby : default None
         ``obs`` column of group labels; validated (no missing/blank/boolean labels) and recorded.
         ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``, set by
@@ -409,6 +413,7 @@ def build_trajectory_input(data, *, source, groupby=None, min_cells_expressed=20
     """
     groupby = resolve_groupby(data, groupby, caller='build_trajectory_input')
     adata, _ = _adata(data)
+    source = resolve_source(adata, source, COUNTS)
     _column(adata, groupby)
     if isinstance(min_cells_expressed, (bool, np.bool_)) or not isinstance(min_cells_expressed, (int, np.integer)) or min_cells_expressed < 0:
         raise ValueError("min_cells_expressed must be a non-negative integer")
@@ -455,7 +460,7 @@ def build_trajectory_input(data, *, source, groupby=None, min_cells_expressed=20
 
 
 @single_threaded
-def prepare_trajectory_input(data, *, source, groupby=None, target_cells=None, fraction=None,
+def prepare_trajectory_input(data, *, source=None, groupby=None, target_cells=None, fraction=None,
                               balance_samples=False, sample_column=None, random_seed=42,
                               min_cells_expressed=20, min_mean_counts=0.1, rng='numpy'):
     """Validate counts, optionally sample cells, then construct trajectory input.
@@ -468,8 +473,11 @@ def prepare_trajectory_input(data, *, source, groupby=None, target_cells=None, f
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    source : required
-        Count matrix: ``'X'`` or ``'layer:<name>'``.
+    source : default None
+        Count matrix: ``'X'`` or ``'layer:<name>'``. ``None`` picks the source registered as raw
+        counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only
+        counts source (the object default from ``set_default_source`` chooses among several); it
+        raises when there is none.
     groupby : default None
         ``obs`` column of group labels used for stratified sampling. ``None`` uses the active
         identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters``
@@ -503,6 +511,7 @@ def prepare_trajectory_input(data, *, source, groupby=None, target_cells=None, f
     """
     groupby = resolve_groupby(data, groupby, caller='prepare_trajectory_input')
     adata, _ = _adata(data)
+    source = resolve_source(adata, source, COUNTS)
     _validate_counts(_matrix(adata, source))
     _validate_seed(random_seed)
     if not isinstance(balance_samples, (bool, np.bool_)):

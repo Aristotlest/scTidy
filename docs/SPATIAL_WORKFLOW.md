@@ -533,10 +533,10 @@ IDs**, and genuinely matching expression scales on reference and query:
 from sctidy.annotation.label_prediction import fit_reference_mapping, map_query_labels
 model = fit_reference_mapping(
     reference, label_column='cell_type', source='layer:lognorm', genes=shared_gene_ids,
-    expression_scale='log1p', n_components=10, random_seed=7,
+    n_components=10, random_seed=7,
 )
 predictions = map_query_labels(
-    query, reference_model=model, source='layer:lognorm', expression_scale='log1p',
+    query, reference_model=model, source='layer:lognorm',
     k=15, min_support=0.7,
 )
 ```

@@ -72,7 +72,7 @@ def test_filter_200_r_oracle(tmp_path, default_features):
     (tmp_path/'r-stderr.txt').write_text(run.stderr)
     assert run.returncode == 0, run.stderr
     args = dict(features=None if default_features else list(selected),
-        reference_source='X',query_source='X',expression_scale='LogNormalize',
+        reference_source='X',query_source='X',
         n_pcs=6,k_anchor=5,k_score=30)
     unfiltered = find_transfer_anchors(a,b,**args)
     s = find_transfer_anchors(a,b,**args,k_filter=200)

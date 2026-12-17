@@ -115,15 +115,15 @@ These are pure-Python ports of the rest of the scSLIDE sample-level workflow. Th
 
 | Python | Seurat 6.0.1 | Return |
 | --- | --- | --- |
-| `sketch_data(adata, *, source, n_cells=5000, method='LeverageScore', features=None, layer_column=None, random_seed=123)` | `SketchData` (+ `LeverageScore.StdAssay/default`) | `{'cells', 'leverage_score'}` |
-| `sketch_data_by_group(adata, *, source, groupby=None, n_cells=1000, method='Uniform', features=None, layer_column=None, min_cells_per_group=10, random_seed=123)` | `SketchDataByGroup` | `{'cells', 'leverage_score'}` |
-| `quick_cor_test(adata, *, source, response, groupby=None, cor_cutoff=None, top_prop=0.01, min_pct=0.1, min_cells=100)` | `QuickCorTest` (`GroupStats`, `GroupCrossprod`, `CorFromCrossprod`) | `{'features', 'features_by_group', 'correlations'}` |
+| `sketch_data(adata, *, source=None, n_cells=5000, method='LeverageScore', features=None, layer_column=None, random_seed=123)` | `SketchData` (+ `LeverageScore.StdAssay/default`) | `{'cells', 'leverage_score'}` |
+| `sketch_data_by_group(adata, *, source=None, groupby=None, n_cells=1000, method='Uniform', features=None, layer_column=None, min_cells_per_group=10, random_seed=123)` | `SketchDataByGroup` | `{'cells', 'leverage_score'}` |
+| `quick_cor_test(adata, *, source=None, response, groupby=None, cor_cutoff=None, top_prop=0.01, min_pct=0.1, min_cells=100)` | `QuickCorTest` (`GroupStats`, `GroupCrossprod`, `CorFromCrossprod`) | `{'features', 'features_by_group', 'correlations'}` |
 | `run_pls(adata, *, source, response, features=None, n_comps=20, method='plsr')` | `RunPLS` (`plsr` → `pls::kernelpls.fit`, `pls::R2`, `pls::RMSEP`; clean-room solver `_kernel_pls`) | dict (`scores`, `projection`, `loadings`, `stdev`, `x_total_var`, `R2`, `RMSEP`, `response`, `features`) |
-| `project_cell_embeddings(query, reference, *, query_source, reference_source, loadings, n_comps=None)` | `ProjectCellEmbeddings` (`scale = TRUE`, LogNormalize) | DataFrame |
+| `project_cell_embeddings(query, reference, *, query_source=None, reference_source=None, loadings, n_comps=None)` | `ProjectCellEmbeddings` (`scale = TRUE`, LogNormalize) | DataFrame |
 | `find_sm_nn(adata, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)` | `FindsmNN` (`nn.method = 'rann'`) | `{'indices', 'distances', 'cells', 'landmarks'}` |
 | `find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True, fix_wnn_weights=None)` | `FindmmNN` (`FindModalityWeights` + `MultiModalNN`) | same keys + `weights`, `sigma`, `nearest_dist` |
 | `generate_sample_object(adata, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None)` | `GenerateSampleObject` | AnnData (samples × landmarks) |
-| `prepare_sample_object(adata, *, source, response, variable_features, modality='multi', ...)` | `PrepareSampleObject` | dict (`training_cells`, `features`, `cor_test_features`, `landmarks`, `pls`, `embedding`, `neighbors`) |
+| `prepare_sample_object(adata, *, source=None, response, variable_features, modality='multi', ...)` | `PrepareSampleObject` | dict (`training_cells`, `features`, `cor_test_features`, `landmarks`, `pls`, `embedding`, `neighbors`) |
 
 Parameter mapping:
 

@@ -130,7 +130,7 @@ def _sct_query_residuals(counts, log_umi, theta, intercept, slope, residual_mean
 @single_threaded
 def find_transfer_anchors(reference, query, *, features=None, reference_source=None,
                           query_source, normalization_method='LogNormalize',
-                          reduction='pcaproject', expression_scale,
+                          reduction='pcaproject',
                           n_pcs=30, k_anchor=5, k_score=30, k_filter=None,
                           l2_norm=True, nn_method='exact', approx_pca=False,
                           sct_key='sct', max_dense_bytes=268435456):
@@ -178,12 +178,11 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source=N
         Same choices as ``reference_source``, in the same units; for SCT, the query's raw UMI
         counts (library size = total over all genes of this source).
     normalization_method : default 'LogNormalize'
-        ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only; see above).
+        ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only; see above). It also fixes
+        the input scale: LogNormalize data in both sources, or raw UMI counts in ``query_source``
+        for SCT.
     reduction : default 'pcaproject'
         ``'pcaproject'``, ``'rpca'`` or ``'cca'``; ``'jpca'`` is rejected as in Seurat 6.0.1.
-    expression_scale : required
-        ``'LogNormalize'`` (explicit declaration that data are pre-normalized), or ``'counts'``
-        with ``normalization_method='SCT'``.
     n_pcs : default 30
         Number of components; dims ``1..n_pcs`` are all used. Upper limit depends on cells,
         features and ``reduction``.
@@ -216,8 +215,8 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source=N
     Examples
     --------
     >>> from sctidy.annotation.anchor_transfer import find_transfer_anchors
-    >>> anchor_set = find_transfer_anchors(ref, adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize', n_pcs=30)
-    >>> sct_anchors = find_transfer_anchors(ref_sct, adata, normalization_method='SCT', query_source='layer:counts', expression_scale='counts', n_pcs=30)
+    >>> anchor_set = find_transfer_anchors(ref, adata, reference_source='layer:lognorm', query_source='layer:lognorm', n_pcs=30)
+    >>> sct_anchors = find_transfer_anchors(ref_sct, adata, normalization_method='SCT', query_source='layer:counts', n_pcs=30)
     """
     if reduction == 'jpca':
         raise ValueError('Seurat 6.0.1 FindTransferAnchors rejects reduction=jpca: '
@@ -236,15 +235,13 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source=N
         raise NotImplementedError('Only nn_method=exact and approx_pca=False; Annoy and randomized irlba are not implemented')
     if not isinstance(l2_norm, bool):
         raise TypeError('l2_norm must be bool')
+    # normalization_method fixes the input scale: LogNormalize data, or raw UMI counts for SCT.
+    expression_scale = 'counts' if sct else 'LogNormalize'
     if sct:
-        if expression_scale != 'counts':
-            raise ValueError("with SCT, expression_scale must explicitly be 'counts' (query_source holds raw UMI counts)")
         if reference_source is not None:
             raise ValueError('with SCT the reference comes from its run_sctransform record (sct_key); '
                              'reference_source must be None')
     else:
-        if expression_scale != 'LogNormalize':
-            raise ValueError('expression_scale must explicitly be LogNormalize (pre-normalized data)')
         if reference_source is None:
             raise ValueError('reference_source is required for LogNormalize')
     a, b = _native(reference), _native(query)
@@ -475,7 +472,7 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source=N
 @single_threaded
 def run_seurat_label_transfer(reference, reference_label_column, query, *,
                               features=None, reference_source=None, query_source,
-                              expression_scale, normalization_method='LogNormalize',
+                              normalization_method='LogNormalize',
                               sct_key='sct', return_type='query',
                               metadata_prefix='Transfer_', overwrite=True,
                               min_prediction_score=None, min_score_margin=None,
@@ -513,10 +510,9 @@ def run_seurat_label_transfer(reference, reference_label_column, query, *,
         As in ``find_transfer_anchors`` (required for LogNormalize, ``None`` for SCT).
     query_source : required
         As in ``find_transfer_anchors``.
-    expression_scale : required
-        ``'LogNormalize'``, or ``'counts'`` with SCT.
     normalization_method : default 'LogNormalize'
-        ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only).
+        ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only). It also fixes the input
+        scale (LogNormalize data, or raw UMI query counts for SCT).
     sct_key : default 'sct'
         ``key_added`` of the reference ``run_sctransform`` result (SCT only).
     return_type : default 'query'
@@ -571,9 +567,9 @@ def run_seurat_label_transfer(reference, reference_label_column, query, *,
     Examples
     --------
     >>> from sctidy.annotation.anchor_transfer import run_seurat_label_transfer
-    >>> adata = run_seurat_label_transfer(ref, 'celltype', adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize', min_prediction_score=0.5)
-    >>> adata = run_seurat_label_transfer(ref_sct, 'celltype', adata, normalization_method='SCT', query_source='layer:counts', expression_scale='counts')
-    >>> adata = run_seurat_label_transfer(ref, 'celltype', adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize', mapping_score=True, umap_key='X_umap')
+    >>> adata = run_seurat_label_transfer(ref, 'celltype', adata, reference_source='layer:lognorm', query_source='layer:lognorm', min_prediction_score=0.5)
+    >>> adata = run_seurat_label_transfer(ref_sct, 'celltype', adata, normalization_method='SCT', query_source='layer:counts')
+    >>> adata = run_seurat_label_transfer(ref, 'celltype', adata, reference_source='layer:lognorm', query_source='layer:lognorm', mapping_score=True, umap_key='X_umap')
     """
     from sctidy.annotation.label_prediction import _mapping_threshold
     from sctidy.core._adata_utils import _candidate
@@ -618,7 +614,7 @@ def run_seurat_label_transfer(reference, reference_label_column, query, *,
             raise ValueError('obsm X_ref_pca/X_ref_umap already exist; use overwrite=True')
     anchors = find_transfer_anchors(reference, query, features=features,
         reference_source=reference_source, query_source=query_source,
-        expression_scale=expression_scale, normalization_method=normalization_method,
+        normalization_method=normalization_method,
         sct_key=sct_key, n_pcs=n_pcs, k_anchor=k_anchor, reduction=reduction, k_score=k_score,
         k_filter=None if normalization_method == 'SCT' else k_filter,
         max_dense_bytes=max_dense_bytes)
@@ -933,7 +929,7 @@ def mapping_score(anchor_set, *, k_weight=50, n_dims=None, k_smooth=100, k_snn=2
     Examples
     --------
     >>> from sctidy.annotation.anchor_transfer import find_transfer_anchors, mapping_score
-    >>> anchors = find_transfer_anchors(ref, adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize')
+    >>> anchors = find_transfer_anchors(ref, adata, reference_source='layer:lognorm', query_source='layer:lognorm')
     >>> adata.obs['mapping_score'] = mapping_score(anchors)
     """
     r, q, anchors = _pcaproject_set(anchor_set, 'mapping_score')
@@ -1085,7 +1081,7 @@ def map_query(anchor_set, reference=None, *, umap_key='X_umap', k_weight=50, sd_
     Examples
     --------
     >>> from sctidy.annotation.anchor_transfer import find_transfer_anchors, map_query
-    >>> anchors = find_transfer_anchors(ref, adata, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize')
+    >>> anchors = find_transfer_anchors(ref, adata, reference_source='layer:lognorm', query_source='layer:lognorm')
     >>> mapped = map_query(anchors, ref, umap_key='X_umap')
     >>> adata.obsm['X_ref_umap'] = mapped['umap'].loc[adata.obs_names].to_numpy()
     """

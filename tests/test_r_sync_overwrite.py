@@ -140,8 +140,7 @@ def test_label_transfer_cleanup_rejection_and_raw_output(monkeypatch):
     def fail(*args, **kwargs):
         pytest.fail('Protected collisions must precede anchors')
     monkeypatch.setattr(module, 'find_transfer_anchors', fail)
-    args = dict(features=list(a.var_names), reference_source='X', query_source='X',
-                expression_scale='LogNormalize', metadata_prefix=prefix)
+    args = dict(features=list(a.var_names), reference_source='X', query_source='X', metadata_prefix=prefix)
     for bad in BAD:
         with pytest.raises(TypeError, match='overwrite'):
             module.run_seurat_label_transfer(a, 'label', b, overwrite=bad, **args)

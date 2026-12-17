@@ -123,8 +123,7 @@ def oracle(tmp_path_factory):
 
 
 def _find(a, b, reduction, k_filter, l2_norm=True):
-    return find_transfer_anchors(a, b, features=list(a.var_names), reference_source='X', query_source='X',
-                                 expression_scale='LogNormalize', n_pcs=D, k_anchor=KA, k_score=KS,
+    return find_transfer_anchors(a, b, features=list(a.var_names), reference_source='X', query_source='X', n_pcs=D, k_anchor=KA, k_score=KS,
                                  k_filter=k_filter, l2_norm=l2_norm, reduction=reduction)
 
 
@@ -192,7 +191,7 @@ def test_wrapper_predictions_match_r(oracle, case):
     a, b, tmp, _ = oracle
     reduction, weight, k_filter = CASES[case]
     got = run_seurat_label_transfer(a, 'type', b, features=list(a.var_names), reference_source='X',
-                                    query_source='X', expression_scale='LogNormalize', n_pcs=D, k_anchor=KA,
+                                    query_source='X', n_pcs=D, k_anchor=KA,
                                     k_score=KS, k_filter=k_filter, k_weight=50, reduction=reduction,
                                     weight_reduction=None if weight == 'NULL' else weight.replace('rpca.ref', 'rpca_ref'),
                                     return_type='predictions')
@@ -209,7 +208,7 @@ def test_r_errors_and_irlba_diagnostic(oracle):
     assert 'pcaproject) is not present' in out['cca_default_weight']
     with pytest.raises(ValueError, match=r'weight_reduction \(pcaproject\) is not present'):
         run_seurat_label_transfer(a, 'type', b, features=list(a.var_names), reference_source='X',
-                                  query_source='X', expression_scale='LogNormalize', n_pcs=D, k_anchor=KA,
+                                  query_source='X', n_pcs=D, k_anchor=KA,
                                   k_score=KS, k_filter=None, reduction='cca', return_type='predictions')
     assert 'Please select either pcaproject, rpca, cca, or lsiproject' in out['jpca']
     with pytest.raises(ValueError, match='Please select either pcaproject, rpca, cca, or lsiproject'):
@@ -238,5 +237,5 @@ def test_weight_reduction_availability():
     pd.testing.assert_frame_equal(rpca['weight_embeddings']['pcaproject'], pca['query_embedding'])
     with pytest.warns(UserWarning, match='Fewer than 50 features'):
         find_transfer_anchors(a[:, :40].copy(), b[:, :40].copy(), features=list(a.var_names[:40]),
-                              reference_source='X', query_source='X', expression_scale='LogNormalize',
+                              reference_source='X', query_source='X',
                               n_pcs=D, k_anchor=KA, k_score=KS, reduction='cca')

@@ -176,7 +176,8 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby=None, source=Non
     sample x group (IDs ``pb000001``, ...), ``obs`` with sample covariates, ``group`` and support
     counts, source ``var``, ``X`` registered as raw counts in ``uns['sctidy']['sources']`` (so
     ``source=None`` in ``run_pseudobulk_de`` finds it), and ``uns['sctidy']['pseudobulk']``
-    recording parameters and the full ``support`` table (including excluded combinations).
+    recording parameters and the full ``support`` table (including excluded combinations). A
+    species recorded on the input is copied to ``uns['sctidy']['species']``.
 
     Examples
     --------
@@ -214,6 +215,11 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby=None, source=Non
         'source': source, 'sample_column': sample_column, 'groupby': groupby,
         'min_cells': int(min_cells), 'missing': missing, 'support': support,
     }}
+    # The species travels with the data, so DE tables of the pseudobulk object record it.
+    from sctidy.core._species import recorded_species
+    species = recorded_species(adata)
+    if species is not None:
+        pb.uns['sctidy']['species'] = species
     return pb
 
 

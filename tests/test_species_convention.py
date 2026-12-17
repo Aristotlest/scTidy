@@ -217,11 +217,13 @@ def test_table_functions_require_species(tmp_path):
         map_gene_ids(MOUSE, from_type='SYMBOL', to_type='ENTREZID', db_path=missing)
     with pytest.raises(TypeError, match='species'):
         sex_genes()
-    with pytest.raises(TypeError, match='species'):
+    # Table consumers default to species=None and read table.attrs['species'] (2026-12-17);
+    # a table without the tag still needs species=.
+    with pytest.raises(ValueError, match='species is unknown'):
         add_enrichment_gene_symbols(pd.DataFrame({'genes': ['1/2']}))
     markers = pd.DataFrame({'cluster': '0', 'gene_id': MOUSE, 'adjusted_p_value': 1e-5,
                             'avg_log2_fc': 2.0})
-    with pytest.raises(TypeError, match='species'):
+    with pytest.raises(ValueError, match='species is unknown'):
         run_overrepresentation_analysis(markers)
     with pytest.raises(ValueError, match="use species='mouse'"):
         convert_gene_ids(MOUSE, db_path=missing, species='mmu')

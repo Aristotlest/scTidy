@@ -582,7 +582,7 @@ def _expressed(matrix, genes, cells, pct):
 
 
 @single_threaded
-def get_expressed_genes(data, *, source, groupby=None, cell_type, pct=0.10):
+def get_expressed_genes(data, *, source=None, groupby=None, cell_type, pct=0.10):
     """Genes detected (value > 0) in at least ``pct`` of the cells of ``cell_type``.
 
     nichenetr ``get_expressed_genes`` on the log1p-normalized ``source``;
@@ -593,9 +593,13 @@ def get_expressed_genes(data, *, source, groupby=None, cell_type, pct=0.10):
     ----------
     data : required
         In-memory single-cell ``AnnData`` or ``sctidy_object``.
-    source : required
+    source : default None
         Expression source (``'X'``, ``'raw'`` or ``'layer:<key>'``) registered as
-        ``kind='log1p_normalized'`` in ``uns['sctidy']['sources']``.
+        ``kind='log1p_normalized'`` in ``uns['sctidy']['sources']``. ``None`` picks the one source
+        registered as natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'``
+        after ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
+        reproduces LogNormalize); among several the object default (``set_default_source``)
+        chooses, otherwise it raises, as it does when there is none.
     groupby : default None
         ``obs`` column with cell types (no missing labels). ``None`` uses the active identity
         (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
@@ -617,7 +621,8 @@ def get_expressed_genes(data, *, source, groupby=None, cell_type, pct=0.10):
     groupby = resolve_groupby(data, groupby, caller='get_expressed_genes')
     a = _adata(data, 'get_expressed_genes')
     pct = _fraction(pct, 'pct')
-    matrix, genes = _log1p_source(a, source)
+    from sctidy.core._sources import LOG1P, resolve_source
+    matrix, genes = _log1p_source(a, resolve_source(a, source, LOG1P))
     labels, _ = _labels(a, groupby, 'groupby')
     wanted = _strings(cell_type, 'cell_type')
     present = set(labels)
@@ -1126,7 +1131,7 @@ def _average_expression(csc_expm1, labels, groups):
 
 @sctidy_io
 @single_threaded
-def generate_info_tables(data, *, source, groupby=None, senders_oi, receivers_oi, lr_network_filtered,
+def generate_info_tables(data, *, source=None, groupby=None, senders_oi, receivers_oi, lr_network_filtered,
                          condition_column=None, condition_oi=None, condition_reference=None,
                          scenario='case_control'):
     """Expression, cell-type DE and condition DE tables for NicheNet v2 prioritization.
@@ -1145,8 +1150,12 @@ def generate_info_tables(data, *, source, groupby=None, senders_oi, receivers_oi
     ----------
     data : required
         In-memory single-cell ``AnnData`` or ``sctidy_object``.
-    source : required
-        Expression source registered as ``kind='log1p_normalized'``.
+    source : default None
+        Expression source registered as ``kind='log1p_normalized'``. ``None`` picks the one source
+        registered as natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'``
+        after ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose ``data`` layer
+        reproduces LogNormalize); among several the object default (``set_default_source``)
+        chooses, otherwise it raises, as it does when there is none.
     groupby : default None
         ``obs`` column with cell types. ``None`` uses the active identity
         (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
@@ -1194,7 +1203,8 @@ def generate_info_tables(data, *, source, groupby=None, senders_oi, receivers_oi
         warnings.warn("condition_* given with scenario='one_condition': only condition_oi cells "
                       'are used and condition specificity is not computed', UserWarning,
                       skip_file_prefixes=SKIP_PACKAGE_FRAMES)
-    matrix, genes = _log1p_source(a, source)
+    from sctidy.core._sources import LOG1P, resolve_source
+    matrix, genes = _log1p_source(a, resolve_source(a, source, LOG1P))
     labels, levels = _labels(a, groupby, 'groupby')
     senders_oi = _strings(senders_oi, 'senders_oi')
     receivers_oi = _strings(receivers_oi, 'receivers_oi')

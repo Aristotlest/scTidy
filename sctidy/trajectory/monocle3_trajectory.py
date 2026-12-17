@@ -571,7 +571,7 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
 
 
 @single_threaded
-def run_monocle3_trajectory(data, *, source, cell_type_column=None,
+def run_monocle3_trajectory(data, *, source=None, cell_type_column=None,
                             root_cell_type_label=None, root_cell_ids=None,
                             umap_coordinates_file=None, n_dims=50, n_centers=None,
                             n_neighbors=15, k=20, resolution=1e-3, graph_test_k=25,
@@ -598,9 +598,12 @@ def run_monocle3_trajectory(data, *, source, cell_type_column=None,
     ----------
     data : required
         In-memory AnnData or ``sctidy_object`` holding the ``source`` counts.
-    source : required
+    source : default None
         Raw nonnegative integer counts, ``'X'`` or ``'layer:<key>'`` (``raw`` unsupported); tested
-        for trajectory-associated genes.
+        for trajectory-associated genes. ``None`` picks the source registered as raw counts in
+        ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts source
+        (the object default from ``set_default_source`` chooses among several); it raises when
+        there is none.
     cell_type_column : default None
         ``obs`` column of cell-type labels, used only to resolve the root. ``None`` uses the active
         identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters``
@@ -698,6 +701,8 @@ def run_monocle3_trajectory(data, *, source, cell_type_column=None,
     from sctidy.trajectory.monocle3_graph_test import run_monocle3_graph_test
     a = _adata(data)
     _prepare(a, inplace)
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(a, source, COUNTS)
     raw = _source_matrix(a, source)
     if cell_type_column not in a.obs:
         raise ValueError(f'cell_type_column not found in obs: {cell_type_column}')

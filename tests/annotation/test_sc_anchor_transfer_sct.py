@@ -127,7 +127,7 @@ def injected_reference(d):
 
 
 def sct_anchors(a, b, **kw):
-    args = dict(normalization_method='SCT', query_source='X', expression_scale='counts', n_pcs=NPCS)
+    args = dict(normalization_method='SCT', query_source='X', n_pcs=NPCS)
     args.update(kw)
     return find_transfer_anchors(a, b, **args)
 
@@ -167,8 +167,7 @@ def test_query_residuals_match_fetch_residuals_reference(oracle):
 def test_end_to_end_with_native_sctransform(oracle, sct_reference):
     a, b = sct_reference
     assert a.uns['sctidy']['sctransform']['sct']['variable_features'] == (oracle/'variable.txt').read_text().split()
-    table = run_seurat_label_transfer(a, 'type', b, normalization_method='SCT', query_source='X',
-                                      expression_scale='counts', n_pcs=NPCS, return_type='predictions')
+    table = run_seurat_label_transfer(a, 'type', b, normalization_method='SCT', query_source='X', n_pcs=NPCS, return_type='predictions')
     pred = pd.read_csv(oracle/'predictions.csv', index_col=0).loc[table.index]
     np.testing.assert_array_equal(table['Transfer_predicted_id'], pred['predicted.id'])
     # The native SCT fit agrees with R within its documented tolerance; here far tighter.
@@ -210,12 +209,11 @@ def test_provenance_order_invariance_and_nonmutation(sct_reference):
 def test_sct_ignores_k_filter_in_label_transfer_and_object_method(sct_reference):
     from sctidy.core.tidy_object import sctidy_object
     a, b = sct_reference
-    common = dict(normalization_method='SCT', query_source='X', expression_scale='counts', n_pcs=NPCS,
+    common = dict(normalization_method='SCT', query_source='X', n_pcs=NPCS,
                   return_type='predictions')
     default = run_seurat_label_transfer(a, 'type', b, **common)
     pd.testing.assert_frame_equal(run_seurat_label_transfer(a, 'type', b, k_filter=7, **common), default)
-    s = sctidy_object(b).find_transfer_anchors(a, normalization_method='SCT', query_source='X',
-                                               expression_scale='counts', n_pcs=NPCS)
+    s = sctidy_object(b).find_transfer_anchors(a, normalization_method='SCT', query_source='X', n_pcs=NPCS)
     pd.testing.assert_frame_equal(s['anchors'], sct_anchors(a, b)['anchors'])
 
 
@@ -227,12 +225,13 @@ def test_sct_validation(sct_reference):
         sct_anchors(a, b, k_filter=20)
     with pytest.raises(ValueError, match='reference_source must be None'):
         sct_anchors(a, b, reference_source='X')
-    with pytest.raises(ValueError, match="'counts'"):
+    # expression_scale was removed: normalization_method alone fixes the input scale.
+    with pytest.raises(TypeError, match='expression_scale'):
         sct_anchors(a, b, expression_scale='LogNormalize')
     with pytest.raises(ValueError, match='no run_sctransform record'):
         sct_anchors(a, b, sct_key='other')
     with pytest.raises(ValueError, match='reference_source is required'):
-        find_transfer_anchors(a, b, query_source='X', expression_scale='LogNormalize')
+        find_transfer_anchors(a, b, query_source='X')
     outside = [g for g in a.var_names if g not in a.uns['sctidy']['sctransform']['sct']['scale_data_features']]
     with pytest.raises(ValueError, match='scale.data'):
         sct_anchors(a, b, features=outside[:20])

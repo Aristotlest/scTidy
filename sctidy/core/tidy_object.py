@@ -992,7 +992,7 @@ class sctidy_object:
         return get_embedding(self._adata,physical)
 
     @single_threaded
-    def preprocess_monocle3_cds(self, *, source, method='PCA', n_dims=50, normalization_method='log',
+    def preprocess_monocle3_cds(self, *, source=None, method='PCA', n_dims=50, normalization_method='log',
                       use_genes=None, scaling=True, random_seed=2016, output_key=None,
                       size_factor_column='monocle3_size_factor',
                       result_key='monocle3_preprocessing', inplace=False) -> 'sctidy_object':
@@ -1000,9 +1000,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Raw integer counts: ``'X'`` or ``'layer:<key>'`` naming an existing layer (``raw``
-            unsupported: its own feature axis); required.
+            unsupported: its own feature axis). ``None`` picks the source registered as raw counts
+            in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts
+            source (the object default from ``set_default_source`` chooses among several); it
+            raises when there is none.
         method : default 'PCA'
             Reduction method: ``'PCA'`` or ``'LSI'``.
         n_dims : default 50
@@ -2645,7 +2648,7 @@ class sctidy_object:
     @single_threaded
     def find_transfer_anchors(self, reference, *, features=None, reference_source=None, query_source,
                             normalization_method='LogNormalize', reduction='pcaproject',
-                            expression_scale, n_pcs=30, k_anchor=5, k_score=30, k_filter=None,
+                            n_pcs=30, k_anchor=5, k_score=30, k_filter=None,
                             l2_norm=True, nn_method='exact', approx_pca=False,
                             sct_key='sct', max_dense_bytes=268435456):
         """Find native Seurat 5.4.0 exact-mode anchors with self as query.
@@ -2664,12 +2667,11 @@ class sctidy_object:
             Same choices as ``reference_source``, in the same units; for SCT, the query's raw UMI
             counts (library size = total over all genes of this source).
         normalization_method : default 'LogNormalize'
-            ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only; see above).
+            ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only; see above). It also
+            fixes the input scale: LogNormalize data in both sources, or raw UMI counts in
+            ``query_source`` for SCT.
         reduction : default 'pcaproject'
             ``'pcaproject'``, ``'rpca'`` or ``'cca'``; ``'jpca'`` is rejected as in Seurat 6.0.1.
-        expression_scale : required
-            ``'LogNormalize'`` (explicit declaration that data are pre-normalized), or ``'counts'``
-            with ``normalization_method='SCT'``.
         n_pcs : default 30
             Number of components; dims ``1..n_pcs`` are all used. Upper limit depends on cells,
             features and ``reduction``.
@@ -2701,13 +2703,13 @@ class sctidy_object:
 
         Examples
         --------
-        >>> anchors = obj.find_transfer_anchors(ref, reference_source='layer:lognorm', query_source='layer:lognorm', expression_scale='LogNormalize', reduction='pcaproject', n_pcs=30)
+        >>> anchors = obj.find_transfer_anchors(ref, reference_source='layer:lognorm', query_source='layer:lognorm', reduction='pcaproject', n_pcs=30)
         """
         from sctidy.annotation.anchor_transfer import find_transfer_anchors
         return find_transfer_anchors(reference, self, features=features,
             reference_source=reference_source, query_source=query_source,
             normalization_method=normalization_method, reduction=reduction,
-            expression_scale=expression_scale, n_pcs=n_pcs, k_anchor=k_anchor, k_score=k_score,
+            n_pcs=n_pcs, k_anchor=k_anchor, k_score=k_score,
             k_filter=k_filter, l2_norm=l2_norm, nn_method=nn_method, approx_pca=approx_pca,
             sct_key=sct_key, max_dense_bytes=max_dense_bytes)
 
@@ -4522,7 +4524,7 @@ class sctidy_object:
                                 random_seed=random_seed, rng=rng)
 
     @single_threaded
-    def build_trajectory_input(self, *, source, groupby=None, min_cells_expressed=20, min_mean_counts=0.1) -> 'sctidy_object':
+    def build_trajectory_input(self, *, source=None, groupby=None, min_cells_expressed=20, min_mean_counts=0.1) -> 'sctidy_object':
         """Validates an explicit same-axis count source (finite, nonnegative, integer-valued) and
         keeps genes detected in enough cells and with a high enough mean count; the source itself
         is not modified. Sparse input is not densified.
@@ -4531,9 +4533,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Count matrix: ``'X'`` or ``'layer:<name>'``; ``'raw'`` is rejected. A source registered
-            with a kind other than ``counts`` is rejected.
+            with a kind other than ``counts`` is rejected. ``None`` picks the source registered as
+            raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the
+            only counts source (the object default from ``set_default_source`` chooses among
+            several); it raises when there is none.
         groupby : default None
             ``obs`` column of group labels; validated (no missing/blank/boolean labels) and
             recorded. ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``,
@@ -4560,7 +4565,7 @@ class sctidy_object:
                                       min_mean_counts=min_mean_counts)
 
     @single_threaded
-    def prepare_trajectory_input(self, *, source, groupby=None, target_cells=None, fraction=None,
+    def prepare_trajectory_input(self, *, source=None, groupby=None, target_cells=None, fraction=None,
                                balance_samples=False, sample_column=None, random_seed=42,
                                min_cells_expressed=20, min_mean_counts=0.1, rng='numpy') -> 'sctidy_object':
         """Validates counts, optionally samples cells with ``downsample_cells``, then filters genes
@@ -4573,8 +4578,11 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
-            Count matrix: ``'X'`` or ``'layer:<name>'``.
+        source : default None
+            Count matrix: ``'X'`` or ``'layer:<name>'``. ``None`` picks the source registered as
+            raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the
+            only counts source (the object default from ``set_default_source`` chooses among
+            several); it raises when there is none.
         groupby : default None
             ``obs`` column of group labels used for stratified sampling. ``None`` uses the active
             identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
@@ -5244,7 +5252,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def run_monocle3_trajectory(self, *, source, cell_type_column=None,
+    def run_monocle3_trajectory(self, *, source=None, cell_type_column=None,
                                 root_cell_type_label=None, root_cell_ids=None,
                                 umap_coordinates_file=None, n_dims=50, n_centers=None,
                                 n_neighbors=15, k=20, resolution=0.001, graph_test_k=25,
@@ -5266,9 +5274,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Raw nonnegative integer counts, ``'X'`` or ``'layer:<key>'`` (``raw`` unsupported);
-            tested for trajectory-associated genes.
+            tested for trajectory-associated genes. ``None`` picks the source registered as raw
+            counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only
+            counts source (the object default from ``set_default_source`` chooses among several);
+            it raises when there is none.
         cell_type_column : default None
             ``obs`` column of cell-type labels, used only to resolve the root. ``None`` uses the
             active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
@@ -5758,7 +5769,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def run_singler(self, reference, *, label_column, source=None, reference_source, groupby=None,
+    def run_singler(self, reference, *, label_column, source=None, reference_source=None, groupby=None,
                     de_method='classic', de_n=None, quantile=0.8, fine_tune=True,
                     tune_threshold=0.05, prune=True, aggr_ref=False, features=None,
                     return_type='query', key_added='singler', overwrite=False, inplace=False,
@@ -5786,8 +5797,13 @@ class sctidy_object:
             ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
             among several the object default (``set_default_source``) chooses, otherwise it raises,
             as it does when there is none.
-        reference_source : required
-            Reference log-expression: ``'X'``, ``'raw'`` or ``'layer:<key>'``.
+        reference_source : default None
+            Reference log-expression: ``'X'``, ``'raw'`` or ``'layer:<key>'``. ``None`` picks, on
+            the reference object, the one source registered as natural-log1p normalized in its
+            ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+            ``'layer:data'`` for a Seurat object whose ``data`` layer reproduces LogNormalize);
+            among several the reference's default (``set_default_source``) chooses, otherwise it
+            raises, as it does when there is none.
         groupby : default None
             Optional query ``obs`` column used as R ``clusters``: expression is summed per group,
             each group is annotated once and cells receive their group's result.

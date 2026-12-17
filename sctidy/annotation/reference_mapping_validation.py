@@ -11,6 +11,7 @@ from sctidy.annotation.label_prediction import (
     _mapping_integer,
     _mapping_threshold,
     _mapping_guard,
+    _mapping_source_scale,
 )
 from sctidy.core.tidy_object import sctidy_object
 from sctidy.core.single_cell import _validate, _ids
@@ -215,8 +216,8 @@ def _select(calibration, thresholds, max_error):
 
 @sctidy_io
 @single_threaded
-def evaluate_reference_mapping(data, *, donor_column, label_column, genes, source,
-                               expression_scale, n_components, k, random_seed,
+def evaluate_reference_mapping(data, *, donor_column, label_column, genes, source=None,
+                               expression_scale=None, n_components, k, random_seed,
                                max_dense_bytes, train_donors, calibration_donors,
                                evaluation_donors, thresholds, max_empirical_error,
                                withheld_label=None, batch_size=256):
@@ -239,10 +240,17 @@ def evaluate_reference_mapping(data, *, donor_column, label_column, genes, sourc
         ``obs`` column with truth labels (no NA); distinct from ``donor_column``.
     genes : required
         Non-empty gene IDs used for the reference PCA.
-    source : required
-        ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite non-negative values.
-    expression_scale : required
-        Must be ``'log_normalized'``.
+    source : default None
+        ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite non-negative values. ``None`` picks the
+        one source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+        (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose
+        ``data`` layer reproduces LogNormalize); among several the object default
+        (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
+    expression_scale : default None
+        Must be ``'log_normalized'``. ``None`` is read from the registered kind of the resolved
+        ``source``: ``'log_normalized'`` for a source registered as natural-log1p normalized; a
+        source registered as raw counts, with another kind or not registered raises and asks for an
+        explicit value (no normalization is performed).
     n_components : required
         Number of PCA components (at most ``min(n_train - 1, n_genes)``).
     k : required
@@ -309,6 +317,8 @@ def evaluate_reference_mapping(data, *, donor_column, label_column, genes, sourc
         raise ValueError('random_seed out of range')
     limit = _mapping_integer(max_dense_bytes, 'max_dense_bytes')
     batch_size = _mapping_integer(batch_size, 'batch_size')
+    source, expression_scale = _mapping_source_scale(a, source, expression_scale,
+                                                     'evaluate_reference_mapping')
     if expression_scale != 'log_normalized':
         raise ValueError("expression_scale must be 'log_normalized'")
     max_error = _mapping_threshold(max_empirical_error, 'max_empirical_error', 1)

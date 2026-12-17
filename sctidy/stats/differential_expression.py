@@ -20,6 +20,7 @@ from sctidy._utils.checks import _bool_flag, _column, _strings
 from sctidy._utils._leave_one_out import _audit, _design_signature, _RefitUnavailable, _unit_refits
 from sctidy.core._adata_utils import _counts
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._species import tag_table_species
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core.history import _record_aliases
@@ -278,7 +279,8 @@ def run_pseudobulk_de(adata, *, source=None, group, condition, biological_unit, 
     ``'edger_qlf'``); filtered features have NaN statistics. Design and backend metadata are in
     ``attrs``. With ``leave_one_out=True``, return a dict with this table under ``result`` and a
     ``leave_one_out`` table of full and reduced log2 fold changes, change, status and a nullable
-    sign reversal flag per feature and omitted unit.
+    sign reversal flag per feature and omitted unit. When the input records a species (copied by
+    ``aggregate_pseudobulk``), the DE table carries it in ``attrs['species']``.
 
     Examples
     --------
@@ -331,7 +333,7 @@ def run_pseudobulk_de(adata, *, source=None, group, condition, biological_unit, 
                          cats=cats, nums=nums, min_count=min_count, min_samples=min_samples,
                          alpha=alpha, max_values=max_values, method=method, robust=robust)
 
-    result = fit(rows)
+    result = tag_table_species(fit(rows), adata)
     if not leave_one_out:
         return result
     units = adata.obs[biological_unit].iloc[rows].to_numpy()

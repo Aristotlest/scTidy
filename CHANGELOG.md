@@ -48,10 +48,9 @@ cannot be read from Ensembl gene IDs raise until `set_species` is called.
   CellChat, CellPhoneDB, NicheNet, ...) default to `species=None`: explicit value, else the
   record, else the Ensembl IDs, else an error. Before, they silently used human and only warned
   on mouse-like names. An explicit species that contradicts the record or the Ensembl IDs raises.
-- Functions given a table or IDs require `species`: `convert_gene_ids`, `map_gene_ids`,
-  `sex_genes`, `run_overrepresentation_analysis`, `add_enrichment_gene_symbols`,
-  `annotate_pyscenic_regulons_go_kegg`, `import_cellchat_db`, `download_nichenet_prior`,
-  `load_nichenet_prior`.
+- Functions given IDs or a file require `species`: `convert_gene_ids`, `map_gene_ids`,
+  `sex_genes`, `annotate_pyscenic_regulons_go_kegg`, `import_cellchat_db`,
+  `download_nichenet_prior`, `load_nichenet_prior`.
 - `run_samples_integration` and `rerun_subclustering`: `mitochondrial_pattern` is removed
   (`TypeError` naming `set_species`); `pct_mt` uses `^MT-` or `^mt-` by species.
   `exclude_sex_genes` takes only `True`/`False`.
@@ -95,10 +94,37 @@ cannot be read from Ensembl gene IDs raise until `set_species` is called.
   columns give the same results as before.
 - The free `find_clusters` makes its last column the active identity, as the
   `sctidy_object.find_clusters` method already did.
+- Marker and DE tables computed from an object with a recorded species carry it in
+  `attrs['species']` (`find_all_markers`, `find_conserved_markers`, `score_markers`,
+  `summarize_marker_consistency`, `find_all_cluster_markers`, `run_pseudobulk_de`,
+  `run_pseudobulk_design_de`, `run_trajectory_de`); `aggregate_pseudobulk` copies the species
+  to the pseudobulk object. `run_overrepresentation_analysis` and `add_enrichment_gene_symbols`
+  default to `species=None`, read from the table's `attrs['species']` (the ORA result records
+  it too); they raise when it is absent, and an explicit species that contradicts it raises.
+  `convert_gene_ids_to_symbol` reads it from a DataFrame input as well.
+- More expression sources default to `None` and use the source registry. The registered log1p
+  source: `get_expressed_genes`, `generate_info_tables`, `select_cellchat_resource`,
+  `run_singler(reference_source=None)` (resolved on the reference), `fit_reference_mapping`,
+  `map_query_labels`, `evaluate_reference_mapping`, `sketch_data`, `sketch_data_by_group`,
+  `quick_cor_test`, `project_cell_embeddings` (`query_source`, `reference_source`) and
+  `prepare_sample_object`. The registered raw counts: `build_trajectory_input`,
+  `prepare_trajectory_input`, `run_monocle2_trajectory`, `preprocess_monocle3_cds`,
+  `run_monocle3_trajectory`, `run_monocle3_graph_test` (`expression_transform='identity'`
+  still needs an explicit source), `aggregate_monocle3_gene_expression` and the called-cell
+  ambient functions `estimate_ambient_contamination`, `auto_estimate_ambient_contamination` and
+  `correct_ambient_counts`. Before, these raised without a source; explicit sources give the
+  same results as before.
+- `fit_reference_mapping`, `map_query_labels` and `evaluate_reference_mapping` default to
+  `expression_scale=None`, read from the registered kind of the source (`'log_normalized'` for
+  a log1p source); a counts or unregistered source raises and asks for the value.
 
 ### Removed
 
 - The `DEFAULT_SPECIES` human default and the mouse-like warning heuristic.
+- `expression_scale` of `find_transfer_anchors` (function and `sctidy_object` method) and
+  `run_seurat_label_transfer`: `normalization_method` fixes the input scale (LogNormalize data,
+  or raw UMI query counts for SCT), so the argument repeated it; passing it raises `TypeError`.
+  The anchor-set provenance still records `expression_scale`.
 
 ## 0.7.1
 

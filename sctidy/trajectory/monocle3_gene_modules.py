@@ -108,7 +108,7 @@ def _indicator(mapping, ids, name):
 
 @sctidy_io
 @single_threaded
-def aggregate_monocle3_gene_expression(data, gene_groups, cell_groups, *, source,
+def aggregate_monocle3_gene_expression(data, gene_groups, cell_groups, *, source=None,
                               size_factor_column='monocle3_size_factor', normalization_method='log',
                               pseudocount=1., gene_agg_fun='sum', cell_agg_fun='mean',
                               scale_agg_values=True, min_agg_value=-3., max_agg_value=3.,
@@ -132,8 +132,11 @@ def aggregate_monocle3_gene_expression(data, gene_groups, cell_groups, *, source
     cell_groups : required
         Unique cell-ID-indexed Series of group labels (no NA, all IDs in ``obs_names``); may be a
         subset of cells.
-    source : required
-        Finite nonnegative counts, ``'X'`` or ``'layer:<key>'`` (``raw`` unsupported).
+    source : default None
+        Finite nonnegative counts, ``'X'`` or ``'layer:<key>'`` (``raw`` unsupported). ``None``
+        picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
     size_factor_column : default 'monocle3_size_factor'
         ``obs`` column of positive size factors (unused for ``normalization_method='none'``).
     normalization_method : default 'log'
@@ -177,6 +180,8 @@ def aggregate_monocle3_gene_expression(data, gene_groups, cell_groups, *, source
     C, cl, nc = _indicator(cell_groups, a.obs_names, 'cell_groups')
     if 8*len(gl)*len(cl) > max_dense_bytes:
         raise MemoryError('aggregated output exceeds max_dense_bytes')
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(a, source, COUNTS)
     x = sparse.csr_matrix(_source_matrix(a, source), dtype=float, copy=True)
     x.sum_duplicates(); x.eliminate_zeros()
     if not np.isfinite(x.data).all() or np.any(x.data < 0):

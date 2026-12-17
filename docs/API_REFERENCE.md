@@ -25,7 +25,7 @@ by default; `inplace=True` returns the same wrapper. Semantics (NA handling, `@v
 
 `communication.cellchat.import_cellchat_db(*, species, metadata, tables=None, directory=None)`
 imports explicit official native tables without downloads or R runtime analysis.
-`select_cellchat_resource(data, *, database, source, groupby, species, min_pct=0,
+`select_cellchat_resource(data, *, database, source=None, groupby=None, species=None, min_pct=0,
 log_fc_cutoff=0, p_value_cutoff=0.05, only_pos=True, variable_both=True, do_fast=False,
 design='one-versus-rest', memory_budget_mb=512)` implements the pinned slow
 Wilcoxon branch on declared natural-log1p expression, with gene/LR evidence audits.
@@ -455,7 +455,7 @@ run_qc_report(data, *, sample_name='sample', qc_columns=None, batch_column='samp
 
 ## Trajectory input
 
-`downsample_cells(data, *, groupby, target_cells=None, fraction=None, balance_samples=False, sample_column=None, random_seed=42, rng='numpy')` (`rng='r'` reproduces the R script's RNG stream), `build_trajectory_input(data, *, source, groupby, min_cells_expressed=20, min_mean_counts=0.1)` and `prepare_trajectory_input(...)` return independent AnnData/sctidy_object subsets. Sampling semantics, strict same-axis count validation, sparse handling and registry behavior (including latest sampling configuration) are documented in [TRAJECTORY_INPUT.md](TRAJECTORY_INPUT.md). Wrapper forwards are `downsample_cells`, `build_trajectory_input` and `prepare_trajectory_input`.
+`downsample_cells(data, *, groupby, target_cells=None, fraction=None, balance_samples=False, sample_column=None, random_seed=42, rng='numpy')` (`rng='r'` reproduces the R script's RNG stream), `build_trajectory_input(data, *, source=None, groupby, min_cells_expressed=20, min_mean_counts=0.1)` and `prepare_trajectory_input(...)` return independent AnnData/sctidy_object subsets. Sampling semantics, strict same-axis count validation, sparse handling and registry behavior (including latest sampling configuration) are documented in [TRAJECTORY_INPUT.md](TRAJECTORY_INPUT.md). Wrapper forwards are `downsample_cells`, `build_trajectory_input` and `prepare_trajectory_input`.
 
 ## Pseudotime composition
 
@@ -579,15 +579,15 @@ sc_annotated_heatmap.plot_annotated_heatmap(adata, *, features, sort_by, source,
 The rest of the scSLIDE sample-level workflow in `sc_sample_density`, all pure Python; private numerics are in `_scslide_core` and the R `set.seed`/`sample` port is in `_r_random`. Every function is non-mutating and never saves. Mapping, measured errors, deviations and boundaries: [SEURAT6_SAMPLE_LEVEL.md](SEURAT6_SAMPLE_LEVEL.md). Oracles: `tests/test_seurat6_batch2_r_oracle.py`.
 
 ```python
-sc_sample_density.sketch_data(adata, *, source, n_cells=5000, method='LeverageScore', features=None, layer_column=None, random_seed=123)
-sc_sample_density.sketch_data_by_group(adata, *, source, groupby=None, n_cells=1000, method='Uniform', features=None, layer_column=None, min_cells_per_group=10, random_seed=123)
-sc_sample_density.quick_cor_test(adata, *, source, response, groupby=None, cor_cutoff=None, top_prop=0.01, min_pct=0.1, min_cells=100)
+sc_sample_density.sketch_data(adata, *, source=None, n_cells=5000, method='LeverageScore', features=None, layer_column=None, random_seed=123)
+sc_sample_density.sketch_data_by_group(adata, *, source=None, groupby=None, n_cells=1000, method='Uniform', features=None, layer_column=None, min_cells_per_group=10, random_seed=123)
+sc_sample_density.quick_cor_test(adata, *, source=None, response, groupby=None, cor_cutoff=None, top_prop=0.01, min_pct=0.1, min_cells=100)
 sc_sample_density.run_pls(adata, *, source, response, features=None, n_comps=20, method='plsr')
-sc_sample_density.project_cell_embeddings(query, reference, *, query_source, reference_source, loadings, n_comps=None)
+sc_sample_density.project_cell_embeddings(query, reference, *, query_source=None, reference_source=None, loadings, n_comps=None)
 sc_sample_density.find_sm_nn(adata, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)
 sc_sample_density.find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True, fix_wnn_weights=None)
 sc_sample_density.generate_sample_object(adata, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None)
-sc_sample_density.prepare_sample_object(adata, *, source, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None)
+sc_sample_density.prepare_sample_object(adata, *, source=None, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None)
 ```
 
 - `sketch_data` / `sketch_data_by_group` (R `SketchData` / `SketchDataByGroup`): return `{'cells', 'leverage_score'}`. `cells` holds the selected obs names in adata order; subset with `adata[result['cells']]`. Uniform selection is identical to R because R's RNG, including `set.seed(seed + group_index + layer_index)`, is reproduced. `n_cells` takes an int, a sequence or a mapping, with R `ncells` semantics.
@@ -1197,8 +1197,8 @@ Details, rename table, oracle tolerances and limits:
 
 ## SingleR single-reference annotation (batch 8)
 
-`sc_singler.run_singler(data, reference, *, label_column, source,
-reference_source, ...)`: native port of SingleR 2.16.0 `SingleR()`
+`sc_singler.run_singler(data, reference, *, label_column, source=None,
+reference_source=None, ...)`: native port of SingleR 2.16.0 `SingleR()`
 (`trainSingleR` + `classifySingleR`) for one reference with classic or
 Wilcoxon (`de_method='wilcox'`, pairwise AUC) markers:
 scaled-rank Spearman scores, per-label quantile, fine-tuning, `pruneScores`

@@ -25,6 +25,7 @@ from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._idents import resolve_groupby
+from sctidy.core._species import tag_table_species
 
 _QC_GENE = re.compile(r'^(?:MT-|mt-|RPL|Rpl|RPS|Rps|HSP(?!G)|Hsp(?!g))')
 _QC_NAMES = frozenset({'MALAT1', 'Malat1'})
@@ -1005,7 +1006,9 @@ def find_all_markers(data, *, source=None, groupby=None, route=None, features=No
     ``pandas.DataFrame`` with ``p_value, avg_log2_fc, pct_1, pct_2, adjusted_p_value, cluster,
     gene_id`` (``adjusted_p_value`` is Bonferroni for Seurat, BH for Scanpy); the Scanpy method
     adds ``score, pct_difference, marker_score, n_cells_group, n_cells_out_group``; optional
-    sample-support and ``gene_symbol`` columns; ``attrs['route']`` records the method.
+    sample-support and ``gene_symbol`` columns; ``attrs['route']`` records the method. When the
+    object records a species (``uns['sctidy']['species']``), the table carries it in
+    ``attrs['species']``, which ``run_overrepresentation_analysis`` reads.
 
     Examples
     --------
@@ -1047,9 +1050,11 @@ def find_all_markers(data, *, source=None, groupby=None, route=None, features=No
     if method == 'seurat':
         options.pop('groups')
         options.pop('top_n')
-        return _seurat_markers(a, **common, **options)
-    options.pop('features')
-    return _scanpy_markers(a, **common, **options)
+        result = _seurat_markers(a, **common, **options)
+    else:
+        options.pop('features')
+        result = _scanpy_markers(a, **common, **options)
+    return tag_table_species(result, a)
 
 
 def _marker_source(adata, source):
@@ -1185,7 +1190,8 @@ def find_conserved_markers(data, *, source=None, groupby=None, group, grouping_c
     ``pandas.DataFrame`` with ``gene_id``, per tested level ``L`` the columns ``L_p_value,
     L_avg_log2_fc, L_pct_1, L_pct_2, L_adjusted_p_value``, and, when at least two levels were
     tested, ``max_p_value`` and ``minimump_p_value`` (rows ordered by it); ``attrs`` record tested
-    and skipped levels.
+    and skipped levels. When the object records a species (``uns['sctidy']['species']``), the table
+    carries it in ``attrs['species']``, which ``run_overrepresentation_analysis`` reads.
 
     Examples
     --------
@@ -1321,7 +1327,7 @@ def find_conserved_markers(data, *, source=None, groupby=None, group, grouping_c
                         n_features_adjust=int(prepared['n_total']),
                         note='Seurat FindConservedMarkers port; cell-level test per level, '
                              'not replicate-aware inference.')
-    return result
+    return tag_table_species(result, a)
 
 
 # HSP(?!G) keeps the non-heat-shock gene HSPG2 (perlecan), as find_all_cluster_markers.R.
@@ -1551,7 +1557,8 @@ def score_markers(data, *, source=None, groupby=None, features=None):
     ``dict`` ``{group: DataFrame}`` indexed by ``gene_id``, with scran columns in scran order;
     scran ``self.average``/``logFC.cohen``/``AUC``/``logFC.detected`` are written
     ``self_average``/``log_fc_cohen``/``auc``/``log_fc_detected`` (e.g. ``mean_log_fc_cohen``,
-    ``rank_auc``).
+    ``rank_auc``). When the object records a species (``uns['sctidy']['species']``), each table
+    carries it in ``attrs['species']``, which ``run_overrepresentation_analysis`` reads.
 
     Examples
     --------
@@ -1642,7 +1649,7 @@ def score_markers(data, *, source=None, groupby=None, features=None):
         table = pd.DataFrame(columns, index=genes.copy().rename('gene_id'))
         table.attrs.update(source=source, groupby=groupby, group=level, method='scran scoreMarkers',
                            note='cell-level descriptive effect sizes; not replicate-aware inference')
-        out[level] = table
+        out[level] = tag_table_species(table, a)
     return out
 
 
@@ -1694,7 +1701,8 @@ def summarize_marker_consistency(data, *, source=None, groupby=None, sample_colu
     ``eligible_samples``, ``positive_samples``, ``negative_samples``, ``neutral_samples``,
     ``direction_consistency``, ``sample_coverage``). With ``leave_one_out=True``, ``leave_one_out``
     holds the full and reduced means, change, eligible counts, status and a nullable sign reversal
-    flag per pair and omitted unit.
+    flag per pair and omitted unit. When the object records a species, ``detail`` and ``summary``
+    carry it in ``attrs['species']``.
 
     Examples
     --------
@@ -1769,6 +1777,7 @@ def summarize_marker_consistency(data, *, source=None, groupby=None, sample_colu
     for table in (detail, summary):
         table.attrs.update(source=source, min_cells=min_cells,
                            note='Descriptive within-sample detection direction; not biological DE')
+        tag_table_species(table, a)
     result = {'detail': detail, 'summary': summary}
     if leave_one_out:
         # Each eligible sample contributes one detection difference. The
@@ -1951,7 +1960,9 @@ def find_all_cluster_markers(data, *, source=None, groupby=None, logfc_threshold
     ``sample_consistency`` (per cluster and gene ``eligible_samples``, ``positive_samples``,
     ``negative_samples``, ``neutral_samples``, ``direction_consistency``, ``sample_coverage``),
     ``sample_consistency_status`` (``'not_run'``, ``'single_sample_not_applicable'``,
-    ``'completed'`` or ``'no_eligible_sample_group_pairs'``) and ``robust_markers``.
+    ``'completed'`` or ``'no_eligible_sample_group_pairs'``) and ``robust_markers``. When the
+    object records a species, every table carries it in ``attrs['species']``, which
+    ``run_overrepresentation_analysis`` reads.
 
     Examples
     --------
@@ -2065,6 +2076,10 @@ def find_all_cluster_markers(data, *, source=None, groupby=None, logfc_threshold
         'prepare_dotplot')
     heatmap = _heatmap_data(a, source=source, scaled_source=scaled_source, features=features,
                             groupby=groupby, facet_column=facet_column)
+    # Tables are tagged last: groupby/merge/lexsort steps above may drop attrs.
+    for table in (all_markers, top_markers, plot_markers, score_table, top_scores, consistency, robust):
+        if table is not None:
+            tag_table_species(table, a)
     return dict(all_markers=all_markers, top_markers=top_markers, plot_markers=plot_markers,
                 dot_plot=dot_plot, heatmap=heatmap, score_markers=score_table,
                 top_score_markers=top_scores, score_markers_status=score_status,

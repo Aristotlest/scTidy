@@ -356,6 +356,25 @@ def _mapping_expression(value, source, genes, expression_scale):
     return a, selected
 
 
+def _mapping_source_scale(a, source, expression_scale, caller):
+    """Resolve ``source=None`` (registered log1p source) and ``expression_scale=None`` (its kind)."""
+    from sctidy.core._sources import COUNTS, LOG1P, registered_kind, resolve_source
+    source = resolve_source(a, source, LOG1P)
+    if expression_scale is not None:
+        return source, expression_scale
+    kind = registered_kind(a, source)
+    if kind == LOG1P:
+        return source, 'log_normalized'
+    if kind == COUNTS:
+        raise ValueError(f"{caller}: source {source!r} is registered as raw counts; reference mapping "
+                         "needs log-normalized expression and performs no normalization (run "
+                         "normalize_log1p and use its layer)")
+    state = f'registered as kind={kind!r}' if kind is not None else 'not registered'
+    raise ValueError(f"{caller}: expression_scale=None is read from the source registry "
+                     f"(uns['sctidy']['sources']), and source {source!r} is {state}; pass "
+                     "expression_scale='log_normalized' explicitly if it holds log-normalized values")
+
+
 def _mapping_dense(matrix):
     return (_dense_values(matrix).astype(np.float64, copy=False) if sparse.issparse(matrix)
             else np.array(matrix, dtype=np.float64, copy=True))
@@ -363,7 +382,7 @@ def _mapping_dense(matrix):
 
 @sctidy_io
 @single_threaded
-def fit_reference_mapping(reference, *, label_column, source, genes, expression_scale,
+def fit_reference_mapping(reference, *, label_column, source=None, genes, expression_scale=None,
                           n_components=20, random_seed=0, max_dense_bytes=268435456):
     """Fit centered, unscaled full-SVD PCA ONLY on declared reference genes.
 
@@ -376,12 +395,19 @@ def fit_reference_mapping(reference, *, label_column, source, genes, expression_
         Reference AnnData or ``sctidy_object`` (in memory, not backed).
     label_column : required
         Reference ``obs`` column with non-missing labels and at least two classes.
-    source : required
-        ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite non-negative values.
+    source : default None
+        ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite non-negative values. ``None`` picks the
+        one source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+        (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose
+        ``data`` layer reproduces LogNormalize); among several the object default
+        (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
     genes : required
         Non-empty unique gene IDs, all present in the source.
-    expression_scale : required
-        Must be ``'log_normalized'``; no normalization is performed.
+    expression_scale : default None
+        Must be ``'log_normalized'``. ``None`` is read from the registered kind of the resolved
+        ``source``: ``'log_normalized'`` for a source registered as natural-log1p normalized; a
+        source registered as raw counts, with another kind or not registered raises and asks for an
+        explicit value (no normalization is performed).
     n_components : default 20
         Number of components; must not exceed ``min(n_cells - 1, n_genes)`` or the numerical rank.
     random_seed : default 0
@@ -411,6 +437,8 @@ def fit_reference_mapping(reference, *, label_column, source, genes, expression_
     # Guard before slicing dense inputs as well as before sparse conversion.
     a = reference.adata if isinstance(reference, sctidy_object) else reference
     _validate(a)
+    source, expression_scale = _mapping_source_scale(a, source, expression_scale,
+                                                     'fit_reference_mapping')
     n, p = a.n_obs, len(genes)
     _mapping_guard(limit, 8 * (6*n*p + 4*min(n, p)**2 + n*n_components + p*n_components))
     a, matrix = _mapping_expression(reference, source, genes, expression_scale)
@@ -451,7 +479,7 @@ def fit_reference_mapping(reference, *, label_column, source, genes, expression_
 
 @sctidy_io
 @single_threaded
-def map_query_labels(query, *, reference_model, source, expression_scale, k=15,
+def map_query_labels(query, *, reference_model, source=None, expression_scale=None, k=15,
                      min_support=None, max_distance=None, batch_size=256,
                      max_dense_bytes=268435456):
     """Project without refitting; uniform voting, ties rejected, row-order distance ties.
@@ -465,10 +493,17 @@ def map_query_labels(query, *, reference_model, source, expression_scale, k=15,
         Query AnnData or ``sctidy_object`` containing all model genes.
     reference_model : required
         Result dict of ``fit_reference_mapping``.
-    source : required
-        ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite non-negative values.
-    expression_scale : required
-        Must be ``'log_normalized'``.
+    source : default None
+        ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite non-negative values. ``None`` picks the
+        one source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+        (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object whose
+        ``data`` layer reproduces LogNormalize); among several the object default
+        (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
+    expression_scale : default None
+        Must be ``'log_normalized'``. ``None`` is read from the registered kind of the resolved
+        ``source``: ``'log_normalized'`` for a source registered as natural-log1p normalized; a
+        source registered as raw counts, with another kind or not registered raises and asks for an
+        explicit value (no normalization is performed).
     k : default 15
         Number of voting reference neighbours (at most the number of reference cells).
     min_support : default None
@@ -506,6 +541,7 @@ def map_query_labels(query, *, reference_model, source, expression_scale, k=15,
         raise ValueError('k exceeds reference rows')
     a = query.adata if isinstance(query, sctidy_object) else query
     _validate(a)
+    source, expression_scale = _mapping_source_scale(a, source, expression_scale, 'map_query_labels')
     n, p = a.n_obs, len(m['genes'])
     # Include output embedding, selected dense slice, batches and per-row neighbor work.
     _mapping_guard(limit, 8*(n*p + 3*min(n, batch_size)*p + n*dims +

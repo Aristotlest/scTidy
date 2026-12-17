@@ -146,7 +146,7 @@ def compute_monocle3_spatial_statistic(values, weights, *, method='Moran_I', alt
 
 
 @single_threaded
-def run_monocle3_graph_test(data, *, source, reduction, neighbor_graph='knn', k=25,
+def run_monocle3_graph_test(data, *, source=None, reduction, neighbor_graph='knn', k=25,
                method='Moran_I', alternative='greater', size_factor_column='monocle3_size_factor',
                expression_transform='log10'):
     """Return gene-indexed DataFrame plus original feature metadata; no mutation.
@@ -158,8 +158,12 @@ def run_monocle3_graph_test(data, *, source, reduction, neighbor_graph='knn', k=
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    source : required
-        Raw counts to test, ``'X'`` or ``'layer:<key>'`` (``raw`` unsupported).
+    source : default None
+        Raw counts to test, ``'X'`` or ``'layer:<key>'`` (``raw`` unsupported). ``None`` picks the
+        source registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else
+        ``X``, else the only counts source (the object default from ``set_default_source`` chooses
+        among several); it raises when there is none, and with ``expression_transform='identity'``
+        (which tests the values as given).
     reduction : required
         Reduction name for the neighbor graph.
     neighbor_graph : default 'knn'
@@ -188,6 +192,12 @@ def run_monocle3_graph_test(data, *, source, reduction, neighbor_graph='knn', k=
     >>> graph_test = run_monocle3_graph_test(adata, source='layer:counts', reduction='monocle3_umap', neighbor_graph='principal_graph')
     """
     a = _prepare(data, False)
+    if source is None and expression_transform == 'identity':
+        # identity tests the layer values as given (Gaussian/binomial responses): no default scale.
+        raise ValueError("expression_transform='identity' tests the source values as given; pass "
+                         "source explicitly ('X' or 'layer:<key>')")
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(a, source, COUNTS)
     w = compute_monocle3_graph_weights(a, reduction=reduction, neighbor_graph=neighbor_graph, k=k)
     raw = sparse.csc_matrix(_source_matrix(a, source), dtype=float)
     sf = a.obs[size_factor_column].to_numpy(dtype=float)

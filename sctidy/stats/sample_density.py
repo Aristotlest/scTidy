@@ -120,6 +120,12 @@ def _adata(adata):
     return adata
 
 
+def _log1p_source(adata, source):
+    """``source``, or for ``None`` the one source registered as natural-log1p normalized."""
+    from sctidy.core._sources import LOG1P, resolve_source
+    return resolve_source(adata, source, LOG1P)
+
+
 def _matrix(adata, source):
     """Cells x features matrix of ``source`` on the main var axis (never copied)."""
     from sctidy.core.single_cell import _source
@@ -355,7 +361,7 @@ def _sketch_scores(adata, source, method, features, layers, seed):
     if features is None:
         raise ValueError("method='LeverageScore' requires explicit features (Seurat's default is "
                          'VariableFeatures, e.g. the highly variable genes)')
-    matrix = _matrix(adata, source)
+    matrix = _matrix(adata, _log1p_source(adata, source))
     cols = np.sort(_feature_positions(adata.var_names, features))   # LayerData keeps var order
     scores = np.full(adata.n_obs, np.nan)
     for _, pos in layers:
@@ -388,7 +394,7 @@ def _layer_counts(n_cells, labels):
 
 @sctidy_io
 @single_threaded
-def sketch_data(adata, *, source, n_cells=5000, method='LeverageScore', features=None,
+def sketch_data(adata, *, source=None, n_cells=5000, method='LeverageScore', features=None,
                 layer_column=None, random_seed=123):
     """Sketch cells per layer: port of Seurat 6.0.1 ``SketchData``.
 
@@ -490,7 +496,7 @@ def _group_counts(n_cells, groups):
 
 @sctidy_io
 @single_threaded
-def sketch_data_by_group(adata, *, source, groupby=None, n_cells=1000, method='Uniform',
+def sketch_data_by_group(adata, *, source=None, groupby=None, n_cells=1000, method='Uniform',
                          features=None, layer_column=None, min_cells_per_group=10, random_seed=123):
     """Sketch cells within each group: port of Seurat 6.0.1 ``SketchDataByGroup``.
 
@@ -589,7 +595,7 @@ def _r_order_desc(values):
 
 @sctidy_io
 @single_threaded
-def quick_cor_test(adata, *, source, response, groupby=None, cor_cutoff=None, top_prop=0.01,
+def quick_cor_test(adata, *, source=None, response, groupby=None, cor_cutoff=None, top_prop=0.01,
                    min_pct=0.1, min_cells=100):
     """Genes most correlated with one response: port of Seurat 6.0.1 ``QuickCorTest``.
 
@@ -651,7 +657,7 @@ def quick_cor_test(adata, *, source, response, groupby=None, cor_cutoff=None, to
         top_prop = _real(top_prop, 'top_prop', low=0, high=1, low_open=True)
     min_pct = _real(min_pct, 'min_pct', low=0, high=1)
     min_cells = _int(min_cells, 'min_cells', minimum=2)
-    matrix = _matrix(adata, source)
+    matrix = _matrix(adata, _log1p_source(adata, source))
     y_all, y_names = _model_matrix(adata.obs[[response]], 'Y')
     if groupby is None:
         groups = {'all': np.arange(adata.n_obs)}
@@ -870,7 +876,7 @@ def run_pls(adata, *, source, response, features=None, n_comps=20, method='plsr'
 
 @sctidy_io
 @single_threaded
-def project_cell_embeddings(query, reference, *, query_source, reference_source, loadings,
+def project_cell_embeddings(query, reference, *, query_source=None, reference_source=None, loadings,
                             n_comps=None):
     """Project cells onto feature loadings: Seurat 6.0.1 ``ProjectCellEmbeddings``.
 
@@ -904,6 +910,8 @@ def project_cell_embeddings(query, reference, *, query_source, reference_source,
     """
     _adata(query)
     _adata(reference)
+    query_source = _log1p_source(query, query_source)
+    reference_source = _log1p_source(reference, reference_source)
     if not isinstance(loadings, pd.DataFrame) or not loadings.index.is_unique:
         raise TypeError('loadings must be a DataFrame with unique feature index')
     if n_comps is None:
@@ -1256,7 +1264,7 @@ def generate_sample_object(adata: Data, *, neighbors, groupby, k_nn=5, normaliza
 # ==========================================================================
 @sctidy_io
 @single_threaded
-def prepare_sample_object(adata, *, source, response, variable_features, modality='multi',
+def prepare_sample_object(adata, *, source=None, response, variable_features, modality='multi',
                           reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None,
                           sketch_training=True, groupby_sketch=None, n_cells_per_group=1000,
                           training_sketch_method='Uniform', n_cells_landmark=2000,
@@ -1327,6 +1335,7 @@ def prepare_sample_object(adata, *, source, response, variable_features, modalit
         raise ValueError('Please provide variable_features (Seurat VariableFeatures).')
     _feature_positions(adata.var_names, variable, 'variable_features')
     _response_matrix(adata, response, 'Y')          # missing responses fail before any work
+    source = _log1p_source(adata, source)
     matrix = _matrix(adata, source)
     if modality == 'multi':
         n_dims = _int(n_dims, 'n_dims')
