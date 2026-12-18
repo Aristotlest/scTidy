@@ -3,7 +3,7 @@
 ```python
 from sctidy.stats.timecourse_analysis import run_mfuzz
 result = run_mfuzz(expression, n_clusters=3, m=None, random_seed=123,
-                   min_membership=0.6, memory_budget_mb=512)
+                   min_membership=0.6, max_memory_bytes=512 * 1024 ** 2)
 ```
 
 `expression` is a standalone pandas DataFrame with genes as rows and ordered timepoints as columns. Each timepoint is one column. The input column order is used exactly as given: columns are not sorted by name and not weighted by time interval. IDs must be non-empty, non-missing and unique; MultiIndex is not accepted. Biological replicates must be aggregated upstream, explicitly and according to the design, keeping sample support. This function does not treat replicate samples as new timepoints, and it does not provide DE, paired modeling or causal inference.
@@ -42,7 +42,7 @@ Ties in argmax always take the first backend cluster. The threshold must be fini
 
 `random_seed` is an integer in `[0, 2**32-1]`. It is passed to the backend, and the same seed reproduces the same input. The backend uses the NumPy global RNG; its state before the call is restored on both success and error. Python `random` is not used. Concurrent threads must not consume the NumPy global RNG at the same time. This function does not modify the input, does not create temporary files, and does not automatically save, plot or write back to AnnData; `inplace` does not apply.
 
-`memory_budget_mb=512` is in MiB and can be overridden. Before dense conversion/copying, it estimates from the unfiltered size the float64 arrays, the FCM distance/membership workspace, the outputs and the objective history: `8*(12*N*D + 24*N*C + 6*C*D + 4*maxiter + 12*N)` bytes. This is a reasonable conservative array estimate, not a hard RSS limit. It does not include pandas labels, the interpreter or dependency overhead, and it does not promise to prevent OOM.
+`max_memory_bytes=512 * 1024 ** 2` is in bytes and can be overridden. Before dense conversion/copying, it estimates from the unfiltered size the float64 arrays, the FCM distance/membership workspace, the outputs and the objective history: `8*(12*N*D + 24*N*C + 6*C*D + 4*maxiter + 12*N)` bytes. This is a reasonable conservative array estimate, not a hard RSS limit. It does not include pandas labels, the interpreter or dependency overhead, and it does not promise to prevent OOM.
 
 `error=1e-5` and `max_iter=1000` (backend `maxiter`) are passed through unchanged. The backend does not return the final stopping difference. When `iterations == max_iter`, it conservatively sets `converged=False` and `convergence_status='iteration_limit_unverified'` and emits a RuntimeWarning (even if the last iteration happens to meet the tolerance, success is not certified). Other native numerical problems raise errors directly; no fake success is returned.
 

@@ -698,7 +698,7 @@ Every default was read from the R 4.6.2 sources (`SCTransform.StdAssay`,
 | `ncells` (vst `n_cells = min(ncells, ncol)`) | `n_cells` | 5000 |
 | vst `n_genes` | `n_genes` | 2000 |
 | vst `min_cells` | `min_cells` | 5 |
-| `variable.features.n` | `variable_features_n` | 3000 (`None`: use the threshold) |
+| `variable.features.n` | `n_top_genes` | 3000 (`None`: use the threshold) |
 | `variable.features.rv.th` | `variable_features_rv_th` | 1.3 |
 | `clip.range` | `clip_range` | `None` = ±sqrt(ncol/30) (scale.data); statistics use ±sqrt(ncol) |
 | `do.correct.umi` | `do_correct_umi` | True |

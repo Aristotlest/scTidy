@@ -267,7 +267,7 @@ def select_monocle2_hvgs(feature_stats, *, mean_expression_cutoff=0.1,
 def prepare_monocle2(counts, metadata, *, ordering_genes, gene_ids=None, cell_ids=None,
                      min_expression=0.1, min_cells=10, lower_detection_limit=0.5,
                      dispersion_min_cells=1, remove_outliers=True,
-                     count_mode='integer', relative_expression=True, pseudo_expression=1., scaling=True,
+                     count_mode='integer', relative_expression=True, pseudocount=1., scaling=True,
                      max_memory_bytes=1024**3):
     """Validate/filter counts, estimate NB moments/trend, transform explicit genes.
 
@@ -315,14 +315,14 @@ def prepare_monocle2(counts, metadata, *, ordering_genes, gene_ids=None, cell_id
         original values.
     relative_expression : default True
         If true, divide counts by size factors before the log transform.
-    pseudo_expression : default 1.0
+    pseudocount : default 1.0
         Pseudocount added before ``log2``. Rows that become non-finite are dropped and recorded.
     scaling : default True
         If true, centre each gene and divide by its sample SD (ddof=1). Zero-variance (and
         non-finite) rows are dropped regardless of ``scaling``.
     max_memory_bytes : default 1024 ** 3
         Positive integer byte budget for the dense transformed matrix estimate; exceeded budgets
-        raise.
+        raise ``MemoryError``.
 
     Returns
     -------
@@ -344,7 +344,7 @@ def prepare_monocle2(counts, metadata, *, ordering_genes, gene_ids=None, cell_id
     budget = _integer(max_memory_bytes, 'max_memory_bytes', 1)
     detection = _number(min_expression, 'min_expression')
     lower = _number(lower_detection_limit, 'lower_detection_limit')
-    pseudo = _number(pseudo_expression, 'pseudo_expression')
+    pseudo = _number(pseudocount, 'pseudocount')
     relative = _flag(relative_expression, 'relative_expression')
     scale_rows = _flag(scaling, 'scaling')
     remove = _flag(remove_outliers, 'remove_outliers')
@@ -426,7 +426,7 @@ def prepare_monocle2(counts, metadata, *, ordering_genes, gene_ids=None, cell_id
     ordering = kept_genes[kept_genes.isin(selected)]
     estimate = 8*8*len(ordering)*len(cells) + 1024**2
     if estimate > budget:
-        raise ValueError(f'preprocessing estimated dense memory {estimate} bytes exceeds max_memory_bytes={budget}')
+        raise MemoryError(f'preprocessing estimated dense memory {estimate} bytes exceeds max_memory_bytes={budget}')
     matrix = filtered[kept_genes.get_indexer(ordering)]
     matrix = matrix.toarray() if sparse.issparse(matrix) else matrix.copy()
     if relative:
@@ -455,7 +455,7 @@ def prepare_monocle2(counts, metadata, *, ordering_genes, gene_ids=None, cell_id
             'dispersion_fit': fit, 'dropped_ordering_genes': dropped,
             'parameters': {'min_expression': detection, 'min_cells': minimum, 'lower_detection_limit': lower,
                            'dispersion_min_cells': disp_min, 'count_mode': count_mode,
-                           'relative_expression': relative, 'pseudo_expression': pseudo, 'scaling': scale_rows},
+                           'relative_expression': relative, 'pseudocount': pseudo, 'scaling': scale_rows},
             'diagnostics': {'size_factor_method': 'mean-geometric-mean-total_after_filter_round',
                             'variance_ddof': 0, 'scaling_ddof': 1,
                             'sparse_preserved_until_selected_transform': sparse.issparse(filtered),

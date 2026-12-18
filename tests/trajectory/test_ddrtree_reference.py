@@ -27,14 +27,14 @@ def test_budget_precedes_sparse_densification(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError('densified before budget check')
     monkeypatch.setattr(type(x), 'toarray', forbidden)
-    with pytest.raises(ValueError, match='max_memory_bytes'):
+    with pytest.raises(MemoryError, match='max_memory_bytes'):
         ddrtree(x, n_centers=5)
 
 
 def test_budget_dense_override_and_components():
     x = np.arange(24.).reshape(3, 8)
     needed = _memory_estimate(3, 8, 3, 2)
-    with pytest.raises(ValueError, match='estimated memory'):
+    with pytest.raises(MemoryError, match='estimated memory'):
         ddrtree(x, n_centers=3, max_memory_bytes=needed-1)
     result = ddrtree(x, n_centers=3, max_iter=1, max_memory_bytes=needed)
     assert result['diagnostics']['estimated_memory_bytes'] == needed

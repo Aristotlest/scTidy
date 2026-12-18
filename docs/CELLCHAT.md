@@ -25,7 +25,7 @@ from sctidy.communication.cellchat import infer_cellchat_communication
 result = infer_cellchat_communication(
     data, source="X", groupby="cell_type", species="human", resource=resource,
     n_boot=100, random_seed=1, aggregator="triMean", kh=0.5, hill_n=1,
-    threshold=0.05, memory_budget_mb=512,
+    threshold=0.05, max_memory_bytes=512 * 1024 ** 2,
 )
 ```
 
@@ -116,7 +116,7 @@ arguments must then keep their defaults; to choose columns or rows, pass a table
 
 Runtime grows with nboot, interactions, cells and group pairs. A full cells × nboot
 integer permutation plan is allocated, with temporary plan copies; result grids
-also grow quadratically in groups. `memory_budget_mb` checks a conservative planned
+also grow quadratically in groups. `max_memory_bytes` (bytes) checks a conservative planned
 incremental allocation before densification, not a hard process RSS limit; existing
 inputs and runtime overhead still need headroom. Increasing nboot improves Monte
 Carlo resolution but increases time and permutation memory.
@@ -150,7 +150,7 @@ database = import_cellchat_db(species='human', metadata=metadata,
 selection = select_cellchat_resource(data, database=database, source='X',
     groupby='cell_type', species='human', min_pct=0, log_fc_cutoff=0,
     p_value_cutoff=0.05, only_pos=True, variable_both=True,
-    do_fast=False, design='one-versus-rest', memory_budget_mb=512)
+    do_fast=False, design='one-versus-rest', max_memory_bytes=512 * 1024 ** 2)
 result = infer_cellchat_native(data, selection=selection, source='X',
     groupby='cell_type', species='human', n_boot=100)
 ```

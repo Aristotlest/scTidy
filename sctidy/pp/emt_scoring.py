@@ -12,7 +12,7 @@ from sctidy.core._boundary import sctidy_io
 __all__ = ["score_emt_signed_z", "score_emt_ks"]
 
 
-def _preflight(expression, signature, column, memory_budget_mb, signed):
+def _preflight(expression, signature, column, max_memory_bytes, signed):
     if not isinstance(expression, pd.DataFrame) or not isinstance(signature, pd.DataFrame):
         raise ValueError("expression and signature must be pandas DataFrames")
     if expression.empty:
@@ -34,9 +34,9 @@ def _preflight(expression, signature, column, memory_budget_mb, signed):
     if any(pd.api.types.is_bool_dtype(t) or pd.api.types.is_complex_dtype(t)
            or not pd.api.types.is_numeric_dtype(t) for t in expression.dtypes):
         raise ValueError("Real numeric nonboolean expression required")
-    if (isinstance(memory_budget_mb, (bool, np.bool_)) or not isinstance(memory_budget_mb, (int, float))
-            or not np.isfinite(memory_budget_mb) or memory_budget_mb <= 0):
-        raise ValueError("memory_budget_mb must be finite and positive (MiB)")
+    if (isinstance(max_memory_bytes, (bool, np.bool_)) or not isinstance(max_memory_bytes, (int, np.integer))
+            or max_memory_bytes < 1):
+        raise ValueError("max_memory_bytes must be a positive integer (bytes)")
     n_present = int(genes.isin(expression.index).sum())
     # Conservative working-array estimate, not a process RSS guarantee.
     scan_rows = min(expression.shape[0], 1024)
@@ -44,8 +44,9 @@ def _preflight(expression, signature, column, memory_budget_mb, signed):
     estimated = (scan_rows * expression.shape[1] * 24 +
                  cells * (64 if signed else 8) + len(signature) * 256 +
                  expression.shape[1] * 512) / 2**20
-    if estimated > memory_budget_mb:
-        raise MemoryError(f"Estimated working memory {estimated:.3f} MiB exceeds budget {memory_budget_mb} MiB")
+    if estimated * 2**20 > max_memory_bytes:
+        raise MemoryError(f"Estimated working memory {estimated:.3f} MiB exceeds "
+                          f"max_memory_bytes={int(max_memory_bytes)} bytes")
     # Validate the entire input in bounded row blocks, including non-signature genes.
     for start in range(0, expression.shape[0], 1024):
         block = expression.iloc[start:start + 1024].to_numpy(dtype=float, na_value=np.nan)
@@ -58,12 +59,12 @@ def _preflight(expression, signature, column, memory_budget_mb, signed):
 
 @sctidy_io
 @single_threaded
-def score_emt_signed_z(expression, signature, *, expression_scale, memory_budget_mb=512):
+def score_emt_signed_z(expression, signature, *, expression_scale, max_memory_bytes=512 * 1024 ** 2):
     """Score genes x samples after log2(x+1), using sample SD and a shared denominator.
 
     Signature columns: gene/sign (-1 or +1). Missing genes are excluded; constant
     genes have NA contributions. Cohort-dependent scores are not EMT causal evidence.
-    memory_budget_mb is a preflight estimate in MiB, not a hard RSS limit.
+    max_memory_bytes is a preflight estimate in bytes, not a hard RSS limit.
 
     Parameters
     ----------
@@ -74,9 +75,9 @@ def score_emt_signed_z(expression, signature, *, expression_scale, memory_budget
         ``DataFrame`` with unique ``gene`` IDs and a ``sign`` column containing -1 or +1.
     expression_scale : required
         Must be ``'linear_nonnegative'``.
-    memory_budget_mb : default 512
-        Finite positive preflight budget in MiB for estimated working arrays; exceeding it raises
-        ``MemoryError`` (not a hard RSS limit).
+    max_memory_bytes : default 512 * 1024 ** 2
+        Positive integer preflight budget in bytes for estimated working arrays; exceeding it
+        raises ``MemoryError`` (not a hard RSS limit).
 
     Returns
     -------
@@ -92,7 +93,7 @@ def score_emt_signed_z(expression, signature, *, expression_scale, memory_budget
     """
     if expression_scale != "linear_nonnegative":
         raise ValueError("Signed-z requires expression_scale='linear_nonnegative'")
-    support, estimated = _preflight(expression, signature, "sign", memory_budget_mb, True)
+    support, estimated = _preflight(expression, signature, "sign", max_memory_bytes, True)
     if expression.shape[1] < 2:
         raise ValueError("At least two samples required")
     measured = support.loc[support.present]
@@ -121,7 +122,7 @@ def score_emt_signed_z(expression, signature, *, expression_scale, memory_budget
             "contributions": pd.DataFrame(contribution, index=genes, columns=expression.columns),
             "parameters": {"expression_scale": expression_scale, "transform": "log2(x+1)",
                            "ddof": 1, "denominator": "measured nonconstant signature genes",
-                           "observation_unit": "sample", "memory_budget_mb": memory_budget_mb,
+                           "observation_unit": "sample", "max_memory_bytes": int(max_memory_bytes),
                            "estimated_working_mib": estimated}}
 
 
@@ -139,7 +140,7 @@ def _signed_branch(d_me, p_me, d_em, p_em):
 @sctidy_io
 @single_threaded
 def score_emt_ks(expression, signature, *, observation_unit, expression_scale, ks_method,
-                 memory_budget_mb=512):
+                 max_memory_bytes=512 * 1024 ** 2):
     """SciPy-backed descriptive KS score with explicit units, scale and requested method.
 
     Signature columns: gene/class (Epi or Mes). No transform is performed.
@@ -161,8 +162,8 @@ def score_emt_ks(expression, signature, *, observation_unit, expression_scale, k
         performed.
     ks_method : required
         Passed to ``ks_2samp`` as ``method``: ``'exact'``, ``'asymp'`` or ``'auto'``.
-    memory_budget_mb : default 512
-        Finite positive preflight budget in MiB; exceeding it raises ``MemoryError``.
+    max_memory_bytes : default 512 * 1024 ** 2
+        Positive integer preflight budget in bytes; exceeding it raises ``MemoryError``.
 
     Returns
     -------
@@ -183,7 +184,7 @@ def score_emt_ks(expression, signature, *, observation_unit, expression_scale, k
         raise ValueError("Declare linear_nonnegative/log_nonnegative; no transform is performed")
     if ks_method not in ("exact", "asymp", "auto"):
         raise ValueError("ks_method must be exact/asymp/auto")
-    support, estimated = _preflight(expression, signature, "class", memory_budget_mb, False)
+    support, estimated = _preflight(expression, signature, "class", max_memory_bytes, False)
     groups = {c: support.loc[support.present & (support["class"] == c), "gene"].tolist()
               for c in ("Epi", "Mes")}
     if not all(groups.values()):
@@ -213,5 +214,5 @@ def score_emt_ks(expression, signature, *, observation_unit, expression_scale, k
                            "scipy_version": scipy.__version__, "observation_unit": observation_unit,
                            "expression_scale": expression_scale, "transform": "none",
                            "p_value_cutoff": 0.05,
-                           "r_pointwise_equivalence": "not tested", "memory_budget_mb": memory_budget_mb,
+                           "r_pointwise_equivalence": "not tested", "max_memory_bytes": int(max_memory_bytes),
                            "estimated_working_mib": estimated}}

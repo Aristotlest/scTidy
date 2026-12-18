@@ -82,6 +82,9 @@ RETIRED = {
     # naming batch 7 (2026-12-01): bulk sample column and abbreviated names
     'sample_id_column', 'batch_var', 'celltype', 'min_expr', 'pseudo_expr', 'relative_expr',
     'expr_matrix', 'thr_p',
+    # synonym parameters unified (2026-12-17)
+    'memory_budget_mb', 'max_working_bytes', 'variable_feature_count', 'n_variable_features',
+    'variable_features_n', 'regress_variables', 'pseudo_expression', 'epochs',
 }
 
 

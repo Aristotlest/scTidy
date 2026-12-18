@@ -26,12 +26,12 @@ def fixture():
 
 
 def calls(x, budget):
-    yield lambda: run_pyscenic_grn(x, tf_names=['TF'], expression_scale='counts', memory_budget_mb=budget)
+    yield lambda: run_pyscenic_grn(x, tf_names=['TF'], expression_scale='counts', max_memory_bytes=budget)
     yield lambda: run_pyscenic_aucell(x, pd.DataFrame({'regulon': ['TF(+)'], 'tf': ['TF'],
-                       'target': ['g'], 'weight': [1.]}), expression_scale='counts', memory_budget_mb=budget)
+                       'target': ['g'], 'weight': [1.]}), expression_scale='counts', max_memory_bytes=budget)
     yield lambda: run_pyscenic_cistarget(x, pd.DataFrame({'TF': ['TF'], 'target': ['g'],
                        'importance': [1.]}), ranking_paths=['unused'], motif_annotations_path='unused',
-                       expression_scale='counts', memory_budget_mb=budget)
+                       expression_scale='counts', max_memory_bytes=budget)
 
 
 class MemoryTests(unittest.TestCase):
@@ -47,11 +47,11 @@ class MemoryTests(unittest.TestCase):
                 raise AssertionError('native import before gate')
             return original_import(name, *args, **kwargs)
 
-        for call in calls(x, 1e-9):
+        for call in calls(x, 1):
             with patch.object(pd.DataFrame, 'to_numpy', side_effect=AssertionError('interleave before gate')), \
                  patch.object(pd.DataFrame, 'copy', side_effect=AssertionError('copy before gate')), \
                  patch('builtins.__import__', side_effect=guarded_import):
-                with self.assertRaisesRegex(MemoryError, r'estimated.*MiB.*memory_budget_mb=.*MiB'):
+                with self.assertRaisesRegex(MemoryError, r'estimated.*bytes.*max_memory_bytes=.*bytes'):
                     call()
         np.testing.assert_array_equal(x.to_numpy(), before)
         self.assertIs(x.attrs, attrs)
@@ -64,13 +64,13 @@ class MemoryTests(unittest.TestCase):
         # Resident 40 + promoted copies 128 + validation 64 + masks 16
         # + GRN predictor copies 128 + estimator 32 = 408 bytes.
         with patch.object(pd.DataFrame, 'to_numpy', side_effect=AssertionError('interleaved')):
-            self.assertEqual(expression_preflight(x, 'grn', 408 / 2**20), 408)
+            self.assertEqual(expression_preflight(x, 'grn', 408), 408)
             for stage in ('ctx', 'auc'):
-                self.assertGreater(expression_preflight(x, stage, 10, edges=1, regulons=1), 0)
+                self.assertGreater(expression_preflight(x, stage, 10 * 2**20, edges=1, regulons=1), 0)
         with self.assertRaises(MemoryError):
-            expression_preflight(x, 'grn', 407 / 2**20)
-        a = expression_preflight(x, 'ctx', 10)
-        b = expression_preflight(x, 'ctx', 10, mask_dropouts=False)
+            expression_preflight(x, 'grn', 407)
+        a = expression_preflight(x, 'ctx', 10 * 2**20)
+        b = expression_preflight(x, 'ctx', 10 * 2**20, mask_dropouts=False)
         self.assertEqual(b - a, 2 * 8 * 2)
 
     def test_only_selected_correlations_match_full_matrix(self):
@@ -91,26 +91,26 @@ class MemoryTests(unittest.TestCase):
             x = sparse.eye(10, format=format)
             data = x.data.copy()
             with patch.object(x, 'toarray', side_effect=AssertionError('densified')):
-                for call in calls(x, 1e-9):
+                for call in calls(x, 1):
                     with self.assertRaises(MemoryError):
                         call()
-                for call in calls(x, 10):
+                for call in calls(x, 10 * 2**20):
                     with self.assertRaisesRegex(TypeError, 'sparse'):
                         call()
             np.testing.assert_array_equal(x.data, data)
 
     def test_strict_budget_all_entries(self):
-        for budget in (True, np.bool_(False), '1', 1j, [], np.nan, np.inf, -np.inf, 0, -1):
+        for budget in (True, np.bool_(False), '1', 1j, [], 1.5, np.nan, np.inf, -np.inf, 0, -1):
             for call in calls(fixture(), budget):
                 with self.subTest(budget=budget), self.assertRaises((TypeError, ValueError)):
                     call()
-        for budget in (1, 1.5, np.int64(2), np.float64(2)):
+        for budget in (2**20, np.int64(2**21)):
             self.assertGreater(expression_preflight(fixture(), 'grn', budget), 0)
 
     def test_dtype_rejection_without_conversion(self):
         for dtype in (object, bool, complex, 'Int64', 'Float64', pd.SparseDtype(float)):
             x = pd.DataFrame([[1, 2], [3, 4]], columns=['TF', 'g']).astype(dtype)
-            for call in calls(x, 10):
+            for call in calls(x, 10 * 2**20):
                 with patch.object(pd.DataFrame, 'to_numpy', side_effect=AssertionError('converted')):
                     with self.assertRaises(TypeError):
                         call()
@@ -125,7 +125,7 @@ class MemoryTests(unittest.TestCase):
 
     def test_none_is_noop_and_values_still_validated(self):
         self.assertIsNone(expression_preflight(object(), 'ignored', None))
-        for budget in (None, 10):
+        for budget in (None, 10 * 2**20):
             for invalid in (np.nan, -1, np.inf):
                 x = fixture()
                 x.iloc[0, 1] = invalid
@@ -134,7 +134,7 @@ class MemoryTests(unittest.TestCase):
                         call()
 
     def test_valid_budget_preserves_scientific_guard(self):
-        for budget in (None, 10):
+        for budget in (None, 10 * 2**20):
             x = fixture()
             x.iloc[0, 1] = 0.5
             for call in calls(x, budget):

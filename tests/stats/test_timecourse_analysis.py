@@ -110,7 +110,7 @@ class TestMfuzz(unittest.TestCase):
                        dict(n_clusters=3.0), dict(m=1), dict(m=np.inf), dict(m=True),
                        dict(random_seed=-1), dict(random_seed=2**32), dict(random_seed=True), dict(max_iter=0),
                        dict(error=0), dict(error=np.nan), dict(min_membership=-.1),
-                       dict(min_membership=1.1), dict(memory_budget_mb=0)]:
+                       dict(min_membership=1.1), dict(max_memory_bytes=0), dict(max_memory_bytes=1.5)]:
             args = dict(n_clusters=3); args.update(kwargs)
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 run_mfuzz(fixture(), **args)
@@ -122,8 +122,8 @@ class TestMfuzz(unittest.TestCase):
         x = fixture()
         with patch.object(pd.DataFrame, 'to_numpy', side_effect=AssertionError('copy too early')), patch('sctidy._vendor.fcm.cmeans', side_effect=AssertionError('backend too early')):
             with self.assertRaises(MemoryError):
-                run_mfuzz(x, n_clusters=3, memory_budget_mb=1e-9)
-        out = run_mfuzz(x, n_clusters=3, m=2, memory_budget_mb=2)
+                run_mfuzz(x, n_clusters=3, max_memory_bytes=1)
+        out = run_mfuzz(x, n_clusters=3, m=2, max_memory_bytes=2 * 1024 ** 2)
         self.assertLess(out['diagnostics']['estimated_array_bytes'], 2*1024**2)
 
     def test_nonconvergence(self):

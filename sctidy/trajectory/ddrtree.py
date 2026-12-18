@@ -166,7 +166,8 @@ def ddrtree(x, *, dimensions=2, n_centers=None, max_iter=20, sigma=1e-3,
         Useful for controlled independent comparisons; copied, never modified.
     max_memory_bytes : positive int, default 1073741824 (1 GiB)
         Conservative dense-buffer estimate checked before sparse densification
-        or float copying. Raise explicitly to allow larger fits; not an RSS cap.
+        or float copying; a larger estimate raises ``MemoryError``. Raise explicitly to allow
+        larger fits; not an RSS cap.
     dimensions : default 2
         Number of reduced dimensions d (integer between 1 and the smaller matrix axis).
     max_iter : default 20
@@ -203,7 +204,7 @@ def ddrtree(x, *, dimensions=2, n_centers=None, max_iter=20, sigma=1e-3,
     max_memory_bytes = _integer(max_memory_bytes, 'max_memory_bytes', 1)
     estimated_memory = _memory_estimate(*raw.shape, k, dimensions)
     if estimated_memory > max_memory_bytes:
-        raise ValueError(f'DDRTree estimated memory {estimated_memory} bytes exceeds '
+        raise MemoryError(f'DDRTree estimated memory {estimated_memory} bytes exceeds '
                          f'max_memory_bytes={max_memory_bytes}; reduce features/n_centers '
                          'or explicitly raise the budget')
     x = np.array(raw.toarray() if sparse.issparse(raw) else raw, dtype=float, copy=True)

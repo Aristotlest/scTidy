@@ -299,7 +299,7 @@ def _batch_samples(samples):
 @sctidy_io
 @single_threaded
 def run_omics_workflow_batch(
-    samples, *, platform, output_dir, run=False, return_result=False, on_error='raise', reader_options=None,
+    samples, *, platform, output_dir, run=False, return_result=False, on_error='error', reader_options=None,
     **kwargs,
 ):
     """Run run_omics_workflow for several samples, one after another.
@@ -330,8 +330,8 @@ def run_omics_workflow_batch(
     return_result : default False
         Bool. When ``True`` together with ``run=True``, every sample result holds its
         ``sctidy_object``.
-    on_error : default 'raise'
-        ``'raise'`` stops at the first failed sample with a ``RuntimeError`` naming it and the
+    on_error : default 'error'
+        ``'error'`` stops at the first failed sample with a ``RuntimeError`` naming it and the
         completed samples; ``'continue'`` warns, records the error in ``failed`` and goes on.
         Outputs of completed samples are kept in both cases.
     reader_options : default None
@@ -358,8 +358,8 @@ def run_omics_workflow_batch(
     ...                                 transcriptome='refdata-gex-GRCh38-2024-A', run=True)
     >>> samples = load_samples(runs['sample_paths'], platform='10x_chromium')
     """
-    if on_error not in ('raise', 'continue'):
-        raise ValueError("on_error must be 'raise' or 'continue'")
+    if on_error not in ('error', 'continue'):
+        raise ValueError("on_error must be 'error' or 'continue'")
     if type(run) is not bool or type(return_result) is not bool:
         raise ValueError('run and return_result must be bool')
     table = _batch_samples(samples)
@@ -392,7 +392,7 @@ def run_omics_workflow_batch(
             done[sid] = run_omics_workflow(sample_id=sid, run=True, return_result=return_result,
                                            output_dir=root(sid), **common, **kwargs, **extra)
         except Exception as exc:
-            if on_error == 'raise':
+            if on_error == 'error':
                 raise RuntimeError(f'sample {sid!r} failed after {len(done)} completed sample(s) '
                                    f'{list(done)}; outputs retained') from exc
             failed[sid] = f'{type(exc).__name__}: {exc}'

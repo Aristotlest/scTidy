@@ -359,7 +359,7 @@ class sctidy_dict(dict):
 
     def remove_ambient_rna(self, raw=None, *, method='soupx', source='layer:counts',
                            counts_source=False, cluster_column=None, contamination=None,
-                           cluster_resolution=0.5, cluster_dims=30, n_variable_features=2000,
+                           cluster_resolution=0.5, cluster_dims=30, n_top_genes=2000,
                            round_to_int=True, random_seed=42, soup_range=(0, 100),
                            recompute_qc=True, species=None, estimate_arguments=None,
                            decontx_arguments=None, overwrite=False):
@@ -399,8 +399,8 @@ class sctidy_dict(dict):
             Obs column of cluster labels used for marker selection and the per-cluster subtraction
             (SoupX) or as the cell populations of the mixture model (DecontX; at least two unless
             ``raw`` is given, as R decontX). ``None`` clusters each sample quickly (log-normalize,
-            ``n_variable_features`` Seurat HVGs, scale with ``max_value=10``, ``cluster_dims`` PCs,
-            SNN graph, Louvain at ``cluster_resolution``).
+            ``n_top_genes`` Seurat HVGs, scale with ``max_value=10``, ``cluster_dims`` PCs, SNN
+            graph, Louvain at ``cluster_resolution``).
         contamination : default None
             ``None`` estimates ``rho`` per sample (``auto_estimate_ambient_contamination``); a
             sample whose estimate is unavailable raises. A number in [0, 1) sets ``rho`` for every
@@ -409,7 +409,7 @@ class sctidy_dict(dict):
             Positive resolution of the quick clustering.
         cluster_dims : default 30
             Integer >= 2: principal components of the quick clustering (capped by the data size).
-        n_variable_features : default 2000
+        n_top_genes : default 2000
             Integer >= 2: highly variable genes of the quick clustering.
         round_to_int : default True
             Python bool. ``True`` rounds the corrected counts to integers (needed by count-based
@@ -458,7 +458,7 @@ class sctidy_dict(dict):
             self, raw, method=method, source=source, counts_source=counts_source,
             cluster_column=cluster_column,
             contamination=contamination, cluster_resolution=cluster_resolution,
-            cluster_dims=cluster_dims, n_variable_features=n_variable_features,
+            cluster_dims=cluster_dims, n_top_genes=n_top_genes,
             round_to_int=round_to_int, random_seed=random_seed, soup_range=soup_range,
             recompute_qc=recompute_qc, species=species, estimate_arguments=estimate_arguments,
             decontx_arguments=decontx_arguments, overwrite=overwrite))
@@ -735,9 +735,9 @@ class sctidy_dict(dict):
         return to_sctidy({k: function(v, **options) for k, v in self.items()})
 
     def run_samples_integration(self, *, source=None, route=None, batch_column='sample_id',
-                                variable_feature_count=2000,
+                                n_top_genes=2000,
                                 exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
-                                g2m_genes=None, regress_variables=None, harmony_lambda=1.0,
+                                g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0,
                                 random_seed=42, max_dense_bytes=20_000_000_000, overwrite=False):
         """run_samples_integration on this ``{sample_id: object}`` dict: merges the samples and runs
         the integration on the Seurat or Scanpy route.
@@ -758,7 +758,7 @@ class sctidy_dict(dict):
         batch_column : default 'sample_id'
             Obs column of nonblank string batch labels (Seurat split layers and Harmony
             ``group.by``); written from the mapping keys for mapping input.
-        variable_feature_count : default 2000
+        n_top_genes : default 2000
             Integer >= 2; number of variable features (capped at ``n_vars``).
         exclude_genes : default None
             Optional gene IDs removed from the variable features; at least two must remain.
@@ -778,7 +778,7 @@ class sctidy_dict(dict):
             together with ``g2m_genes``.
         g2m_genes : default None
             G2/M-phase genes; ``None`` uses the list of the object's species (see ``s_genes``).
-        regress_variables : default None
+        vars_to_regress : default None
             Obs columns regressed out in ``scale_data``; missing columns warn and are dropped; an
             empty sequence disables regression. ``None``: ``('pct_mt',)`` on the Seurat route, none
             on the Scanpy route; columns given with ``route='scanpy'`` raise (Scanpy ``scale`` does
@@ -804,10 +804,10 @@ class sctidy_dict(dict):
         from sctidy.workflows.samples_workflow import run_samples_integration
         return to_sctidy(run_samples_integration(
             self, source=source, route=route, batch_column=batch_column,
-            variable_feature_count=variable_feature_count, exclude_genes=exclude_genes,
+            n_top_genes=n_top_genes, exclude_genes=exclude_genes,
             exclude_sex_genes=exclude_sex_genes,
             run_cell_cycle=run_cell_cycle, s_genes=s_genes, g2m_genes=g2m_genes,
-            regress_variables=regress_variables, harmony_lambda=harmony_lambda,
+            vars_to_regress=vars_to_regress, harmony_lambda=harmony_lambda,
             random_seed=random_seed, max_dense_bytes=max_dense_bytes, overwrite=overwrite))
 
 

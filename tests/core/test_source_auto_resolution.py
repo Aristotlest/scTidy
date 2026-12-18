@@ -204,7 +204,7 @@ def test_object_methods_default_to_none():
 def _integrate(data, **kwargs):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        return run_samples_integration(data, variable_feature_count=30, **kwargs)
+        return run_samples_integration(data, n_top_genes=30, **kwargs)
 
 
 def test_integration_picks_counts_for_object_and_mapping():
@@ -236,10 +236,10 @@ def test_exclude_sex_genes():
     mouse = _loaded()
     mouse.uns['sctidy']['species'] = 'mouse'       # the species of the object picks the list
     with pytest.warns(UserWarning, match='none of the built-in mouse sex genes'):
-        run_samples_integration(mouse, exclude_sex_genes=True, variable_feature_count=30)
+        run_samples_integration(mouse, exclude_sex_genes=True, n_top_genes=30)
     for value in ('human', 'yes'):
         with pytest.raises(TypeError, match='exclude_sex_genes must be True or False'):
             _integrate(_loaded(), exclude_sex_genes=value)
     via_dict = sctidy_dict({'s1': sctidy_object(_loaded())}).run_samples_integration(
-        exclude_sex_genes=True, variable_feature_count=30)
+        exclude_sex_genes=True, n_top_genes=30)
     assert set(via_dict.adata.var_names[via_dict.adata.var['highly_variable']]) == kept

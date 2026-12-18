@@ -1195,7 +1195,7 @@ class sctidy_object:
 
     @single_threaded
     def learn_monocle3_graph(self, *, reduction, partitions=None, clusters=None, n_centers=None,
-                           random_seed=2016, max_iter=10, tolerance=1e-05, gamma=0.5,
+                           random_seed=2016, max_iter=10, tol=1e-05, gamma=0.5,
                            sigma=0.01, close_loop=True, prune_graph=True, minimal_branch_len=10,
                            euclidean_distance_ratio=1.0, geodesic_distance_ratio=1 / 3,
                            adjusted_p_value_cutoff=0.05, nn_k=25, orthogonal_proj_tip=False,
@@ -1224,7 +1224,7 @@ class sctidy_object:
         max_iter : default 10
             Maximum SimplePPT iterations per partition (R ``learn_graph_control$maxiter`` default
             10).
-        tolerance : default 1e-05
+        tol : default 1e-05
             SimplePPT convergence tolerance.
         gamma : default 0.5
             SimplePPT regularization weight.
@@ -1273,7 +1273,7 @@ class sctidy_object:
         from sctidy.trajectory.monocle3_trajectory import learn_monocle3_graph
         return learn_monocle3_graph(self, reduction=reduction, partitions=partitions,
             clusters=clusters, n_centers=n_centers, random_seed=random_seed,
-            max_iter=max_iter, tolerance=tolerance, gamma=gamma, sigma=sigma,
+            max_iter=max_iter, tol=tol, gamma=gamma, sigma=sigma,
             close_loop=close_loop, prune_graph=prune_graph,
             minimal_branch_len=minimal_branch_len,
             euclidean_distance_ratio=euclidean_distance_ratio,
@@ -2930,9 +2930,9 @@ class sctidy_object:
 
     @single_threaded
     def rerun_subclustering(self, *, groupby=None, groups, resolutions=None, source=None, route=None,
-                            batch_column=None, variable_feature_count=2000, exclude_genes=None,
+                            batch_column=None, n_top_genes=2000, exclude_genes=None,
                             exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
-                            g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30,
+                            g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30,
                             resolution_start=0.1, resolution_end=0.9, resolution_step=0.1,
                             cluster_method=None, leiden_method=None, cluster_prefix=None,
                             default_resolution=None, umap_min_dist=None, n_neighbors=None,
@@ -2962,7 +2962,7 @@ class sctidy_object:
         batch_column : default None
             Obs column of batch labels for the HVG consensus and Harmony; ``None`` uses the
             parent's ``run_samples_integration`` batch column, else ``'sample_id'``.
-        variable_feature_count : default 2000
+        n_top_genes : default 2000
             Integer >= 2; number of variable features (capped at ``n_vars``).
         exclude_genes : default None
             As in ``run_samples_integration``.
@@ -2974,7 +2974,7 @@ class sctidy_object:
             As in ``run_samples_integration``.
         g2m_genes : default None
             As in ``run_samples_integration``.
-        regress_variables : default None
+        vars_to_regress : default None
             As in ``run_samples_integration``: ``None`` regresses ``pct_mt`` on the Seurat route
             and nothing on the Scanpy route.
         harmony_lambda : default 1.0
@@ -3018,10 +3018,10 @@ class sctidy_object:
         from sctidy.workflows.samples_workflow import rerun_subclustering
         return rerun_subclustering(
             self, groupby=groupby, groups=groups, resolutions=resolutions, source=source,
-            route=route, batch_column=batch_column, variable_feature_count=variable_feature_count,
+            route=route, batch_column=batch_column, n_top_genes=n_top_genes,
             exclude_genes=exclude_genes,
             exclude_sex_genes=exclude_sex_genes, run_cell_cycle=run_cell_cycle, s_genes=s_genes,
-            g2m_genes=g2m_genes, regress_variables=regress_variables,
+            g2m_genes=g2m_genes, vars_to_regress=vars_to_regress,
             harmony_lambda=harmony_lambda, dims=dims, resolution_start=resolution_start,
             resolution_end=resolution_end, resolution_step=resolution_step,
             cluster_method=cluster_method, leiden_method=leiden_method,
@@ -3197,7 +3197,7 @@ class sctidy_object:
 
     @single_threaded
     def run_sctransform(self, *, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5,
-                    variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None,
+                    n_top_genes=3000, variable_features_rv_th=1.3, clip_range=None,
                     do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None,
                     conserve_memory=False, residual_features=None, return_only_var_genes=True,
                     random_seed=1448145, key_added='sct', max_dense_bytes=4294967296,
@@ -3224,11 +3224,11 @@ class sctidy_object:
         min_cells : default 5
             Integer >= 1: genes detected in fewer cells are not modelled (NaN attributes, zero
             corrected counts).
-        variable_features_n : default 3000
+        n_top_genes : default 3000
             Integer >= 1: number of variable features by residual variance, or ``None`` to select
             by ``variable_features_rv_th``.
         variable_features_rv_th : default 1.3
-            Finite residual-variance threshold used when ``variable_features_n=None``.
+            Finite residual-variance threshold used when ``n_top_genes=None``.
         clip_range : default None
             Two real bounds for clipping the scale.data residuals; ``None`` uses ``+/- sqrt(n_cells
             / 30)`` (statistics always use ``+/- sqrt(n_cells)``).
@@ -3271,12 +3271,12 @@ class sctidy_object:
 
         Examples
         --------
-        >>> obj = obj.run_sctransform(source='layer:counts', variable_features_n=3000)
+        >>> obj = obj.run_sctransform(source='layer:counts', n_top_genes=3000)
         """
         from sctidy.pp.sctransform import run_sctransform
         return run_sctransform(
             self, source=source, library_column=library_column, n_cells=n_cells, n_genes=n_genes,
-            min_cells=min_cells, variable_features_n=variable_features_n,
+            min_cells=min_cells, n_top_genes=n_top_genes,
             variable_features_rv_th=variable_features_rv_th, clip_range=clip_range,
             do_correct_umi=do_correct_umi, do_center=do_center, do_scale=do_scale,
             vars_to_regress=vars_to_regress, conserve_memory=conserve_memory,
@@ -4320,7 +4320,7 @@ class sctidy_object:
 
     @single_threaded
     def annotate_cells_manual(self, *, groupby=None, mapping, column, evidence=None,
-                            unmapped='original', uncertain_label='Uncertain',
+                            unmapped='keep', uncertain_label='Uncertain',
                             overwrite=True, inplace=False) -> 'sctidy_object':
         """Assigns user-declared labels to groups of an existing ``obs`` column and records the
         mapping table and evidence in ``uns['sctidy']['manual_annotation'][column]``. No
@@ -4345,8 +4345,8 @@ class sctidy_object:
         evidence : default None
             Optional evidence per group: a mapping group -> non-blank string, or a DataFrame with
             unique ``group`` and ``evidence`` columns.
-        unmapped : default 'original'
-            Handling of groups absent from ``mapping``: ``'original'`` (keep the group label),
+        unmapped : default 'keep'
+            Handling of groups absent from ``mapping``: ``'keep'`` (keep the group label),
             ``'uncertain'`` (use ``uncertain_label``), ``'na'`` (write NA) or ``'error'``.
         uncertain_label : default 'Uncertain'
             Non-blank label used when ``unmapped='uncertain'``.
@@ -5931,7 +5931,7 @@ class sctidy_object:
     def train_celltypist(self, *, label_column, source=None, features=None, check_expression=True,
                          with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False,
                          alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000,
-                         epochs=10, balance_cell_type=False, feature_selection=False,
+                         n_epochs=10, balance_cell_type=False, feature_selection=False,
                          top_genes=300, random_state=0, n_jobs=None, details='',
                          max_dense_bytes=4294967296):
         """Train a CellTypist model on this labelled reference (vendored CellTypist 1.7.1).
@@ -5975,7 +5975,7 @@ class sctidy_object:
             Positive integer; batches per epoch in mini-batch SGD.
         batch_size : default 1000
             Positive integer; cells per batch in mini-batch SGD.
-        epochs : default 10
+        n_epochs : default 10
             Positive integer; epochs of mini-batch SGD.
         balance_cell_type : default False
             Bool; sample rare labels more often in mini-batch SGD.
@@ -6010,7 +6010,7 @@ class sctidy_object:
             self, label_column=label_column, source=source, features=features,
             check_expression=check_expression, with_mean=with_mean, C=C, solver=solver,
             max_iter=max_iter, use_SGD=use_SGD, alpha=alpha, mini_batch=mini_batch,
-            batch_number=batch_number, batch_size=batch_size, epochs=epochs,
+            batch_number=batch_number, batch_size=batch_size, n_epochs=n_epochs,
             balance_cell_type=balance_cell_type, feature_selection=feature_selection,
             top_genes=top_genes, random_state=random_state, n_jobs=n_jobs, details=details,
             max_dense_bytes=max_dense_bytes)
@@ -7320,7 +7320,7 @@ class sctidy_object:
 
     @single_threaded
     def plot_embedding(self, *, reduction, color=None, components=(0, 1), palette=None,
-                       na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None):
+                       na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None):
         """Scatter plot of two embedding components, optionally coloured by an ``obs`` column.
 
         Method form of ``sctidy.plotting.visualization.plot_embedding`` applied to this object.
@@ -7340,7 +7340,7 @@ class sctidy_object:
             Valid Matplotlib colour for missing values.
         point_size : default 8.0
             Positive finite marker size.
-        alpha : default 0.8
+        point_alpha : default 0.8
             Point alpha in [0, 1].
         ax : default None
             Optional Matplotlib ``Axes`` to draw on; otherwise a new figure is created.
@@ -7355,11 +7355,11 @@ class sctidy_object:
         """
         from sctidy.plotting.visualization import plot_embedding
         return plot_embedding(self, reduction=reduction, color=color, components=components,
-            palette=palette, na_color=na_color, point_size=point_size, alpha=alpha, ax=ax)
+            palette=palette, na_color=na_color, point_size=point_size, point_alpha=point_alpha, ax=ax)
 
     @single_threaded
     def plot_feature(self, *, reduction, source=None, feature, components=(0, 1), cmap='viridis',
-                     na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None):
+                     na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None):
         """Embedding points coloured by one feature from an explicit source, values unchanged.
 
         Method form of ``sctidy.plotting.visualization.plot_feature`` applied to this object.
@@ -7384,7 +7384,7 @@ class sctidy_object:
             Valid Matplotlib colour for missing values.
         point_size : default 8.0
             Positive finite marker size.
-        alpha : default 0.8
+        point_alpha : default 0.8
             Point alpha in [0, 1].
         ax : default None
             Optional Matplotlib ``Axes`` to draw on.
@@ -7402,7 +7402,7 @@ class sctidy_object:
         """
         from sctidy.plotting.visualization import plot_feature
         return plot_feature(self, reduction=reduction, source=source, feature=feature,
-            components=components, cmap=cmap, na_color=na_color, point_size=point_size, alpha=alpha,
+            components=components, cmap=cmap, na_color=na_color, point_size=point_size, point_alpha=point_alpha,
             ax=ax, feature_label=feature_label)
 
     @single_threaded

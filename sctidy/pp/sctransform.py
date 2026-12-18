@@ -170,7 +170,7 @@ def _variable_features(rv, n, threshold):
 
 @single_threaded
 def run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5,
-                    variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None,
+                    n_top_genes=3000, variable_features_rv_th=1.3, clip_range=None,
                     do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None,
                     conserve_memory=False, residual_features=None, return_only_var_genes=True,
                     random_seed=1448145, key_added='sct', max_dense_bytes=4294967296,
@@ -178,7 +178,7 @@ def run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_g
     """Seurat 6.0.1 ``SCTransform(object, assay, vst.flavor = "v2")`` for one counts layer.
 
     Defaults are Seurat's: ``n_cells=5000`` (vst ``n_cells = min(ncells, ncol)``),
-    vst ``n_genes=2000`` and ``min_cells=5``, ``variable_features_n=3000``
+    vst ``n_genes=2000`` and ``min_cells=5``, ``n_top_genes=3000``
     (``None`` selects residual variance >= ``variable_features_rv_th``),
     ``clip_range=None`` (scale.data clip ``±sqrt(ncol/30)``; statistics use
     ``±sqrt(ncol)``), ``do_correct_umi=True``, ``do_center=True``,
@@ -220,11 +220,11 @@ def run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_g
     min_cells : default 5
         Integer >= 1: genes detected in fewer cells are not modelled (NaN attributes, zero
         corrected counts).
-    variable_features_n : default 3000
+    n_top_genes : default 3000
         Integer >= 1: number of variable features by residual variance, or ``None`` to select by
         ``variable_features_rv_th``.
     variable_features_rv_th : default 1.3
-        Finite residual-variance threshold used when ``variable_features_n=None``.
+        Finite residual-variance threshold used when ``n_top_genes=None``.
     clip_range : default None
         Two real bounds for clipping the scale.data residuals; ``None`` uses ``+/- sqrt(n_cells /
         30)`` (statistics always use ``+/- sqrt(n_cells)``).
@@ -268,7 +268,7 @@ def run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_g
     Examples
     --------
     >>> from sctidy.pp.sctransform import run_sctransform
-    >>> adata = run_sctransform(adata, source='layer:counts', variable_features_n=3000)
+    >>> adata = run_sctransform(adata, source='layer:counts', n_top_genes=3000)
     """
     from sctidy.core._adata_utils import _native_adata as _native
     from sctidy.core._adata_utils import _copy_uns
@@ -307,7 +307,7 @@ def run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_g
     n_cells = _int(n_cells, 'n_cells')
     n_genes = None if n_genes is None else _int(n_genes, 'n_genes')
     min_cells = _int(min_cells, 'min_cells')
-    vf_n = None if variable_features_n is None else _int(variable_features_n, 'variable_features_n')
+    vf_n = None if n_top_genes is None else _int(n_top_genes, 'n_top_genes')
     if (isinstance(variable_features_rv_th, (bool, np.bool_))
             or not isinstance(variable_features_rv_th, numbers.Real)
             or not np.isfinite(variable_features_rv_th)):

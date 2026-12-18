@@ -187,7 +187,7 @@ def _wilcoxon(x, y):
 def select_cellchat_resource(data, *, database, source=None, groupby=None, species=None,
                             min_pct=0, log_fc_cutoff=0, p_value_cutoff=0.05, only_pos=True,
                             variable_both=True, do_fast=False, design='one-versus-rest',
-                            memory_budget_mb=512):
+                            max_memory_bytes=512 * 1024 ** 2):
     """Source-matched slow Wilcoxon branch on declared natural-log1p expression.
 
     ``source=None`` picks the one source registered as natural-log1p normalized
@@ -196,13 +196,14 @@ def select_cellchat_resource(data, *, database, source=None, groupby=None, speci
     it raises, as it does when there is none.
     """
     groupby = resolve_groupby(data, groupby, caller='select_cellchat_resource')
-    from sctidy.communication.cellchat import _matrix, _real_scalar
+    from sctidy.communication.cellchat import _bytes_budget, _matrix, _real_scalar
     if do_fast is not False or design != 'one-versus-rest':
         raise ValueError('only do_fast=False, unpaired one-versus-rest is supported; no covariates/datasets')
     if type(only_pos) is not bool or type(variable_both) is not bool:
         raise ValueError('only_pos and variable_both must be bool')
-    for n,v in [('min_pct',min_pct),('log_fc_cutoff',log_fc_cutoff),('p_value_cutoff',p_value_cutoff),('memory_budget_mb',memory_budget_mb)]:
-        _real_scalar(v,n,positive=n=='memory_budget_mb')
+    for n,v in [('min_pct',min_pct),('log_fc_cutoff',log_fc_cutoff),('p_value_cutoff',p_value_cutoff)]:
+        _real_scalar(v,n)
+    budget = _bytes_budget(max_memory_bytes)
     if not 0 <= min_pct <= 1 or not 0 <= p_value_cutoff <= 1 or log_fc_cutoff < 0:
         raise ValueError('invalid selection thresholds')
     species = resolve_species(species, data, caller='select_cellchat_resource')
@@ -227,8 +228,8 @@ def select_cellchat_resource(data, *, database, source=None, groupby=None, speci
         raise ValueError('subsetData branch requires at least three signaling genes')
     # Process one gene at a time: no full expression densification.
     estimate = len(signaling)*len(groups)*2048 + len(labels)*128
-    if estimate > memory_budget_mb*2**20:
-        raise MemoryError('selection work/results exceed memory_budget_mb')
+    if estimate > budget:
+        raise MemoryError('selection work/results exceed max_memory_bytes')
     cols = genes.get_indexer(signaling)
     rows=[]
     for group in groups:

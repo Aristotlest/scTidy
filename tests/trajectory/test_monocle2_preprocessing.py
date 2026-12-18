@@ -144,7 +144,7 @@ def test_noninteger_explicit_mode_and_nonfinite_transform():
     out = prepare(frame, meta, count_mode='rounded_reference', relative_expression=False, scaling=False)
     np.testing.assert_allclose(out['expression'], np.log2(frame+1))
     frame.iloc[0, 0] = 0
-    out = prepare(frame, meta, count_mode='rounded_reference', pseudo_expression=0)
+    out = prepare(frame, meta, count_mode='rounded_reference', pseudocount=0)
     assert out['dropped_ordering_genes'].loc['g0', 'reason'] == 'nonfinite_log'
 
 
@@ -154,9 +154,9 @@ def test_filtered_zero_cell_and_budget():
     with pytest.raises(ValueError, match='zero-library'):
         prepare_monocle2(frame, meta, ordering_genes=['a'], min_cells=2)
     frame, meta = fixture_counts()
-    with pytest.raises(ValueError, match='memory'):
+    with pytest.raises(MemoryError, match='memory'):
         prepare(frame, meta, max_memory_bytes=20)
-    with pytest.raises(ValueError, match='DDRTree/ordering estimated memory'):
+    with pytest.raises(MemoryError, match='DDRTree/ordering estimated memory'):
         fit_monocle2_trajectory(frame, meta, ordering_genes=frame.index[:10], min_cells=0,
                                 max_memory_bytes=1100000)
 
@@ -199,7 +199,7 @@ def test_parametric_gamma_identity_known_curve():
 @pytest.mark.parametrize('kwargs', [dict(min_cells=True), dict(min_expression=np.nan),
                                       dict(dispersion_min_cells=-1), dict(scaling=1),
                                       dict(relative_expression='yes'), dict(remove_outliers=1),
-                                      dict(pseudo_expression=-1), dict(count_mode='auto')])
+                                      dict(pseudocount=-1), dict(count_mode='auto')])
 def test_parameter_validation(kwargs):
     frame, meta = fixture_counts(10, 10)
     with pytest.raises(ValueError):

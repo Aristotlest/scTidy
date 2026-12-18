@@ -168,8 +168,8 @@ def test_raw_source_uses_raw_axis_not_current_var_axis():
     {"aggregator": "median"}, {"threshold": np.nan},
     {"kh": True}, {"hill_n": True}, {"threshold": True},
     {"threshold": -0.1}, {"threshold": 1.1}, {"random_seed": True},
-    {"random_seed": -1}, {"random_seed": 1.5}, {"memory_budget_mb": True},
-    {"memory_budget_mb": np.nan}, {"memory_budget_mb": 0},
+    {"random_seed": -1}, {"random_seed": 1.5}, {"max_memory_bytes": True},
+    {"max_memory_bytes": np.nan}, {"max_memory_bytes": 0}, {"max_memory_bytes": 1.5},
 ])
 def test_invalid_parameters_are_rejected(kwargs):
     args = dict(source="X", groupby="group", species="human", resource=resource(), n_boot=1)
@@ -241,7 +241,7 @@ def test_memory_budget_guards_permutations_and_lr_tensors_before_toarray(monkeyp
     many = resource([dict(interaction_id=f"x{i}", ligand="L", receptor="R", pathway_name="P") for i in range(30)])
     with pytest.raises(MemoryError):
         cc.infer_cellchat_communication(a, source="X", groupby="group", species="human", resource=many,
-                                        n_boot=100, memory_budget_mb=1e-8)
+                                        n_boot=100, max_memory_bytes=1)
     called = False
     original = sparse.csr_matrix.toarray
     def forbidden(self, *args, **kwargs):
@@ -251,7 +251,7 @@ def test_memory_budget_guards_permutations_and_lr_tensors_before_toarray(monkeyp
     monkeypatch.setattr(sparse.csr_matrix, "toarray", forbidden)
     with pytest.raises(MemoryError):
         cc.infer_cellchat_communication(a, source="X", groupby="group", species="human", resource=many,
-                                        n_boot=100, memory_budget_mb=1e-8)
+                                        n_boot=100, max_memory_bytes=1)
     assert not called
 
 
@@ -338,13 +338,13 @@ def test_memory_plan_counts_each_dimension_before_densifying(monkeypatch, alloca
     monkeypatch.setattr(sparse.csr_matrix, "toarray", forbidden)
     with pytest.raises(MemoryError):
         cc.infer_cellchat_communication(a, source="X", groupby="group", species="human",
-                                        resource=r, n_boot=nboot, memory_budget_mb=budget_bytes / 2**20)
+                                        resource=r, n_boot=nboot, max_memory_bytes=budget_bytes)
 
 
 def test_valid_fractional_memory_budget_is_not_truncated_to_zero():
     a = registered_adata(np.ones((4, 10)))
     result = cc.infer_cellchat_communication(a, source="X", groupby="group", species="human",
-                                             resource=resource(), n_boot=2, memory_budget_mb=0.05)
+                                             resource=resource(), n_boot=2, max_memory_bytes=52429)
     assert len(result["interactions"]) == 4
 
 
@@ -416,7 +416,7 @@ def test_whole_mb_memory_guard_cannot_be_satisfied_by_rounding(monkeypatch, allo
     monkeypatch.setattr(sparse.csr_matrix, "toarray", forbidden)
     with pytest.raises(MemoryError):
         cc.infer_cellchat_communication(a, source="X", groupby="group", species="human",
-                                        resource=r, n_boot=nboot, memory_budget_mb=1)
+                                        resource=r, n_boot=nboot, max_memory_bytes=1024 ** 2)
 
 
 def test_protected_metadata_rng_and_layer_are_not_mutated():

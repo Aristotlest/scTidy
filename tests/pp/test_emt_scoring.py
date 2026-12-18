@@ -166,12 +166,12 @@ class ProductionTests(unittest.TestCase):
         kw = dict(observation_unit="sample", expression_scale="linear_nonnegative", ks_method="exact")
         for key, value in (("observation_unit", "unknown"), ("expression_scale", "counts"), ("ks_method", "unknown")):
             with self.assertRaises(ValueError): score_emt_ks(x, sig, **(kw | {key: value}))
-        for budget in (0, -1, True, np.inf, np.nan, "512"):
-            with self.assertRaises(ValueError): score_emt_signed_z(self.x, self.sig, expression_scale="linear_nonnegative", memory_budget_mb=budget)
+        for budget in (0, -1, True, 1.5, np.inf, np.nan, "512"):
+            with self.assertRaises(ValueError): score_emt_signed_z(self.x, self.sig, expression_scale="linear_nonnegative", max_memory_bytes=budget)
         with patch.object(pd.DataFrame, "to_numpy", side_effect=AssertionError("copy before preflight")):
-            with self.assertRaises(MemoryError): score_emt_signed_z(self.x, self.sig, expression_scale="linear_nonnegative", memory_budget_mb=1e-9)
-            with self.assertRaises(MemoryError): score_emt_ks(x, sig, **kw, memory_budget_mb=1e-9)
-        score_emt_signed_z(self.x, self.sig, expression_scale="linear_nonnegative", memory_budget_mb=1)
+            with self.assertRaises(MemoryError): score_emt_signed_z(self.x, self.sig, expression_scale="linear_nonnegative", max_memory_bytes=1)
+            with self.assertRaises(MemoryError): score_emt_ks(x, sig, **kw, max_memory_bytes=1)
+        score_emt_signed_z(self.x, self.sig, expression_scale="linear_nonnegative", max_memory_bytes=1024 ** 2)
         with self.assertRaises(TypeError): score_emt_signed_z(self.x, self.sig)
         with self.assertRaises(TypeError): score_emt_ks(x, sig, expression_scale="linear_nonnegative", observation_unit="cell")
 

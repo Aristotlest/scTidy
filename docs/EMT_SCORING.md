@@ -3,9 +3,9 @@
 This module has only two standalone public functions. It is not connected to the facade/pipeline, does not bundle or download signatures, does not write back to the input, does not save research results automatically, and does not plot.
 
 ```python
-score_emt_signed_z(expression, signature, *, expression_scale, memory_budget_mb=512)
+score_emt_signed_z(expression, signature, *, expression_scale, max_memory_bytes=512 * 1024 ** 2)
 score_emt_ks(expression, signature, *, observation_unit, expression_scale, ks_method,
-             memory_budget_mb=512)
+             max_memory_bytes=512 * 1024 ** 2)
 ```
 
 ## Input and responsibilities
@@ -14,7 +14,7 @@ score_emt_ks(expression, signature, *, observation_unit, expression_scale, ks_me
 
 `signature` must be read locally and explicitly by the caller as a DataFrame. It must be non-empty, and each gene may appear only once (duplicates within the same class are also rejected). signed-z uses `gene,sign`, where sign is only a real non-boolean -1/+1. KS uses `gene,class`, where class is only Epi/Mes. Epi/Mes is not inferred from sign. Extra columns do not enter the calculation or the returned support tables. The caller must record the true origin, version, species and gene namespace of the signature in the analysis record, and confirm that they match the expression. The API only checks structure; it cannot certify the biological authority of a signature.
 
-`memory_budget_mb` is a positive finite MiB budget that can be overridden (default 512). Before the numeric scan and the copying of work arrays, it estimates the overhead of a scan workspace of at most 1024 rows, the matched signature arrays, the result table and the support tables; going over the budget raises MemoryError. The full input is scanned in chunks, with no unbounded copy of the whole matrix. The estimate is not a hard RSS limit and does not include the existing input or all internal overhead of Python/pandas/BLAS/SciPy.
+`max_memory_bytes` is a positive integer budget in bytes that can be overridden (default `512 * 1024 ** 2`). Before the numeric scan and the copying of work arrays, it estimates the overhead of a scan workspace of at most 1024 rows, the matched signature arrays, the result table and the support tables; going over the budget raises MemoryError. The full input is scanned in chunks, with no unbounded copy of the whole matrix. The estimate is not a hard RSS limit and does not include the existing input or all internal overhead of Python/pandas/BLAS/SciPy.
 
 ## signed-z: standardization across samples
 

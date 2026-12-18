@@ -229,7 +229,7 @@ def fit_monocle2_trajectory(counts, metadata, *, ordering_genes=None,
                             gene_ids=None, cell_ids=None, min_expression=0.1, min_cells=10,
                             lower_detection_limit=0.5, dispersion_min_cells=1,
                             remove_outliers=True, count_mode='integer',
-                            relative_expression=True, pseudo_expression=1., scaling=True,
+                            relative_expression=True, pseudocount=1., scaling=True,
                             dimensions=2, n_principal_points=None, max_iter=20,
                             sigma=1e-3, lambda_value=None, gamma=10., tol=1e-3,
                             random_seed=42, root_cell=None, root_state=None,
@@ -277,7 +277,7 @@ def fit_monocle2_trajectory(counts, metadata, *, ordering_genes=None,
         factors and dispersion). Also passed to the automatic DE step.
     relative_expression : default True
         If true, divide by size factors before transformation (and in the automatic DE response).
-    pseudo_expression : default 1.0
+    pseudocount : default 1.0
         Pseudocount added before the log transform.
     scaling : default True
         If true, centre and scale each ordering gene (sample SD).
@@ -308,9 +308,7 @@ def fit_monocle2_trajectory(counts, metadata, *, ordering_genes=None,
         If true, use the other end of the principal-graph diameter as root (automatic root only).
     max_memory_bytes : default 1024 ** 3
         Positive integer byte budget applied to each stage's memory estimate (preprocessing,
-        DDRTree, ordering); exceeded budgets raise ``ValueError`` (``MemoryError`` from the
-        ``prepare_monocle2_expression`` step used when ``normalization_method != 'log'`` or
-        ``residual_formula`` is set).
+        DDRTree, ordering); exceeded budgets raise ``MemoryError``.
     cell_type_column : default 'celltype'
         Metadata column of categorical groups for automatic DE; also used for
         ``summary['n_cell_types']`` when present.
@@ -360,7 +358,7 @@ def fit_monocle2_trajectory(counts, metadata, *, ordering_genes=None,
             counts, metadata, ordering_genes=None, gene_ids=gene_ids, cell_ids=cell_ids,
             min_expression=min_expression, min_cells=min_cells, lower_detection_limit=lower_detection_limit,
             dispersion_min_cells=dispersion_min_cells, remove_outliers=remove_outliers,
-            count_mode=count_mode, relative_expression=relative_expression, pseudo_expression=pseudo_expression,
+            count_mode=count_mode, relative_expression=relative_expression, pseudocount=pseudocount,
             scaling=scaling, max_memory_bytes=max_memory_bytes)
         selection = select_monocle2_ordering_genes(
             statistics, cell_type_column=cell_type_column,
@@ -376,7 +374,7 @@ def fit_monocle2_trajectory(counts, metadata, *, ordering_genes=None,
         gene_ids=gene_ids, cell_ids=cell_ids, min_expression=min_expression, min_cells=min_cells,
         lower_detection_limit=lower_detection_limit, dispersion_min_cells=dispersion_min_cells,
         remove_outliers=remove_outliers, count_mode=count_mode,
-        relative_expression=relative_expression, pseudo_expression=pseudo_expression, scaling=scaling,
+        relative_expression=relative_expression, pseudocount=pseudocount, scaling=scaling,
         max_memory_bytes=max_memory_bytes)
     if normalization_method != 'log' or residual_formula is not None:
         from sctidy.trajectory.monocle2_reduction import prepare_monocle2_expression
@@ -393,7 +391,7 @@ def fit_monocle2_trajectory(counts, metadata, *, ordering_genes=None,
             genes=ordering_genes,
             size_factors=prepared['size_factors'], normalization_method=normalization_method,
             residual_formula=residual_formula, relative_expression=relative_expression,
-            pseudo_expression=pseudo_expression, scaling=scaling, max_memory_bytes=max_memory_bytes,
+            pseudocount=pseudocount, scaling=scaling, max_memory_bytes=max_memory_bytes,
             asympt_disp=asympt_disp if asympt_disp is not None else trend.get('asymptDisp'),
             extra_pois=extra_pois if extra_pois is not None else trend.get('extraPois'))
         prepared.update(expression=transformed['expression'],
@@ -408,7 +406,7 @@ def fit_monocle2_trajectory(counts, metadata, *, ordering_genes=None,
     fit_memory = _memory_estimate(d, n, k, dimensions)
     order_memory = 96*n*n + 256*n*k + 128*k*k + 64*dimensions*(n+k) + 256*(n+k)
     if max(fit_memory, order_memory) > max_memory_bytes:
-        raise ValueError(f'DDRTree/ordering estimated memory {max(fit_memory, order_memory)} bytes exceeds max_memory_bytes={max_memory_bytes}')
+        raise MemoryError(f'DDRTree/ordering estimated memory {max(fit_memory, order_memory)} bytes exceeds max_memory_bytes={max_memory_bytes}')
     fitted = ddrtree(expression.to_numpy(), dimensions=dimensions, n_centers=k,
                      max_iter=max_iter, sigma=sigma, lambda_value=lambda_value, gamma=gamma,
                      tol=tol, random_seed=random_seed, max_memory_bytes=max_memory_bytes)
@@ -442,7 +440,7 @@ def run_monocle2_trajectory(data, *, source=None, cell_type_column=None, target_
                             min_cells_expressed=20, min_mean_counts=0.1, ordering_genes=None,
                             min_expression=0.1, min_cells=10, lower_detection_limit=0.5,
                             dispersion_min_cells=1, remove_outliers=True, count_mode='integer',
-                            relative_expression=True, pseudo_expression=1., scaling=True,
+                            relative_expression=True, pseudocount=1., scaling=True,
                             dimensions=2, n_principal_points=None, max_iter=20, sigma=1e-3,
                             lambda_value=None, gamma=10., tol=1e-3, random_seed=42, root_cell=None,
                             root_state=None, reverse=False, max_memory_bytes=1024**3,
@@ -512,7 +510,7 @@ def run_monocle2_trajectory(data, *, source=None, cell_type_column=None, target_
         factors and dispersion). Also passed to the automatic DE step.
     relative_expression : default True
         If true, divide by size factors before transformation (and in the automatic DE response).
-    pseudo_expression : default 1.0
+    pseudocount : default 1.0
         Pseudocount added before the log transform.
     scaling : default True
         If true, centre and scale each ordering gene (sample SD).
@@ -544,9 +542,7 @@ def run_monocle2_trajectory(data, *, source=None, cell_type_column=None, target_
         If true, use the other end of the principal-graph diameter as root (automatic root only).
     max_memory_bytes : default 1024 ** 3
         Positive integer byte budget applied to each stage's memory estimate (preprocessing,
-        DDRTree, ordering); exceeded budgets raise ``ValueError`` (``MemoryError`` from the
-        ``prepare_monocle2_expression`` step used when ``normalization_method != 'log'`` or
-        ``residual_formula`` is set).
+        DDRTree, ordering); exceeded budgets raise ``MemoryError``.
     mean_expression_cutoff : default 0.1
         Automatic selection: minimum mean expression for highly variable genes.
     dispersion_threshold_multiplier : default 1.0
@@ -615,7 +611,7 @@ def run_monocle2_trajectory(data, *, source=None, cell_type_column=None, target_
         min_expression=min_expression, min_cells=min_cells,
         lower_detection_limit=lower_detection_limit, dispersion_min_cells=dispersion_min_cells,
         remove_outliers=remove_outliers, count_mode=count_mode,
-        relative_expression=relative_expression, pseudo_expression=pseudo_expression,
+        relative_expression=relative_expression, pseudocount=pseudocount,
         scaling=scaling, dimensions=dimensions, n_principal_points=n_principal_points,
         max_iter=max_iter, sigma=sigma, lambda_value=lambda_value, gamma=gamma, tol=tol,
         random_seed=random_seed, root_cell=root_cell, root_state=root_state, reverse=reverse,
@@ -675,7 +671,7 @@ def order_monocle2_cells(ddrtree_result, metadata, *, cell_ids=None,
         automatic root selection.
     max_memory_bytes : default 1024 ** 3
         Positive integer byte budget for the ordering memory estimate; exceeded budgets raise
-        ``ValueError``.
+        ``MemoryError``.
 
     Returns
     -------
@@ -710,7 +706,7 @@ def order_monocle2_cells(ddrtree_result, metadata, *, cell_ids=None,
     # worst-case long lineage table.
     estimated_memory = 96*n*n + 256*n*k + 128*k*k + 64*d*(n+k) + 256*(n+k)
     if estimated_memory > max_memory_bytes:
-        raise ValueError(f"ordering estimated memory {estimated_memory} bytes exceeds max_memory_bytes={max_memory_bytes}")
+        raise MemoryError(f"ordering estimated memory {estimated_memory} bytes exceeds max_memory_bytes={max_memory_bytes}")
     if not np.isfinite(zraw).all() or not np.isfinite(yraw).all():
         raise ValueError("Z and Y must be finite real matrices")
     if cell_ids is None:

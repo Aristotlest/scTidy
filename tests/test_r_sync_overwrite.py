@@ -35,7 +35,7 @@ def calls(tmp_path):
                                     fallback_column='cluster', **kw)
     return [
         ('ucell', 'm_UCell', lambda a, **kw: add_ucell_score(a, signatures={'m': ['g']}, max_rank=4, **kw)),
-        ('annotation', 'result', lambda a, **kw: annotate_cells_manual(a, groupby='cluster', mapping={'a': 'new'}, column='result', unmapped='original', **kw)),
+        ('annotation', 'result', lambda a, **kw: annotate_cells_manual(a, groupby='cluster', mapping={'a': 'new'}, column='result', unmapped='keep', **kw)),
         ('subcluster', 'result', transfer),
         ('custom_group', 'custom_group', lambda a, **kw: add_monocle2_custom_group(a, {'1': 'new'}, **kw)),
         ('umap', None, lambda a, **kw: map_umap_to_monocle3(a, csv, **kw)),

@@ -60,7 +60,7 @@ A single named dict returns `statistics` (effect, the means of both conditions, 
 `support` (number of valid samples, number of valid pairs for paired, eligibility), `design` (the full input design matrix) and
 `parameters` (contrast definition, the actual prior, finite BH family size and so on). With local NA the design is rebuilt from the valid mask.
 `eligible` means the number of replicates is sufficient; it does not mean significance or that inference was performed. Descriptive mode does not fit.
-`memory_budget_mb=512` checks the estimated working memory in MiB before dense conversion and the backend; it is not a hard operating-system RSS limit.
+`max_memory_bytes=512 * 1024 ** 2` (bytes) checks the estimated working memory before dense conversion and the backend; it is not a hard operating-system RSS limit.
 Validation notebook: `notebooks/gsva_score_comparison_validation.ipynb`. It uses only clearly labelled synthetic data and does not represent research results.
 
 ## R oracle (run_gsva.R, GSVA 3.0.0, limma 4.0.0)

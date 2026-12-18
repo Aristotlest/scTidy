@@ -58,7 +58,7 @@ def _real(value, name, low, high, open_low=False):
 @single_threaded
 def run_cellphonedb_statistical(data, *, source=None, groupby=None, species=None, counts_data,
                                database_zip, n_permutations=1000, threshold=0.1,
-                               p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None):
+                               p_value_cutoff=0.05, n_jobs=1, random_seed=42, max_memory_bytes=None):
     """Return all native tables plus support/provenance, without saving final files.
 
     Requires uns['sctidy']['sources'][source]['kind']=='log1p_normalized'.
@@ -105,10 +105,10 @@ def run_cellphonedb_statistical(data, *, source=None, groupby=None, species=None
     random_seed : default 42
         Integer seed in [0, 2**32 - 1] used for the permutations. The global NumPy RNG state is
         restored afterwards.
-    memory_budget_mb : default None
-        Optional positive budget in MiB. It is compared against a lower bound of ``cells × genes ×
-        max(itemsize, 4)`` for one dense matrix, and exceeding it raises ``MemoryError``. This is
-        not a peak-RSS limit. ``None`` means no check.
+    max_memory_bytes : default None
+        Optional positive integer budget in bytes. It is compared against a lower bound of ``cells
+        × genes × max(itemsize, 4)`` bytes for one dense matrix, and exceeding it raises
+        ``MemoryError``. This is not a peak-RSS limit. ``None`` means no check.
 
     Returns
     -------
@@ -140,8 +140,10 @@ def run_cellphonedb_statistical(data, *, source=None, groupby=None, species=None
     _integer(random_seed, 'random_seed', 0, 2**32 - 1)
     _real(threshold, 'threshold', 0, 1)
     _real(p_value_cutoff, 'p_value_cutoff', 0, 1, True)
-    if memory_budget_mb is not None:
-        _real(memory_budget_mb, 'memory_budget_mb', 0, float('inf'), True)
+    if max_memory_bytes is not None and (isinstance(max_memory_bytes, (bool, np.bool_))
+                                         or not isinstance(max_memory_bytes, Integral)
+                                         or max_memory_bytes < 1):
+        raise ValueError('max_memory_bytes must be a positive integer (bytes)')
     if a.isbacked:
         raise ValueError('backed AnnData is unsupported')
     from sctidy.core._sources import LOG1P, resolve_source
@@ -175,9 +177,9 @@ def run_cellphonedb_statistical(data, *, source=None, groupby=None, species=None
     if matrix.shape != (len(cells), len(genes)):
         raise ValueError('selected matrix axes do not match')
     # Reject over-budget matrices before allocating expression-scan temporaries.
-    estimated = len(cells) * len(genes) * max(matrix.dtype.itemsize, 4) / 2**20
-    if memory_budget_mb is not None and estimated > memory_budget_mb:
-        raise MemoryError(f'dense matrix lower bound {estimated} MiB exceeds memory_budget_mb')
+    estimated = len(cells) * len(genes) * max(matrix.dtype.itemsize, 4)
+    if max_memory_bytes is not None and estimated > max_memory_bytes:
+        raise MemoryError(f'dense matrix lower bound {estimated} bytes exceeds max_memory_bytes')
     values = matrix.data if sparse.issparse(matrix) else matrix
     if values.dtype.kind not in 'iuf' or not np.isfinite(values).all() or (values < 0).any() or not (values > 0).any():
         raise ValueError('expression must be real, non-bool, finite, nonnegative and not all zero')
@@ -223,9 +225,10 @@ def run_cellphonedb_statistical(data, *, source=None, groupby=None, species=None
                 'source': source, 'expression_kind': entry['kind'], 'groupby': groupby,
                 'counts_data': counts_data, 'n_permutations': int(n_permutations), 'threshold': threshold,
                 'p_value_cutoff': p_value_cutoff, 'n_jobs': int(n_jobs), 'seed': int(random_seed),
-                'estimated_dense_mb': estimated, 'memory_budget_mb': memory_budget_mb,
+                'estimated_dense_bytes': estimated,
+                'max_memory_bytes': None if max_memory_bytes is None else int(max_memory_bytes),
                 'matched_genes': int(matched.sum()), 'input_genes': len(genes),
-                'memory_unit': 'MiB (2**20 bytes)',
+                'memory_unit': 'bytes',
                 'memory_note': 'one dense matrix lower bound; not peak RSS',
                 'inference_unit': 'cell-label permutation; not biological replicates',
                 'pvalue_note': 'native unadjusted permutation p-values; not FDR'}])}

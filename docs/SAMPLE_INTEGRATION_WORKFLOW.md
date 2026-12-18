@@ -31,7 +31,7 @@ adata = run_samples_clustering(adata, route='scanpy', dims=30, default_resolutio
 | merge | `merge(add.cell.ids = names)` | mapping input is concatenated; cell names become `<sample>_<cell>` with more than one sample; the key is written to `batch_column` |
 | `pct_mt` (only if absent) | `PercentageFeatureSet(pattern = mitochondrial_pattern)` | 100 x matched / total counts of `source` (Python `re.search`; NaN at zero totals); the pattern follows the recorded species (`^MT-` human, `^mt-` mouse; see `set_species`) |
 | normalisation | `NormalizeData` | `normalize_log1p(route='seurat', target_sum=1e4)` into `layers['lognorm']` |
-| variable features | `FindVariableFeatures('vst', nfeatures)` on split layers | `select_highly_variable(route='seurat', n_top_genes=variable_feature_count)` on counts; with several batches `batch_column` and `batch_combine='seurat'` (split-layer consensus) |
+| variable features | `FindVariableFeatures('vst', nfeatures)` on split layers | `select_highly_variable(route='seurat', n_top_genes=n_top_genes)` on counts; with several batches `batch_column` and `batch_combine='seurat'` (split-layer consensus) |
 | exclusion | `setdiff(VariableFeatures, exclude_genes)` | genes in `exclude_genes` are unmarked in `var['highly_variable']` |
 | cell cycle (off by default) | `CellCycleScoring` with `cc.genes.updated.2019` (mouse: its MGI one-to-one orthologs, `CC_GENES_2019_MOUSE`) | `score_cell_cycle(source='layer:lognorm')` split by batch when there are several; fewer than 5 matched S or G2M genes warn and skip; `S_Score`, `G2M_Score` are added to the regression |
 | scaling | `ScaleData(vars.to.regress, features = VariableFeatures)` | `scale_data(route='seurat', vars_to_regress=..., mask_var='highly_variable', max_value=10)` into `layers['scaled']`; missing regression variables warn and are dropped |
@@ -64,7 +64,7 @@ steps for the Scanpy defaults and keeps the rest (merge, `pct_mt`, exclusion, PC
 | variable features | `select_highly_variable(route='scanpy')` on `layer:lognorm` (Scanpy's dispersion rule); with several batches Scanpy's per-batch rule (`batch_combine='scanpy'`) |
 | scaling | `scale_data(route='scanpy', max_value=10)`: Scanpy `scale`, no regression |
 
-`regress_variables` then defaults to none, and regression variables or `run_cell_cycle=True` with
+`vars_to_regress` then defaults to none, and regression variables or `run_cell_cycle=True` with
 `route='scanpy'` raise. `route=None` (default) follows the workflow (`set_workflow`; for a sample
 mapping, the workflow its samples share), so one profile choice routes the whole chain:
 

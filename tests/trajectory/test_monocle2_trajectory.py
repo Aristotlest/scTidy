@@ -186,7 +186,7 @@ def test_invalid_arrays(field, value):
     dict(root_state=1.2), dict(root_cell='c0', root_state=1), dict(reverse=1),
     dict(root_cell='c0', reverse=True), dict(max_memory_bytes=1), dict(max_memory_bytes=True)])
 def test_invalid_options(kwargs):
-    with pytest.raises(ValueError):
+    with pytest.raises((ValueError, MemoryError)):
         run(**kwargs)
 
 

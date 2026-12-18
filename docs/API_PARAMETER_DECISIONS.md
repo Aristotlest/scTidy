@@ -1343,6 +1343,30 @@ Output shape rule for later steps (not yet applied to every function): one objec
 - Rule: `groupby` of `plot_expression_violin` (still positional-or-keyword) defaults to `None`: cells take the active identity (`resolve_groupby`); bulk objects and bulk tables have no active identity and raise asking for `groupby`. This replaces the earlier "Not changed, positional" note for `plot_expression_violin`. Why: R's default `'groups_'` is a column name that scTidy objects do not have.
 - Rule: `run_bulk_limma`, `run_bulk_limma_expression`, `run_bulk_limma_design` and `run_bulk_deseq2` tag every `df` table with the species recorded on a bulk object input (`tag_table_species`); DataFrame input is not tagged. `set_species` works on bulk objects (no single-cell check), and `aggregate_pseudobulk` already copies the species, so ORA and `convert_gene_ids_to_symbol` read the species from bulk DE tables as from marker tables.
 
+## Synonym parameters unified (2026-12-17, user request)
+
+Rule: parameters that name the same quantity with the same unit and meaning take one name. No aliases are kept.
+
+Renamed:
+- `memory_budget_mb` (MiB) and `max_working_bytes` -> `max_memory_bytes` (integer bytes): `score_emt_signed_z`, `score_emt_ks`, `expression_preflight`, `run_pyscenic_grn`, `run_pyscenic_aucell`, `run_pyscenic_cistarget`, `infer_cellchat_communication`, `infer_cellchat_native`, `select_cellchat_resource`, `run_cellphonedb_statistical`, `compare_score_conditions`, `run_mfuzz`, `spatial_neighborhood_enrichment`. MiB defaults became bytes (`512` -> `512 * 1024 ** 2`); `None` keeps its meaning. Every budget overflow now raises `MemoryError`; `ddrtree`, `prepare_monocle2` and the monocle2 trajectory functions raised `ValueError` before. CellPhoneDB provenance: `estimated_dense_mb` -> `estimated_dense_bytes`, `memory_budget_mb` -> `max_memory_bytes`, `memory_unit` `'bytes'`; `run_mfuzz` diagnostics `memory_budget_mb` -> `max_memory_bytes`.
+- `variable_feature_count` (`run_samples_integration`, `rerun_subclustering`), `n_variable_features` (`remove_ambient_rna`) and `variable_features_n` (`run_sctransform`) -> `n_top_genes`, the name of `select_highly_variable`, which the first two call directly. In `run_sctransform`, `None` still selects by `variable_features_rv_th`. The `remove_ambient_rna` record key follows (`n_variable_features` -> `n_top_genes`).
+- `regress_variables` (`run_samples_integration`, `rerun_subclustering`) -> `vars_to_regress`, the name of the `scale_data` argument it is passed to and the record key already written. The workflow behaviour is unchanged: `None` takes the route default (`pct_mt` on the Seurat route) and missing columns warn and are dropped (`missing_regress_variables` in the record).
+- `tolerance` (`fit_monocle3_simpleppt`, `learn_monocle3_graph`) -> `tol`, as in `ddrtree` and the other solvers. The output value `stop_reason='tolerance'` is unchanged.
+- `pseudo_expression` (`prepare_monocle2`, `prepare_monocle2_expression`, `fit_monocle2_trajectory`, `run_monocle2_trajectory`) -> `pseudocount`, the constant added to the (size-factor scaled) expression; record key renamed too.
+- `epochs` (`train_celltypist`) -> `n_epochs`, as in `run_slingshot`, `run_seurat_umap` and the UMAP functions.
+- `alpha` (`plot_embedding`, `plot_feature`) -> `point_alpha`, as in `plot_spatial` and `plot_umap`.
+- Values: `on_error='raise'` (`run_omics_workflow_batch`) -> `'error'`, the value every other policy uses for "stop with an exception". `unmapped='original'` (`annotate_cells_manual`) -> `'keep'`, as in `map_annotations(unmapped='keep')`, `transfer_cell_labels(unmatched='keep')` and `recode(unmatched='keep')`.
+
+Kept different:
+- `max_dense_bytes`: a cap on one dense conversion, not a working-memory budget. FASTQ `*_gb` resource parameters: aligner/sorter resource requests in GiB passed to external tools.
+- `plot_maturity(n_top_genes)`: number of genes to plot, a display count; it already has the target name and is a different concept from HVG selection, recorded here only so it is not merged by search.
+- Record keys `n_variable_features` (realised HVG count in the `run_samples_integration` record) and `variable_features_n` (Seurat `variable.features.n` in the `run_sctransform` record, mirroring R like `ncells`).
+- Other `alpha` parameters (significance level, elastic-net mixing, SGD regularisation, FastICA, ggplot layer arguments) and other `tolerance` uses (private kernels, vendored RCTD `fit`).
+- `annotate_clusters(unmatched_value='original')`: the value mirrors R `annotate_clusters.R` (`unmatched_value = "original"`), and any other string is a literal replacement label, so `'keep'` would collide with a user label. `get_expression(order='original')`: stored axis order, a different concept.
+- Colour arguments: `cmap` (matplotlib colormap), `palette` (category mapping), `colors` (ggplot gradient stops) and `expression_range` / `limits` (value clipping vs heatmap break limits) are different inputs; no exact synonyms.
+- First argument `data` vs `adata`: `adata` marks functions that take AnnData only (`plot_embedding`, `plot_feature`, `run_trajectory_de` rejects `sctidy_object`); renaming would hide that contract.
+- `key_added`: values follow each backend's storage convention (`X_` prefix for `obsm` embeddings, none for layers/uns); not a parameter-name synonym.
+
 ## Current parameters per module (AST)
 
 Each row is one function. Parameters are listed in source order. `/` is the positional-only separator and a bare `*` is the keyword-only separator; `*args` / `**kwargs` keep their prefixes. Separators are not parameters and have no status. Functions without parameters are recorded as "no parameters". This table records full parameter names without expanding defaults or annotations, and does not change the original signatures.
@@ -1364,7 +1388,7 @@ Each row is one function. Parameters are listed in source order. `/` is the posi
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `_cellchat_native.import_cellchat_db` | `*`, `species` [K], `metadata` [K], `tables` [K], `directory` [K] |
-| `_cellchat_native.select_cellchat_resource` | `data` [K], `*`, `database` [K], `source` [B], `groupby` [U], `species` [K], `min_pct` [K], `log_fc_cutoff` [K], `p_value_cutoff` [K], `only_pos` [K], `variable_both` [K], `do_fast` [K], `design` [K], `memory_budget_mb` [B] |
+| `_cellchat_native.select_cellchat_resource` | `data` [K], `*`, `database` [K], `source` [B], `groupby` [U], `species` [K], `min_pct` [K], `log_fc_cutoff` [K], `p_value_cutoff` [K], `only_pos` [K], `variable_both` [K], `do_fast` [K], `design` [K], `max_memory_bytes` [B] |
 
 ### `communication/_cellphonedb_native.py`
 
@@ -1633,7 +1657,7 @@ No top-level public (non-underscore) functions.
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `_regulon_memory.dense_bytes` | `shape` [K], `itemsize` [K] |
-| `_regulon_memory.expression_preflight` | `expression` [K], `stage` [K], `memory_budget_mb` [B], `*`, `edges` [K], `regulons` [K], `mask_dropouts` [K] |
+| `_regulon_memory.expression_preflight` | `expression` [K], `stage` [K], `max_memory_bytes` [B], `*`, `edges` [K], `regulons` [K], `mask_dropouts` [K] |
 
 ### `plotting/_rplot_scales.py`
 
@@ -1785,8 +1809,8 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `emt_scoring.score_emt_signed_z` | `expression` [K], `signature` [K], `*`, `expression_scale` [B], `memory_budget_mb` [B] |
-| `emt_scoring.score_emt_ks` | `expression` [K], `signature` [K], `*`, `observation_unit` [K], `expression_scale` [B], `ks_method` [K], `memory_budget_mb` [B] |
+| `emt_scoring.score_emt_signed_z` | `expression` [K], `signature` [K], `*`, `expression_scale` [B], `max_memory_bytes` [B] |
+| `emt_scoring.score_emt_ks` | `expression` [K], `signature` [K], `*`, `observation_unit` [K], `expression_scale` [B], `ks_method` [K], `max_memory_bytes` [B] |
 
 ### `plotting/expression_violin.py`
 
@@ -1870,7 +1894,7 @@ No top-level public (non-underscore) functions.
 | --- | --- |
 | `gsva_analysis.run_gsva` | `expression` [K], `*`, `gene_sets` [K], `kcdf` [K], `weight` [K], `mx_diff` [K], `abs_rnk` [K], `min_gene_set_size` [R], `max_gene_set_size` [R], `random_seed` [R], `n_jobs` [R], `duplicate_genes` [K] |
 | `gsva_analysis.compare_gsva_groups` | `gsva_scores` [K], `sample_metadata` [U], `comparisons` [K], `*`, `adjusted_p_value_cutoff` [K], `sample_column` [K], `groupby` [R], `pathway_column` [K] |
-| `gsva_analysis.compare_score_conditions` | `scores` [K], `*`, `sample_metadata` [K], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `design` [K], `descriptive` [K], `memory_budget_mb` [K], `leave_one_out` [K] |
+| `gsva_analysis.compare_score_conditions` | `scores` [K], `*`, `sample_metadata` [K], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `design` [K], `descriptive` [K], `max_memory_bytes` [K], `leave_one_out` [K] |
 
 ### `annotation/marker_similarity.py`
 
@@ -1945,14 +1969,14 @@ No top-level public (non-underscore) functions.
 | --- | --- |
 | `monocle2_preprocessing.calculate_monocle2_n_centers` | `n_cells` [K] |
 | `monocle2_preprocessing.select_monocle2_hvgs` | `feature_stats` [K], `*`, `mean_expression_cutoff` [K], `dispersion_threshold_multiplier` [K], `relax_if_fewer_than` [K] |
-| `monocle2_preprocessing.prepare_monocle2` | `counts` [K], `metadata` [K], `*`, `ordering_genes` [K], `gene_ids` [K], `cell_ids` [K], `min_expression` [K], `min_cells` [K], `lower_detection_limit` [K], `dispersion_min_cells` [K], `remove_outliers` [K], `count_mode` [B], `relative_expression` [K], `pseudo_expression` [K], `scaling` [K], `max_memory_bytes` [B] |
+| `monocle2_preprocessing.prepare_monocle2` | `counts` [K], `metadata` [K], `*`, `ordering_genes` [K], `gene_ids` [K], `cell_ids` [K], `min_expression` [K], `min_cells` [K], `lower_detection_limit` [K], `dispersion_min_cells` [K], `remove_outliers` [K], `count_mode` [B], `relative_expression` [K], `pseudocount` [K], `scaling` [K], `max_memory_bytes` [B] |
 
 ### `trajectory/monocle2_reduction.py`
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `monocle2_reduction.variance_stabilize_monocle2_expression` | `expression` [K], `*`, `asympt_disp` [K], `extra_pois` [K], `size_factors` [K], `expression_matrix` [K], `round_vals` [K], `genes` [U], `gene_ids` [K], `cell_ids` [K], `max_memory_bytes` [B] |
-| `monocle2_reduction.prepare_monocle2_expression` | `expression` [K], `metadata` [K], `*`, `size_factors` [K], `normalization_method` [R], `asympt_disp` [K], `extra_pois` [K], `relative_expression` [K], `pseudo_expression` [K], `residual_formula` [K], `scaling` [K], `round_vals` [K], `genes` [U], `gene_ids` [K], `cell_ids` [K], `max_memory_bytes` [B] |
+| `monocle2_reduction.prepare_monocle2_expression` | `expression` [K], `metadata` [K], `*`, `size_factors` [K], `normalization_method` [R], `asympt_disp` [K], `extra_pois` [K], `relative_expression` [K], `pseudocount` [K], `residual_formula` [K], `scaling` [K], `round_vals` [K], `genes` [U], `gene_ids` [K], `cell_ids` [K], `max_memory_bytes` [B] |
 | `monocle2_reduction.reduce_monocle2_dimension` | `prepared` [K], `*`, `method` [K], `n_components` [U], `random_seed` [R], `n_dims` [R], `algorithm` [K], `fun` [K], `alpha` [K], `row_norm` [K], `max_iter` [K], `tol` [K], `perplexity` [K], `tsne_init` [K], `learning_rate` [K], `early_exaggeration` [K], `max_memory_bytes` [B] |
 
 ### `trajectory/monocle2_smooth.py`
@@ -1968,8 +1992,8 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `monocle2_trajectory.fit_monocle2_trajectory` | `counts` [K], `metadata` [K], `*`, `ordering_genes` [K], `gene_ids` [K], `cell_ids` [K], `min_expression` [K], `min_cells` [K], `lower_detection_limit` [K], `dispersion_min_cells` [K], `remove_outliers` [K], `count_mode` [B], `relative_expression` [K], `pseudo_expression` [K], `scaling` [K], `dimensions` [K], `n_principal_points` [K], `max_iter` [K], `sigma` [K], `lambda_value` [R], `gamma` [K], `tol` [K], `random_seed` [U], `root_cell` [K], `root_state` [K], `reverse` [K], `max_memory_bytes` [B], `cell_type_column` [K], `mean_expression_cutoff` [K], `dispersion_threshold_multiplier` [K], `max_variable_genes_for_de_test` [K], `adjusted_p_value_cutoff` [K], `normalization_method` [R], `residual_formula` [K], `asympt_disp` [K], `extra_pois` [K] |
-| `monocle2_trajectory.run_monocle2_trajectory` | `data` [K], `*`, `source` [B], `cell_type_column` [K], `target_cells` [K], `fraction` [K], `balance_samples` [K], `sample_column` [K], `rng` [U], `min_cells_expressed` [K], `min_mean_counts` [K], `ordering_genes` [K], `min_expression` [K], `min_cells` [K], `lower_detection_limit` [K], `dispersion_min_cells` [K], `remove_outliers` [K], `count_mode` [B], `relative_expression` [K], `pseudo_expression` [K], `scaling` [K], `dimensions` [K], `n_principal_points` [K], `max_iter` [K], `sigma` [K], `lambda_value` [R], `gamma` [K], `tol` [K], `random_seed` [U], `root_cell` [K], `root_state` [K], `reverse` [K], `max_memory_bytes` [B], `mean_expression_cutoff` [K], `dispersion_threshold_multiplier` [K], `max_variable_genes_for_de_test` [K], `adjusted_p_value_cutoff` [K], `normalization_method` [R], `residual_formula` [K], `asympt_disp` [K], `extra_pois` [K] |
+| `monocle2_trajectory.fit_monocle2_trajectory` | `counts` [K], `metadata` [K], `*`, `ordering_genes` [K], `gene_ids` [K], `cell_ids` [K], `min_expression` [K], `min_cells` [K], `lower_detection_limit` [K], `dispersion_min_cells` [K], `remove_outliers` [K], `count_mode` [B], `relative_expression` [K], `pseudocount` [K], `scaling` [K], `dimensions` [K], `n_principal_points` [K], `max_iter` [K], `sigma` [K], `lambda_value` [R], `gamma` [K], `tol` [K], `random_seed` [U], `root_cell` [K], `root_state` [K], `reverse` [K], `max_memory_bytes` [B], `cell_type_column` [K], `mean_expression_cutoff` [K], `dispersion_threshold_multiplier` [K], `max_variable_genes_for_de_test` [K], `adjusted_p_value_cutoff` [K], `normalization_method` [R], `residual_formula` [K], `asympt_disp` [K], `extra_pois` [K] |
+| `monocle2_trajectory.run_monocle2_trajectory` | `data` [K], `*`, `source` [B], `cell_type_column` [K], `target_cells` [K], `fraction` [K], `balance_samples` [K], `sample_column` [K], `rng` [U], `min_cells_expressed` [K], `min_mean_counts` [K], `ordering_genes` [K], `min_expression` [K], `min_cells` [K], `lower_detection_limit` [K], `dispersion_min_cells` [K], `remove_outliers` [K], `count_mode` [B], `relative_expression` [K], `pseudocount` [K], `scaling` [K], `dimensions` [K], `n_principal_points` [K], `max_iter` [K], `sigma` [K], `lambda_value` [R], `gamma` [K], `tol` [K], `random_seed` [U], `root_cell` [K], `root_state` [K], `reverse` [K], `max_memory_bytes` [B], `mean_expression_cutoff` [K], `dispersion_threshold_multiplier` [K], `max_variable_genes_for_de_test` [K], `adjusted_p_value_cutoff` [K], `normalization_method` [R], `residual_formula` [K], `asympt_disp` [K], `extra_pois` [K] |
 | `monocle2_trajectory.order_monocle2_cells` | `ddrtree_result` [K], `metadata` [K], `*`, `cell_ids` [K], `root_cell` [K], `root_state` [K], `reverse` [K], `max_memory_bytes` [B] |
 
 ### `trajectory/monocle2_volcano_plotting.py`
@@ -2028,9 +2052,9 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `monocle3_trajectory.fit_monocle3_simpleppt` | `embedding` [K], `initial_centers` [K], `*`, `max_iter` [K], `tolerance` [K], `gamma` [K], `sigma` [K] |
+| `monocle3_trajectory.fit_monocle3_simpleppt` | `embedding` [K], `initial_centers` [K], `*`, `max_iter` [K], `tol` [K], `gamma` [K], `sigma` [K] |
 | `monocle3_trajectory.map_umap_to_monocle3` | `data` [R], `umap_coordinates_file` [K], `*`, `overwrite` [B], `inplace` [B] |
-| `monocle3_trajectory.learn_monocle3_graph` | `data` [K], `*`, `reduction` [K], `partitions` [K], `clusters` [K], `n_centers` [K], `random_seed` [R], `max_iter` [K], `tolerance` [K], `gamma` [K], `sigma` [K], `close_loop` [K], `prune_graph` [K], `minimal_branch_len` [K], `euclidean_distance_ratio` [K], `geodesic_distance_ratio` [K], `adjusted_p_value_cutoff` [R], `nn_k` [K], `orthogonal_proj_tip` [K], `inplace` [B], `overwrite` [B] |
+| `monocle3_trajectory.learn_monocle3_graph` | `data` [K], `*`, `reduction` [K], `partitions` [K], `clusters` [K], `n_centers` [K], `random_seed` [R], `max_iter` [K], `tol` [K], `gamma` [K], `sigma` [K], `close_loop` [K], `prune_graph` [K], `minimal_branch_len` [K], `euclidean_distance_ratio` [K], `geodesic_distance_ratio` [K], `adjusted_p_value_cutoff` [R], `nn_k` [K], `orthogonal_proj_tip` [K], `inplace` [B], `overwrite` [B] |
 | `monocle3_trajectory.order_monocle3_cells` | `data` [K], `*`, `root_cells` [K], `root_pr_nodes` [K], `inplace` [B], `overwrite` [B] |
 | `monocle3_trajectory.run_monocle3_trajectory` | `data` [K], `*`, `source` [B], `cell_type_column` [K], `root_cell_type_label` [K], `root_cell_ids` [K], `umap_coordinates_file` [K], `n_dims` [K], `n_centers` [K], `n_neighbors` [K], `k` [K], `resolution` [K], `graph_test_k` [K], `adjusted_p_value_cutoff` [K], `add_pseudotime` [K], `random_seed` [K], `inplace` [B], `overwrite` [B] |
 | `monocle3_trajectory.plot_monocle3_graph` | `graph` [K], `ordering` [K] |
@@ -2204,7 +2228,7 @@ No top-level public (non-underscore) functions.
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `sc_cellchat.validate_resource` | `resource` [K] |
-| `sc_cellchat.infer_cellchat_communication` | `data` [K], `*`, `source` [B], `groupby` [U], `species` [K], `resource` [K], `n_boot` [R], `random_seed` [R], `aggregator` [K], `kh` [R], `hill_n` [K], `threshold` [K], `memory_budget_mb` [B], `population_size` [K], `min_cells_per_group` [R] |
+| `sc_cellchat.infer_cellchat_communication` | `data` [K], `*`, `source` [B], `groupby` [U], `species` [K], `resource` [K], `n_boot` [R], `random_seed` [R], `aggregator` [K], `kh` [R], `hill_n` [K], `threshold` [K], `max_memory_bytes` [B], `population_size` [K], `min_cells_per_group` [R] |
 | `sc_cellchat.infer_cellchat_native` | `data` [K], `*`, `selection` [K], `source` [B], `groupby` [U], `species` [K], `**kwargs` [K] |
 | `sc_cellchat.summarize_cellchat_pathways` | `result` [K] |
 | `sc_cellchat.summarize_cellchat_network` | `result` [K] |
@@ -2213,7 +2237,7 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sc_cellphonedb.run_cellphonedb_statistical` | `data` [K], `*`, `source` [B], `groupby` [U], `species` [K], `counts_data` [K], `database_zip` [K], `n_permutations` [R], `threshold` [K], `p_value_cutoff` [R], `n_jobs` [R], `random_seed` [R], `memory_budget_mb` [B] |
+| `sc_cellphonedb.run_cellphonedb_statistical` | `data` [K], `*`, `source` [B], `groupby` [U], `species` [K], `counts_data` [K], `database_zip` [K], `n_permutations` [R], `threshold` [K], `p_value_cutoff` [R], `n_jobs` [R], `random_seed` [R], `max_memory_bytes` [B] |
 | `sc_cellphonedb.tidy_cellphonedb_interactions` | `significant_means` [K], `*`, `separator` [K] |
 | `sc_cellphonedb.plot_cellphonedb_interactions` | `interactions` [K], `*`, `top_n` [K], `ax` [K] |
 
@@ -2391,7 +2415,7 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sc_regulon_cistarget.run_pyscenic_cistarget` | `expression` [K], `adjacency` [K], `*`, `ranking_paths` [K], `motif_annotations_path` [K], `expression_scale` [B], `rank_threshold` [K], `auc_threshold` [K], `nes_threshold` [K], `min_genes` [K], `thresholds` [K], `top_n_targets` [K], `top_n_regulators` [K], `rho_threshold` [K], `mask_dropouts` [K], `keep_only_activating` [K], `motif_similarity_fdr_cutoff` [R], `orthologous_identity_threshold` [K], `weighted_recovery` [K], `n_jobs` [R], `memory_budget_mb` [B] |
+| `sc_regulon_cistarget.run_pyscenic_cistarget` | `expression` [K], `adjacency` [K], `*`, `ranking_paths` [K], `motif_annotations_path` [K], `expression_scale` [B], `rank_threshold` [K], `auc_threshold` [K], `nes_threshold` [K], `min_genes` [K], `thresholds` [K], `top_n_targets` [K], `top_n_regulators` [K], `rho_threshold` [K], `mask_dropouts` [K], `keep_only_activating` [K], `motif_similarity_fdr_cutoff` [R], `orthologous_identity_threshold` [K], `weighted_recovery` [K], `n_jobs` [R], `max_memory_bytes` [B] |
 | `sc_regulon_cistarget.finalize_pyscenic_regulons` | `motif_enrichment` [K] |
 
 ### `regulon/conditions.py`
@@ -2423,8 +2447,8 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sc_regulon_inference.run_pyscenic_aucell` | `expression` [K], `regulons` [K], `*`, `expression_scale` [B], `auc_threshold` [K], `noweights` [K], `normalize` [K], `random_seed` [U], `n_jobs` [R], `memory_budget_mb` [B] |
-| `sc_regulon_inference.run_pyscenic_grn` | `expression` [K], `*`, `tf_names` [K], `expression_scale` [B], `method` [K], `random_seed` [U], `n_jobs` [R], `memory_budget_mb` [B] |
+| `sc_regulon_inference.run_pyscenic_aucell` | `expression` [K], `regulons` [K], `*`, `expression_scale` [B], `auc_threshold` [K], `noweights` [K], `normalize` [K], `random_seed` [U], `n_jobs` [R], `max_memory_bytes` [B] |
+| `sc_regulon_inference.run_pyscenic_grn` | `expression` [K], `*`, `tf_names` [K], `expression_scale` [B], `method` [K], `random_seed` [U], `n_jobs` [R], `max_memory_bytes` [B] |
 
 ### `regulon/regulon_io.py`
 
@@ -2511,7 +2535,7 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `sc_subcluster.find_subclusters` | `data` [K], `*`, `groupby` [U], `groups` [K], `resolutions` [K], `route` [K], `cluster_method` [K], `leiden_method` [K], `graph_key` [K], `cluster_prefix` [K], `random_seed` [R], `overwrite` [K], `inplace` [K] |
-| `sc_workflow.rerun_subclustering` (in `workflows/samples_workflow.py` since 2026-12-17) | `data` [K], `*`, `groupby` [U], `groups` [K], `resolutions` [K], `source` [B], `route` [K], `batch_column` [K], `variable_feature_count` [K], `exclude_genes` [K], `exclude_sex_genes` [K], `run_cell_cycle` [K], `s_genes` [K], `g2m_genes` [K], `regress_variables` [K], `harmony_lambda` [K], `dims` [K], `resolution_start` [K], `resolution_end` [K], `resolution_step` [K], `cluster_method` [K], `leiden_method` [K], `cluster_prefix` [K], `default_resolution` [K], `umap_min_dist` [K], `n_neighbors` [K], `spread` [K], `random_seed` [R], `max_dense_bytes` [R] |
+| `sc_workflow.rerun_subclustering` (in `workflows/samples_workflow.py` since 2026-12-17) | `data` [K], `*`, `groupby` [U], `groups` [K], `resolutions` [K], `source` [B], `route` [K], `batch_column` [K], `n_top_genes` [K], `exclude_genes` [K], `exclude_sex_genes` [K], `run_cell_cycle` [K], `s_genes` [K], `g2m_genes` [K], `vars_to_regress` [K], `harmony_lambda` [K], `dims` [K], `resolution_start` [K], `resolution_end` [K], `resolution_step` [K], `cluster_method` [K], `leiden_method` [K], `cluster_prefix` [K], `default_resolution` [K], `umap_min_dist` [K], `n_neighbors` [K], `spread` [K], `random_seed` [R], `max_dense_bytes` [R] |
 
 ### `core/tidy_object.py`
 
@@ -2597,7 +2621,7 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `spatial_neighborhood_statistics.spatial_neighborhood_enrichment` | `data` [K], `*`, `graph_key` [K], `library_column` [U], `annotation_column` [K], `n_permutations` [K], `random_seed` [R], `exchangeability_strata` [K], `type_pairs` [K], `missing` [K], `max_working_bytes` [K] |
+| `spatial_neighborhood_statistics.spatial_neighborhood_enrichment` | `data` [K], `*`, `graph_key` [K], `library_column` [U], `annotation_column` [K], `n_permutations` [K], `random_seed` [R], `exchangeability_strata` [K], `type_pairs` [K], `missing` [K], `max_memory_bytes` [K] |
 | `spatial_neighborhood_statistics.compare_spatial_neighborhoods` | `library_statistics` [K], `*`, `libraries` [K], `patient_column` [K], `sample_column` [K], `condition_column` [K], `reference` [K], `contrast` [K], `design` [K], `library_replicates` [K], `categorical_covariates` [K], `numeric_covariates` [K], `alpha` [K], `leave_one_out` [K] |
 
 ### `spatial/sct.py`
@@ -2633,7 +2657,7 @@ No top-level public (non-underscore) functions (since 2026-12-01; the former fou
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `timecourse_analysis.run_mfuzz` | `expression` [K], `*`, `n_clusters` [K], `m` [K], `min_membership` [K], `min_std` [R], `random_seed` [R], `error` [K], `max_iter` [R], `memory_budget_mb` [B] |
+| `timecourse_analysis.run_mfuzz` | `expression` [K], `*`, `n_clusters` [K], `m` [K], `min_membership` [K], `min_std` [R], `random_seed` [R], `error` [K], `max_iter` [R], `max_memory_bytes` [B] |
 
 ### `trajectory/differential_expression.py`
 
@@ -2715,7 +2739,7 @@ dplyr/Seurat-style metadata verbs (added 2026-11-24, see [TIDY_VERBS.md](TIDY_VE
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `visualization.summarize_expression` | `adata` [K], `*`, `source` [B], `features` [U], `groupby` [U], `groups` [K], `expression_threshold` [K], `missing_groups` [K] |
-| `visualization.plot_embedding` | `adata` [K], `*`, `reduction` [R], `color` [K], `components` [K], `palette` [K], `na_color` [K], `point_size` [K], `alpha` [K], `ax` [K] |
-| `visualization.plot_feature` | `adata` [K], `*`, `reduction` [R], `source` [B], `feature` [K], `components` [K], `cmap` [K], `na_color` [K], `point_size` [K], `alpha` [K], `ax` [K], `feature_label` [K] |
+| `visualization.plot_embedding` | `adata` [K], `*`, `reduction` [R], `color` [K], `components` [K], `palette` [K], `na_color` [K], `point_size` [K], `point_alpha` [K], `ax` [K] |
+| `visualization.plot_feature` | `adata` [K], `*`, `reduction` [R], `source` [B], `feature` [K], `components` [K], `cmap` [K], `na_color` [K], `point_size` [K], `point_alpha` [K], `ax` [K], `feature_label` [K] |
 | `visualization.plot_expression_summary` | `summary` [K], `*`, `feature` [K], `groupby` [U] |
 | `visualization.plot_composition` | `summary` [K], `*`, `sample_order` [K], `group_order` [K], `color_values` [K], `title` [K], `legend_position` [K] |

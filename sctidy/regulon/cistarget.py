@@ -194,7 +194,7 @@ def run_pyscenic_cistarget(expression, adjacency, *, ranking_paths,
                            mask_dropouts=True, keep_only_activating=True,
                            motif_similarity_fdr_cutoff=0.001,
                            orthologous_identity_threshold=0.0,
-                           weighted_recovery=False, n_jobs=1, memory_budget_mb=None):
+                           weighted_recovery=False, n_jobs=1, max_memory_bytes=None):
     """Return one native-shaped motif-enrichment table, never save files.
 
     Inputs are exact dense cells x genes and TF/target/importance tables.
@@ -204,7 +204,7 @@ def run_pyscenic_cistarget(expression, adjacency, *, ranking_paths,
     Databases are processed serially in the calling process (pySCENIC prune2df
     order: database-major, then modules). RNG restoration is not thread safety.
     Resources' species/assembly/namespace compatibility is caller responsibility.
-    Optional memory_budget_mb checks conservative known dense arrays in MiB
+    Optional max_memory_bytes checks conservative known dense arrays in bytes
     before copies/imports, not a hard RSS bound. Ranking resources and backend
     extra allocations are not bounded. None preserves behavior without OOM protection.
     ``n_jobs``: only 1 is supported in this release.
@@ -266,9 +266,10 @@ def run_pyscenic_cistarget(expression, adjacency, *, ranking_paths,
         for recovery (it does not change membership weights).
     n_jobs : default 1
         Only ``1`` is supported in this version.
-    memory_budget_mb : default None
-        Optional positive MiB budget checked against an estimate of known dense arrays before
-        copies; not a hard RSS limit. ``None`` skips the check.
+    max_memory_bytes : default None
+        Optional positive integer budget in bytes checked against an estimate of known dense arrays
+        before copies; exceeding it raises ``MemoryError``. Not a hard RSS limit. ``None`` skips
+        the check.
 
     Returns
     -------
@@ -282,7 +283,7 @@ def run_pyscenic_cistarget(expression, adjacency, *, ranking_paths,
     >>> from sctidy.regulon.cistarget import run_pyscenic_cistarget
     >>> motif_enrichment = run_pyscenic_cistarget(expression, adjacency, ranking_paths=['hg38_10kbp_up_10kbp_down.genes_vs_motifs.rankings.feather'], motif_annotations_path='motifs-v10nr_clust-nr.hgnc-m0.001-o0.0.tbl', expression_scale='counts')
     """
-    _expression_preflight(expression, 'ctx', memory_budget_mb,
+    _expression_preflight(expression, 'ctx', max_memory_bytes,
                          edges=len(adjacency) if isinstance(adjacency, pd.DataFrame) else 0,
                          mask_dropouts=mask_dropouts)
     if not isinstance(expression, pd.DataFrame):

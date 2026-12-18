@@ -15,12 +15,12 @@ from sctidy.core.plot_data import _plot_data_decorator as plot_data
 @sctidy_io
 @single_threaded
 def run_mfuzz(expression, *, n_clusters, m=None, min_membership=0.6, min_std=0.0,
-              random_seed=123, error=1e-5, max_iter=1000, memory_budget_mb=512):
+              random_seed=123, error=1e-5, max_iter=1000, max_memory_bytes=512 * 1024 ** 2):
     """Cluster genes × ordered timepoints using scikit-fuzzy cmeans.
 
     Biological replicates must be explicitly aggregated upstream. Zero and
     negative observations are valid; nonfinite observations are rejected.
-    memory_budget_mb is a conservative array estimate in MiB, not an RSS limit.
+    max_memory_bytes is a conservative array estimate in bytes, not an RSS limit.
     The backend's process-global NumPy RNG is restored even on failure; calls
     must not race other threads using that RNG. No files or plots are created.
 
@@ -45,9 +45,9 @@ def run_mfuzz(expression, *, n_clusters, m=None, min_membership=0.6, min_std=0.0
         Positive stopping tolerance passed to ``cmeans``.
     max_iter : default 1000
         Maximum iterations; integer >= 1.
-    memory_budget_mb : default 512
-        Positive budget in MiB for a conservative array-size estimate checked before dense
-        conversion (not an RSS limit); exceeding it raises ``MemoryError``.
+    max_memory_bytes : default 512 * 1024 ** 2
+        Positive integer budget in bytes for a conservative array-size estimate checked before
+        dense conversion (not an RSS limit); exceeding it raises ``MemoryError``.
 
     Returns
     -------
@@ -95,15 +95,15 @@ def run_mfuzz(expression, *, n_clusters, m=None, min_membership=0.6, min_std=0.0
     error = real(error, "error", 0, strict=True)
     threshold = real(min_membership, "min_membership", 0, 1)
     min_std = real(min_std, "min_std", 0)
-    budget = real(memory_budget_mb, "memory_budget_mb", 0, strict=True)
+    budget = integer(max_memory_bytes, "max_memory_bytes", 1)
     m_source = "Schwammle-Jensen" if m is None else "user"
     if m is not None:
         m = real(m, "m", 1, strict=True)
     # Check before dense conversion/copies, allowing for outputs, work arrays,
     # distance/power normalization temporaries and objective history copies.
     estimate = 8 * (12 * n * d + 24 * n * c + 6 * c * d + 4 * max_iter + 12 * n)
-    if estimate > budget * 1024**2:
-        raise MemoryError(f"Estimated arrays {estimate / 1024**2:.3f} MiB exceed memory_budget_mb={budget}; not a hard RSS limit")
+    if estimate > budget:
+        raise MemoryError(f"Estimated arrays {estimate} bytes exceed max_memory_bytes={budget}; not a hard RSS limit")
     for dtype in expression.dtypes:
         if not is_numeric_dtype(dtype) or is_bool_dtype(dtype) or is_complex_dtype(dtype):
             raise TypeError("expression requires real numeric, non-bool, non-complex columns")
@@ -200,7 +200,7 @@ def run_mfuzz(expression, *, n_clusters, m=None, min_membership=0.6, min_std=0.0
             "objective": objective.copy(), "backend": "skfuzzy.cluster.cmeans",
             "backend_version": skfuzzy.__version__, "error": error, "maxiter": max_iter,
             "min_membership": threshold, "min_std": min_std, "estimated_array_bytes": estimate,
-            "memory_budget_mb": budget, "input_genes": n, "retained_genes": retained,
+            "max_memory_bytes": budget, "input_genes": n, "retained_genes": retained,
             "timepoints": tuple(expression.columns), "standardization_ddof": 1,
             "tie_rule": "first cluster in 1-based backend order", "time_weighting": "none",
         },

@@ -129,11 +129,11 @@ def annotate_clusters(data, cluster_column, cluster_annotations, *,
 @sctidy_io(wrap='input')
 @single_threaded
 def annotate_cells_manual(data, *, groupby=None, mapping, column, evidence=None,
-                          unmapped='original', uncertain_label='Uncertain',
+                          unmapped='keep', uncertain_label='Uncertain',
                           overwrite=True, inplace=False):
     """Assign user-declared labels while recording mapping evidence.
 
-    ``unmapped`` controls groups absent from ``mapping``: ``'original'`` (default)
+    ``unmapped`` controls groups absent from ``mapping``: ``'keep'`` (default)
     retains the source label, ``'uncertain'`` uses ``uncertain_label``, ``'na'``
     writes NA, and ``'error'`` refuses. The source
     ``groupby`` column is never overwritten, so the original cluster label stays
@@ -157,8 +157,8 @@ def annotate_cells_manual(data, *, groupby=None, mapping, column, evidence=None,
     evidence : default None
         Optional evidence per group: a mapping group -> non-blank string, or a DataFrame with
         unique ``group`` and ``evidence`` columns.
-    unmapped : default 'original'
-        Handling of groups absent from ``mapping``: ``'original'`` (keep the group label),
+    unmapped : default 'keep'
+        Handling of groups absent from ``mapping``: ``'keep'`` (keep the group label),
         ``'uncertain'`` (use ``uncertain_label``), ``'na'`` (write NA) or ``'error'``.
     uncertain_label : default 'Uncertain'
         Non-blank label used when ``unmapped='uncertain'``.
@@ -182,8 +182,8 @@ def annotate_cells_manual(data, *, groupby=None, mapping, column, evidence=None,
     for name, value in (('overwrite', overwrite), ('inplace', inplace)):
         if type(value) is not bool:
             raise TypeError(f'{name} must be Python bool')
-    if not isinstance(unmapped, str) or unmapped not in ('uncertain', 'na', 'error', 'original'):
-        raise ValueError("unmapped must be 'uncertain', 'na', 'original', or 'error'")
+    if not isinstance(unmapped, str) or unmapped not in ('uncertain', 'na', 'error', 'keep'):
+        raise ValueError("unmapped must be 'uncertain', 'na', 'keep', or 'error'")
     if not isinstance(uncertain_label, str) or not uncertain_label.strip():
         raise ValueError('uncertain_label must be a nonblank string')
     wrapper = isinstance(data, sctidy_object)
@@ -239,7 +239,7 @@ def annotate_cells_manual(data, *, groupby=None, mapping, column, evidence=None,
         elif unmapped == 'na':
             label = pd.NA
             uncertain = False
-        elif unmapped == 'original':
+        elif unmapped == 'keep':
             label = pd.NA if missing else value
             uncertain = False
         else:

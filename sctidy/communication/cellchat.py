@@ -87,6 +87,13 @@ def _real_scalar(value, name, *, positive=False):
         raise ValueError(f"{name} must be positive")
 
 
+def _bytes_budget(value, name='max_memory_bytes'):
+    # Byte budgets are positive integers (shared max_memory_bytes convention).
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Integral) or value < 1:
+        raise ValueError(f"{name} must be a positive integer (bytes)")
+    return int(value)
+
+
 def _tri_mean(x):
     # CellChat 2.2.0 triMean: mean(stats::quantile(x, c(.25, .5, .5, .75))), R type 7,
     # which is NumPy's default "linear" method.
@@ -146,7 +153,7 @@ def _score(avg, row, gene_index, Kh, n):
 @plot_data
 @sctidy_io
 @single_threaded
-def infer_cellchat_communication(data, *, source=None, groupby=None, species=None, resource, n_boot=100, random_seed=1, aggregator="triMean", kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None):
+def infer_cellchat_communication(data, *, source=None, groupby=None, species=None, resource, n_boot=100, random_seed=1, aggregator="triMean", kh=0.5, hill_n=1, threshold=0.05, max_memory_bytes=512 * 1024 ** 2, population_size=True, min_cells_per_group=None):
     """Computes CellChat communication probabilities for every source-target group pair and resource
     interaction. Expression is scaled by the maximum of the whole selected source matrix, and group
     averages use the chosen aggregator. Interaction scores come from Hill functions with agonist,
@@ -200,9 +207,9 @@ def infer_cellchat_communication(data, *, source=None, groupby=None, species=Non
     threshold : default 0.05
         P-value threshold in [0, 1]. ``significant`` and the network use ``pvalue < threshold``;
         pathway aggregation uses ``pvalue <= threshold``.
-    memory_budget_mb : default 512
-        Positive budget for planned allocations. Exceeding it raises ``MemoryError``. This is a
-        conservative check, not an RSS limit.
+    max_memory_bytes : default 512 * 1024 ** 2
+        Positive integer budget in bytes for planned allocations. Exceeding it raises
+        ``MemoryError``. This is a conservative check, not an RSS limit.
     population_size : default True
         Strict bool. ``True`` (the default of the reference script ``run_cellchat.R``; CellChat's
         own ``computeCommunProb(population.size=)`` default is ``FALSE``) multiplies scores by the
@@ -238,7 +245,7 @@ def infer_cellchat_communication(data, *, source=None, groupby=None, species=Non
     _real_scalar(hill_n, "hill_n", positive=True)
     _real_scalar(threshold, "threshold")
     if not 0 <= threshold <= 1: raise ValueError("threshold must be between 0 and 1")
-    _real_scalar(memory_budget_mb, "memory_budget_mb", positive=True)
+    budget = _bytes_budget(max_memory_bytes)
     if aggregator not in ("triMean", "mean"): raise ValueError("aggregator must be 'triMean' or 'mean'")
     from sctidy.core._sources import LOG1P, resolve_source
     source = resolve_source(data, source, LOG1P)
@@ -261,7 +268,6 @@ def infer_cellchat_communication(data, *, source=None, groupby=None, species=Non
     # Conservative incremental peak plan, before any sparse densification.
     # Include expression copies/quantile scratch, observed and bootstrap averages,
     # permutation list + stacked plan, both full LR tensors, and score scratch.
-    budget = float(memory_budget_mb) * 2**20
     nlr, npw = len(r), r.pathway_name.nunique()
     pair_count = ng * ng
     array_bytes = (4 * nc * len(cols) * 8 + (1 + int(n_boot)) * ng * len(cols) * 8
@@ -275,11 +281,11 @@ def infer_cellchat_communication(data, *, source=None, groupby=None, species=Non
     table_rows = pair_count * (nlr + npw + 1) + ng
     table_bytes = table_rows * (1024 + max_text)
     estimate = array_bytes + table_bytes
-    if estimate > budget: raise MemoryError("planned communication arrays and result tables exceed memory_budget_mb")
+    if estimate > budget: raise MemoryError("planned communication arrays and result tables exceed max_memory_bytes")
     full_max = float(x.max()) if sparse.issparse(x) else float(np.asarray(x).max())
     if full_max <= 0: raise ValueError("selected signaling expression has zero maximum")
     sub = x[:, cols].astype(float).toarray() if sparse.issparse(x) else np.asarray(x[:, cols], dtype=float).copy()
-    if sub.nbytes + ng * len(cols) * 8 > budget: raise MemoryError("restricted expression matrix exceeds memory_budget_mb")
+    if sub.nbytes + ng * len(cols) * 8 > budget: raise MemoryError("restricted expression matrix exceeds max_memory_bytes")
     sub /= full_max
     local = {g:i for i,g in enumerate(sorted(needed))}; avg = _group_average(sub, labels, groups, aggregator)
     rng = np.random.default_rng(random_seed); permutations = np.column_stack([rng.permutation(nc) for _ in range(int(n_boot))])
@@ -354,8 +360,8 @@ def infer_cellchat_native(data, *, selection, source=None, groupby=None, species
         species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown.
     **kwargs
         Forwarded to ``infer_cellchat_communication``, for example ``n_boot``, ``random_seed``,
-        ``threshold`` or ``memory_budget_mb``. ``memory_budget_mb`` (default 512) also bounds the
-        native bridge.
+        ``threshold`` or ``max_memory_bytes``. ``max_memory_bytes`` (default ``512 * 1024 ** 2``)
+        also bounds the native bridge.
 
     Returns
     -------
@@ -399,12 +405,11 @@ def infer_cellchat_native(data, *, selection, source=None, groupby=None, species
         raise ValueError('absent complex subunits in selected interaction')
     cols = genes.get_indexer(universe)
     # Only the signaling axis is materialized; no all-source densification.
-    bridge_budget = kwargs.get('memory_budget_mb', 512)
-    _real_scalar(bridge_budget, 'memory_budget_mb', positive=True)
+    bridge_budget = _bytes_budget(kwargs.get('max_memory_bytes', 512 * 1024 ** 2))
     bridge_bytes = (x.data.nbytes + x.indices.nbytes + x.indptr.nbytes if sparse.issparse(x)
                     else a.n_obs * len(cols) * np.dtype(x.dtype).itemsize)
-    if bridge_bytes > bridge_budget * 2**20:
-        raise MemoryError('native signaling bridge exceeds memory_budget_mb')
+    if bridge_bytes > bridge_budget:
+        raise MemoryError('native signaling bridge exceeds max_memory_bytes')
     restricted = ad.AnnData(X=x[:, cols], obs=a.obs.copy(), var=pd.DataFrame(index=universe))
     restricted.uns['sctidy'] = {'sources': {'X': {'kind': 'normalized'}}}
     result = infer_cellchat_communication(restricted, source='X', groupby=groupby,

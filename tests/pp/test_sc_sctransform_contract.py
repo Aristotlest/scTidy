@@ -12,7 +12,7 @@ from sctidy.pp import sctransform as sct
 from sctidy._r.random import _RUnif, _sample_prob, _sample_prob_certified
 from sctidy.pp.sctransform import run_sctransform
 
-FAST = dict(n_genes=5, variable_features_n=6)
+FAST = dict(n_genes=5, n_top_genes=6)
 
 
 def fixture():
@@ -158,7 +158,7 @@ def test_inplace_overwrite_key_and_wrapper(fitted):
     (dict(do_correct_umi=False, return_only_var_genes=False), 'unmodeled'),
     (dict(n_cells=0), 'n_cells'),
     (dict(random_seed=2**31), 'random_seed'),
-    (dict(variable_features_n=True), 'variable_features_n'),
+    (dict(n_top_genes=True), 'n_top_genes'),
     (dict(max_dense_bytes=0), 'max_dense_bytes'),
     (dict(chunk_size=0), 'chunk_size'),
     (dict(key_added='a b'), 'key_added'),

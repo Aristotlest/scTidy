@@ -154,10 +154,10 @@ def test_reproducible_reordering_no_mutation_and_sparse_budget():
     assert np.array_equal(np.random.get_state()[1], state[1])
     assert np.random.get_state()[2:] == state[2:]
     with patch('sctidy.spatial.neighborhood_statistics._graph', side_effect=AssertionError('graph allocated')):
-        with pytest.raises(MemoryError): run(a, max_working_bytes=1)
+        with pytest.raises(MemoryError): run(a, max_memory_bytes=1)
     large = fixture([0, 1] * 5000, tuple((i, i+1) for i in range(9999)))
     with patch.object(sparse.csr_matrix, 'toarray', side_effect=AssertionError('dense forbidden')):
-        r = run(large, n_permutations=3, type_pairs=[(0, 1)], max_working_bytes=4_000_000)
+        r = run(large, n_permutations=3, type_pairs=[(0, 1)], max_memory_bytes=4_000_000)
     assert r.attrs['analysis']['estimated_numeric_workspace_bytes'] < 4_000_000
     assert run(a, n_permutations=2).attrs['analysis']['estimated_numeric_workspace_bytes'] == result.attrs['analysis']['estimated_numeric_workspace_bytes']
 

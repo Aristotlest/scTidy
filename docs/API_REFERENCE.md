@@ -27,7 +27,7 @@ by default; `inplace=True` returns the same wrapper. Semantics (NA handling, `@v
 imports explicit official native tables without downloads or R runtime analysis.
 `select_cellchat_resource(data, *, database, source=None, groupby=None, species=None, min_pct=0,
 log_fc_cutoff=0, p_value_cutoff=0.05, only_pos=True, variable_both=True, do_fast=False,
-design='one-versus-rest', memory_budget_mb=512)` implements the pinned slow
+design='one-versus-rest', max_memory_bytes=512 * 1024 ** 2)` implements the pinned slow
 Wilcoxon branch on declared natural-log1p expression, with gene/LR evidence audits.
 `infer_cellchat_native(data, *, selection, source, groupby, species, **kwargs)`
 bridges selected native LR/cofactor groups to the existing RNA score path while
@@ -114,7 +114,7 @@ spot-gene entry, checked before fitting; never changes numbers).
 ## Seurat SCTransform facade
 
 `sc_sctransform.run_sctransform(data, *, source, library_column=None, n_cells=5000,
-n_genes=2000, min_cells=5, variable_features_n=3000, variable_features_rv_th=1.3,
+n_genes=2000, min_cells=5, n_top_genes=3000, variable_features_rv_th=1.3,
 clip_range=None, do_correct_umi=True, do_center=True, do_scale=False,
 vars_to_regress=None, conserve_memory=False, residual_features=None,
 return_only_var_genes=True, random_seed=1448145, key_added='sct',
@@ -165,14 +165,14 @@ Parameter roles: sample_column selects a column in obs/the sample table, while s
 ## CellPhoneDB statistical (independent interface)
 
 ```python
-run_cellphonedb_statistical(data, *, source, groupby=None, species, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None)
+run_cellphonedb_statistical(data, *, source, groupby=None, species, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, max_memory_bytes=None)
 ```
 
 Defined in `sc_cellphonedb`; human only, local database only. source explicitly selects X/layer/raw (raw uses its own gene axis).
 An existing `log1p_normalized` registration is required; no normalization is performed. The native return value and the four support tables are kept in full.
 Not connected to the facade/pipeline. Statistics are computed in memory by `sctidy.communication._cellphonedb_native`, a native port of CellPhoneDB 5.0.1 (cellphonedb is not imported; oracle tests match bit for bit; this release supports only n_jobs=1). No temporary or final result files are written.
 When CPDB 5.0.1 has no active TF, the two empty CellSign results can be the `pd.DataFrame` **class object** as a sentinel rather than an instance.
-`memory_budget_mb` is in MiB. It is a lower bound for a single matrix, checked before scanning; it is not a hard RSS limit.
+`max_memory_bytes` is in bytes. It is a lower bound for a single matrix, checked before scanning; it is not a hard RSS limit.
 The native uncorrected p-values are not FDR; permuting cell labels is not inference over biological replicates. The categorical shuffle matches the upstream RNG sequence,
 and upstream warnings are kept. This does not claim that the full permutation distribution or any biological conclusion has been validated.
 `tidy_cellphonedb_interactions(significant_means, *, separator='|')` turns the native wide significant_means table into a long DataFrame of significant interactions (NaN/0 dropped); `plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None)` returns a bar-chart Axes of the top_n interactions with the largest mean. Both are ports of py_scripts `tidy_significant_interactions` / `plot_cpdb_interactions`; they do not save and do not modify their input.
@@ -307,11 +307,11 @@ run_seurat_umap(data, *, reduction='pca', dims=None, n_neighbors=30, n_component
 ## EMT scoring (explicit caller-supplied signature)
 
 ```python
-score_emt_signed_z(expression, signature, *, expression_scale, memory_budget_mb=512)
-score_emt_ks(expression, signature, *, observation_unit, expression_scale, ks_method, memory_budget_mb=512)
+score_emt_signed_z(expression, signature, *, expression_scale, max_memory_bytes=512 * 1024 ** 2)
+score_emt_ks(expression, signature, *, observation_unit, expression_scale, ks_method, max_memory_bytes=512 * 1024 ** 2)
 ```
 
-Defined in `emt_scoring`. It accepts only a gene × observation DataFrame and a local signature given explicitly by the caller; there is no default gene set. signed-z applies log2(x+1) to linear non-negative input, standardizes across samples with ddof=1, and computes signed contributions aligned by gene key, with a shared denominator of valid genes; a constant contribution gives NA. KS does not transform the input; the six fields come directly from SciPy, and scoring follows the CDF direction, a strict .05, the original priority and positive ties. Returns statistics/support/parameters (signed-z also has contributions); nothing is saved, plotted or written back. The MiB budget is an up-front estimate, not a hard RSS limit. The requested method, SciPy version and real warnings are kept; the result does not claim that an algorithm succeeded when it did not, or value-by-value equivalence with R. It is not causal evidence for EMT, origin or lineage. See [EMT_SCORING.md](EMT_SCORING.md) and the executed synthetic notebook `notebooks/emt_scoring_validation.ipynb`.
+Defined in `emt_scoring`. It accepts only a gene × observation DataFrame and a local signature given explicitly by the caller; there is no default gene set. signed-z applies log2(x+1) to linear non-negative input, standardizes across samples with ddof=1, and computes signed contributions aligned by gene key, with a shared denominator of valid genes; a constant contribution gives NA. KS does not transform the input; the six fields come directly from SciPy, and scoring follows the CDF direction, a strict .05, the original priority and positive ties. Returns statistics/support/parameters (signed-z also has contributions); nothing is saved, plotted or written back. The byte budget is an up-front estimate, not a hard RSS limit. The requested method, SciPy version and real warnings are kept; the result does not claim that an algorithm succeeded when it did not, or value-by-value equivalence with R. It is not causal evidence for EMT, origin or lineage. See [EMT_SCORING.md](EMT_SCORING.md) and the executed synthetic notebook `notebooks/emt_scoring_validation.ipynb`.
 
 ## Marker similarity (independent descriptive interface)
 
@@ -387,10 +387,10 @@ figure = p.draw()  # Caller manages figure lifetime; no attrs editing is needed.
 ## Ordered timecourse fuzzy c-means
 
 ```python
-run_mfuzz(expression, *, n_clusters, m=None, min_membership=0.6, min_std=0.0, random_seed=123, error=1e-5, max_iter=1000, memory_budget_mb=512)
+run_mfuzz(expression, *, n_clusters, m=None, min_membership=0.6, min_std=0.0, random_seed=123, error=1e-5, max_iter=1000, max_memory_bytes=512 * 1024 ** 2)
 ```
 
-Defined in `timecourse_analysis`; takes a standalone genes × ordered timepoints DataFrame. Standardizes with the sample SD (ddof=1) and uses the established scikit-fuzzy 0.5.0 cmeans; m=None uses the Schwämmle–Jensen formula. Returns a single named dict that keeps the expression and soft membership of all non-constant genes, plus the strict-threshold argmax core, a table of excluded constant genes and diagnostics. The standard FPC is sum(u²)/N; the incorrect formula of the reference is deliberately not used. NA/inf/bool/complex are rejected; zeros and negative values are allowed. No DE, time weighting, automatic choice of C, plotting, saving or write-back. The resource estimate is made before the dense copy, in MiB, and is not a hard RSS limit; reaching the iteration limit gives an explicit warning and convergence is not certified. See [TIMECOURSE.md](TIMECOURSE.md).
+Defined in `timecourse_analysis`; takes a standalone genes × ordered timepoints DataFrame. Standardizes with the sample SD (ddof=1) and uses the established scikit-fuzzy 0.5.0 cmeans; m=None uses the Schwämmle–Jensen formula. Returns a single named dict that keeps the expression and soft membership of all non-constant genes, plus the strict-threshold argmax core, a table of excluded constant genes and diagnostics. The standard FPC is sum(u²)/N; the incorrect formula of the reference is deliberately not used. NA/inf/bool/complex are rejected; zeros and negative values are allowed. No DE, time weighting, automatic choice of C, plotting, saving or write-back. The resource estimate is made before the dense copy, in bytes, and is not a hard RSS limit; reaching the iteration limit gives an explicit warning and convergence is not certified. See [TIMECOURSE.md](TIMECOURSE.md).
 
 Also, `calculate_fpc(membership)` is defined in `timecourse_analysis`: Bezdek FPC = sum(u²)/N; rows must sum to 1; 1/c is the lower bound, and values are not compared across c. `timecourse_plotting.plot_mfuzz_clusters` draws faceted standardized profiles of the core genes coloured by membership (label `Cluster k (n = core genes)`; empty clusters are kept). `timecourse_plotting.plot_mfuzz_fpc` clusters for each of 2..max_cluster_count and gives an FPC scan table and plot (dashed lines mark 1/c and the maximum; the maximum by itself is not a basis for choosing C). The plotting functions return an undrawn ggplot and do not write files.
 
@@ -413,7 +413,7 @@ Defined in `gsva_analysis` as a port of R `compare_score_conditions`. It fits `~
 ### GSVA continuous score comparison
 
 ```python
-compare_score_conditions(scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, memory_budget_mb=512, leave_one_out=False)
+compare_score_conditions(scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, max_memory_bytes=512 * 1024 ** 2, leave_one_out=False)
 ```
 
 Defined in `gsva_analysis`. Takes explicit signed continuous scores (pathways × samples), with independent biological replicates or a fixed effect for complete subject pairing, and estimates the contrast − reference difference on the original score scale. Uses `lm_fit → contrasts_fit → e_bayes` from the vendored limma port `sctidy._vendor.limma` (replacing inmoose). With an NA mask, fits on complete subsets are merged and a single shared prior is estimated once; mature BH is applied over the finite p-values of a single contrast family. All pathways are kept, and constants follow the actual statistics. With local NA (unequal residual df), the prior has been checked once against R limma 3.62.2 and agrees. A single dict contains `statistics/support/design/parameters`; no saving or database. The explicit descriptive mode keeps descriptive values with NA inference; by default a condition with a single sample is rejected. See [GSVA.md](GSVA.md).
@@ -814,13 +814,13 @@ summarize_expression(adata, *, source, features, groupby=None, groups=None, expr
 pandas.DataFrame; support counts plus statistics columns in the requested order; read-only. The default is still the seven columns of support/mean/threshold fraction. `statistics` can add `median`, `sd`, `min`, `max`, `q25`, `q75`, `sum`; `sample_column` switches to subgroup × sample × gene (one unit per sample, instead of pooling cells of the same group); `nonzero_only=True` computes the numeric statistics only in cells that express the gene (`pct_expressing` is still computed over all valid cells). Zeros are part of the true distribution and are counted by default. If `source='layer:counts'` contains negative or non-integer values, a warning says that the data may already be normalized/log-transformed.
 
 ```python
-plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None)
+plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
 ```
 
 Native matplotlib.axes.Axes; returns the caller's ax (same identity) or the Axes of a new figure; does not write AnnData, does not show/save.
 
 ```python
-plot_feature(adata, *, reduction, source, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None)
+plot_feature(adata, *, reduction, source, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
 ```
 
 Native matplotlib.axes.Axes; returns the caller's ax (same identity) or the Axes of a new figure; does not write AnnData, does not show/save.
@@ -1331,7 +1331,7 @@ Dot plots use the single entry `sc_dotplot.prepare_dotplot(data, *, source, cell
 
 ```python
 find_subclusters(data, *, groupby=None, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, inplace=False)
-rerun_subclustering(data, *, groupby=None, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20_000_000_000)
+rerun_subclustering(data, *, groupby=None, groups, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20_000_000_000)
 ```
 
 `sctidy_object.find_subclusters` and `sctidy_object.rerun_subclustering` delegate.
@@ -1424,7 +1424,7 @@ Dense cells-by-genes input and explicit unique exact TF IDs; in-package Arboreto
 
 ## Spatial neighborhood statistics (priority batch2)
 
-`spatial_neighborhood_statistics.spatial_neighborhood_enrichment(data, *, graph_key, library_column=None, annotation_column=None, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456)` returns one per-library/pair DataFrame: undirected counts, conditional random-labeling moments, residual fractions, plus-one enrichment/depletion tails and per-library/per-tail BH. The fixed-graph null does **not** preserve tissue label autocorrelation.
+`spatial_neighborhood_statistics.spatial_neighborhood_enrichment(data, *, graph_key, library_column=None, annotation_column=None, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_memory_bytes=256 * 1024 ** 2)` returns one per-library/pair DataFrame: undirected counts, conditional random-labeling moments, residual fractions, plus-one enrichment/depletion tails and per-library/per-tail BH. The fixed-graph null does **not** preserve tissue label autocorrelation.
 
 `compare_spatial_neighborhoods(library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05, leave_one_out=False)` returns named `library_effects`, `patient_effects`, `inference` tables. Explicit slice aggregation precedes independent-patient or complete-paired difference-score OLS HC3 t inference; no spot/edge pseudoreplication or random-effects claim. Exact null, missing/zero/absent semantics, family and metadata contracts: [SPATIAL_NEIGHBORHOOD_STATISTICS.md](SPATIAL_NEIGHBORHOOD_STATISTICS.md). With `leave_one_out=True`, a fourth table compares patient-level coefficients after omitting all slices from each patient.
 

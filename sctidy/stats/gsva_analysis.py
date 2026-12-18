@@ -415,7 +415,7 @@ def _score_deletions(values, units, ref, alt, stats, support, unit_column, descr
 @single_threaded
 def compare_score_conditions(
     scores, *, sample_metadata, condition, biological_unit, reference, contrast,
-    design, descriptive=False, memory_budget_mb=512, leave_one_out=False,
+    design, descriptive=False, max_memory_bytes=512 * 1024 ** 2, leave_one_out=False,
 ):
     """Compare signed continuous pathways-by-samples scores with the vendored limma port.
 
@@ -445,8 +445,9 @@ def compare_score_conditions(
     descriptive : default False
         Bool; when True, only group means and effects are reported without inference. When False,
         at least two units per condition are required.
-    memory_budget_mb : default 512
-        Positive finite limit; raises ``MemoryError`` if the estimated working memory exceeds it.
+    max_memory_bytes : default 512 * 1024 ** 2
+        Positive integer budget in bytes; raises ``MemoryError`` if the estimated working memory
+        exceeds it.
     leave_one_out : default False
         Compare mean differences on fixed scores after removing each unit. Keep complete pairs
         within each pathway. No additional limma tests are run.
@@ -497,15 +498,15 @@ def compare_score_conditions(
         counts = metadata.groupby([biological_unit, condition], observed=True).size().unstack(fill_value=0)
         if not (counts.reindex(columns=[reference, contrast], fill_value=0) == 1).all().all():
             raise ValueError("Paired subjects require exactly one sample in each condition.")
-    if (isinstance(memory_budget_mb, bool) or not isinstance(memory_budget_mb, numbers.Real)
-            or not math.isfinite(memory_budget_mb) or memory_budget_mb <= 0):
-        raise ValueError("memory_budget_mb must be positive and finite.")
+    if (isinstance(max_memory_bytes, (bool, np.bool_)) or not isinstance(max_memory_bytes, numbers.Integral)
+            or max_memory_bytes < 1):
+        raise ValueError("max_memory_bytes must be a positive integer (bytes).")
     # Bound dense copies and backend working arrays before materializing values.
     estimate = scores.size * 8 * 16 + scores.shape[1] ** 2 * 8 * 4
     if leave_one_out:
         estimate += len(scores) * metadata[biological_unit].nunique() * 320
-    if estimate > memory_budget_mb * 1024**2:
-        raise MemoryError("Score comparison working estimate exceeds memory_budget_mb.")
+    if estimate > max_memory_bytes:
+        raise MemoryError("Score comparison working estimate exceeds max_memory_bytes.")
     for dtype in scores.dtypes:
         if not pd.api.types.is_numeric_dtype(dtype) or pd.api.types.is_bool_dtype(dtype) or pd.api.types.is_complex_dtype(dtype):
             raise TypeError("Scores must be real numeric values (NA allowed), not booleans.")
@@ -579,7 +580,7 @@ def compare_score_conditions(
         "design": pd.DataFrame(np.asarray(full_design), index=scores.columns.copy(), columns=full_design.design_info.column_names),
         "parameters": {"condition": condition, "biological_unit": biological_unit, "reference": reference,
                        "contrast": contrast, "design": design, "descriptive": descriptive,
-                       "memory_budget_mb": memory_budget_mb, "backend": "sctidy._vendor.limma", "prior": prior,
+                       "max_memory_bytes": int(max_memory_bytes), "backend": "sctidy._vendor.limma", "prior": prior,
                        "bh_family_size": int(np.isfinite(stats["p_value"]).sum())},
     }
     if leave_one_out:

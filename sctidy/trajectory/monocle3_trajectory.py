@@ -48,7 +48,7 @@ def _positive(x, name, integer=False):
 @sctidy_io
 @single_threaded
 def fit_monocle3_simpleppt(embedding, initial_centers, *, max_iter=100,
-                         tolerance=1e-5, gamma=0.5, sigma=0.01):
+                         tol=1e-5, gamma=0.5, sigma=0.01):
     """Fit SimplePPT; input rows are cells/centers, columns are dimensions.
 
     Objective = sum_ij W_ij ||C_i-C_j||² - gamma*sigma*
@@ -66,7 +66,7 @@ def fit_monocle3_simpleppt(embedding, initial_centers, *, max_iter=100,
         as ``embedding``.
     max_iter : default 100
         Maximum number of iterations; positive integer.
-    tolerance : default 1e-05
+    tol : default 1e-05
         Positive convergence tolerance on the objective.
     gamma : default 0.5
         Positive regularization weight of the soft-assignment term.
@@ -87,10 +87,10 @@ def fit_monocle3_simpleppt(embedding, initial_centers, *, max_iter=100,
     x = _matrix(embedding, 'embedding'); c = _matrix(initial_centers, 'initial_centers')
     if x.shape[1] != c.shape[1]:
         raise ValueError('embedding and initial_centers dimensions must match')
-    for value, name, integer in [(max_iter, 'max_iter', True), (tolerance, 'tolerance', False),
+    for value, name, integer in [(max_iter, 'max_iter', True), (tol, 'tol', False),
                                  (gamma, 'gamma', False), (sigma, 'sigma', False)]:
         _positive(value, name, integer)
-    r = _calc_principal_graph(x.T, c.T, int(max_iter), tolerance, gamma, sigma)
+    r = _calc_principal_graph(x.T, c.T, int(max_iter), tol, gamma, sigma)
     return {'centers': r['Y'].T, 'adjacency': r['W'], 'membership': r['R'],
             'objective': r['objs'], 'diagnostics': {'converged': r['converged'],
             'iterations': r['iterations'], 'stop_reason': 'tolerance' if r['converged'] else 'max_iter'}}
@@ -113,7 +113,7 @@ def _labels(value, index, name, default):
 
 
 def _learn_graph(embedding, *, partitions=None, clusters=None, n_centers=None,
-                        seed=2016, max_iter=10, tolerance=1e-5, gamma=0.5, sigma=0.01,
+                        seed=2016, max_iter=10, tol=1e-5, gamma=0.5, sigma=0.01,
                         close_loop=True, prune_graph=True, minimal_branch_len=10,
                         euclidean_distance_ratio=1., geodesic_distance_ratio=1/3,
                         adjusted_p_value_cutoff=0.05, nn_k=25, orthogonal_proj_tip=False):
@@ -167,7 +167,7 @@ def _learn_graph(embedding, *, partitions=None, clusters=None, n_centers=None,
         initial = np.asarray([points[group[np.argmax(rho[group])]]
                               for group in _rows_by_code(labels, k) if len(group)])
         fit = fit_monocle3_simpleppt(points, initial, max_iter=max_iter,
-                                    tolerance=tolerance, gamma=gamma, sigma=sigma)
+                                    tol=tol, gamma=gamma, sigma=sigma)
         y = fit['centers']; original = fit['adjacency']; adjacency = original.copy()
         # Link-test membership must refer to final principal-node IDs, not stale
         # kmeans labels whose medoids moved during optimization.
@@ -371,7 +371,7 @@ def _obs_labels(a, value, name):
 @sctidy_io
 @single_threaded
 def learn_monocle3_graph(data, *, reduction=None, partitions=None, clusters=None, n_centers=None,
-                         random_seed=2016, max_iter=10, tolerance=1e-5, gamma=0.5, sigma=0.01,
+                         random_seed=2016, max_iter=10, tol=1e-5, gamma=0.5, sigma=0.01,
                          close_loop=True, prune_graph=True, minimal_branch_len=10,
                          euclidean_distance_ratio=1., geodesic_distance_ratio=1/3,
                          adjusted_p_value_cutoff=0.05, nn_k=25, orthogonal_proj_tip=False,
@@ -421,7 +421,7 @@ def learn_monocle3_graph(data, *, reduction=None, partitions=None, clusters=None
         Nonnegative integer seed for k-means initialization.
     max_iter : default 10
         Maximum SimplePPT iterations per partition (R ``learn_graph_control$maxiter`` default 10).
-    tolerance : default 1e-05
+    tol : default 1e-05
         SimplePPT convergence tolerance.
     gamma : default 0.5
         SimplePPT regularization weight.
@@ -471,7 +471,7 @@ def learn_monocle3_graph(data, *, reduction=None, partitions=None, clusters=None
     >>> graph_adata = learn_monocle3_graph(adata, reduction='monocle3_umap', partitions='monocle3_partitions', clusters='monocle3_clusters')
     """
     options = dict(partitions=partitions, clusters=clusters, n_centers=n_centers, seed=random_seed,
-                   max_iter=max_iter, tolerance=tolerance, gamma=gamma, sigma=sigma,
+                   max_iter=max_iter, tol=tol, gamma=gamma, sigma=sigma,
                    close_loop=close_loop, prune_graph=prune_graph,
                    minimal_branch_len=minimal_branch_len,
                    euclidean_distance_ratio=euclidean_distance_ratio,

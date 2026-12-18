@@ -6,7 +6,7 @@ result = run_cellphonedb_statistical(
     adata, source="X", groupby="cell_type", species="human",
     counts_data="hgnc_symbol", database_zip="/absolute/local/cellphonedb.zip",
     n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42,
-    memory_budget_mb=None,
+    max_memory_bytes=None,
 )
 result["means"]
 result["provenance"]
@@ -60,11 +60,11 @@ The ported backend is called with `debug_seed=random_seed`; subsampling, score_i
 isolation guarantee against concurrent threads modifying the global RNG.
 
 Sparse input stays sparse up to the backend boundary; the ported backend densifies it with upstream `to_df().T`.
-`memory_budget_mb=None` applies no limit. The parameter name is kept, but the unit is **MiB (2**20 bytes)**,
-consistent with the parameter of the same name in module 6. When a positive finite value is given, after shape/dtype are known and before the
+`max_memory_bytes=None` applies no limit. The unit is **bytes**, as in every other `max_memory_bytes`
+parameter. When a positive integer is given, after shape/dtype are known and before the
 `np.isfinite`/sign scan of the expression matrix and the backend densification, the function compares
-`cells × genes × max(input dtype bytes, 4) / 2**20`; a value equal to the budget is allowed to continue.
-`provenance.estimated_dense_mb` uses MiB like `memory_budget_mb`, and `memory_unit` states this explicitly.
+`cells × genes × max(input dtype bytes, 4)`; a value equal to the budget is allowed to continue.
+`provenance.estimated_dense_bytes` uses bytes like `max_memory_bytes`, and `memory_unit` states this explicitly.
 This is a lower bound for a single matrix, not peak RSS or a hard limit; the backend and isolation copies may need more memory.
 The isolated AnnData passes only the selected gene axis and does not deep-copy unrelated var columns; the backend reads counts only through `to_df().T`.
 

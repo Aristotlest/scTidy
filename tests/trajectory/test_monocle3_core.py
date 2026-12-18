@@ -76,7 +76,7 @@ def test_independent_one_update_and_objective():
     w = np.array([[0., 1.], [1., 0.]])
     lap = np.diag(w.sum(0))-w
     expected = np.linalg.solve(2*lap+gamma*np.diag(p.sum(0)), gamma*p.T@x)
-    fit = fit_monocle3_simpleppt(x, c, max_iter=2, gamma=gamma, sigma=sigma, tolerance=1e-14)
+    fit = fit_monocle3_simpleppt(x, c, max_iter=2, gamma=gamma, sigma=sigma, tol=1e-14)
     np.testing.assert_allclose(fit['centers'], expected, atol=1e-12)
     def objective(cc):
         return 2*np.sum((cc[0]-cc[1])**2)-gamma*sigma*logsumexp(-((x[:, None]-cc[None])**2).sum(2)/sigma, axis=1).sum()
@@ -247,7 +247,7 @@ def test_graph_survives_h5ad_round_trip(tmp_path):
         run_monocle3_graph_test(g, source='X', reduction='umap', neighbor_graph='principal_graph', k=5))
 
 
-@pytest.mark.parametrize('kwargs', [{'sigma': 0}, {'gamma': -1}, {'max_iter': 0}, {'max_iter': 1.2}, {'tolerance': np.nan}])
+@pytest.mark.parametrize('kwargs', [{'sigma': 0}, {'gamma': -1}, {'max_iter': 0}, {'max_iter': 1.2}, {'tol': np.nan}])
 def test_fit_validation(kwargs):
     with pytest.raises(ValueError): fit_monocle3_simpleppt([[0, 0]], [[0, 0]], **kwargs)
 

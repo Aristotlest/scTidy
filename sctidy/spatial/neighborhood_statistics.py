@@ -45,7 +45,7 @@ def _label_key(value):
 def spatial_neighborhood_enrichment(data, *, graph_key, library_column=None,
                                     annotation_column=None, n_permutations, random_seed,
                                     exchangeability_strata=None, type_pairs=None,
-                                    missing='fixed', max_working_bytes=268435456):
+                                    missing='fixed', max_memory_bytes=256 * 1024 ** 2):
     """Test unordered edge counts per library under conditional random labeling.
 
     Reuses ``spatial_analysis._graph``: sparse symmetric binary finite graph,
@@ -88,7 +88,7 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column=None,
     missing : default 'fixed'
         ``'fixed'`` keeps observations with missing labels at fixed positions (not shuffled, not
         counted); ``'error'`` raises if any label is missing.
-    max_working_bytes : default 268435456
+    max_memory_bytes : default 256 * 1024 ** 2
         Positive integer budget for the estimated numeric workspace; a larger estimate raises
         ``MemoryError`` before computation.
 
@@ -112,7 +112,7 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column=None,
     annotation_column = resolve_groupby(a, annotation_column, name='annotation_column', caller=caller)
     b = _integer(n_permutations, 'n_permutations', 1)
     random_seed = _integer(random_seed, 'random_seed')
-    budget = _integer(max_working_bytes, 'max_working_bytes', 1)
+    budget = _integer(max_memory_bytes, 'max_memory_bytes', 1)
     if missing not in {'fixed', 'error'}:
         raise ValueError("missing must be 'fixed' or 'error'")
     if annotation_column not in a.obs:
@@ -131,7 +131,7 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column=None,
     if type_pairs is None:
         n_pairs = len(levels) * (len(levels) + 1) // 2
         if 128 * n_pairs > budget:
-            raise MemoryError('requested pair workspace exceeds max_working_bytes')
+            raise MemoryError('requested pair workspace exceeds max_memory_bytes')
         pairs = [(x, y) for i, x in enumerate(levels) for y in levels[i:]]
     else:
         pairs = []
@@ -147,7 +147,7 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column=None,
             seen.add(pair)
             pairs.append(pair)
             if 128 * len(pairs) > budget:
-                raise MemoryError('requested pair workspace exceeds max_working_bytes')
+                raise MemoryError('requested pair workspace exceeds max_memory_bytes')
     if not pairs:
         raise ValueError('at least one requested pair required (explicit pairs allow absent types)')
     codes = {x: i for i, x in enumerate(levels)}
@@ -163,7 +163,7 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column=None,
     nnz = getattr(original, 'nnz', 0)
     estimate = int(128 * a.n_obs + 96 * nnz + 128 * len(pairs))
     if estimate > budget:
-        raise MemoryError(f'estimated numeric workspace {estimate} exceeds max_working_bytes={budget}')
+        raise MemoryError(f'estimated numeric workspace {estimate} exceeds max_memory_bytes={budget}')
     w, libs, library_levels = _graph(a, graph_key, library_column)
     for value in library_levels:
         _label_key(value)

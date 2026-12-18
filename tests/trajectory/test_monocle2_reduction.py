@@ -153,15 +153,15 @@ def test_exact_residual_numerically_constant(formula):
     cb, mb = c.copy(deep=True), m.copy(deep=True)
     sf = pd.Series(1., index=m.index)
     with pytest.raises(ValueError, match='zero_residual_variance.*numerically_constant'):
-        prep(c, m, size_factors=sf, normalization_method='none', pseudo_expression=0,
+        prep(c, m, size_factors=sf, normalization_method='none', pseudocount=0,
              residual_formula=formula, scaling=True)
     if formula == '~x':
-        a = prep(c, m, size_factors=sf, normalization_method='none', pseudo_expression=0,
+        a = prep(c, m, size_factors=sf, normalization_method='none', pseudocount=0,
                  residual_formula=formula, scaling=False)
         np.testing.assert_allclose(a['expression'], np.repeat([[3.], [7.]], 8, axis=1), atol=1e-13)
     # Independent real variation survives even when its absolute units are tiny.
     c.loc['independent'] = 1e-12*np.array([2., 4., 1., 3., 3., 1., 4., 2.])
-    a = prep(c, m, size_factors=sf, normalization_method='none', pseudo_expression=0,
+    a = prep(c, m, size_factors=sf, normalization_method='none', pseudocount=0,
              residual_formula=formula, scaling=True)
     assert a['expression'].index.tolist() == ['independent']
     assert set(a['dropped_genes'].reason) == {'zero_residual_variance'}
@@ -173,7 +173,7 @@ def test_exact_residual_numerically_constant(formula):
 def test_nointercept_exact_fit_and_mixed_signal():
     m = pd.DataFrame({'x': np.arange(8.)}, index=[f'c{i}' for i in range(8)])
     c = pd.DataFrame([2*m.x.to_numpy(), 1+np.array([2.,4.,1.,3.,3.,1.,4.,2.])], index=['linear', 'signal'], columns=m.index)
-    a = prep(c, m, size_factors=pd.Series(1., index=m.index), normalization_method='none', pseudo_expression=0,
+    a = prep(c, m, size_factors=pd.Series(1., index=m.index), normalization_method='none', pseudocount=0,
              residual_formula='~0+x')
     assert a['expression'].index.tolist() == ['signal']
     assert a['dropped_genes'].loc['linear', 'reason'] == 'zero_residual_variance'

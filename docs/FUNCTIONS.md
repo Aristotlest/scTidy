@@ -114,7 +114,7 @@ fastqs = find_fastq_paths('fastq', platform='10x_chromium')
 #### `run_omics_workflow_batch`
 
 ```python
-run_omics_workflow_batch(samples, *, platform, output_dir, run=False, return_result=False, on_error='raise', reader_options=None, **kwargs)
+run_omics_workflow_batch(samples, *, platform, output_dir, run=False, return_result=False, on_error='error', reader_options=None, **kwargs)
 ```
 
 Runs `run_omics_workflow` for several samples of one platform. Every sample is planned first, so a sample with missing FASTQs or invalid parameters fails before any vendor tool starts; the samples then run one after another (vendor tools already use many cores, so they are not run in parallel). Each sample gets its own run directory: `<output_dir>/<sample_id>` for Cell Ranger, `<output_dir>/<sample_id>/<sample_id>` for Space Ranger and SAW.
@@ -126,7 +126,7 @@ Runs `run_omics_workflow` for several samples of one platform. Every sample is p
 | `output_dir` | — | Output directory shared by all samples. Cell Ranger runs go to `<output_dir>/<sample_id>`; Space Ranger and SAW, whose output root must be new, use `<output_dir>/<sample_id>` as each sample's root (run directory `<output_dir>/<sample_id>/<sample_id>`). |
 | `run` | `False` | Bool. `False` returns the plans only. |
 | `return_result` | `False` | Bool. When `True` together with `run=True`, every sample result holds its `sctidy_object`. |
-| `on_error` | `'raise'` | `'raise'` stops at the first failed sample with a `RuntimeError` naming it and the completed samples; `'continue'` warns, records the error in `failed` and goes on. Outputs of completed samples are kept in both cases. |
+| `on_error` | `'error'` | `'error'` stops at the first failed sample with a `RuntimeError` naming it and the completed samples; `'continue'` warns, records the error in `failed` and goes on. Outputs of completed samples are kept in both cases. |
 | `reader_options` | `None` | As in `run_omics_workflow`, shared by all samples. |
 | `**kwargs` | — | Parameters of the selected workflow shared by all samples. A parameter set both here and per sample raises an error. |
 
@@ -1797,7 +1797,7 @@ obj = obj.cluster_monocle3_cells(reduction='monocle3_umap', k=20)
 ##### `sctidy_object.learn_monocle3_graph`
 
 ```python
-sctidy_object.learn_monocle3_graph(*, reduction, partitions=None, clusters=None, n_centers=None, random_seed=2016, max_iter=10, tolerance=1e-05, gamma=0.5, sigma=0.01, close_loop=True, prune_graph=True, minimal_branch_len=10, euclidean_distance_ratio=1.0, geodesic_distance_ratio=1 / 3, adjusted_p_value_cutoff=0.05, nn_k=25, orthogonal_proj_tip=False, inplace=False, overwrite=False)
+sctidy_object.learn_monocle3_graph(*, reduction, partitions=None, clusters=None, n_centers=None, random_seed=2016, max_iter=10, tol=1e-05, gamma=0.5, sigma=0.01, close_loop=True, prune_graph=True, minimal_branch_len=10, euclidean_distance_ratio=1.0, geodesic_distance_ratio=1 / 3, adjusted_p_value_cutoff=0.05, nn_k=25, orthogonal_proj_tip=False, inplace=False, overwrite=False)
 ```
 
 Learn SimplePPT on an explicitly selected reduction; see learn_monocle3_graph.
@@ -1812,7 +1812,7 @@ Delegates to `sctidy.trajectory.monocle3_trajectory.learn_monocle3_graph`.
 | `n_centers` | `None` | Positive integer number of principal nodes per partition (capped at `n - 1`, as R). `None` uses `round(n_clusters_in_partition * 15 * log10(n))`, bounded to [1, n - 1]. |
 | `random_seed` | `2016` | Nonnegative integer seed for k-means initialization. |
 | `max_iter` | `10` | Maximum SimplePPT iterations per partition (R `learn_graph_control$maxiter` default 10). |
-| `tolerance` | `1e-05` | SimplePPT convergence tolerance. |
+| `tol` | `1e-05` | SimplePPT convergence tolerance. |
 | `gamma` | `0.5` | SimplePPT regularization weight. |
 | `sigma` | `0.01` | SimplePPT bandwidth. |
 | `close_loop` | `True` | Bool; add loop edges between tips that pass both the Holm-adjusted link test and the geometric criteria. Only principal nodes with cells enter the link test; membership is the final principal node and neighbors are exact (documented deviations from R). |
@@ -2461,7 +2461,7 @@ fig = obj.plot_annotated_heatmap(features=['CD3E', 'LYZ'], sort_by='seurat_louva
 ##### `sctidy_object.plot_embedding`
 
 ```python
-sctidy_object.plot_embedding(*, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None)
+sctidy_object.plot_embedding(*, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
 ```
 
 Embedding scatter plot of this object, optionally coloured by an `obs` column.
@@ -2497,7 +2497,7 @@ fig = obj.plot_expression_violin(['CD3E'], groupby='seurat_louvain_res_0_5', sou
 ##### `sctidy_object.plot_feature`
 
 ```python
-sctidy_object.plot_feature(*, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None)
+sctidy_object.plot_feature(*, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
 ```
 
 Embedding of this object coloured by one feature from an explicit source.
@@ -2842,7 +2842,7 @@ obj = obj.find_subclusters(groupby='seurat_leiden_igraph_res_0_5', groups=['3'],
 ##### `sctidy_object.rerun_subclustering`
 
 ```python
-sctidy_object.rerun_subclustering(*, groupby=None, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000)
+sctidy_object.rerun_subclustering(*, groupby=None, groups, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000)
 ```
 
 Reintegrate, reduce and recluster the selected groups; returns them as a new object.
@@ -2941,7 +2941,7 @@ obj = obj.run_seurat_integration(source='layer:lognorm', batch_column='sample', 
 ##### `sctidy_object.run_sctransform`
 
 ```python
-sctidy_object.run_sctransform(*, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False)
+sctidy_object.run_sctransform(*, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, n_top_genes=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False)
 ```
 
 Delegate Seurat 6.0.1 SCTransform(vst.flavor="v2"); see sc_sctransform.run_sctransform.
@@ -2955,8 +2955,8 @@ Delegates to `sctidy.pp.sctransform.run_sctransform`.
 | `n_cells` | `5000` | Integer >= 1: number of cells sampled for step-1 model fitting (`min(n_cells, number of cells)`). |
 | `n_genes` | `2000` | Integer >= 1: number of genes sampled for step-1 fitting, or `None` for no gene subsampling. |
 | `min_cells` | `5` | Integer >= 1: genes detected in fewer cells are not modelled (NaN attributes, zero corrected counts). |
-| `variable_features_n` | `3000` | Integer >= 1: number of variable features by residual variance, or `None` to select by `variable_features_rv_th`. |
-| `variable_features_rv_th` | `1.3` | Finite residual-variance threshold used when `variable_features_n=None`. |
+| `n_top_genes` | `3000` | Integer >= 1: number of variable features by residual variance, or `None` to select by `variable_features_rv_th`. |
+| `variable_features_rv_th` | `1.3` | Finite residual-variance threshold used when `n_top_genes=None`. |
 | `clip_range` | `None` | Two real bounds for clipping the scale.data residuals; `None` uses `+/- sqrt(n_cells / 30)` (statistics always use `+/- sqrt(n_cells)`). |
 | `do_correct_umi` | `True` | Bool. `True` writes corrected counts; `False` stores the input counts in `<key>_counts` (only with `return_only_var_genes=True`). |
 | `do_center` | `True` | Must be `True`; `False` is not reproduced and raises. |
@@ -2977,7 +2977,7 @@ Delegates to `sctidy.pp.sctransform.run_sctransform`.
 **Example:**
 
 ```python
-obj = obj.run_sctransform(source='layer:counts', variable_features_n=3000)
+obj = obj.run_sctransform(source='layer:counts', n_top_genes=3000)
 ```
 
 ##### `sctidy_object.add_velocity_layers_from_loom`
@@ -3578,7 +3578,7 @@ retention = obj.summarize_cell_retention(sample_column='sample')
 ##### `sctidy_object.annotate_cells_manual`
 
 ```python
-sctidy_object.annotate_cells_manual(*, groupby=None, mapping, column, evidence=None, unmapped='original', uncertain_label='Uncertain', overwrite=True, inplace=False)
+sctidy_object.annotate_cells_manual(*, groupby=None, mapping, column, evidence=None, unmapped='keep', uncertain_label='Uncertain', overwrite=True, inplace=False)
 ```
 
 Assigns user-declared labels to groups of an existing `obs` column and records the mapping table and evidence in `uns['sctidy']['manual_annotation'][column]`. No marker-based naming is performed; the `groupby` column is kept. Returns a new object unless `inplace=True`.
@@ -3591,7 +3591,7 @@ Delegates to `sctidy.annotation.manual_labels.annotate_cells_manual`.
 | `mapping` | — | Mapping of observed group labels to non-blank string labels; keys not present in `groupby` are rejected. |
 | `column` | — | Output `obs` column; must differ from `groupby`, `'obs_id'` and the active identity column. |
 | `evidence` | `None` | Optional evidence per group: a mapping group -> non-blank string, or a DataFrame with unique `group` and `evidence` columns. |
-| `unmapped` | `'original'` | Handling of groups absent from `mapping`: `'original'` (keep the group label), `'uncertain'` (use `uncertain_label`), `'na'` (write NA) or `'error'`. |
+| `unmapped` | `'keep'` | Handling of groups absent from `mapping`: `'keep'` (keep the group label), `'uncertain'` (use `uncertain_label`), `'na'` (write NA) or `'error'`. |
 | `uncertain_label` | `'Uncertain'` | Non-blank label used when `unmapped='uncertain'`. |
 | `overwrite` | `True` | Python bool; required to replace an existing output column or annotation record. |
 | `inplace` | `False` | Python bool; write into the input and return it instead of a copy. |
@@ -4259,7 +4259,7 @@ mn = obj.run_metaneighbor(study_column='dataset', label_column='cell_type')
 ##### `sctidy_object.train_celltypist`
 
 ```python
-sctidy_object.train_celltypist(*, label_column, source=None, features=None, check_expression=True, with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000, epochs=10, balance_cell_type=False, feature_selection=False, top_genes=300, random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296)
+sctidy_object.train_celltypist(*, label_column, source=None, features=None, check_expression=True, with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000, n_epochs=10, balance_cell_type=False, feature_selection=False, top_genes=300, random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296)
 ```
 
 Delegates to `sctidy.annotation.celltypist.train_celltypist`.
@@ -5098,7 +5098,7 @@ cleaned = samples.remove_doublets_scdblfinder(library_column='sample_id', expect
 ##### `sctidy_dict.remove_ambient_rna`
 
 ```python
-sctidy_dict.remove_ambient_rna(raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_variable_features=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=None, estimate_arguments=None, decontx_arguments=None, overwrite=False)
+sctidy_dict.remove_ambient_rna(raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_top_genes=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=None, estimate_arguments=None, decontx_arguments=None, overwrite=False)
 ```
 
 Method form for a `{sample_id: object}` dict such as the output of `load_samples`: removes ambient RNA from every sample (SoupX with its own raw droplets by default, or `method='decontx'`), as `remove_ambient_rna(samples, raw, ...)`. The dict itself is not modified.
@@ -5111,11 +5111,11 @@ Delegates to `sctidy.workflows.ambient_workflow.remove_ambient_rna`.
 | `method` | `'soupx'` | `'soupx'`: clean-room SoupX (ambient profile from the empty droplets, one contamination fraction `rho` per sample from cluster marker genes, per-cluster subtraction). `'decontx'`: the vendored DecontX model (decontX-python 0.3.0, port of the R DecontX of celda, now the Bioconductor package decontX; Yang et al. 2020), a Bayesian mixture fitted per sample on the same clusters that estimates the contamination of every cell and removes the expected ambient counts of each entry. DecontX separates native from ambient counts by the expression differences between clusters; when the clusters differ little, it overestimates the contamination, and SoupX is the better choice (docs/AMBIENT_RNA.md). |
 | `source` | `'layer:counts'` | Raw UMI counts of the cells: `'X'` or `'layer:<key>'`; it is replaced by the corrected counts (`X` too when it holds the same matrix as the layer). |
 | `counts_source` | `False` | Python bool. Declares `source` as raw UMI counts when it is not registered as counts. |
-| `cluster_column` | `None` | Obs column of cluster labels used for marker selection and the per-cluster subtraction (SoupX) or as the cell populations of the mixture model (DecontX; at least two unless `raw` is given, as R decontX). `None` clusters each sample quickly (log-normalize, `n_variable_features` Seurat HVGs, scale with `max_value=10`, `cluster_dims` PCs, SNN graph, Louvain at `cluster_resolution`). |
+| `cluster_column` | `None` | Obs column of cluster labels used for marker selection and the per-cluster subtraction (SoupX) or as the cell populations of the mixture model (DecontX; at least two unless `raw` is given, as R decontX). `None` clusters each sample quickly (log-normalize, `n_top_genes` Seurat HVGs, scale with `max_value=10`, `cluster_dims` PCs, SNN graph, Louvain at `cluster_resolution`). |
 | `contamination` | `None` | `None` estimates `rho` per sample (`auto_estimate_ambient_contamination`); a sample whose estimate is unavailable raises. A number in [0, 1) sets `rho` for every sample; a mapping `{sample_id: rho}` sets it per sample (all samples). SoupX only. |
 | `cluster_resolution` | `0.5` | Positive resolution of the quick clustering. |
 | `cluster_dims` | `30` | Integer >= 2: principal components of the quick clustering (capped by the data size). |
-| `n_variable_features` | `2000` | Integer >= 2: highly variable genes of the quick clustering. |
+| `n_top_genes` | `2000` | Integer >= 2: highly variable genes of the quick clustering. |
 | `round_to_int` | `True` | Python bool. `True` rounds the corrected counts to integers (needed by count-based steps such as doublet detection or SCTransform): stochastically for SoupX, to the nearest integer for DecontX (as decontX-python and celda). `False` keeps the fractional values. |
 | `random_seed` | `42` | Non-negative integer seeding the quick clustering and the stochastic rounding (SoupX) or the DecontX initialisation. |
 | `soup_range` | `(0, 100)` | `(lower, upper)`: droplets with `lower < total counts < upper` form the ambient pool. SoupX only. |
@@ -5307,7 +5307,7 @@ samples = samples.rerun_umap(random_seed=7)
 ##### `sctidy_dict.run_samples_integration`
 
 ```python
-sctidy_dict.run_samples_integration(*, source=None, route=None, batch_column='sample_id', variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False)
+sctidy_dict.run_samples_integration(*, source=None, route=None, batch_column='sample_id', n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False)
 ```
 
 Method form for a `{sample_id: object}` dict such as `run_qc_report(...)["obj_filtered"]`: merges the samples (cell names `<sample>_<cell>`, union of genes) and runs the integration on the Seurat or Scanpy route, as `run_samples_integration(samples, ...)`. The dict itself is not modified.
@@ -7858,10 +7858,10 @@ One-call, per-sample ambient RNA correction: the `sctidy.qc.ambient_rna` SoupX s
 #### `remove_ambient_rna`
 
 ```python
-remove_ambient_rna(data, raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_variable_features=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=None, estimate_arguments=None, decontx_arguments=None, overwrite=False)
+remove_ambient_rna(data, raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_top_genes=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=None, estimate_arguments=None, decontx_arguments=None, overwrite=False)
 ```
 
-Removes ambient RNA sample by sample: a `sctidy_dict` (or any `{sample_id: object}` mapping, e.g. from `load_samples`, `remove_doublets_scdblfinder` or `run_qc_report(...)['obj_filtered']`) returns a `sctidy_dict` in the same order; one object returns one `sctidy_object`. For each sample the ambient profile comes from the droplets of its raw matrix with `soup_range[0] < total counts < soup_range[1]`, excluding the sample's cells (`estimate_ambient_profile`). The contamination fraction `rho` is estimated from cluster marker genes (`auto_estimate_ambient_contamination`, defaults unless `estimate_arguments` changes them); `rho * N` counts are then subtracted per cluster (`correct_ambient_counts` with stochastic rounding). Clusters are `cluster_column` or a quick clustering of the sample's own counts: Seurat log-normalisation, `n_variable_features` Seurat HVGs, scaling with `max_value=10`, `cluster_dims` PCs, SNN graph and Louvain at `cluster_resolution`, as in the README example this function replaces. A sample whose automatic estimate is unavailable raises (give `contamination` for it); a low-support estimate (fewer than 10 marker x cluster pairs) warns. Each sample's cells must be one 10x run with uncorrected counts whose barcodes and genes appear in its raw matrix (checked through count fingerprints). The corrected counts replace `source`, and also `X` (or `layers['counts']`) when it held the same matrix. With `recompute_qc=True`, existing `nCount_RNA`, `nFeature_RNA`, `pct_mt`, `pct_hb` and `pct_rb` columns are recomputed from them. Other layers (e.g. `lognorm`), embeddings and graphs are not recomputed. With `method='decontx'` each sample is fitted by the vendored DecontX model on the same clusters (at least two, or one when `raw` is given): it estimates the contamination of every cell (`obs['ambient_contamination']`) and replaces every count by its expected native part, keeping the sparsity pattern; `raw` is optional (all raw droplets that are not cells then form the fixed ambient profile, as R decontX `background`), and `contamination`, `soup_range` and `estimate_arguments` do not apply. Inputs are not modified and nothing is saved. Also available as `sctidy.remove_ambient_rna` and, for a dict, as the method `samples.remove_ambient_rna(raw, ...)`. Spatial spots and bins (`obs['observation_unit']` `'spot'`/`'square_bin'`) are not cells and raise `ValueError` (docs/ROUTES.md).
+Removes ambient RNA sample by sample: a `sctidy_dict` (or any `{sample_id: object}` mapping, e.g. from `load_samples`, `remove_doublets_scdblfinder` or `run_qc_report(...)['obj_filtered']`) returns a `sctidy_dict` in the same order; one object returns one `sctidy_object`. For each sample the ambient profile comes from the droplets of its raw matrix with `soup_range[0] < total counts < soup_range[1]`, excluding the sample's cells (`estimate_ambient_profile`). The contamination fraction `rho` is estimated from cluster marker genes (`auto_estimate_ambient_contamination`, defaults unless `estimate_arguments` changes them); `rho * N` counts are then subtracted per cluster (`correct_ambient_counts` with stochastic rounding). Clusters are `cluster_column` or a quick clustering of the sample's own counts: Seurat log-normalisation, `n_top_genes` Seurat HVGs, scaling with `max_value=10`, `cluster_dims` PCs, SNN graph and Louvain at `cluster_resolution`, as in the README example this function replaces. A sample whose automatic estimate is unavailable raises (give `contamination` for it); a low-support estimate (fewer than 10 marker x cluster pairs) warns. Each sample's cells must be one 10x run with uncorrected counts whose barcodes and genes appear in its raw matrix (checked through count fingerprints). The corrected counts replace `source`, and also `X` (or `layers['counts']`) when it held the same matrix. With `recompute_qc=True`, existing `nCount_RNA`, `nFeature_RNA`, `pct_mt`, `pct_hb` and `pct_rb` columns are recomputed from them. Other layers (e.g. `lognorm`), embeddings and graphs are not recomputed. With `method='decontx'` each sample is fitted by the vendored DecontX model on the same clusters (at least two, or one when `raw` is given): it estimates the contamination of every cell (`obs['ambient_contamination']`) and replaces every count by its expected native part, keeping the sparsity pattern; `raw` is optional (all raw droplets that are not cells then form the fixed ambient profile, as R decontX `background`), and `contamination`, `soup_range` and `estimate_arguments` do not apply. Inputs are not modified and nothing is saved. Also available as `sctidy.remove_ambient_rna` and, for a dict, as the method `samples.remove_ambient_rna(raw, ...)`. Spatial spots and bins (`obs['observation_unit']` `'spot'`/`'square_bin'`) are not cells and raise `ValueError` (docs/ROUTES.md).
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -7870,11 +7870,11 @@ Removes ambient RNA sample by sample: a `sctidy_dict` (or any `{sample_id: objec
 | `method` | `'soupx'` | `'soupx'`: clean-room SoupX (ambient profile from the empty droplets, one contamination fraction `rho` per sample from cluster marker genes, per-cluster subtraction). `'decontx'`: the vendored DecontX model (decontX-python 0.3.0, port of the R DecontX of celda, now the Bioconductor package decontX; Yang et al. 2020), a Bayesian mixture fitted per sample on the same clusters that estimates the contamination of every cell and removes the expected ambient counts of each entry. DecontX separates native from ambient counts by the expression differences between clusters; when the clusters differ little, it overestimates the contamination, and SoupX is the better choice (docs/AMBIENT_RNA.md). |
 | `source` | `'layer:counts'` | Raw UMI counts of the cells: `'X'` or `'layer:<key>'`; it is replaced by the corrected counts (`X` too when it holds the same matrix as the layer). |
 | `counts_source` | `False` | Python bool. Declares `source` as raw UMI counts when it is not registered as counts. |
-| `cluster_column` | `None` | Obs column of cluster labels used for marker selection and the per-cluster subtraction (SoupX) or as the cell populations of the mixture model (DecontX; at least two unless `raw` is given, as R decontX). `None` clusters each sample quickly (log-normalize, `n_variable_features` Seurat HVGs, scale with `max_value=10`, `cluster_dims` PCs, SNN graph, Louvain at `cluster_resolution`). |
+| `cluster_column` | `None` | Obs column of cluster labels used for marker selection and the per-cluster subtraction (SoupX) or as the cell populations of the mixture model (DecontX; at least two unless `raw` is given, as R decontX). `None` clusters each sample quickly (log-normalize, `n_top_genes` Seurat HVGs, scale with `max_value=10`, `cluster_dims` PCs, SNN graph, Louvain at `cluster_resolution`). |
 | `contamination` | `None` | `None` estimates `rho` per sample (`auto_estimate_ambient_contamination`); a sample whose estimate is unavailable raises. A number in [0, 1) sets `rho` for every sample; a mapping `{sample_id: rho}` sets it per sample (all samples). SoupX only. |
 | `cluster_resolution` | `0.5` | Positive resolution of the quick clustering. |
 | `cluster_dims` | `30` | Integer >= 2: principal components of the quick clustering (capped by the data size). |
-| `n_variable_features` | `2000` | Integer >= 2: highly variable genes of the quick clustering. |
+| `n_top_genes` | `2000` | Integer >= 2: highly variable genes of the quick clustering. |
 | `round_to_int` | `True` | Python bool. `True` rounds the corrected counts to integers (needed by count-based steps such as doublet detection or SCTransform): stochastically for SoupX, to the nearest integer for DecontX (as decontX-python and celda). `False` keeps the fractional values. |
 | `random_seed` | `42` | Non-negative integer seeding the quick clustering and the stochastic rounding (SoupX) or the DecontX initialisation. |
 | `soup_range` | `(0, 100)` | `(lower, upper)`: droplets with `lower < total counts < upper` form the ambient pool. SoupX only. |
@@ -8221,7 +8221,7 @@ Native Python reproduction of Seurat 6.0.1 `SCTransform(vst.flavor = "v2")` for 
 #### `run_sctransform`
 
 ```python
-run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, variable_features_n=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False)
+run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, n_top_genes=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False)
 ```
 
 Fits the regularised negative-binomial v2 model on a step-1 sample of cells and genes (drawn on R's `set.seed(random_seed)` stream), then computes Pearson residuals, corrected counts and residual-variance-ranked variable features. Writes `layers['<key>_counts']` (corrected counts; unmodelled genes zero), `layers['<key>_data']` (log1p of those counts), `obsm['<key>_scale_data']` (cells x scale features, dense), `var` columns `<key>_*` and a record in `uns['sctidy']['sctransform'][key]`. Cells with zero total counts are rejected. Several Seurat options are accepted only at their default values (see below).
@@ -8234,8 +8234,8 @@ Fits the regularised negative-binomial v2 model on a step-1 sample of cells and 
 | `n_cells` | `5000` | Integer >= 1: number of cells sampled for step-1 model fitting (`min(n_cells, number of cells)`). |
 | `n_genes` | `2000` | Integer >= 1: number of genes sampled for step-1 fitting, or `None` for no gene subsampling. |
 | `min_cells` | `5` | Integer >= 1: genes detected in fewer cells are not modelled (NaN attributes, zero corrected counts). |
-| `variable_features_n` | `3000` | Integer >= 1: number of variable features by residual variance, or `None` to select by `variable_features_rv_th`. |
-| `variable_features_rv_th` | `1.3` | Finite residual-variance threshold used when `variable_features_n=None`. |
+| `n_top_genes` | `3000` | Integer >= 1: number of variable features by residual variance, or `None` to select by `variable_features_rv_th`. |
+| `variable_features_rv_th` | `1.3` | Finite residual-variance threshold used when `n_top_genes=None`. |
 | `clip_range` | `None` | Two real bounds for clipping the scale.data residuals; `None` uses `+/- sqrt(n_cells / 30)` (statistics always use `+/- sqrt(n_cells)`). |
 | `do_correct_umi` | `True` | Bool. `True` writes corrected counts; `False` stores the input counts in `<key>_counts` (only with `return_only_var_genes=True`). |
 | `do_center` | `True` | Must be `True`; `False` is not reproduced and raises. |
@@ -8257,7 +8257,7 @@ Fits the regularised negative-binomial v2 model on a step-1 sample of cells and 
 
 ```python
 from sctidy.pp.sctransform import run_sctransform
-adata = run_sctransform(adata, source='layer:counts', variable_features_n=3000)
+adata = run_sctransform(adata, source='layer:counts', n_top_genes=3000)
 ```
 
 ### `sctidy.spatial.sct`
@@ -9002,14 +9002,14 @@ get_idents(adata)
 #### `run_samples_integration`
 
 ```python
-run_samples_integration(data, *, source=None, route=None, batch_column='sample_id', variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False, inplace=False, **removed)
+run_samples_integration(data, *, source=None, route=None, batch_column='sample_id', n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False, inplace=False, **removed)
 ```
 
 One call for merge (mapping input such as the `sctidy_dict` from `remove_doublets_scdblfinder` or `run_qc_report`), `pct_mt`, normalisation (`layers['lognorm']`), HVGs, optional cell-cycle scoring, scaling (`layers['scaled']`), PCA (`n_comps=min(50, n_cells - 1, n_hvg - 1)`) and R harmony 2.1.0 with Seurat HarmonyIntegration settings into `obsm['X_pca_harmony']`. With one batch Harmony is skipped with a warning and `X_pca_harmony` is a copy of `X_pca`, as in R. Not the Seurat IntegrateLayers CCA/RPCA port (`run_seurat_integration`).
 
 | `flavor` | Normalisation | HVGs (several batches) | Scaling |
 | --- | --- | --- | --- |
-| `'seurat'` (Seurat 6.0.1, as `run_seurat_integration.R`) | LogNormalize | vst on counts (split-layer consensus) | ScaleData, regressing `regress_variables` (default `pct_mt`) |
+| `'seurat'` (Seurat 6.0.1, as `run_seurat_integration.R`) | LogNormalize | vst on counts (split-layer consensus) | ScaleData, regressing `vars_to_regress` (default `pct_mt`) |
 | `'scanpy'` | `normalize_total` + `log1p` | dispersion rule on `layers['lognorm']` (Scanpy batch rule) | `scale`, no regression |
 
 `route=None` follows the workflow (`set_workflow`; for a mapping, the workflow its samples share): `'scanpy'` under `'scanpy_default'`, else `'seurat'`. Both routes target 10,000 counts per cell, clip scaled values at 10 and share PCA and Harmony. Nothing is saved. Doublets are not removed here: run `remove_doublets_scdblfinder` on the samples first (the former `run_doublet_detection`, `min_cells_for_doublet` and `scdblfinder_arguments` raise `TypeError` naming it; other unknown keywords raise `TypeError` as usual).
@@ -9020,13 +9020,13 @@ One call for merge (mapping input such as the `sctidy_dict` from `remove_doublet
 | `source` | `None` | Integer counts source (`'X'`, `'raw'` or `'layer:<key>'`) sharing the main var axis. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. For a mapping, each sample is resolved and all must agree. |
 | `route` | `None` | `'seurat'` (Seurat 6.0.1 LogNormalize, vst with the split-layer consensus, ScaleData with regression) or `'scanpy'` (Scanpy `normalize_total` + `log1p`, dispersion HVG on the log data with Scanpy's batch rule, `scale` without regression). `None` follows the workflow: `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
 | `batch_column` | `'sample_id'` | Obs column of nonblank string batch labels (Seurat split layers and Harmony `group.by`); written from the mapping keys for mapping input. |
-| `variable_feature_count` | `2000` | Integer >= 2; number of variable features (capped at `n_vars`). |
+| `n_top_genes` | `2000` | Integer >= 2; number of variable features (capped at `n_vars`). |
 | `exclude_genes` | `None` | Optional gene IDs removed from the variable features; at least two must remain. |
 | `exclude_sex_genes` | `False` | Bool. `True` also removes the built-in sex-linked genes of `sex_genes` for the object's species (all chrY genes plus `XIST`/`TSIX`, or `Xist`/`Tsix` in mouse; gene names and Ensembl IDs, matched to `var_names`) from the variable features, like `exclude_genes`. No match warns and excludes nothing. Use it when samples of both sexes are integrated. |
 | `run_cell_cycle` | `False` | Bool; `score_cell_cycle` on `layer:lognorm` (split by batch when there are several) and regress `S_Score` and `G2M_Score`; fewer than 5 matched S or G2M genes warn and skip it. Seurat route only (`True` with `route='scanpy'` raises). |
 | `s_genes` | `None` | S-phase genes; `None` uses the list of the object's species (Seurat `cc.genes.updated.2019`, or its mouse orthologues `CC_GENES_2019_MOUSE`). Give together with `g2m_genes`. |
 | `g2m_genes` | `None` | G2/M-phase genes; `None` uses the list of the object's species (see `s_genes`). |
-| `regress_variables` | `None` | Obs columns regressed out in `scale_data`; missing columns warn and are dropped; an empty sequence disables regression. `None`: `('pct_mt',)` on the Seurat route, none on the Scanpy route; columns given with `route='scanpy'` raise (Scanpy `scale` does not regress). |
+| `vars_to_regress` | `None` | Obs columns regressed out in `scale_data`; missing columns warn and are dropped; an empty sequence disables regression. `None`: `('pct_mt',)` on the Seurat route, none on the Scanpy route; columns given with `route='scanpy'` raise (Scanpy `scale` does not regress). |
 | `harmony_lambda` | `1.0` | Positive Harmony ridge penalty, or `None` for R harmony's automatic lambda. |
 | `random_seed` | `42` | Integer in [0, 2**31-1] for PCA and Harmony. |
 | `max_dense_bytes` | `20_000_000_000` | Positive byte limit forwarded to `scale_data`. |
@@ -9112,7 +9112,7 @@ adata = rerun_umap(adata, random_seed=7, key_added='umap_seed7')
 #### `rerun_subclustering`
 
 ```python
-rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, source=None, route=None, batch_column=None, variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000)
+rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000)
 ```
 
 Rerun route: the selected cells become a new object and are processed again as the samples were. They are taken without the parent's processing results (normalised and scaled layers, HVG columns, PCA, Harmony, UMAP, graphs, loadings and cluster columns other than `groupby`; counts, other layers, metadata, `raw` and `obsm['spatial']` stay), then `run_samples_integration` (normalisation, HVGs, scaling, PCA and Harmony across `batch_column`; one batch among the selected cells skips Harmony with a warning) and `run_samples_clustering` (graph, clusters and UMAP from `obsm['X_pca_harmony']`) run on them. HVGs, PCs and the UMAP describe the selected cells only and the outputs use the standard names (`layers['lognorm']`, `obsm['X_pca']`, `obsm['X_pca_harmony']`, `obsm['X_umap']`, label columns `[<cluster_prefix>_]<route>_<cluster_method>_res_<r>`). Arguments left `None` follow the workflow (`set_workflow`) as in those two functions, so `route`, the HVG method, the regression and the clustering algorithm match the parent's processing. A label column that already exists (e.g. `groupby` itself) raises; pass `cluster_prefix`.
@@ -9126,13 +9126,13 @@ Rerun route: the selected cells become a new object and are processed again as t
 | `source` | `None` | Integer counts source (`'X'`, `'raw'` or `'layer:<key>'`); `None` uses the source the parent was integrated from (`run_samples_integration` record), else the registered raw-counts source. |
 | `route` | `None` | `'seurat'` or `'scanpy'` for integration and clustering; `None` follows the workflow: `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
 | `batch_column` | `None` | Obs column of batch labels for the HVG consensus and Harmony; `None` uses the parent's `run_samples_integration` batch column, else `'sample_id'`. |
-| `variable_feature_count` | `2000` | Integer >= 2; number of variable features (capped at `n_vars`). |
+| `n_top_genes` | `2000` | Integer >= 2; number of variable features (capped at `n_vars`). |
 | `exclude_genes` | `None` | As in `run_samples_integration`. |
 | `exclude_sex_genes` | `False` | As in `run_samples_integration`. |
 | `run_cell_cycle` | `False` | As in `run_samples_integration` (Seurat route only). |
 | `s_genes` | `None` | As in `run_samples_integration`. |
 | `g2m_genes` | `None` | As in `run_samples_integration`. |
-| `regress_variables` | `None` | As in `run_samples_integration`: `None` regresses `pct_mt` on the Seurat route and nothing on the Scanpy route. |
+| `vars_to_regress` | `None` | As in `run_samples_integration`: `None` regresses `pct_mt` on the Seurat route and nothing on the Scanpy route. |
 | `harmony_lambda` | `1.0` | Positive Harmony ridge penalty, or `None` for R harmony's automatic lambda. |
 | `dims` | `30` | Leading `X_pca_harmony` dimensions for the graph and UMAP (Seurat `dims = 1:dims`; capped at the number of PCs with a warning). |
 | `resolution_start` | `0.1` | First resolution of the grid. |
@@ -9155,7 +9155,7 @@ Rerun route: the selected cells become a new object and are processed again as t
 ```python
 from sctidy.workflows.samples_workflow import rerun_subclustering
 sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5])
-sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5], variable_feature_count=1500, dims=20, cluster_prefix='t')
+sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5], n_top_genes=1500, dims=20, cluster_prefix='t')
 ```
 
 ### `sctidy.clustering.subcluster`
@@ -9781,7 +9781,7 @@ adata = annotate_clusters(adata, 'seurat_louvain_res_0_5', {'0': 'T cells', '1':
 #### `annotate_cells_manual`
 
 ```python
-annotate_cells_manual(data, *, groupby=None, mapping, column, evidence=None, unmapped='original', uncertain_label='Uncertain', overwrite=True, inplace=False)
+annotate_cells_manual(data, *, groupby=None, mapping, column, evidence=None, unmapped='keep', uncertain_label='Uncertain', overwrite=True, inplace=False)
 ```
 
 Assigns user-declared labels to groups of an existing `obs` column and records the mapping table and evidence in `uns['sctidy']['manual_annotation'][column]`. No marker-based naming is performed; the `groupby` column is kept. Returns a new object unless `inplace=True`.
@@ -9793,7 +9793,7 @@ Assigns user-declared labels to groups of an existing `obs` column and records t
 | `mapping` | — | Mapping of observed group labels to non-blank string labels; keys not present in `groupby` are rejected. |
 | `column` | — | Output `obs` column; must differ from `groupby`, `'obs_id'` and the active identity column. |
 | `evidence` | `None` | Optional evidence per group: a mapping group -> non-blank string, or a DataFrame with unique `group` and `evidence` columns. |
-| `unmapped` | `'original'` | Handling of groups absent from `mapping`: `'original'` (keep the group label), `'uncertain'` (use `uncertain_label`), `'na'` (write NA) or `'error'`. |
+| `unmapped` | `'keep'` | Handling of groups absent from `mapping`: `'keep'` (keep the group label), `'uncertain'` (use `uncertain_label`), `'na'` (write NA) or `'error'`. |
 | `uncertain_label` | `'Uncertain'` | Non-blank label used when `unmapped='uncertain'`. |
 | `overwrite` | `True` | Python bool; required to replace an existing output column or annotation record. |
 | `inplace` | `False` | Python bool; write into the input and return it instead of a copy. |
@@ -10286,7 +10286,7 @@ Logistic-regression cell annotation with CellTypist 1.7.1 (Teichmann Lab, MIT), 
 #### `train_celltypist`
 
 ```python
-train_celltypist(reference, *, label_column, source=None, features=None, check_expression=True, with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000, epochs=10, balance_cell_type=False, feature_selection=False, top_genes=300, random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296)
+train_celltypist(reference, *, label_column, source=None, features=None, check_expression=True, with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000, n_epochs=10, balance_cell_type=False, feature_selection=False, top_genes=300, random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296)
 ```
 
 Train a CellTypist model on one labelled reference (`celltypist.train` 1.7.1). The reference must hold natural-log1p expression normalized to 10000 counts per cell (`normalize_log1p` defaults). Genes are scaled (StandardScaler fitted on the reference, clipped at 10) and a one-vs-rest logistic regression (or SGD) is fitted per label. Reference cells with a missing label are dropped. The reference is not modified and nothing is saved; the model can be written with `model.write(path)`.
@@ -10307,7 +10307,7 @@ Train a CellTypist model on one labelled reference (`celltypist.train` 1.7.1). T
 | `mini_batch` | `False` | Bool; mini-batch SGD (with `use_SGD=True`). |
 | `batch_number` | `100` | Positive integer; batches per epoch in mini-batch SGD. |
 | `batch_size` | `1000` | Positive integer; cells per batch in mini-batch SGD. |
-| `epochs` | `10` | Positive integer; epochs of mini-batch SGD. |
+| `n_epochs` | `10` | Positive integer; epochs of mini-batch SGD. |
 | `balance_cell_type` | `False` | Bool; sample rare labels more often in mini-batch SGD. |
 | `feature_selection` | `False` | Bool; two-pass training: an SGD fit picks the `top_genes` genes with the largest absolute coefficients per label, then the final model is fitted on their union. |
 | `top_genes` | `300` | Positive integer; genes kept per label in feature selection. |
@@ -10674,7 +10674,7 @@ EMT expression-pattern scores from a caller-supplied signature on a genes x obse
 #### `score_emt_signed_z`
 
 ```python
-score_emt_signed_z(expression, signature, *, expression_scale, memory_budget_mb=512)
+score_emt_signed_z(expression, signature, *, expression_scale, max_memory_bytes=512 * 1024 ** 2)
 ```
 
 Transforms measured signature genes with `log2(x+1)`, standardises each gene across samples (SD with ddof=1), multiplies by its sign and averages over non-constant measured genes. Missing genes are excluded; constant genes contribute NA and are not in the denominator. Scores depend on the sample set (cohort).
@@ -10684,7 +10684,7 @@ Transforms measured signature genes with `log2(x+1)`, standardises each gene acr
 | `expression` | — | Genes x samples `DataFrame` (at least two samples) of finite non-negative real values with unique non-empty string IDs. |
 | `signature` | — | `DataFrame` with unique `gene` IDs and a `sign` column containing -1 or +1. |
 | `expression_scale` | — | Must be `'linear_nonnegative'`. |
-| `memory_budget_mb` | `512` | Finite positive preflight budget in MiB for estimated working arrays; exceeding it raises `MemoryError` (not a hard RSS limit). |
+| `max_memory_bytes` | `512 * 1024 ** 2` | Positive integer preflight budget in bytes for estimated working arrays; exceeding it raises `MemoryError` (not a hard RSS limit). |
 
 **Returns:** `dict` with `'statistics'` (`observation`, `score`, `n_effective`, `status`, `n_positive`, `positive_contribution`, `n_negative`, `negative_contribution`), `'support'` (`gene`, `sign`, `present`, `status`), `'contributions'` (measured genes x samples) and `'parameters'`.
 
@@ -10698,7 +10698,7 @@ emt = score_emt_signed_z(bulk_expression, emt_signature, expression_scale='linea
 #### `score_emt_ks`
 
 ```python
-score_emt_ks(expression, signature, *, observation_unit, expression_scale, ks_method, memory_budget_mb=512)
+score_emt_ks(expression, signature, *, observation_unit, expression_scale, ks_method, max_memory_bytes=512 * 1024 ** 2)
 ```
 
 For each observation, compares the expression distributions of measured Epi and Mes genes with SciPy `ks_2samp` (two-sided and both one-sided CDF directions) and assigns a signed score by the legacy branch rule (p < 0.05 priority, then larger D). No transform is applied; SciPy warnings are recorded and re-emitted. Not claimed to be pointwise equivalent to R.
@@ -10710,7 +10710,7 @@ For each observation, compares the expression distributions of measured Epi and 
 | `observation_unit` | — | Declared unit of the columns: `'sample'` or `'cell'` (recorded in parameters). |
 | `expression_scale` | — | Declared scale: `'linear_nonnegative'` or `'log_nonnegative'`; no transform is performed. |
 | `ks_method` | — | Passed to `ks_2samp` as `method`: `'exact'`, `'asymp'` or `'auto'`. |
-| `memory_budget_mb` | `512` | Finite positive preflight budget in MiB; exceeding it raises `MemoryError`. |
+| `max_memory_bytes` | `512 * 1024 ** 2` | Positive integer preflight budget in bytes; exceeding it raises `MemoryError`. |
 
 **Returns:** `dict` with `'statistics'` (per observation: `score`, `branch`, `D_two`, `two_sided_p_value`, `D_mes_epi_greater`, `mes_epi_greater_p_value`, `D_epi_mes_greater`, `epi_mes_greater_p_value`, `n_epi`, `n_mes`, `mean_epi`, `mean_mes`, `ties`, `scipy_warnings`), `'support'` (`gene`, `class`, `present`, `status`) and `'parameters'`.
 
@@ -11504,7 +11504,7 @@ umi = summarize_expression(adata, source='layer:counts', features=['CD3E', 'MS4A
 #### `plot_embedding`
 
 ```python
-plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None)
+plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
 ```
 
 Scatter-plots two explicit embedding components, optionally coloured by an `obs` column (never a gene). Numeric columns use a viridis colour bar; bool and string/categorical columns are discrete, with a legend of observed levels in declared order plus a missing-value entry.
@@ -11518,7 +11518,7 @@ Scatter-plots two explicit embedding components, optionally coloured by an `obs`
 | `palette` | `None` | Dict whose keys exactly match the observed discrete labels; only for discrete `color` (default `tab20`; `uns` palettes are never used). |
 | `na_color` | `'#bdbdbd'` | Valid Matplotlib colour for missing values. |
 | `point_size` | `8.0` | Positive finite marker size. |
-| `alpha` | `0.8` | Point alpha in [0, 1]. |
+| `point_alpha` | `0.8` | Point alpha in [0, 1]. |
 | `ax` | `None` | Optional Matplotlib `Axes` to draw on; otherwise a new figure is created. |
 
 **Returns:** Matplotlib `Axes`.
@@ -11533,7 +11533,7 @@ ax = plot_embedding(adata, reduction='umap', color='celltype')
 #### `plot_feature`
 
 ```python
-plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None)
+plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
 ```
 
 Colours embedding points by one exact feature from an explicit source, with values unchanged (no sorting, subsampling, log, scaling or clipping) and NaN drawn in `na_color`. All-NaN features omit the colour bar.
@@ -11548,7 +11548,7 @@ Colours embedding points by one exact feature from an explicit source, with valu
 | `cmap` | `'viridis'` | Matplotlib colormap name or `Colormap`. |
 | `na_color` | `'#bdbdbd'` | Valid Matplotlib colour for missing values. |
 | `point_size` | `8.0` | Positive finite marker size. |
-| `alpha` | `0.8` | Point alpha in [0, 1]. |
+| `point_alpha` | `0.8` | Point alpha in [0, 1]. |
 | `ax` | `None` | Optional Matplotlib `Axes` to draw on. |
 | `feature_label` | `None` | Optional column on the source feature axis used for display text only; missing or blank values fall back to the ID. |
 
@@ -11637,7 +11637,7 @@ Fits the DDRTree objective (reconstruction, tree-length and soft-assignment entr
 | `tol` | `0.001` | Positive relative objective-change tolerance, `abs(delta)/max(1, abs(previous)) < tol`. |
 | `random_seed` | `42` | Integer seed (0 to 2**32-1) for the k-means++ initialisation of centers when K < N. |
 | `initial_centers` | `None` | Optional `(dimensions, n_centers)` array used as initial Y in the initial projection coordinates; copied, not modified. |
-| `max_memory_bytes` | `1024 ** 3` | Positive integer byte budget for a conservative dense-buffer estimate checked before densification; over-budget fits raise `ValueError`. Not an RSS cap. |
+| `max_memory_bytes` | `1024 ** 3` | Positive integer byte budget for a conservative dense-buffer estimate checked before densification; over-budget fits raise `MemoryError`. Not an RSS cap. |
 
 **Returns:** dict with `W` (D x d), `Z` (d x N), `Y` (d x K), `R` (N x K soft assignments), `edges` (K-1 x 2 zero-based), `stree` (K x K CSR squared edge lengths), `adjacency` (binary CSR), `objective_vals` (initial plus each update), `converged`, `n_iter`, `parameters` and `diagnostics`.
 
@@ -11721,10 +11721,10 @@ dispersion_function = monocle2_dispersion_function(prepared)
 #### `prepare_monocle2`
 
 ```python
-prepare_monocle2(counts, metadata, *, ordering_genes, gene_ids=None, cell_ids=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudo_expression=1.0, scaling=True, max_memory_bytes=1024 ** 3)
+prepare_monocle2(counts, metadata, *, ordering_genes, gene_ids=None, cell_ids=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudocount=1.0, scaling=True, max_memory_bytes=1024 ** 3)
 ```
 
-Validates and filters raw counts, computes Monocle 2 size factors, NB moments and the Gamma(identity) dispersion trend `asymptDisp + extraPois/mean`, then transforms the ordering genes to `log2(count/size_factor + pseudo_expression)` with optional row scaling. Expects raw counts (genes x cells); inputs are not modified. A failed dispersion fit is reported with `status='unavailable'` and NA trend, not replaced.
+Validates and filters raw counts, computes Monocle 2 size factors, NB moments and the Gamma(identity) dispersion trend `asymptDisp + extraPois/mean`, then transforms the ordering genes to `log2(count/size_factor + pseudocount)` with optional row scaling. Expects raw counts (genes x cells); inputs are not modified. A failed dispersion fit is reported with `status='unavailable'` and NA trend, not replaced.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -11740,9 +11740,9 @@ Validates and filters raw counts, computes Monocle 2 size factors, NB moments an
 | `remove_outliers` | `True` | If true, genes with Cook's distance above `4/n_eligible` are removed and the dispersion trend is refitted. |
 | `count_mode` | `'integer'` | `'integer'` requires integer counts; `'rounded_reference'` accepts non-integer counts, rounding (ties to even) for size factors and dispersion while detection and log input use original values. |
 | `relative_expression` | `True` | If true, divide counts by size factors before the log transform. |
-| `pseudo_expression` | `1.0` | Pseudocount added before `log2`. Rows that become non-finite are dropped and recorded. |
+| `pseudocount` | `1.0` | Pseudocount added before `log2`. Rows that become non-finite are dropped and recorded. |
 | `scaling` | `True` | If true, centre each gene and divide by its sample SD (ddof=1). Zero-variance (and non-finite) rows are dropped regardless of `scaling`. |
-| `max_memory_bytes` | `1024 ** 3` | Positive integer byte budget for the dense transformed matrix estimate; exceeded budgets raise. |
+| `max_memory_bytes` | `1024 ** 3` | Positive integer byte budget for the dense transformed matrix estimate; exceeded budgets raise `MemoryError`. |
 
 **Returns:** dict. With `ordering_genes=None`: `counts`, `gene_ids`, `cell_ids`, `metadata`, `feature_stats`, `size_factors`, `dispersion_fit`. Otherwise additionally `expression` (genes x cells DataFrame), `cell_detection`, `ordering_genes`, `requested_ordering_genes`, `dropped_ordering_genes`, `parameters` and `diagnostics`.
 
@@ -11790,7 +11790,7 @@ vst_expression = variance_stabilize_monocle2_expression(counts_df, asympt_disp=0
 #### `prepare_monocle2_expression`
 
 ```python
-prepare_monocle2_expression(expression, metadata, *, size_factors=None, normalization_method='log', asympt_disp=None, extra_pois=None, relative_expression=True, pseudo_expression=1.0, residual_formula=None, scaling=True, round_vals=False, genes=None, gene_ids=None, cell_ids=None, max_memory_bytes=1024 ** 3)
+prepare_monocle2_expression(expression, metadata, *, size_factors=None, normalization_method='log', asympt_disp=None, extra_pois=None, relative_expression=True, pseudocount=1.0, residual_formula=None, scaling=True, round_vals=False, genes=None, gene_ids=None, cell_ids=None, max_memory_bytes=1024 ** 3)
 ```
 
 Normalises counts with given size factors, removes non-finite and zero-variance genes, optionally regresses out covariates given by a formula, and row-scales, producing the input for `reduce_monocle2_dimension`. No size-factor or dispersion fitting is done here. Inputs are not modified.
@@ -11800,11 +11800,11 @@ Normalises counts with given size factors, removes non-finite and zero-variance 
 | `expression` | — | Finite non-negative genes x cells counts (fractional values allowed): DataFrame, or SciPy sparse matrix with `gene_ids`/`cell_ids`. |
 | `metadata` | — | Cell metadata DataFrame with unique columns, indexed by barcodes that exactly match the expression columns. |
 | `size_factors` | `None` | Positive per-cell size factors aligned to cell IDs; required (`None` raises). |
-| `normalization_method` | `'log'` | One of `'log'` (`log2(x/sf + pseudo_expression)`), `'none'` (`x/sf + pseudo_expression`), `'VST'` or `'vstExprs'` (VST of `x/sf`). |
+| `normalization_method` | `'log'` | One of `'log'` (`log2(x/sf + pseudocount)`), `'none'` (`x/sf + pseudocount`), `'VST'` or `'vstExprs'` (VST of `x/sf`). |
 | `asympt_disp` | `None` | Dispersion-trend intercept; used (and required) by the VST methods. |
 | `extra_pois` | `None` | Dispersion-trend slope; used (and required) by the VST methods. |
 | `relative_expression` | `True` | For `'log'` only: if true divide by size factors before the log. `'none'` and VST always divide by size factors. |
-| `pseudo_expression` | `1.0` | Pseudocount; `None` uses 1 for `'log'` and 0 otherwise. |
+| `pseudocount` | `1.0` | Pseudocount; `None` uses 1 for `'log'` and 0 otherwise. |
 | `residual_formula` | `None` | Optional model formula on `metadata` columns; fitted effects other than an actual `Intercept` column are removed by least squares. Rank-deficient designs or designs without residual degrees of freedom raise. |
 | `scaling` | `True` | If true, centre each gene and divide by its sample SD (ddof=1); numerically constant residual genes are dropped first. |
 | `round_vals` | `False` | For VST methods: if true, round `x/sf` before the VST. |
@@ -11899,7 +11899,7 @@ Native Monocle 2 DDRTree trajectory: an end-to-end runner (counts, preprocessing
 #### `run_monocle2_trajectory`
 
 ```python
-run_monocle2_trajectory(data, *, source=None, cell_type_column=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, rng='numpy', min_cells_expressed=20, min_mean_counts=0.1, ordering_genes=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudo_expression=1.0, scaling=True, dimensions=2, n_principal_points=None, max_iter=20, sigma=0.001, lambda_value=None, gamma=10.0, tol=0.001, random_seed=42, root_cell=None, root_state=None, reverse=False, max_memory_bytes=1024 ** 3, mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, max_variable_genes_for_de_test=2000, adjusted_p_value_cutoff=0.05, normalization_method='log', residual_formula=None, asympt_disp=None, extra_pois=None)
+run_monocle2_trajectory(data, *, source=None, cell_type_column=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, rng='numpy', min_cells_expressed=20, min_mean_counts=0.1, ordering_genes=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudocount=1.0, scaling=True, dimensions=2, n_principal_points=None, max_iter=20, sigma=0.001, lambda_value=None, gamma=10.0, tol=0.001, random_seed=42, root_cell=None, root_state=None, reverse=False, max_memory_bytes=1024 ** 3, mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, max_variable_genes_for_de_test=2000, adjusted_p_value_cutoff=0.05, normalization_method='log', residual_formula=None, asympt_disp=None, extra_pois=None)
 ```
 
 Data preparation and Monocle 2 analysis in one call, mirroring R `build_trajectory_input_from_seurat` followed by `run_monocle_trajectory(engine = "monocle2")`: `prepare_trajectory_input` (optional stratified cell sampling, then the gene pre-filter, on by default with 20 cells / mean 0.1), then `fit_monocle2_trajectory` on the prepared counts (genes x cells, sparse kept sparse) with `obs` as metadata. No cells are sampled by default. The result equals the manual chain; the input is not modified and nothing is saved. Plot it with `plot_monocle2_trajectory(result, ...)`.
@@ -11924,7 +11924,7 @@ Data preparation and Monocle 2 analysis in one call, mirroring R `build_trajecto
 | `remove_outliers` | `True` | If true, Cook's-distance outlier genes are removed and the dispersion trend refitted. |
 | `count_mode` | `'integer'` | `'integer'` or `'rounded_reference'` (accepts non-integer counts, rounded for size factors and dispersion). Also passed to the automatic DE step. |
 | `relative_expression` | `True` | If true, divide by size factors before transformation (and in the automatic DE response). |
-| `pseudo_expression` | `1.0` | Pseudocount added before the log transform. |
+| `pseudocount` | `1.0` | Pseudocount added before the log transform. |
 | `scaling` | `True` | If true, centre and scale each ordering gene (sample SD). |
 | `dimensions` | `2` | Number of DDRTree reduced dimensions (integer from 1 to the smaller expression-matrix axis). |
 | `n_principal_points` | `None` | Number of DDRTree principal points (integer from 2 to the number of cells); `None` uses `calculate_monocle2_n_centers(n_cells)`. |
@@ -11937,7 +11937,7 @@ Data preparation and Monocle 2 analysis in one call, mirroring R `build_trajecto
 | `root_cell` | `None` | Barcode used as the cell-tree root; see `order_monocle2_cells`. |
 | `root_state` | `None` | Positive integer State from the initial ordering used to choose the root; mutually exclusive with `root_cell`. |
 | `reverse` | `False` | If true, use the other end of the principal-graph diameter as root (automatic root only). |
-| `max_memory_bytes` | `1024 ** 3` | Positive integer byte budget applied to each stage's memory estimate (preprocessing, DDRTree, ordering); exceeded budgets raise `ValueError` (`MemoryError` from the `prepare_monocle2_expression` step used when `normalization_method != 'log'` or `residual_formula` is set). |
+| `max_memory_bytes` | `1024 ** 3` | Positive integer byte budget applied to each stage's memory estimate (preprocessing, DDRTree, ordering); exceeded budgets raise `MemoryError`. |
 | `mean_expression_cutoff` | `0.1` | Automatic selection: minimum mean expression for highly variable genes. |
 | `dispersion_threshold_multiplier` | `1.0` | Automatic selection: genes need empirical dispersion >= multiplier x fitted trend. |
 | `max_variable_genes_for_de_test` | `2000` | Automatic selection: maximum number of HVGs (highest empirical dispersion) passed to the DE test. |
@@ -11959,7 +11959,7 @@ trajectory = run_monocle2_trajectory(adata, source='layer:counts', cell_type_col
 #### `fit_monocle2_trajectory`
 
 ```python
-fit_monocle2_trajectory(counts, metadata, *, ordering_genes=None, gene_ids=None, cell_ids=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudo_expression=1.0, scaling=True, dimensions=2, n_principal_points=None, max_iter=20, sigma=0.001, lambda_value=None, gamma=10.0, tol=0.001, random_seed=42, root_cell=None, root_state=None, reverse=False, max_memory_bytes=1024 ** 3, cell_type_column='celltype', mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, max_variable_genes_for_de_test=2000, adjusted_p_value_cutoff=0.05, normalization_method='log', residual_formula=None, asympt_disp=None, extra_pois=None)
+fit_monocle2_trajectory(counts, metadata, *, ordering_genes=None, gene_ids=None, cell_ids=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudocount=1.0, scaling=True, dimensions=2, n_principal_points=None, max_iter=20, sigma=0.001, lambda_value=None, gamma=10.0, tol=0.001, random_seed=42, root_cell=None, root_state=None, reverse=False, max_memory_bytes=1024 ** 3, cell_type_column='celltype', mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, max_variable_genes_for_de_test=2000, adjusted_p_value_cutoff=0.05, normalization_method='log', residual_formula=None, asympt_disp=None, extra_pois=None)
 ```
 
 Runs `prepare_monocle2`, optional automatic ordering-gene selection (`select_monocle2_ordering_genes`, a fixed-size categorical NB test, not BEAM), `ddrtree` and `order_monocle2_cells` on raw counts (genes x cells). Inputs are not modified and nothing is saved; the memory budget is checked separately for each stage (estimate, not an RSS limit).
@@ -11978,7 +11978,7 @@ Runs `prepare_monocle2`, optional automatic ordering-gene selection (`select_mon
 | `remove_outliers` | `True` | If true, Cook's-distance outlier genes are removed and the dispersion trend refitted. |
 | `count_mode` | `'integer'` | `'integer'` or `'rounded_reference'` (accepts non-integer counts, rounded for size factors and dispersion). Also passed to the automatic DE step. |
 | `relative_expression` | `True` | If true, divide by size factors before transformation (and in the automatic DE response). |
-| `pseudo_expression` | `1.0` | Pseudocount added before the log transform. |
+| `pseudocount` | `1.0` | Pseudocount added before the log transform. |
 | `scaling` | `True` | If true, centre and scale each ordering gene (sample SD). |
 | `dimensions` | `2` | Number of DDRTree reduced dimensions (integer from 1 to the smaller expression-matrix axis). |
 | `n_principal_points` | `None` | Number of DDRTree principal points (integer from 2 to the number of cells); `None` uses `calculate_monocle2_n_centers(n_cells)`. |
@@ -11991,7 +11991,7 @@ Runs `prepare_monocle2`, optional automatic ordering-gene selection (`select_mon
 | `root_cell` | `None` | Barcode used as the cell-tree root; see `order_monocle2_cells`. |
 | `root_state` | `None` | Positive integer State from the initial ordering used to choose the root; mutually exclusive with `root_cell`. |
 | `reverse` | `False` | If true, use the other end of the principal-graph diameter as root (automatic root only). |
-| `max_memory_bytes` | `1024 ** 3` | Positive integer byte budget applied to each stage's memory estimate (preprocessing, DDRTree, ordering); exceeded budgets raise `ValueError` (`MemoryError` from the `prepare_monocle2_expression` step used when `normalization_method != 'log'` or `residual_formula` is set). |
+| `max_memory_bytes` | `1024 ** 3` | Positive integer byte budget applied to each stage's memory estimate (preprocessing, DDRTree, ordering); exceeded budgets raise `MemoryError`. |
 | `cell_type_column` | `'celltype'` | Metadata column of categorical groups for automatic DE; also used for `summary['n_cell_types']` when present. |
 | `mean_expression_cutoff` | `0.1` | Automatic selection: minimum mean expression for highly variable genes. |
 | `dispersion_threshold_multiplier` | `1.0` | Automatic selection: genes need empirical dispersion >= multiplier x fitted trend. |
@@ -12027,7 +12027,7 @@ Orders cells on a fitted DDRTree tree: projects cells onto the principal tree, b
 | `root_cell` | `None` | Existing barcode used as the exact cell-tree root (pseudotime 0); its nearest principal point roots the principal graph. Cannot be combined with `root_state`. |
 | `root_state` | `None` | Positive integer State from this call's initial (default) ordering used to choose the root, as in Monocle 2 `select_root_cell`. |
 | `reverse` | `False` | Boolean; if true, use the other endpoint of the principal-graph diameter. Only allowed with automatic root selection. |
-| `max_memory_bytes` | `1024 ** 3` | Positive integer byte budget for the ordering memory estimate; exceeded budgets raise `ValueError`. |
+| `max_memory_bytes` | `1024 ** 3` | Positive integer byte budget for the ordering memory estimate; exceeded budgets raise `MemoryError`. |
 
 **Returns:** dict with `cells` (metadata plus `cell_id`, coordinates, `Pseudotime`, `State`, `initial_State`, `cell_tree_State`, `branch`, `projection_error`, `parent`, `geometric_pseudotime`), `nodes`, `edges`, `projections`, `cell_tree`, `branches`, `lineage_membership`, `trajectory_graph`, `parameters` and `diagnostics`.
 
@@ -13442,7 +13442,7 @@ trajectory = run_monocle3_trajectory(adata, source='layer:counts', cell_type_col
 #### `fit_monocle3_simpleppt`
 
 ```python
-fit_monocle3_simpleppt(embedding, initial_centers, *, max_iter=100, tolerance=1e-05, gamma=0.5, sigma=0.01)
+fit_monocle3_simpleppt(embedding, initial_centers, *, max_iter=100, tol=1e-05, gamma=0.5, sigma=0.01)
 ```
 
 Fits one SimplePPT reversed graph embedding: the objective is `sum_ij W_ij ||C_i-C_j||^2 - gamma*sigma*sum_n log(sum_k exp(-||X_n-C_k||^2/sigma))`, with `W` a symmetric binary minimum spanning tree updated every iteration. Inputs are not modified.
@@ -13452,7 +13452,7 @@ Fits one SimplePPT reversed graph embedding: the objective is `sum_ij W_ij ||C_i
 | `embedding` | — | Finite real matrix with cells as rows and dimensions as columns. |
 | `initial_centers` | — | Finite real matrix of initial principal-node centers (rows) with the same number of columns as `embedding`. |
 | `max_iter` | `100` | Maximum number of iterations; positive integer. |
-| `tolerance` | `1e-05` | Positive convergence tolerance on the objective. |
+| `tol` | `1e-05` | Positive convergence tolerance on the objective. |
 | `gamma` | `0.5` | Positive regularization weight of the soft-assignment term. |
 | `sigma` | `0.01` | Positive bandwidth of the soft assignment of cells to centers. |
 
@@ -13492,7 +13492,7 @@ mapped = map_umap_to_monocle3(adata, 'seurat_umap.csv')
 #### `learn_monocle3_graph`
 
 ```python
-learn_monocle3_graph(data, *, reduction=None, partitions=None, clusters=None, n_centers=None, random_seed=2016, max_iter=10, tolerance=1e-05, gamma=0.5, sigma=0.01, close_loop=True, prune_graph=True, minimal_branch_len=10, euclidean_distance_ratio=1.0, geodesic_distance_ratio=1 / 3, adjusted_p_value_cutoff=0.05, nn_k=25, orthogonal_proj_tip=False, inplace=False, overwrite=False)
+learn_monocle3_graph(data, *, reduction=None, partitions=None, clusters=None, n_centers=None, random_seed=2016, max_iter=10, tol=1e-05, gamma=0.5, sigma=0.01, close_loop=True, prune_graph=True, minimal_branch_len=10, euclidean_distance_ratio=1.0, geodesic_distance_ratio=1 / 3, adjusted_p_value_cutoff=0.05, nn_k=25, orthogonal_proj_tip=False, inplace=False, overwrite=False)
 ```
 
 Learns one SimplePPT principal graph per partition (k-means medoid initialization, optional loop closure and branch pruning), then projects every cell onto the graph. Labels are explicit, not inferred; exact Euclidean neighbors are used. Projection is not exact arc-length pseudotime, and the function is not an R CellDataSet wrapper or numerical oracle. Defaults follow R `learn_graph` 1.4.27 (`maxiter` 10, at most `n - 1` centers per partition); k-means uses scikit-learn Lloyd from the same evenly spaced starts, where R `stats::kmeans` uses Hartigan-Wong, so the initial medoids can differ.
@@ -13506,7 +13506,7 @@ Learns one SimplePPT principal graph per partition (k-means medoid initializatio
 | `n_centers` | `None` | Positive integer number of principal nodes per partition (capped at `n - 1`, as R). `None` uses `round(n_clusters_in_partition * 15 * log10(n))`, bounded to [1, n - 1]. |
 | `random_seed` | `2016` | Nonnegative integer seed for k-means initialization. |
 | `max_iter` | `10` | Maximum SimplePPT iterations per partition (R `learn_graph_control$maxiter` default 10). |
-| `tolerance` | `1e-05` | SimplePPT convergence tolerance. |
+| `tol` | `1e-05` | SimplePPT convergence tolerance. |
 | `gamma` | `0.5` | SimplePPT regularization weight. |
 | `sigma` | `0.01` | SimplePPT bandwidth. |
 | `close_loop` | `True` | Bool; add loop edges between tips that pass both the Holm-adjusted link test and the geometric criteria. Only principal nodes with cells enter the link test; membership is the final principal node and neighbors are exact (documented deviations from R). |
@@ -14116,7 +14116,7 @@ Fuzzy c-means clustering of genes over ordered timepoints (Mfuzz-style) through 
 #### `run_mfuzz`
 
 ```python
-run_mfuzz(expression, *, n_clusters, m=None, min_membership=0.6, min_std=0.0, random_seed=123, error=1e-05, max_iter=1000, memory_budget_mb=512)
+run_mfuzz(expression, *, n_clusters, m=None, min_membership=0.6, min_std=0.0, random_seed=123, error=1e-05, max_iter=1000, max_memory_bytes=512 * 1024 ** 2)
 ```
 
 Drops genes whose sample SD is <= `min_std` (`0` drops constant genes only), standardizes each retained gene across timepoints (sample SD, ddof=1) and runs fuzzy c-means with the given number of clusters. Column order is used as given (no sorting or time weighting); biological replicates must be aggregated upstream. Zero and negative values are valid; NA/inf are rejected. If the iteration cap is reached, a `RuntimeWarning` is issued and convergence is not certified. The input is not modified and the global NumPy RNG state is restored.
@@ -14131,7 +14131,7 @@ Drops genes whose sample SD is <= `min_std` (`0` drops constant genes only), sta
 | `random_seed` | `123` | Integer in [0, 2**32 - 1] passed to the backend. |
 | `error` | `1e-05` | Positive stopping tolerance passed to `cmeans`. |
 | `max_iter` | `1000` | Maximum iterations; integer >= 1. |
-| `memory_budget_mb` | `512` | Positive budget in MiB for a conservative array-size estimate checked before dense conversion (not an RSS limit); exceeding it raises `MemoryError`. |
+| `max_memory_bytes` | `512 * 1024 ** 2` | Positive integer budget in bytes for a conservative array-size estimate checked before dense conversion (not an RSS limit); exceeding it raises `MemoryError`. |
 
 **Returns:** dict with `expression` (retained genes, original scale), `standardized`, `membership` (genes x clusters, 1-based labels), `clusters` (`cluster`, `membership`, `is_core` per gene), `cluster_summary` (`cluster`, `n_genes`, `n_core_genes`), `centers`, `core_genes`, `excluded_features` (removed genes), `parameters` (`cluster_count`, `min_std`, `min_membership`, `fuzzifier`, `random_seed`), `diagnostics` (m and its source, standard FPC, seed, iterations, convergence status, objective history, backend, budget and axis details). For a user call it is a `sctidy_plot_dict` or `sctidy_plot_table` (see `sctidy.core.plot_data`) drawn with `.plot_mfuzz_clusters()`.
 
@@ -14823,7 +14823,7 @@ Table-based AUCell scoring and GRN inference on in-process scTidy ports of pySCE
 #### `run_pyscenic_aucell`
 
 ```python
-run_pyscenic_aucell(expression, regulons, *, expression_scale, auc_threshold=0.05, noweights=False, normalize=False, random_seed=42, n_jobs=1, memory_budget_mb=None)
+run_pyscenic_aucell(expression, regulons, *, expression_scale, auc_threshold=0.05, noweights=False, normalize=False, random_seed=42, n_jobs=1, max_memory_bytes=None)
 ```
 
 Scores each regulon in each cell with the ported pySCENIC AUCell (seeded tie shuffling, ctxcore recovery/AUC kernels). Expression must be finite and nonnegative (integer-valued when declared as counts); each regulon needs at least 80% of its targets on the expression gene axis (partial coverage warns). Inputs are not modified.
@@ -14838,7 +14838,7 @@ Scores each regulon in each cell with the ported pySCENIC AUCell (seeded tie shu
 | `normalize` | `False` | Strict bool; `True` applies the native per-regulon maximum normalisation. Non-finite results (e.g. an all-zero regulon) raise an error. |
 | `random_seed` | `42` | Non-boolean integer in the uint32 range, forwarded to the backend for reproducible tie shuffling. |
 | `n_jobs` | `1` | Only `1` is supported in this version. |
-| `memory_budget_mb` | `None` | Optional positive budget in MiB checked against a conservative estimate of known dense workspaces before copies; not a hard RSS limit. `None` skips the check. |
+| `max_memory_bytes` | `None` | Optional positive integer budget in bytes checked against a conservative estimate of known dense workspaces before copies; exceeding it raises `MemoryError`. Not a hard RSS limit. `None` skips the check. |
 
 **Returns:** `pandas.DataFrame` of float64 AUC scores (cells x regulons, input cell order and first-seen regulon order). `attrs` holds `parameters` and per-regulon target `coverage`.
 
@@ -14852,7 +14852,7 @@ auc_matrix = run_pyscenic_aucell(expression, regulons, expression_scale='counts'
 #### `run_pyscenic_grn`
 
 ```python
-run_pyscenic_grn(expression, *, tf_names, expression_scale, method='grnboost2', random_seed=42, n_jobs=1, memory_budget_mb=None)
+run_pyscenic_grn(expression, *, tf_names, expression_scale, method='grnboost2', random_seed=42, n_jobs=1, max_memory_bytes=None)
 ```
 
 Infers TF -> target importance edges with the ported arboreto GRNBoost2 or GENIE3 (one scikit-learn regression per target, run sequentially in-process). Missing TFs warn; constant matched TFs warn and are excluded. Importance has no sign and is not causal evidence; the process-global Python/NumPy RNG states are restored after the call.
@@ -14865,7 +14865,7 @@ Infers TF -> target importance edges with the ported arboreto GRNBoost2 or GENIE
 | `method` | `'grnboost2'` | `'grnboost2'` (GradientBoostingRegressor with arboreto early stopping) or `'genie3'` (RandomForestRegressor). |
 | `random_seed` | `42` | Non-boolean uint32 integer used as `random_state` for every target regression. |
 | `n_jobs` | `1` | Only `1` is supported in this version. |
-| `memory_budget_mb` | `None` | Optional positive MiB budget checked against an estimate of known dense arrays before copies; not a hard RSS limit. `None` skips the check. |
+| `max_memory_bytes` | `None` | Optional positive integer budget in bytes checked against an estimate of known dense arrays before copies; exceeding it raises `MemoryError`. Not a hard RSS limit. `None` skips the check. |
 
 **Returns:** `pandas.DataFrame` with columns `TF`, `target`, `importance` (unique edges, no self-edges), sorted by descending importance then TF and target. May be empty. `attrs` holds `parameters`, `tf_counts` and backend `versions`.
 
@@ -14883,7 +14883,7 @@ cisTarget motif pruning and final regulon membership on the in-process scTidy po
 #### `run_pyscenic_cistarget`
 
 ```python
-run_pyscenic_cistarget(expression, adjacency, *, ranking_paths, motif_annotations_path, expression_scale, rank_threshold=5000, auc_threshold=0.01, nes_threshold=3.0, min_genes=5, thresholds=(0.75, 0.9), top_n_targets=(50,), top_n_regulators=(5, 10, 50), rho_threshold=0.03, mask_dropouts=True, keep_only_activating=True, motif_similarity_fdr_cutoff=0.001, orthologous_identity_threshold=0.0, weighted_recovery=False, n_jobs=1, memory_budget_mb=None)
+run_pyscenic_cistarget(expression, adjacency, *, ranking_paths, motif_annotations_path, expression_scale, rank_threshold=5000, auc_threshold=0.01, nes_threshold=3.0, min_genes=5, thresholds=(0.75, 0.9), top_n_targets=(50,), top_n_regulators=(5, 10, 50), rho_threshold=0.03, mask_dropouts=True, keep_only_activating=True, motif_similarity_fdr_cutoff=0.001, orthologous_identity_threshold=0.0, weighted_recovery=False, n_jobs=1, max_memory_bytes=None)
 ```
 
 Builds TF co-expression modules from a GRN adjacency table (native `modules_from_adjacencies`), then prunes them against each ranking database for motif enrichment (native `prune2df`, database-major order). Module ranking coverage below 80% raises; partial coverage and unassessable correlations warn. Inputs are not mutated and no files are written.
@@ -14909,7 +14909,7 @@ Builds TF co-expression modules from a GRN adjacency table (native `modules_from
 | `orthologous_identity_threshold` | `0.0` | Value in `[0, 1]`; motif annotations with orthologous identity below it are dropped. |
 | `weighted_recovery` | `False` | Strict bool; `True` weights recovery by module gene weights, `False` uses unit weights for recovery (it does not change membership weights). |
 | `n_jobs` | `1` | Only `1` is supported in this version. |
-| `memory_budget_mb` | `None` | Optional positive MiB budget checked against an estimate of known dense arrays before copies; not a hard RSS limit. `None` skips the check. |
+| `max_memory_bytes` | `None` | Optional positive integer budget in bytes checked against an estimate of known dense arrays before copies; exceeding it raises `MemoryError`. Not a hard RSS limit. `None` skips the check. |
 
 **Returns:** `pandas.DataFrame` with a (`TF`, `MotifID`) MultiIndex and the eight `('Enrichment', field)` columns `AUC`, `NES`, `MotifSimilarityQvalue`, `OrthologousIdentity`, `Annotation`, `Context`, `TargetGenes`, `RankAtMax`. Empty (same schema) when there are no edges, modules or enriched motifs.
 
@@ -15916,7 +15916,7 @@ resource = validate_resource(lr_resource)
 #### `infer_cellchat_communication`
 
 ```python
-infer_cellchat_communication(data, *, source=None, groupby=None, species=None, resource, n_boot=100, random_seed=1, aggregator='triMean', kh=0.5, hill_n=1, threshold=0.05, memory_budget_mb=512, population_size=True, min_cells_per_group=None)
+infer_cellchat_communication(data, *, source=None, groupby=None, species=None, resource, n_boot=100, random_seed=1, aggregator='triMean', kh=0.5, hill_n=1, threshold=0.05, max_memory_bytes=512 * 1024 ** 2, population_size=True, min_cells_per_group=None)
 ```
 
 Computes CellChat communication probabilities for every source-target group pair and resource interaction. Expression is scaled by the maximum of the whole selected source matrix, and group averages use the chosen aggregator. Interaction scores come from Hill functions with agonist, antagonist and co-receptor modifiers. The p-value is the fraction of label-permutation scores strictly greater than the observed score, and an observed score of 0 gets p = 1.
@@ -15934,7 +15934,7 @@ Computes CellChat communication probabilities for every source-target group pair
 | `kh` | `0.5` | Positive Hill constant. |
 | `hill_n` | `1` | Positive Hill coefficient. |
 | `threshold` | `0.05` | P-value threshold in [0, 1]. `significant` and the network use `pvalue < threshold`; pathway aggregation uses `pvalue <= threshold`. |
-| `memory_budget_mb` | `512` | Positive budget for planned allocations. Exceeding it raises `MemoryError`. This is a conservative check, not an RSS limit. |
+| `max_memory_bytes` | `512 * 1024 ** 2` | Positive integer budget in bytes for planned allocations. Exceeding it raises `MemoryError`. This is a conservative check, not an RSS limit. |
 | `population_size` | `True` | Strict bool. `True` (the default of the reference script `run_cellchat.R`; CellChat's own `computeCommunProb(population.size=)` default is `FALSE`) multiplies scores by the source and target cell fractions; `False` leaves them unweighted. |
 | `min_cells_per_group` | `None` | `None` or a positive integer. Groups whose `n_cells` is less than or equal to this value get probability 0. |
 
@@ -15968,7 +15968,7 @@ Runs `infer_cellchat_communication` on a native CellChatDB selection from `selec
 | `source` | `None` | Expression matrix (`'X'`, `'raw'` or `'layer:<key>'`). `None` uses the source recorded in the selection (`selection['provenance']['source']`); an explicit source must match it. |
 | `groupby` | `None` | `obs` column with the cell-group labels. It must match the selection's `groupby`. `None` uses the selection's grouping (`selection['provenance']['groupby']`); an explicit value must match it. |
 | `species` | `None` | `'human'` or `'mouse'`, and it must match the database species. `None` uses the species recorded on the object (or its Ensembl gene IDs) and raises when it is unknown. |
-| `**kwargs` | — | Forwarded to `infer_cellchat_communication`, for example `n_boot`, `random_seed`, `threshold` or `memory_budget_mb`. `memory_budget_mb` (default 512) also bounds the native bridge. |
+| `**kwargs` | — | Forwarded to `infer_cellchat_communication`, for example `n_boot`, `random_seed`, `threshold` or `max_memory_bytes`. `max_memory_bytes` (default `512 * 1024 ** 2`) also bounds the native bridge. |
 
 **Returns:** `dict` with the same keys as `infer_cellchat_communication` (`interactions`, `pathways`, `network`, `group_sizes`, `provenance`). Extra provenance entries describe the native selection.
 
@@ -16066,7 +16066,7 @@ Human CellPhoneDB statistical analysis through an in-process port of CellPhoneDB
 #### `run_cellphonedb_statistical`
 
 ```python
-run_cellphonedb_statistical(data, *, source=None, groupby=None, species=None, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, memory_budget_mb=None)
+run_cellphonedb_statistical(data, *, source=None, groupby=None, species=None, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, max_memory_bytes=None)
 ```
 
 Runs the CellPhoneDB cell-label permutation test against an explicit local database ZIP. The p-values are native, unadjusted permutation p-values, not FDR, and permuting cell labels does not account for biological replicates. Barcodes and group labels that would not survive a lossless TSV round trip are rejected: values containing `\|`, tab or newline, numeric-looking values such as `001`, and values such as `NA`.
@@ -16084,7 +16084,7 @@ Runs the CellPhoneDB cell-label permutation test against an explicit local datab
 | `p_value_cutoff` | `0.05` | P-value cutoff in (0, 1] used to build `significant_means`. |
 | `n_jobs` | `1` | Only `1` is supported. |
 | `random_seed` | `42` | Integer seed in [0, 2**32 - 1] used for the permutations. The global NumPy RNG state is restored afterwards. |
-| `memory_budget_mb` | `None` | Optional positive budget in MiB. It is compared against a lower bound of `cells × genes × max(itemsize, 4)` for one dense matrix, and exceeding it raises `MemoryError`. This is not a peak-RSS limit. `None` means no check. |
+| `max_memory_bytes` | `None` | Optional positive integer budget in bytes. It is compared against a lower bound of `cells × genes × max(itemsize, 4)` bytes for one dense matrix, and exceeding it raises `MemoryError`. This is not a peak-RSS limit. `None` means no check. |
 
 **Returns:** `dict` with every native table returned by the backend, such as `means`, `pvalues`, `significant_means`, `deconvoluted`, `deconvoluted_percents` and the two `CellSign_*` keys. It also contains four support tables: `group_sizes`, `id_mapping`, `gene_coverage` and `provenance`.
 
@@ -16273,7 +16273,7 @@ Per-library conditional random-labeling tests of unordered cell-type edge counts
 #### `spatial_neighborhood_enrichment`
 
 ```python
-spatial_neighborhood_enrichment(data, *, graph_key, library_column=None, annotation_column=None, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456)
+spatial_neighborhood_enrichment(data, *, graph_key, library_column=None, annotation_column=None, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_memory_bytes=256 * 1024 ** 2)
 ```
 
 For each library, counts graph edges between each unordered label pair and compares them with a Monte Carlo null obtained by shuffling labels within the library (and within optional strata) on the fixed graph, giving one-sided enrichment and depletion p-values with Benjamini-Hochberg adjustment per library and tail. The null does not preserve tissue label autocorrelation. Read-only; no global RNG is used.
@@ -16289,7 +16289,7 @@ For each library, counts graph edges between each unordered label pair and compa
 | `exchangeability_strata` | `None` | Column name or list of `obs` columns (no missing values); labels are shuffled only within each combination of these columns. |
 | `type_pairs` | `None` | Iterable of two-label pairs to test (unordered, no duplicates; absent labels allowed). `None` tests all unordered pairs of observed labels, including self pairs. |
 | `missing` | `'fixed'` | `'fixed'` keeps observations with missing labels at fixed positions (not shuffled, not counted); `'error'` raises if any label is missing. |
-| `max_working_bytes` | `268435456` | Positive integer budget for the estimated numeric workspace; a larger estimate raises `MemoryError` before computation. |
+| `max_memory_bytes` | `256 * 1024 ** 2` | Positive integer budget for the estimated numeric workspace; a larger estimate raises `MemoryError` before computation. |
 
 **Returns:** DataFrame with one row per library x pair: `library`, `type_a`, `type_b`, `observed_count`, `n_graph_edges`, `usable_edge_total` (edges with both endpoints labelled), `null_mean`, `null_sd`, `effect` (observed minus null mean), `edge_fraction_residual`, `z`, `enrichment_p_value`, `depletion_p_value`, `status` (`'ok'`, `'absent_type'`, `'no_usable_edges'`, `'zero_null_sd'`), `enrichment_fdr`, `depletion_fdr`; analysis metadata in `attrs['analysis']`.
 
@@ -17856,7 +17856,7 @@ gsva_cmp = compare_gsva_groups(gsva_scores, sample_table, ['treated - control'],
 #### `compare_score_conditions`
 
 ```python
-compare_score_conditions(scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, memory_budget_mb=512, leave_one_out=False)
+compare_score_conditions(scores, *, sample_metadata, condition, biological_unit, reference, contrast, design, descriptive=False, max_memory_bytes=512 * 1024 ** 2, leave_one_out=False)
 ```
 
 Compares signed, continuous pathways-by-samples scores between two conditions with the vendored limma port. The effect is contrast minus reference, in the original score units. Pathways are grouped by their pattern of missing values and fitted per group; one empirical Bayes step and BH adjustment are then applied across all testable pathways. No normalization, log transform or file output is performed.
@@ -17871,7 +17871,7 @@ Compares signed, continuous pathways-by-samples scores between two conditions wi
 | `contrast` | — | Contrast condition label; distinct from `reference`. |
 | `design` | — | `'independent'` (unique units, `1 + effect`) or `'paired'` (one sample per unit and condition, `1 + C(subject) + effect`). |
 | `descriptive` | `False` | Bool; when True, only group means and effects are reported without inference. When False, at least two units per condition are required. |
-| `memory_budget_mb` | `512` | Positive finite limit; raises `MemoryError` if the estimated working memory exceeds it. |
+| `max_memory_bytes` | `512 * 1024 ** 2` | Positive integer budget in bytes; raises `MemoryError` if the estimated working memory exceeds it. |
 | `leave_one_out` | `False` | Compare mean differences on fixed scores after removing each unit. Keep complete pairs within each pathway. No additional limma tests are run. |
 
 **Returns:** dict with these keys:

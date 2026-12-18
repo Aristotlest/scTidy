@@ -195,11 +195,11 @@ def _as_input_type(corrected, original, round_to_int):
 
 
 def _clusters(adata, sample, csr, barcodes, genes, cluster_column, cluster_resolution,
-              cluster_dims, n_variable_features, random_seed):
+              cluster_dims, n_top_genes, random_seed):
     """(labels as str array, n_comps or None, origin) of one sample."""
     if cluster_column is None:
         clusters, n_comps = _quick_clusters(csr, barcodes, genes, cluster_resolution, cluster_dims,
-                                            n_variable_features, random_seed)
+                                            n_top_genes, random_seed)
         return clusters, n_comps, 'quick_clustering'
     if cluster_column not in adata.obs:
         raise KeyError(f'sample {sample!r}: obs column {cluster_column!r} not found')
@@ -210,7 +210,7 @@ def _clusters(adata, sample, csr, barcodes, genes, cluster_column, cluster_resol
 
 
 def _one(adata, sample, raw, *, method, source, counts_source, cluster_column, contamination,
-         cluster_resolution, cluster_dims, n_variable_features, round_to_int, random_seed,
+         cluster_resolution, cluster_dims, n_top_genes, round_to_int, random_seed,
          soup_range, recompute_qc, species, estimate_arguments, decontx_arguments, overwrite):
     from sctidy.qc.ambient_rna import _source_matrix
     if adata.isbacked:
@@ -233,7 +233,7 @@ def _one(adata, sample, raw, *, method, source, counts_source, cluster_column, c
         _raw_counts(spec, sample, genes, source, counts_source)
     clusters, n_comps, cluster_origin = _clusters(adata, sample, csr, barcodes, genes,
                                                   cluster_column, cluster_resolution, cluster_dims,
-                                                  n_variable_features, random_seed)
+                                                  n_top_genes, random_seed)
     run = _soupx if method == 'soupx' else _decontx
     matrix, record, per_cell = run(sample, csr, barcodes, genes, clusters, spec, raw_csr,
                                    raw_barcodes, contamination=contamination,
@@ -245,7 +245,7 @@ def _one(adata, sample, raw, *, method, source, counts_source, cluster_column, c
                   round_to_int=round_to_int, random_seed=int(random_seed), **record)
     if cluster_column is None:
         record.update(cluster_resolution=float(cluster_resolution), n_pcs=int(n_comps),
-                      n_variable_features=int(n_variable_features))
+                      n_top_genes=int(n_top_genes))
     total = float(csr.sum())
     record['removed_fraction'] = float((total - matrix.sum()) / total) if total > 0 else 0.0
     return _finish(adata, csr, matrix, record, per_cell, source=source, round_to_int=round_to_int,
@@ -434,7 +434,7 @@ def _decontx_arguments(value, method):
 @single_threaded
 def remove_ambient_rna(data, raw=None, *, method='soupx', source='layer:counts', counts_source=False,
                        cluster_column=None, contamination=None, cluster_resolution=0.5,
-                       cluster_dims=30, n_variable_features=2000, round_to_int=True,
+                       cluster_dims=30, n_top_genes=2000, round_to_int=True,
                        random_seed=42, soup_range=(0, 100), recompute_qc=True,
                        species=None, estimate_arguments=None, decontx_arguments=None,
                        overwrite=False):
@@ -484,8 +484,8 @@ def remove_ambient_rna(data, raw=None, *, method='soupx', source='layer:counts',
         Obs column of cluster labels used for marker selection and the per-cluster subtraction
         (SoupX) or as the cell populations of the mixture model (DecontX; at least two unless
         ``raw`` is given, as R decontX). ``None`` clusters each sample quickly (log-normalize,
-        ``n_variable_features`` Seurat HVGs, scale with ``max_value=10``, ``cluster_dims`` PCs, SNN
-        graph, Louvain at ``cluster_resolution``).
+        ``n_top_genes`` Seurat HVGs, scale with ``max_value=10``, ``cluster_dims`` PCs, SNN graph,
+        Louvain at ``cluster_resolution``).
     contamination : default None
         ``None`` estimates ``rho`` per sample (``auto_estimate_ambient_contamination``); a sample
         whose estimate is unavailable raises. A number in [0, 1) sets ``rho`` for every sample; a
@@ -494,7 +494,7 @@ def remove_ambient_rna(data, raw=None, *, method='soupx', source='layer:counts',
         Positive resolution of the quick clustering.
     cluster_dims : default 30
         Integer >= 2: principal components of the quick clustering (capped by the data size).
-    n_variable_features : default 2000
+    n_top_genes : default 2000
         Integer >= 2: highly variable genes of the quick clustering.
     round_to_int : default True
         Python bool. ``True`` rounds the corrected counts to integers (needed by count-based steps
@@ -559,9 +559,9 @@ def remove_ambient_rna(data, raw=None, *, method='soupx', source='layer:counts',
     if resolution <= 0:
         raise ValueError('cluster_resolution must be > 0')
     dims = _positive_int(cluster_dims, 'cluster_dims')
-    n_features = _positive_int(n_variable_features, 'n_variable_features')
+    n_features = _positive_int(n_top_genes, 'n_top_genes')
     if dims < 2 or n_features < 2:
-        raise ValueError('cluster_dims and n_variable_features must be >= 2')
+        raise ValueError('cluster_dims and n_top_genes must be >= 2')
     if isinstance(random_seed, (bool, np.bool_)) or not isinstance(random_seed, (int, np.integer)) \
             or not 0 <= random_seed <= 2 ** 31 - 1:
         raise ValueError('random_seed must be an integer in [0, 2**31 - 1]')
@@ -640,7 +640,7 @@ def remove_ambient_rna(data, raw=None, *, method='soupx', source='layer:counts',
                            counts_source=counts_source,
                            cluster_column=cluster_column, contamination=rhos[sample],
                            cluster_resolution=resolution, cluster_dims=dims,
-                           n_variable_features=n_features, round_to_int=round_to_int,
+                           n_top_genes=n_features, round_to_int=round_to_int,
                            random_seed=int(random_seed), soup_range=soup_range,
                            recompute_qc=recompute_qc, species=species,
                            estimate_arguments=dict(estimate_arguments),

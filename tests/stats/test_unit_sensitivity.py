@@ -79,7 +79,7 @@ def test_score_deletions_match_direct_limma_with_missing_scores(paired):
     assert d.loc[d.status.eq('insufficient_units'), 'direction_reversed'].isna().all()
     pd.testing.assert_frame_equal(scores, before)
     with pytest.raises(MemoryError):
-        compare_score_conditions(scores, sample_metadata=meta, memory_budget_mb=.03, leave_one_out=True, **opts)
+        compare_score_conditions(scores, sample_metadata=meta, max_memory_bytes=31457, leave_one_out=True, **opts)
 
 
 def test_descriptive_score_sign_and_missing_arm():

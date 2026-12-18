@@ -58,7 +58,7 @@ def _rerun(a, **kw):
         warnings.simplefilter('ignore')
         return sub.rerun_subclustering(a, groupby='sample', groups=['A'], source='layer:counts',
                                        batch_column='sample', resolutions=(0.3,),
-                                       variable_feature_count=N_TOP, dims=10, **kw)
+                                       n_top_genes=N_TOP, dims=10, **kw)
 
 
 def test_rerun_seurat_uses_subset_counts_and_matches_vst():

@@ -157,7 +157,7 @@ class _seeded_global_rng:
 @single_threaded
 def train_celltypist(reference, *, label_column, source=None, features=None, check_expression=True,
                      with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001,
-                     mini_batch=False, batch_number=100, batch_size=1000, epochs=10,
+                     mini_batch=False, batch_number=100, batch_size=1000, n_epochs=10,
                      balance_cell_type=False, feature_selection=False, top_genes=300,
                      random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296):
     """Train a CellTypist model on one labelled reference (``celltypist.train`` 1.7.1).
@@ -205,7 +205,7 @@ def train_celltypist(reference, *, label_column, source=None, features=None, che
         Positive integer; batches per epoch in mini-batch SGD.
     batch_size : default 1000
         Positive integer; cells per batch in mini-batch SGD.
-    epochs : default 10
+    n_epochs : default 10
         Positive integer; epochs of mini-batch SGD.
     balance_cell_type : default False
         Bool; sample rare labels more often in mini-batch SGD.
@@ -250,7 +250,7 @@ def train_celltypist(reference, *, label_column, source=None, features=None, che
         max_iter = _positive_integral(max_iter, 'max_iter')
     batch_number = _positive_integral(batch_number, 'batch_number')
     batch_size = _positive_integral(batch_size, 'batch_size')
-    epochs = _positive_integral(epochs, 'epochs')
+    n_epochs = _positive_integral(n_epochs, 'n_epochs')
     top_genes = _positive_integral(top_genes, 'top_genes')
     max_dense_bytes = _positive_integral(max_dense_bytes, 'max_dense_bytes')
     if random_state is not None:
@@ -295,7 +295,7 @@ def train_celltypist(reference, *, label_column, source=None, features=None, che
                          check_expression=False, with_mean=with_mean, C=C, solver=solver,
                          max_iter=max_iter, n_jobs=n_jobs, use_SGD=use_SGD, alpha=alpha,
                          mini_batch=mini_batch, batch_number=batch_number, batch_size=batch_size,
-                         epochs=epochs, balance_cell_type=balance_cell_type,
+                         epochs=n_epochs, balance_cell_type=balance_cell_type,
                          feature_selection=feature_selection, top_genes=top_genes,
                          details=details, source=f'scTidy train_celltypist ({source})',
                          version=CELLTYPIST_VERSION, **kwargs)

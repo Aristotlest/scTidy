@@ -263,7 +263,7 @@ def _integration_record(adata):
 
 def test_scanpy_default_samples_integrate_on_the_scanpy_route():
     samples = sctidy_dict(s1=_counts(seed=1), s2=_counts(seed=2)).set_species('human').set_workflow('scanpy_default')
-    merged = samples.run_samples_integration(source='layer:counts', variable_feature_count=20)
+    merged = samples.run_samples_integration(source='layer:counts', n_top_genes=20)
     a = merged.adata
     record = _integration_record(a)
     assert record['route'] == 'scanpy' and record['hvg_batch_combine'] == 'scanpy'
@@ -274,26 +274,26 @@ def test_scanpy_default_samples_integrate_on_the_scanpy_route():
                                route='scanpy')
     assert np.allclose(a.layers['lognorm'].toarray(), expected.layers['lognorm'].toarray())
     defaults = _defaults(a, 'run_samples_integration')
-    assert defaults['route'] == 'scanpy' and defaults['regress_variables'] == []
+    assert defaults['route'] == 'scanpy' and defaults['vars_to_regress'] == []
     assert defaults['workflow'] == 'scanpy_default'
     assert 'Scanpy defaults' in methods_text(a)
 
 
 def test_integration_default_is_the_seurat_route_and_explicit_flavor_wins():
     samples = sctidy_dict(s1=_counts(seed=1), s2=_counts(seed=2)).set_species('human')
-    default = samples.run_samples_integration(source='layer:counts', variable_feature_count=20).adata
-    explicit = samples.run_samples_integration(source='layer:counts', variable_feature_count=20,
-                                               route='seurat', regress_variables=('pct_mt',)).adata
+    default = samples.run_samples_integration(source='layer:counts', n_top_genes=20).adata
+    explicit = samples.run_samples_integration(source='layer:counts', n_top_genes=20,
+                                               route='seurat', vars_to_regress=('pct_mt',)).adata
     assert _integration_record(default)['route'] == 'seurat'
     assert list(_integration_record(default)['vars_to_regress']) == ['pct_mt']
     assert np.array_equal(default.obsm['X_pca_harmony'], explicit.obsm['X_pca_harmony'])
     defaults = _defaults(default, 'run_samples_integration')
-    assert defaults['route'] == 'seurat' and defaults['regress_variables'] == ['pct_mt']
+    assert defaults['route'] == 'seurat' and defaults['vars_to_regress'] == ['pct_mt']
     assert 'Seurat 6.0.1 split-layer workflow' in methods_text(default)
     # route='seurat' on scanpy_default samples runs the Seurat route
     scanpy_samples = samples.set_workflow('scanpy_default')
     overridden = scanpy_samples.run_samples_integration(source='layer:counts', route='seurat',
-                                                        variable_feature_count=20).adata
+                                                        n_top_genes=20).adata
     assert _integration_record(overridden)['route'] == 'seurat'
     assert np.array_equal(overridden.obsm['X_pca_harmony'], default.obsm['X_pca_harmony'])
 
@@ -302,12 +302,12 @@ def test_scanpy_route_integration_rejects_regression_and_bad_flavor():
     samples = sctidy_dict(s1=_counts(seed=1), s2=_counts(seed=2)).set_species('human')
     with pytest.raises(ValueError, match="need route='seurat'"):
         samples.run_samples_integration(source='layer:counts', route='scanpy',
-                                        regress_variables=['pct_mt'])
+                                        vars_to_regress=['pct_mt'])
     with pytest.raises(ValueError, match="need route='seurat'"):
         samples.run_samples_integration(source='layer:counts', route='scanpy', run_cell_cycle=True)
     with pytest.raises(ValueError, match='route must be'):
         samples.run_samples_integration(source='layer:counts', route='seurat_v3')
     # an empty regression is allowed on the Scanpy route
-    a = samples.run_samples_integration(source='layer:counts', route='scanpy', regress_variables=(),
-                                        variable_feature_count=20).adata
+    a = samples.run_samples_integration(source='layer:counts', route='scanpy', vars_to_regress=(),
+                                        n_top_genes=20).adata
     assert _integration_record(a)['route'] == 'scanpy'

@@ -567,8 +567,8 @@ def _record(candidate, name, config):
 @sctidy_io(wrap='input')
 @single_threaded
 def run_samples_integration(data, *, source=None, route=None, batch_column='sample_id',
-                            variable_feature_count=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None,
-                            regress_variables=None,
+                            n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None,
+                            vars_to_regress=None,
                             harmony_lambda=1., random_seed=42, max_dense_bytes=20_000_000_000,
                             overwrite=False, inplace=False, **removed):
     """Merge, normalisation, HVG, scaling, PCA and Harmony of samples in one call.
@@ -601,14 +601,14 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
     3. ``normalize_log1p(route=flavor)`` into ``layers['lognorm']`` (Seurat
        LogNormalize, or Scanpy ``normalize_total`` + ``log1p``; 10,000 per cell).
     4. ``select_highly_variable(route=flavor, n_top_genes=
-       variable_feature_count)``: Seurat vst on ``source``, or Scanpy's
+       n_top_genes)``: Seurat vst on ``source``, or Scanpy's
        dispersion rule on ``layer:lognorm``; with more than one batch
        ``batch_column`` and ``batch_combine=flavor`` (Seurat split-layer
        consensus, or Scanpy's per-batch rule). ``exclude_genes`` present in
        ``var_names`` are then unmarked, and with ``exclude_sex_genes`` also the
        built-in chrY and X-inactivation genes of ``sctidy.sex_genes`` (names and
        Ensembl IDs). Unmarked genes are not replaced, so fewer than
-       ``variable_feature_count`` features remain, as in the R script.
+       ``n_top_genes`` features remain, as in the R script.
     5. ``run_cell_cycle=True``: ``score_cell_cycle`` on ``layer:lognorm`` (split
        by ``batch_column`` when there are several batches) with the gene lists
        intersected with ``var_names`` (default lists for the object's species);
@@ -655,7 +655,7 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
     batch_column : default 'sample_id'
         Obs column of nonblank string batch labels (Seurat split layers and Harmony ``group.by``);
         written from the mapping keys for mapping input.
-    variable_feature_count : default 2000
+    n_top_genes : default 2000
         Integer >= 2; number of variable features (capped at ``n_vars``).
     exclude_genes : default None
         Optional gene IDs removed from the variable features; at least two must remain.
@@ -675,7 +675,7 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
         with ``g2m_genes``.
     g2m_genes : default None
         G2/M-phase genes; ``None`` uses the list of the object's species (see ``s_genes``).
-    regress_variables : default None
+    vars_to_regress : default None
         Obs columns regressed out in ``scale_data``; missing columns warn and are dropped; an empty
         sequence disables regression. ``None``: ``('pct_mt',)`` on the Seurat route, none on the
         Scanpy route; columns given with ``route='scanpy'`` raise (Scanpy ``scale`` does not
@@ -732,18 +732,18 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
         raise ValueError("route must be 'seurat', 'scanpy' or None (the workflow's route)")
     flavor = _workflow.route(data, route)
     seed = _int(random_seed, 'random_seed', 0, _SEED_MAX)
-    n_features = _int(variable_feature_count, 'variable_feature_count', 2)
+    n_features = _int(n_top_genes, 'n_top_genes', 2)
     lamb = None if harmony_lambda is None else _real(harmony_lambda, 'harmony_lambda')
     budget = _real(max_dense_bytes, 'max_dense_bytes')
     excluded = list(_strings(exclude_genes, 'exclude_genes'))
     if not isinstance(exclude_sex_genes, bool):
         raise TypeError("exclude_sex_genes must be True or False; the species comes from the object "
                         "(set_species)")
-    if regress_variables is None:
-        regress_variables = _workflow.INTEGRATION_REGRESSION[flavor]
-    regress = list(dict.fromkeys(_strings(regress_variables, 'regress_variables')))
+    if vars_to_regress is None:
+        vars_to_regress = _workflow.INTEGRATION_REGRESSION[flavor]
+    regress = list(dict.fromkeys(_strings(vars_to_regress, 'vars_to_regress')))
     if flavor == 'scanpy' and (regress or run_cell_cycle):
-        raise ValueError("regress_variables and run_cell_cycle need route='seurat' (Seurat "
+        raise ValueError("vars_to_regress and run_cell_cycle need route='seurat' (Seurat "
                          "ScaleData regression); Scanpy scale does not regress")
     if (s_genes is None) != (g2m_genes is None):
         raise ValueError('give s_genes and g2m_genes together, or neither')
@@ -1417,9 +1417,9 @@ def _label_columns(child, route, cluster_method, leiden_method, resolutions, res
 
 @single_threaded
 def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, source=None, route=None,
-                        batch_column=None, variable_feature_count=2000,
+                        batch_column=None, n_top_genes=2000,
                         exclude_genes=None, exclude_sex_genes=False,
-                        run_cell_cycle=False, s_genes=None, g2m_genes=None, regress_variables=None,
+                        run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None,
                         harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9,
                         resolution_step=0.1, cluster_method=None, leiden_method=None,
                         cluster_prefix=None, default_resolution=None, umap_min_dist=None,
@@ -1466,7 +1466,7 @@ def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, s
     batch_column : default None
         Obs column of batch labels for the HVG consensus and Harmony; ``None`` uses the parent's
         ``run_samples_integration`` batch column, else ``'sample_id'``.
-    variable_feature_count : default 2000
+    n_top_genes : default 2000
         Integer >= 2; number of variable features (capped at ``n_vars``).
     exclude_genes : default None
         As in ``run_samples_integration``.
@@ -1478,7 +1478,7 @@ def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, s
         As in ``run_samples_integration``.
     g2m_genes : default None
         As in ``run_samples_integration``.
-    regress_variables : default None
+    vars_to_regress : default None
         As in ``run_samples_integration``: ``None`` regresses ``pct_mt`` on the Seurat route and
         nothing on the Scanpy route.
     harmony_lambda : default 1.0
@@ -1523,7 +1523,7 @@ def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, s
     --------
     >>> from sctidy.workflows.samples_workflow import rerun_subclustering
     >>> sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5])
-    >>> sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5], variable_feature_count=1500, dims=20, cluster_prefix='t')
+    >>> sub = rerun_subclustering(adata, groupby='celltype', groups=['T cell'], resolutions=[0.3, 0.5], n_top_genes=1500, dims=20, cluster_prefix='t')
     """
     groupby = resolve_groupby(data, groupby, caller='rerun_subclustering')
     from sctidy.clustering.subcluster import _finish, _selection
@@ -1556,9 +1556,9 @@ def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, s
                          'cluster_prefix to name the subcluster columns')
     run_samples_integration(
         child, source=source, route=route, batch_column=batch_column,
-        variable_feature_count=variable_feature_count, exclude_genes=exclude_genes,
+        n_top_genes=n_top_genes, exclude_genes=exclude_genes,
         exclude_sex_genes=exclude_sex_genes, run_cell_cycle=run_cell_cycle, s_genes=s_genes,
-        g2m_genes=g2m_genes, regress_variables=regress_variables, harmony_lambda=harmony_lambda,
+        g2m_genes=g2m_genes, vars_to_regress=vars_to_regress, harmony_lambda=harmony_lambda,
         random_seed=random_seed, max_dense_bytes=max_dense_bytes, inplace=True)
     run_samples_clustering(
         child, route=route, reduction='pca_harmony', dims=dims, resolutions=resolutions,

@@ -55,7 +55,7 @@ def counts_fixture(seed=2026, nr=360, nq=180, g=240):
 @pytest.fixture(scope='module')
 def sct_reference():
     a, b = counts_fixture()
-    return run_sctransform(a, source='X', variable_features_n=VF), b
+    return run_sctransform(a, source='X', n_top_genes=VF), b
 
 
 R_SCRIPT = r'''

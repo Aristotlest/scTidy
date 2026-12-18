@@ -20,7 +20,7 @@ scTidy wraps a pinned copy of the upstream code:
 ```python
 train_celltypist(reference, *, label_column, source=None, features=None, check_expression=True,
                  with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001,
-                 mini_batch=False, batch_number=100, batch_size=1000, epochs=10,
+                 mini_batch=False, batch_number=100, batch_size=1000, n_epochs=10,
                  balance_cell_type=False, feature_selection=False, top_genes=300,
                  random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296)
 run_celltypist(data, model, *, source=None, mode='best match', p_threshold=0.5,

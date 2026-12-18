@@ -53,7 +53,7 @@ def test_manual_original_preserves_na():
     from sctidy.annotation.manual_labels import annotate_cells_manual
     a = data()
     out = annotate_cells_manual(a, groupby='parent', mapping={'A': 'new'},
-                                column='mapped', unmapped='original')
+                                column='mapped', unmapped='keep')
     assert out.obs.mapped.iloc[0] == 'new'
     assert pd.isna(out.obs.mapped.iloc[1]) and out.obs.mapped.iloc[2] == 'B'
     assert 'mapped' not in a.obs

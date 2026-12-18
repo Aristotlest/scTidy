@@ -61,7 +61,7 @@ def direct(a, **kw):
 
 def rerun(a, **kw):
     args = dict(groupby='main', groups=['A'], resolutions=(.3, .8), batch_column='batch',
-                variable_feature_count=25, dims=10)
+                n_top_genes=25, dims=10)
     args.update(kw)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
@@ -258,7 +258,7 @@ class RerunTests(unittest.TestCase):
         a=fixture(); a.obs['batch']='one'
         with self.assertWarnsRegex(UserWarning, 'Harmony was not run'):
             b=rerun_api().rerun_subclustering(a, groupby='main', groups=['A'], resolutions=[.3],
-                                        batch_column='batch', variable_feature_count=25, dims=10)
+                                        batch_column='batch', n_top_genes=25, dims=10)
         self.assertEqual(b.uns['sctidy']['subcluster']['harmony'], 'copy_of_pca')
 
     def test_parent_cluster_columns_removed_and_collisions(self):

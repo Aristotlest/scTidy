@@ -620,8 +620,8 @@ class PlotTests(unittest.TestCase):
         for opts in [dict(reduction='umap'), dict(reduction=None), dict(reduction='X_demo'), dict(reduction='DEMO'), dict(components=(0, 0)), dict(components=(True, 1)),
                      dict(components=(0, 3)), dict(components=(-1, 1)), dict(components=(0., 1)),
                      dict(components=(0,)), dict(components=None), dict(color='g0'), dict(color=1),
-                     dict(point_size=0), dict(point_size=True), dict(point_size=np.inf), dict(alpha=True),
-                     dict(alpha=-.1), dict(alpha=1.1), dict(alpha=np.nan), dict(na_color='not-a-color'),
+                     dict(point_size=0), dict(point_size=True), dict(point_size=np.inf), dict(point_alpha=True),
+                     dict(point_alpha=-.1), dict(point_alpha=1.1), dict(point_alpha=np.nan), dict(na_color='not-a-color'),
                      dict(ax='axes'), dict(palette={'a': 'red'}), dict(color='number', palette={}),
                      dict(color='cluster', palette={'a': 'badcolor', 'b': 'red'}),
                      dict(color='cluster', palette={'a':'red', 'b':'blue', 'unused':'green'})]:

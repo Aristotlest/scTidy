@@ -23,9 +23,9 @@ def dense_bytes(shape, itemsize):
     return math.prod(values)
 
 
-def expression_preflight(expression, stage, memory_budget_mb, *, edges=0,
+def expression_preflight(expression, stage, max_memory_bytes, *, edges=0,
                          regulons=0, mask_dropouts=True):
-    """Check an optional MiB budget before conversions or native backend imports.
+    """Check an optional byte budget before conversions or native backend imports.
 
     Includes resident input, two promoted dense copies (interleave/detachment),
     float64 validation and two boolean temporaries. GRN adds two predictor
@@ -40,15 +40,13 @@ def expression_preflight(expression, stage, memory_budget_mb, *, edges=0,
     Sparse inputs remain unsupported; their dense equivalent is checked without
     densification. Dtypes/shape only are inspected; values and attrs are untouched.
     """
-    if memory_budget_mb is None:
+    if max_memory_bytes is None:
         return None
-    if isinstance(memory_budget_mb, (bool, np.bool_)) or not isinstance(memory_budget_mb, numbers.Real):
-        raise TypeError("memory_budget_mb must be a non-boolean finite positive real number")
-    if not math.isfinite(memory_budget_mb) or memory_budget_mb <= 0:
-        raise ValueError("memory_budget_mb must be finite and positive")
-    budget = float(memory_budget_mb) * 2**20
-    if not math.isfinite(budget):
-        raise ValueError("memory_budget_mb is too large to represent in bytes")
+    if isinstance(max_memory_bytes, (bool, np.bool_)) or not isinstance(max_memory_bytes, numbers.Integral):
+        raise TypeError("max_memory_bytes must be a non-boolean positive integer (bytes)")
+    if max_memory_bytes < 1:
+        raise ValueError("max_memory_bytes must be a positive integer (bytes)")
+    budget = int(max_memory_bytes)
     if stage not in ('grn', 'ctx', 'auc'):
         raise ValueError("stage must be grn, ctx or auc")
     is_sparse = sparse.issparse(expression)
@@ -78,7 +76,7 @@ def expression_preflight(expression, stage, memory_budget_mb, *, edges=0,
     estimate = resident + sum(dense_bytes(shape, size) * count for shape, size, count in arrays)
     if estimate > budget:
         raise MemoryError(f"{stage}: estimated known dense working arrays {estimate / 2**20:.6g} MiB "
-                          f"({estimate} bytes) exceed memory_budget_mb={memory_budget_mb} MiB; "
+                          f"({estimate} bytes) exceed max_memory_bytes={budget} bytes; "
                           "backend extra allocations are additional; this is not a hard RSS bound")
     if is_sparse:
         raise TypeError("expression must remain a dense pandas DataFrame; sparse inputs are unsupported")

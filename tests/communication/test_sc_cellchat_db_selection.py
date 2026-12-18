@@ -183,7 +183,7 @@ def test_small_synthetic_database_and_mutable_inputs():
 def test_native_bridge_budget_before_dense_slice():
     a=expression(); s=select(a)
     with pytest.raises(MemoryError):
-        cc.infer_cellchat_native(a,selection=s,source='X',groupby='group',species='human',n_boot=1,memory_budget_mb=1e-10)
+        cc.infer_cellchat_native(a,selection=s,source='X',groupby='group',species='human',n_boot=1,max_memory_bytes=1)
 
 
 def test_degenerate_selection_and_errors():
@@ -191,7 +191,7 @@ def test_degenerate_selection_and_errors():
     s=select(a); assert not len(s['selected_interactions']); assert set(s['gene_evidence'].reason)=={'detection'}
     a=expression(); a.obs['group']='a'
     with pytest.raises(ValueError): select(a)
-    for kw in [{'do_fast':True},{'design':'paired'},{'p_value_cutoff':2},{'memory_budget_mb':1e-8}]:
+    for kw in [{'do_fast':True},{'design':'paired'},{'p_value_cutoff':2},{'max_memory_bytes':1}]:
         with pytest.raises((ValueError,MemoryError)): select(**kw)
     a=expression(); a.uns['sctidy']['sources']['X']['kind']='normalized'
     with pytest.raises(ValueError): select(a)

@@ -142,7 +142,7 @@ def variance_stabilize_monocle2_expression(expression, *, asympt_disp, extra_poi
 @single_threaded
 def prepare_monocle2_expression(expression, metadata, *, size_factors=None,
         normalization_method='log', asympt_disp=None, extra_pois=None, relative_expression=True,
-        pseudo_expression=1., residual_formula=None, scaling=True, round_vals=False,
+        pseudocount=1., residual_formula=None, scaling=True, round_vals=False,
         genes=None, gene_ids=None, cell_ids=None, max_memory_bytes=1024**3):
     """NB-count normalization -> initial variance filter -> residualization -> scale.
 
@@ -161,8 +161,8 @@ def prepare_monocle2_expression(expression, metadata, *, size_factors=None,
     size_factors : default None
         Positive per-cell size factors aligned to cell IDs; required (``None`` raises).
     normalization_method : default 'log'
-        One of ``'log'`` (``log2(x/sf + pseudo_expression)``), ``'none'`` (``x/sf +
-        pseudo_expression``), ``'VST'`` or ``'vstExprs'`` (VST of ``x/sf``).
+        One of ``'log'`` (``log2(x/sf + pseudocount)``), ``'none'`` (``x/sf + pseudocount``),
+        ``'VST'`` or ``'vstExprs'`` (VST of ``x/sf``).
     asympt_disp : default None
         Dispersion-trend intercept; used (and required) by the VST methods.
     extra_pois : default None
@@ -170,7 +170,7 @@ def prepare_monocle2_expression(expression, metadata, *, size_factors=None,
     relative_expression : default True
         For ``'log'`` only: if true divide by size factors before the log. ``'none'`` and VST
         always divide by size factors.
-    pseudo_expression : default 1.0
+    pseudocount : default 1.0
         Pseudocount; ``None`` uses 1 for ``'log'`` and 0 otherwise.
     residual_formula : default None
         Optional model formula on ``metadata`` columns; fitted effects other than an actual
@@ -213,7 +213,7 @@ def prepare_monocle2_expression(expression, metadata, *, size_factors=None,
     rounding = _flag(round_vals, 'round_vals')
     if normalization_method not in ('log', 'none', 'VST', 'vstExprs'):
         raise ValueError('normalization_method must be log, none, VST, or vstExprs')
-    pseudo = (1. if normalization_method == 'log' else 0.) if pseudo_expression is None else _number(pseudo_expression, 'pseudo_expression')
+    pseudo = (1. if normalization_method == 'log' else 0.) if pseudocount is None else _number(pseudocount, 'pseudocount')
     if size_factors is None:
         raise ValueError('NB normalization requires explicit size_factors')
     sf = _aligned_vector(size_factors, ci, 'size_factors', positive=True)
@@ -269,7 +269,7 @@ def prepare_monocle2_expression(expression, metadata, *, size_factors=None,
         gene_ids=original.copy(), cell_ids=ci.copy(), selected_genes=gi.copy(),
         dropped_genes=reasons[reasons != ''].to_frame(), design=design, coefficients=coefficients,
         size_factors=pd.Series(sf, index=ci, name='Size_Factor'),
-        parameters=dict(normalization_method=normalization_method, relative_expression=relative, pseudo_expression=pseudo,
+        parameters=dict(normalization_method=normalization_method, relative_expression=relative, pseudocount=pseudo,
                         scaling=scale, round_vals=rounding, residual_formula=residual_formula,
                         asympt_disp=asympt_disp, extra_pois=extra_pois),
         diagnostics=dict(estimated_memory_bytes=estimate, scaling_ddof=1,

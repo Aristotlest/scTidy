@@ -35,15 +35,15 @@ def _numeric(dtype, label):
 @single_threaded
 def run_pyscenic_aucell(expression, regulons, *, expression_scale,
                        auc_threshold=0.05, noweights=False, normalize=False,
-                       random_seed=42, n_jobs=1, memory_budget_mb=None):
+                       random_seed=42, n_jobs=1, max_memory_bytes=None):
     """Return detached float64 cells x regulons native AUCell scores.
 
     Inputs are dense expression and exact four-column final membership tables.
     No transformation, filtering, ID mapping, file IO or threshold estimation
     is performed. auc_threshold is a recovery-rank fraction, not an activity
     threshold. The expression copy and native rank/sort workspaces can require
-    several dense matrices. Optional memory_budget_mb checks a conservative known-
-    array estimate in MiB before copies/imports, not a hard RSS bound; None
+    several dense matrices. Optional max_memory_bytes checks a conservative known-
+    array estimate in bytes before copies/imports, not a hard RSS bound; None
     preserves behavior without OOM protection. Backend extras are unbounded.
     ``n_jobs``: only 1 is supported in this release.
 
@@ -74,9 +74,10 @@ def run_pyscenic_aucell(expression, regulons, *, expression_scale,
         shuffling.
     n_jobs : default 1
         Only ``1`` is supported in this version.
-    memory_budget_mb : default None
-        Optional positive budget in MiB checked against a conservative estimate of known dense
-        workspaces before copies; not a hard RSS limit. ``None`` skips the check.
+    max_memory_bytes : default None
+        Optional positive integer budget in bytes checked against a conservative estimate of known
+        dense workspaces before copies; exceeding it raises ``MemoryError``. Not a hard RSS limit.
+        ``None`` skips the check.
 
     Returns
     -------
@@ -88,7 +89,7 @@ def run_pyscenic_aucell(expression, regulons, *, expression_scale,
     >>> from sctidy.regulon.inference import run_pyscenic_aucell
     >>> auc_matrix = run_pyscenic_aucell(expression, regulons, expression_scale='counts', auc_threshold=0.05)
     """
-    _expression_preflight(expression, 'auc', memory_budget_mb,
+    _expression_preflight(expression, 'auc', max_memory_bytes,
                          regulons=len(regulons) if isinstance(regulons, pd.DataFrame) else 0)
     if not isinstance(expression, pd.DataFrame):
         raise TypeError("expression must be a dense cells x genes pandas DataFrame")
@@ -210,7 +211,7 @@ def run_pyscenic_aucell(expression, regulons, *, expression_scale,
 
 @single_threaded
 def run_pyscenic_grn(expression, *, tf_names, expression_scale,
-                     method='grnboost2', random_seed=42, n_jobs=1, memory_budget_mb=None):
+                     method='grnboost2', random_seed=42, n_jobs=1, max_memory_bytes=None):
     """Infer predictive TF -> target associations from dense cells x genes data.
 
     Explicit, unique string TF IDs are matched exactly. Missing TFs warn;
@@ -223,8 +224,8 @@ def run_pyscenic_grn(expression, *, tf_names, expression_scale,
     the current process; no Dask scheduler, environment variable or network
     service is used. ``n_jobs``: only 1 is supported in this release;
     targets are trained sequentially in the calling process with BLAS/OpenMP
-    pools limited to one thread. Optional memory_budget_mb checks known
-    dense arrays in MiB before copies, not a hard RSS bound. None provides no
+    pools limited to one thread. Optional max_memory_bytes checks known
+    dense arrays in bytes before copies, not a hard RSS bound. None provides no
     OOM protection. Python/NumPy process-global RNG states are restored around
     training, including errors: NOT thread-concurrent safe. No files are saved.
 
@@ -246,9 +247,10 @@ def run_pyscenic_grn(expression, *, tf_names, expression_scale,
         Non-boolean uint32 integer used as ``random_state`` for every target regression.
     n_jobs : default 1
         Only ``1`` is supported in this version.
-    memory_budget_mb : default None
-        Optional positive MiB budget checked against an estimate of known dense arrays before
-        copies; not a hard RSS limit. ``None`` skips the check.
+    max_memory_bytes : default None
+        Optional positive integer budget in bytes checked against an estimate of known dense arrays
+        before copies; exceeding it raises ``MemoryError``. Not a hard RSS limit. ``None`` skips
+        the check.
 
     Returns
     -------
@@ -261,7 +263,7 @@ def run_pyscenic_grn(expression, *, tf_names, expression_scale,
     >>> from sctidy.regulon.inference import run_pyscenic_grn
     >>> adjacency = run_pyscenic_grn(expression, tf_names=tf_names, expression_scale='counts', method='grnboost2')
     """
-    _expression_preflight(expression, 'grn', memory_budget_mb)
+    _expression_preflight(expression, 'grn', max_memory_bytes)
     if not isinstance(expression, pd.DataFrame):
         raise TypeError("expression must be a dense cells x genes pandas DataFrame")
     if expression.empty or expression.shape[0] < 2 or expression.shape[1] < 2:

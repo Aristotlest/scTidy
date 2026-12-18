@@ -376,11 +376,11 @@ def _new_axes(ax):
     return ax
 
 
-def _point_style(point_size, alpha):
+def _point_style(point_size, point_alpha):
     size = _real(point_size, 'point_size', positive=True)
-    alpha = _real(alpha, 'alpha')
+    alpha = _real(point_alpha, 'point_alpha')
     if not 0 <= alpha <= 1:
-        raise ValueError('alpha must be in [0, 1]')
+        raise ValueError('point_alpha must be in [0, 1]')
     return size, alpha
 
 
@@ -406,7 +406,7 @@ def _continuous(ax, coords, values, *, cmap, na_color, size, alpha, label):
 @sctidy_io(wrap='input')
 @single_threaded
 def plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=None,
-                   na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None):
+                   na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None):
     """Plot selected explicit coordinates; color is only an obs column, never a gene.
 
     Bool columns are discrete 'True'/'False'; categorical levels must be strings.
@@ -430,7 +430,7 @@ def plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=N
         Valid Matplotlib colour for missing values.
     point_size : default 8.0
         Positive finite marker size.
-    alpha : default 0.8
+    point_alpha : default 0.8
         Point alpha in [0, 1].
     ax : default None
         Optional Matplotlib ``Axes`` to draw on; otherwise a new figure is created.
@@ -446,7 +446,7 @@ def plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=N
     """
     _start(adata)
     coords = _coordinates(adata, reduction, components)
-    size, alpha = _point_style(point_size, alpha)
+    size, alpha = _point_style(point_size, point_alpha)
     mpl, cmap = _mpl(ax, cmap='viridis', na_color=na_color)
     series = _obs_column(adata, color) if color is not None else None
     continuous = (series is not None and pd.api.types.is_numeric_dtype(series.dtype)
@@ -505,7 +505,7 @@ def plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=N
 @sctidy_io(wrap='input')
 @single_threaded
 def plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), cmap='viridis',
-                 na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None,
+                 na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None,
                  feature_label=None):
     """One exact feature, unchanged values including negatives/zero and gray NaN.
 
@@ -535,7 +535,7 @@ def plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), c
         Valid Matplotlib colour for missing values.
     point_size : default 8.0
         Positive finite marker size.
-    alpha : default 0.8
+    point_alpha : default 0.8
         Point alpha in [0, 1].
     ax : default None
         Optional Matplotlib ``Axes`` to draw on.
@@ -561,7 +561,7 @@ def plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), c
     display = _feature_display_labels(adata, source, [feature], feature_label)[feature]
     values = _column(matrix, 0)
     coords = _coordinates(adata, reduction, components)
-    size, alpha = _point_style(point_size, alpha)
+    size, alpha = _point_style(point_size, point_alpha)
     _, color_map = _mpl(ax, cmap=cmap, na_color=na_color)
     if color_map is None:
         raise ValueError('cmap must name a colormap or be a Colormap')

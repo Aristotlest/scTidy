@@ -20,7 +20,7 @@ edge_statistics = spatial_neighborhood_enrichment(
     adata, graph_key='spatial_connectivities', library_column='library_id',
     annotation_column='cell_type', n_permutations=999, random_seed=42,
     exchangeability_strata=['region'], type_pairs=[('T', 'B'), ('T', 'T')],
-    missing='fixed', max_working_bytes=268435456,
+    missing='fixed', max_memory_bytes=256 * 1024 ** 2,
 )
 ```
 
@@ -64,7 +64,7 @@ So in the same runtime environment, reordering observations with fixed IDs, grap
 can change the random number stream. All pairs share each permutation, so a subset of pairs does not change the RNG plan; there is no promise of bit-identical results across NumPy versions.
 
 Before copying the graph and allocating the pair/permutation workspace, the workspace preflight checks
-`128*n_obs + 96*graph.nnz + 128*n_pairs <= max_working_bytes`; the pair term is also checked before all pairs are generated.
+`128*n_obs + 96*graph.nnz + 128*n_pairs <= max_memory_bytes`; the pair term is also checked before all pairs are generated.
 This is a conservative estimate of the numeric workspace, not a hard RSS limit (it does not include Python objects, the input or the output metadata overhead).
 Only one permutation vector is kept at a time, with online Welford moments/tail counts, and there are no B×cells, B×pairs
 or cells×cells dense buffers. The output is necessarily libraries×pairs.

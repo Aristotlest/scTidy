@@ -139,6 +139,16 @@ cannot be read from Ensembl gene IDs raise until `set_species` is called.
 - `fit_reference_mapping`, `map_query_labels` and `evaluate_reference_mapping` default to
   `expression_scale=None`, read from the registered kind of the source (`'log_normalized'` for
   a log1p source); a counts or unregistered source raises and asks for the value.
+- Synonym parameters take one name (no aliases): `memory_budget_mb` (MiB) -> `max_memory_bytes`
+  (bytes; defaults `512 * 1024 ** 2`) in EMT scoring, pySCENIC, CellChat, CellPhoneDB,
+  `compare_score_conditions`, `run_mfuzz` and `spatial_neighborhood_enrichment`; every memory
+  budget overflow raises `MemoryError` (the DDRTree/monocle2 functions raised `ValueError`).
+  `variable_feature_count`, `n_variable_features` and `variable_features_n` -> `n_top_genes`;
+  `regress_variables` -> `vars_to_regress`; `tolerance` -> `tol` (monocle3 SimplePPT);
+  `pseudo_expression` -> `pseudocount` (monocle2); `epochs` -> `n_epochs` (`train_celltypist`);
+  `alpha` -> `point_alpha` (`plot_embedding`, `plot_feature`); `on_error='raise'` -> `'error'`;
+  `annotate_cells_manual(unmapped='original')` -> `'keep'`. See
+  `docs/API_PARAMETER_DECISIONS.md`, "Synonym parameters unified".
 
 ### Removed
 

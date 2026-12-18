@@ -120,7 +120,7 @@ def test_native_failure_cleanup_rng(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize('kwargs', [dict(species='mouse'), dict(n_permutations=True), dict(n_permutations=0), dict(n_permutations=50), dict(n_jobs=False), dict(random_seed=-1), dict(random_seed=2**32), dict(threshold=np.nan), dict(p_value_cutoff=0), dict(memory_budget_mb=True), dict(memory_budget_mb=0), dict(memory_budget_mb=1e-10), dict(source='missing'), dict(counts_data='symbol'), dict(groupby='missing')])
+@pytest.mark.parametrize('kwargs', [dict(species='mouse'), dict(n_permutations=True), dict(n_permutations=0), dict(n_permutations=50), dict(n_jobs=False), dict(random_seed=-1), dict(random_seed=2**32), dict(threshold=np.nan), dict(p_value_cutoff=0), dict(max_memory_bytes=True), dict(max_memory_bytes=0), dict(max_memory_bytes=1.5), dict(max_memory_bytes=1), dict(source='missing'), dict(counts_data='symbol'), dict(groupby='missing')])
 def test_parameter_rejection(kwargs):
     with pytest.raises((ValueError, MemoryError)):
         run(synthetic(), **kwargs)
@@ -260,7 +260,7 @@ def test_memory_mib_boundary_and_prescan_trap(dense, monkeypatch):
     # Unrelated var metadata must not be copied into the backend object.
     a.var['unrelated'] = 'preserve only on original'
     before_var = a.var.copy(deep=True)
-    expected = a.n_obs * a.n_vars * max(a.X.dtype.itemsize, 4) / 2**20
+    expected = a.n_obs * a.n_vars * max(a.X.dtype.itemsize, 4)
     seen = []
     def stub(**kw):
         backend = kw['counts']
@@ -269,12 +269,12 @@ def test_memory_mib_boundary_and_prescan_trap(dense, monkeypatch):
         seen.append(True)
         return {}
     monkeypatch.setattr(method, 'call', stub)
-    result = run(a, memory_budget_mb=expected)
+    result = run(a, max_memory_bytes=expected)
     provenance = result['provenance'].iloc[0]
-    assert provenance['estimated_dense_mb'] == expected
-    assert provenance['memory_budget_mb'] == expected
-    assert provenance['memory_unit'] == 'MiB (2**20 bytes)'
-    run(a, memory_budget_mb=np.nextafter(expected, np.inf))
+    assert provenance['estimated_dense_bytes'] == expected
+    assert provenance['max_memory_bytes'] == expected
+    assert provenance['memory_unit'] == 'bytes'
+    run(a, max_memory_bytes=expected + 1)
     assert len(seen) == 2
     pd.testing.assert_frame_equal(a.var, before_var)
     original = adapter.np.isfinite
@@ -283,6 +283,6 @@ def test_memory_mib_boundary_and_prescan_trap(dense, monkeypatch):
             raise AssertionError('expression scanned before memory rejection')
         return original(value, *args, **kwargs)
     monkeypatch.setattr(adapter.np, 'isfinite', trap)
-    with pytest.raises(MemoryError, match='MiB'):
-        run(a, memory_budget_mb=np.nextafter(expected, -np.inf))
+    with pytest.raises(MemoryError, match='bytes'):
+        run(a, max_memory_bytes=expected - 1)
     assert len(seen) == 2

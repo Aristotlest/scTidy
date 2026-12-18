@@ -69,9 +69,9 @@ result = fit_monocle2_trajectory(
 6. When the fit fails because of few/degenerate genes, no positive slope or similar, `dispersion_fit.status='unavailable'` with a reason and
    an NA trend; **the model is not switched**. DDRTree with given genes does not depend on the trend and can continue; the HVG function raises an error when the trend is entirely unavailable.
    The iteration convergence flag is also returned explicitly; bitwise agreement with full R glm boundary behavior is not claimed.
-7. The default reduceDimension transform is selected-gene raw counts / size_factor, `log2(x+pseudo_expression)` (default 1);
+7. The default reduceDimension transform is selected-gene raw counts / size_factor, `log2(x+pseudocount)` (default 1);
    non-finite / zero-variance rows are removed with their reasons recorded; then each gene is centered and divided by the **sample SD ddof=1**.
-   `scaling=False` neither centers nor scales. Non-finite rows produced by `pseudo_expression=0` are explicitly removed and recorded.
+   `scaling=False` neither centers nor scales. Non-finite rows produced by `pseudocount=0` are explicitly removed and recorded.
    Only the needed negbin default log path is implemented; it does not pretend to support VST, other families or residual formulas.
 8. Python `relative_expression=False` explicitly disables size-factor division; the upstream
    `reduceDimension()` that was read does not pass this parameter to normalize_expr_data, so in R this parameter is in fact ignored.
@@ -730,8 +730,8 @@ log/none/VST(vstExprs); it is not a dispatcher for Tobit/binomial/gaussian.
 VST uses the full source formula `log2((1+b+2*a*q+2*sqrt(a*q*(1+b+a*q)))/(4*a))`,
 a=asympt_disp>0, b=extra_pois>=0; an asinh that differs by a constant is not passed off as the same values.
 The standalone VST by default does raw/sf followed by ties-to-even round; the `expression_matrix=True` path does no sf and no round,
-and rejects an extra sf; VST inside prepare does not round by default. log=log2((raw/sf or raw)+pseudo_expression),
-none=raw/sf+pseudo_expression. Default pseudo_expression=1; explicit None gives 1 for log and 0 otherwise.
+and rejects an extra sf; VST inside prepare does not round by default. log=log2((raw/sf or raw)+pseudocount),
+none=raw/sf+pseudocount. Default pseudocount=1; explicit None gives 1 for log and 0 otherwise.
 VST ignores pseudo/relative and none ignores relative, as in the source; Python log respects relative, while
 the actual installed reduceDimension does not forward this flag to normalize_expr_data, which is an explicit source quirk.
 

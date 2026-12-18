@@ -86,7 +86,7 @@ def _model_equal(ours, ref):
     {'with_mean': False},
     {'C': 0.1, 'solver': 'saga', 'max_iter': 300},
     {'use_SGD': True, 'alpha': 0.001},
-    {'use_SGD': True, 'mini_batch': True, 'batch_number': 5, 'batch_size': 40, 'epochs': 3,
+    {'use_SGD': True, 'mini_batch': True, 'batch_number': 5, 'batch_size': 40, 'n_epochs': 3,
      'balance_cell_type': True},
     {'feature_selection': True, 'top_genes': 20},
 ])
@@ -95,7 +95,9 @@ def test_training_matches_installed_celltypist(kwargs, dense):
     ct = _oracle()
     a = _adata(dense=dense)
     ours = train_celltypist(a, label_column='cell_type', source='layer:lognorm', **kwargs)
-    up_kwargs = dict(kwargs, random_state=0)
+    # upstream celltypist.train names the SGD epochs 'epochs'
+    up_kwargs = {('epochs' if k == 'n_epochs' else k): v for k, v in kwargs.items()}
+    up_kwargs['random_state'] = 0
     np.random.seed(0)                       # our wrapper seeds the global RNG the same way
     ref = ct.train(_upstream_input(a), labels='cell_type', **up_kwargs)
     _model_equal(ours, ref)
@@ -224,7 +226,7 @@ def test_missing_reference_labels_are_dropped_and_seed_is_reproducible():
     _model_equal(model, again)
     state = np.random.get_state()[1].copy()
     train_celltypist(ref, label_column='cell_type', source='layer:lognorm', use_SGD=True, mini_batch=True,
-                     batch_number=2, batch_size=50, epochs=2)
+                     batch_number=2, batch_size=50, n_epochs=2)
     np.testing.assert_array_equal(np.random.get_state()[1], state)
 
 

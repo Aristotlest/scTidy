@@ -71,14 +71,14 @@ def test_simpleppt_matches_installed_monocle3_iterations(tmp_path, x, c):
     """Compare evaluated R iterations; R's returned C is post-update and offset by one."""
     gamma, sigma, eps, n = .7, .8, 1e-14, 3
     r = _r_oracle(tmp_path, x.T, c.T, maxiter=n, eps=eps, gamma=gamma, sigma=sigma)
-    py_eval = fit_monocle3_simpleppt(x, c, max_iter=n, tolerance=eps,
+    py_eval = fit_monocle3_simpleppt(x, c, max_iter=n, tol=eps,
                                      gamma=gamma, sigma=sigma)
     _oracle.compare("objective", r["objs"], py_eval["objective"], rtol=1e-7, atol=1e-8)
     _oracle.compare("membership", r["P"], py_eval["membership"], rtol=1e-7, atol=1e-8)
     _oracle.compare("adjacency", r["W"], py_eval["adjacency"], rtol=1e-7, atol=1e-8)
     # calc_principal_graph returns C after the final update, unlike the aligned
     # Python result. Evaluate one additional Python step for that same C.
-    py_next = fit_monocle3_simpleppt(x, c, max_iter=n + 1, tolerance=eps,
+    py_next = fit_monocle3_simpleppt(x, c, max_iter=n + 1, tol=eps,
                                      gamma=gamma, sigma=sigma)
     _oracle.compare("centers", r["C"], py_next["centers"].T, rtol=1e-7, atol=1e-8)
 
@@ -94,7 +94,7 @@ def test_simpleppt_convergence_and_max_iter_boundary(tmp_path):
         run_dir.mkdir()
         r = _r_oracle(run_dir, x.T, c.T, maxiter=maxiter, eps=eps,
                       gamma=gamma, sigma=sigma)
-        py = fit_monocle3_simpleppt(x, c, max_iter=maxiter, tolerance=eps,
+        py = fit_monocle3_simpleppt(x, c, max_iter=maxiter, tol=eps,
                                     gamma=gamma, sigma=sigma)
         objectives = np.atleast_1d(r["objs"])
         assert len(objectives) == py["diagnostics"]["iterations"]
@@ -114,7 +114,7 @@ def test_simpleppt_convergence_and_max_iter_boundary(tmp_path):
             assert relative_diff[-1] >= eps
             # Exhaustion returns post-update C, one Python evaluation ahead.
             aligned_centers = fit_monocle3_simpleppt(
-                x, c, max_iter=maxiter + 1, tolerance=eps,
+                x, c, max_iter=maxiter + 1, tol=eps,
                 gamma=gamma, sigma=sigma,
             )["centers"]
         _oracle.compare(f"{name}:objective", objectives, py["objective"], rtol=1e-7, atol=1e-8)

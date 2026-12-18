@@ -417,7 +417,7 @@ KEY_PARAMETERS = {
     'cell_calling': ('lower', 'n_iter', 'fdr_cutoff'),
     'ambient': ('max_markers', 'maximum_contamination', 'round_to_int'),
     'ambient_removal': ('method', 'contamination', 'cluster_column', 'cluster_resolution',
-                        'cluster_dims', 'n_variable_features', 'soup_range', 'round_to_int',
+                        'cluster_dims', 'n_top_genes', 'soup_range', 'round_to_int',
                         'random_seed'),
     'qc_flag': ('method', 'thresholds', 'n_mads', 'min_diff', 'batch_column'),
     'qc_filter': ('method', 'thresholds', 'n_mads', 'min_diff', 'batch_column'),
@@ -428,7 +428,7 @@ KEY_PARAMETERS = {
     'doublet_removal': ('method',),
     'normalisation': ('target_sum',),
     'sctransform': ('n_genes', 'n_cells', 'min_cells', 'residual_type', 'random_seed'),
-    'sctransform_seurat': ('n_cells', 'n_genes', 'min_cells', 'variable_features_n',
+    'sctransform_seurat': ('n_cells', 'n_genes', 'min_cells', 'n_top_genes',
                            'variable_features_rv_th', 'clip_range', 'do_correct_umi',
                            'return_only_var_genes', 'random_seed'),
     'hvg': ('route', 'n_top_genes', 'batch_column'),
@@ -442,8 +442,8 @@ KEY_PARAMETERS = {
     'snn_clusters': ('cluster_method', 'resolutions', 'random_seed'),
     'monocle3_clusters': ('k', 'cluster_method', 'resolution', 'random_seed'),
     'subcluster': ('groups', 'route', 'cluster_method', 'resolutions', 'random_seed'),
-    'subcluster_rerun': ('groupby', 'groups', 'route', 'batch_column', 'variable_feature_count',
-                         'regress_variables', 'dims', 'resolutions', 'cluster_method',
+    'subcluster_rerun': ('groupby', 'groups', 'route', 'batch_column', 'n_top_genes',
+                         'vars_to_regress', 'dims', 'resolutions', 'cluster_method',
                          'leiden_method', 'random_seed'),
     'umap': ('n_neighbors', 'min_dist', 'spread', 'n_components', 'metric', 'random_seed'),
     'umap_rerun': ('random_seed', 'min_dist', 'spread'),
@@ -452,8 +452,8 @@ KEY_PARAMETERS = {
     'seurat_integration': ('method', 'batch_column', 'reduction', 'dims', 'k_anchor', 'k_score',
                            'k_filter', 'k_weight', 'sd_weight', 'dims_to_integrate', 'reference',
                            'sample_tree', 'preserve_order'),
-    'sample_integration': ('batch_column', 'variable_feature_count', 'exclude_genes', 'run_cell_cycle',
-                           'regress_variables', 'harmony_lambda', 'random_seed'),
+    'sample_integration': ('batch_column', 'n_top_genes', 'exclude_genes', 'run_cell_cycle',
+                           'vars_to_regress', 'harmony_lambda', 'random_seed'),
     'samples_clustering': ('route', 'reduction', 'dims', 'resolutions', 'resolution_start',
                            'resolution_end', 'resolution_step', 'random_seed', 'umap_min_dist',
                            'n_neighbors', 'spread', 'cluster_method'),
@@ -569,7 +569,7 @@ AMBIENT_REMOVAL_FIXED = ('Ambient RNA was removed per sample with an independent
                          'contamination fraction were subtracted from every cell', (), ('soupx',))
 # method='decontx': SoupX-only settings (soup_range, contamination) are not stated.
 AMBIENT_DECONTX_KEYS = ('method', 'cluster_column', 'cluster_resolution', 'cluster_dims',
-                        'n_variable_features', 'decontx_arguments', 'round_to_int', 'random_seed')
+                        'n_top_genes', 'decontx_arguments', 'round_to_int', 'random_seed')
 AMBIENT_REMOVAL_DECONTX = ('Ambient RNA was removed per sample with DecontX (vendored '
                            'decontX-python 0.3.0, a Python port of the R DecontX): a Bayesian '
                            'mixture model on the cell clusters estimated the contamination of every '
@@ -714,7 +714,7 @@ PLUMBING_NAMES = frozenset({
     'size_factor_column', 'output_column', 'identity_column',
     'n_jobs', 'batch_size', 'chunk_size', 'timeout',
     'rscript', 'cellranger', 'samtools', 'star', 'run', 'store_ranks',
-    'memory_gb', 'total_memory_gb', 'bam_sort_memory_gb', 'memory_budget_mb',
+    'memory_gb', 'total_memory_gb', 'bam_sort_memory_gb',
     'max_memory_bytes', 'max_dense_bytes',
     'allow_dense', 'max_values', 'raw',
 })

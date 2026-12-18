@@ -136,7 +136,7 @@ class TestScoreComparison(unittest.TestCase):
 
     def test_validation_and_resource_preflight(self):
         with patch.object(vendored_limma, 'lm_fit', side_effect=AssertionError('must not call backend')):
-            with self.assertRaises(MemoryError): self.call(memory_budget_mb=0.0001)
+            with self.assertRaises(MemoryError): self.call(max_memory_bytes=104)
             with self.assertRaises(ValueError): self.call(m=self.m.iloc[:-1])
             y = self.y.copy(); y.iloc[0, 0] = np.inf
             with self.assertRaises(ValueError): self.call(y=y)
