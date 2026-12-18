@@ -260,7 +260,7 @@ Defined in `spatial_banksy`. Thin adapter over a vendored pybanksy 1.3.5 feature
 ## Milo neighbourhood differential abundance (pertpy)
 
 ```python
-build_milo_nhoods(data, *, neighbors_key, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False)
+build_milo_nhoods(data, *, neighbors_key=None, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False)
 run_milo_da(data, *, sample_column, design, nhoods_key='nhoods', model_contrasts=None, solver='pydeseq2', reml=True, max_iter=50, tol=1e-05)
 annotate_milo_nhoods(data, *, groupby=None, nhoods_key='nhoods')
 annotate_milo_nhoods_continuous(data, *, value_column, nhoods_key='nhoods')
@@ -288,7 +288,7 @@ score_cell_cycle(data, *, source, s_genes=None, g2m_genes=None, n_ctrl=None, n_b
 ## Seurat SNN graph and Louvain/SLM clustering
 
 ```python
-build_neighbors(data, *, route=None, reduction, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False)   # route='seurat'
+build_neighbors(data, *, route=None, reduction=None, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False)   # route='seurat'
 find_clusters(data, *, route=None, cluster_method=None, graph_key=None, resolutions=None, random_seed=0, cluster_prefix=None, modularity_function=None, n_start=None, n_iter=None, group_singletons=None, leiden_method=None, overwrite=False, inplace=False)   # route='seurat'
 run_seurat_umap(data, *, reduction='pca', dims=None, n_neighbors=30, n_components=2, metric='cosine', n_epochs=None, learning_rate=1.0, min_dist=0.3, spread=1.0, set_op_mix_ratio=1.0, local_connectivity=1, repulsion_strength=1.0, negative_sample_rate=5, a=None, b=None, random_seed=42, reduction_name='umap', overwrite=False, inplace=False)
 ```
@@ -460,16 +460,16 @@ run_qc_report(data, *, sample_name='sample', qc_columns=None, batch_column='samp
 ## Pseudotime composition
 
 ```python
-select_pseudotime_composition_bins(data, *, pseudotime_column, groupby, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None)
-compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None)
-apply_pseudotime_composition_bins(data, *, binning, pseudotime_column, groupby, sample_column=None, group_order=None)
+select_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None)
+compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None)
+apply_pseudotime_composition_bins(data, *, binning, pseudotime_column=None, groupby, sample_column=None, group_order=None)
 ```
 
 Read-only descriptive categorical composition segmentation for supplied continuous pseudotime; supports DataFrame, AnnData and sctidy_object. sctidy_object exposes the same methods in CamelCase and snake_case. The complete objective, deterministic tie rules, support gate, replay contract and resource limits are in [PSEUDOTIME_COMPOSITION.md](PSEUDOTIME_COMPOSITION.md). This is not Monocle State/branch inference or a biological-optimum/significance claim.
 
 ## Graph trajectory
 
-`run_paga(data, *, groupby, neighbors_key, key_added='trajectory_paga', inplace=False)` and `run_dpt(data, *, root_cell, neighbors_key, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False)` use native Scanpy PAGA and diffusion pseudotime on an explicit graph. They are Python alternatives for topology and pseudotime; Monocle-specific ordering/State/branch tests are not implemented. Full graph, root, disconnected-cell, and output contracts: [TRAJECTORY.md](TRAJECTORY.md). `sctidy_object.run_paga`/`run_dpt` are wrapper forwards.
+`run_paga(data, *, groupby=None, neighbors_key=None, key_added='trajectory_paga', inplace=False)` and `run_dpt(data, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False)` use native Scanpy PAGA and diffusion pseudotime on an existing graph (`neighbors_key=None` takes the one `build_neighbors(route='scanpy')` graph). They are Python alternatives for topology and pseudotime; Monocle-specific ordering/State/branch tests are not implemented. Full graph, root, disconnected-cell, and output contracts: [TRAJECTORY.md](TRAJECTORY.md). `sctidy_object.run_paga`/`run_dpt` are wrapper forwards.
 
 ## Monocle2 group/state comparison (compare_monocle2_groups.R)
 
@@ -617,13 +617,13 @@ run_pca(data, *, source, route=None, n_comps=30, mask_var=None, key_added='pca',
 Native AnnData; an independent copy by default; inplace=True returns the same object, modified in place. Write/overwrite families: see below. The PCA input copies only the features selected by `mask_var` (`mask_var=None` means all features); Scanpy receives a temporary AnnData that holds only the selected features. Loadings of unselected features are exactly 0. The CSR scaled layer written by `scale_data(mask_var=...)` is densified only on the selected columns and goes through Scanpy dense PCA; other sparse sources go through Scanpy sparse PCA. The solver follows the route: `svd_solver='covariance_eigh'` on the Seurat route, `'arpack'` on the scanpy route (`route=None` follows the workflow profile); both are exact.
 
 ```python
-build_neighbors(data, *, route=None, reduction, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False)
+build_neighbors(data, *, route=None, reduction=None, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False)
 ```
 
 Native AnnData; an independent copy by default; inplace=True returns the same object, modified in place. `route` (`'scanpy'` or `'seurat'`; `None` follows the workflow) selects the route; arguments of one route raise on the other. Write/overwrite families: see below and the Seurat SNN section.
 
 ```python
-run_scanpy_umap(data, *, neighbors_key, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False)
+run_scanpy_umap(data, *, neighbors_key=None, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False)
 ```
 
 Native AnnData; an independent copy by default; inplace=True returns the same object, modified in place. Write/overwrite families: see below.
@@ -814,13 +814,13 @@ summarize_expression(adata, *, source, features, groupby=None, groups=None, expr
 pandas.DataFrame; support counts plus statistics columns in the requested order; read-only. The default is still the seven columns of support/mean/threshold fraction. `statistics` can add `median`, `sd`, `min`, `max`, `q25`, `q75`, `sum`; `sample_column` switches to subgroup × sample × gene (one unit per sample, instead of pooling cells of the same group); `nonzero_only=True` computes the numeric statistics only in cells that express the gene (`pct_expressing` is still computed over all valid cells). Zeros are part of the true distribution and are counted by default. If `source='layer:counts'` contains negative or non-integer values, a warning says that the data may already be normalized/log-transformed.
 
 ```python
-plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
+plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
 ```
 
 Native matplotlib.axes.Axes; returns the caller's ax (same identity) or the Axes of a new figure; does not write AnnData, does not show/save.
 
 ```python
-plot_feature(adata, *, reduction, source, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
+plot_feature(adata, *, reduction='umap', source, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
 ```
 
 Native matplotlib.axes.Axes; returns the caller's ax (same identity) or the Axes of a new figure; does not write AnnData, does not show/save.

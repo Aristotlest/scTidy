@@ -17,6 +17,7 @@ from scipy import sparse
 from sctidy._utils._neighbors import _knn, _KNN_BLOCK
 
 from sctidy.core._api_utils import resolve_reduction
+from sctidy.core._artifacts import record_default_reduction
 from sctidy._r.hclust import r_hclust
 from sctidy.core._threads import single_threaded
 from sctidy.core._adata_utils import _native_adata as _native
@@ -553,7 +554,8 @@ def run_seurat_integration(data, *, source=None, batch_column, method='cca', red
     Object of the input type with the integrated embedding in ``obsm[key_added]`` (width of the
     used ``dims_to_integrate``) and a record under
     ``uns['sctidy']['integration']['run_seurat_integration'][key_added]`` (method id, effective
-    parameters, batch order and sizes, sample tree, anchor counts).
+    parameters, batch order and sizes, sample tree, anchor counts); the integrated embedding
+    becomes the default reduction (``uns['sctidy']['defaults']['reduction']``).
 
     Examples
     --------
@@ -752,4 +754,5 @@ def run_seurat_integration(data, *, source=None, batch_column, method='cca', red
     result = data if inplace else (sctidy_object(target) if wrapped else target)
     target.obsm[key] = output
     target.uns = uns
+    record_default_reduction(target, key)   # the integrated embedding is the default
     return result

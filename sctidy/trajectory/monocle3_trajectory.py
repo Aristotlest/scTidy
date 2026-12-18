@@ -23,6 +23,7 @@ from sctidy.core._boundary import sctidy_io
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
 from typing import Any
 from sctidy.core._idents import resolve_groupby
+from sctidy.core._artifacts import default_pseudotime, record_pseudotime
 
 __all__ = ['fit_monocle3_simpleppt', 'learn_monocle3_graph', 'order_monocle3_cells',
            'plot_monocle3_graph']
@@ -541,7 +542,8 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
     -------
     for dict input, a dict with ``pseudotime`` (DataFrame with column ``Pseudotime``),
     ``root_pr_nodes``, ``root_nearest_cells``; for object input, AnnData/``sctidy_object`` with
-    ``obs['monocle3_pseudotime']`` and that dict in ``uns['monocle3_ordering']``.
+    ``obs['monocle3_pseudotime']`` (recorded as the default pseudotime column,
+    ``uns['sctidy']['defaults']['pseudotime']``) and that dict in ``uns['monocle3_ordering']``.
 
     Examples
     --------
@@ -567,6 +569,7 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
     target = _target(a, inplace)
     target.obs['monocle3_pseudotime'] = result['pseudotime']['Pseudotime']
     target.uns['monocle3_ordering'] = result
+    record_pseudotime(target, 'monocle3_pseudotime')  # default for pseudotime_column=None
     return _return(data, target, inplace)
 
 
@@ -644,11 +647,13 @@ def run_monocle3_trajectory(data, *, source=None, cell_type_column=None,
     -------
     AnnData (or ``sctidy_object``) with ``obs['monocle3_size_factor']``,
     ``obs['monocle3_clusters']``, ``obs['monocle3_partitions']``, ``obs['monocle3_pseudotime']``
-    (unless ``add_pseudotime=False``), ``obsm['X_monocle3_pca']``, ``obsm['X_monocle3_umap']``, and
-    ``uns`` entries ``monocle3_preprocessing``, ``monocle3_umap``, ``monocle3_clustering``,
-    ``monocle3_graph``, ``monocle3_ordering`` and ``monocle3_trajectory`` (graph test table,
-    ordering genes, parameters and schema version). With ``umap_coordinates_file`` the UMAP is
-    ``obsm['X_umap']`` and the result is subset to the shared cells.
+    (unless ``add_pseudotime=False``; recorded as the default pseudotime column,
+    ``uns['sctidy']['defaults']['pseudotime']``), ``obsm['X_monocle3_pca']``,
+    ``obsm['X_monocle3_umap']``, and ``uns`` entries ``monocle3_preprocessing``, ``monocle3_umap``,
+    ``monocle3_clustering``, ``monocle3_graph``, ``monocle3_ordering`` and ``monocle3_trajectory``
+    (graph test table, ordering genes, parameters and schema version). With
+    ``umap_coordinates_file`` the UMAP is ``obsm['X_umap']`` and the result is subset to the shared
+    cells.
 
     Examples
     --------
@@ -797,6 +802,7 @@ def run_monocle3_trajectory(data, *, source=None, cell_type_column=None,
                       UserWarning, stacklevel=2)
         root_cells = list(work.obs_names[labels.eq(root_label).to_numpy()])
         root_source = 'most_frequent_cell_type'
+    previous_pseudotime = default_pseudotime(work)
     order_monocle3_cells(work, root_cells=root_cells, inplace=True)
     if work.obs['monocle3_pseudotime'].isna().all():
         raise ValueError('Pseudotime calculation failed.')
@@ -805,6 +811,9 @@ def run_monocle3_trajectory(data, *, source=None, cell_type_column=None,
     ordering_genes = list(table.index[table['fdr'] < adjusted_p_value_cutoff])
     if not add_pseudotime:
         del work.obs['monocle3_pseudotime']
+        # The column is gone: restore the earlier pseudotime record, if any.
+        record_pseudotime(work, None if previous_pseudotime == 'monocle3_pseudotime'
+                          else previous_pseudotime)
     work.uns['monocle3_trajectory'] = {
         'graph_test': table,
         'ordering_genes': ordering_genes,

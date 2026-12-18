@@ -1851,7 +1851,7 @@ Delegates to `sctidy.trajectory.monocle3_trajectory.order_monocle3_cells`.
 | `inplace` | `False` | Object input only: if `True`, edit and return the input; otherwise work on a copy. |
 | `overwrite` | `False` | Object input only: if `True`, replace existing `obs['monocle3_pseudotime']`/`uns['monocle3_ordering']`. |
 
-**Returns:** for dict input, a dict with `pseudotime` (DataFrame with column `Pseudotime`), `root_pr_nodes`, `root_nearest_cells`; for object input, AnnData/`sctidy_object` with `obs['monocle3_pseudotime']` and that dict in `uns['monocle3_ordering']`.
+**Returns:** for dict input, a dict with `pseudotime` (DataFrame with column `Pseudotime`), `root_pr_nodes`, `root_nearest_cells`; for object input, AnnData/`sctidy_object` with `obs['monocle3_pseudotime']` (recorded as the default pseudotime column, `uns['sctidy']['defaults']['pseudotime']`) and that dict in `uns['monocle3_ordering']`.
 
 **Example:**
 
@@ -2461,7 +2461,7 @@ fig = obj.plot_annotated_heatmap(features=['CD3E', 'LYZ'], sort_by='seurat_louva
 ##### `sctidy_object.plot_embedding`
 
 ```python
-sctidy_object.plot_embedding(*, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
+sctidy_object.plot_embedding(*, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
 ```
 
 Embedding scatter plot of this object, optionally coloured by an `obs` column.
@@ -2497,7 +2497,7 @@ fig = obj.plot_expression_violin(['CD3E'], groupby='seurat_louvain_res_0_5', sou
 ##### `sctidy_object.plot_feature`
 
 ```python
-sctidy_object.plot_feature(*, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
+sctidy_object.plot_feature(*, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
 ```
 
 Embedding of this object coloured by one feature from an explicit source.
@@ -2885,7 +2885,7 @@ Delegates to `sctidy.integration.harmony.run_harmony`.
 | `overwrite` | `False` | Allow replacing an existing `obsm[key_added]`. |
 | `inplace` | `False` | Modify and return `data` instead of an independent copy. |
 
-**Returns:** Object of the input type with the corrected embedding in `obsm[key_added]` and the configuration (including convergence status) in `uns['sctidy']['integration']['run_harmony']`.
+**Returns:** Object of the input type with the corrected embedding in `obsm[key_added]` and the configuration (including convergence status) in `uns['sctidy']['integration']['run_harmony']`; the corrected embedding becomes the default reduction (`uns['sctidy']['defaults']['reduction']`).
 
 **Example:**
 
@@ -2930,7 +2930,7 @@ Delegates to `sctidy.integration.seurat_integration.run_seurat_integration`.
 | `inplace` | `False` | Modify and return `data` instead of an independent copy. |
 | `max_dense_bytes` | `4294967296` | Positive integer memory budget checked before dense matrices are materialised. |
 
-**Returns:** Object of the input type with the integrated embedding in `obsm[key_added]` (width of the used `dims_to_integrate`) and a record under `uns['sctidy']['integration']['run_seurat_integration'][key_added]` (method id, effective parameters, batch order and sizes, sample tree, anchor counts).
+**Returns:** Object of the input type with the integrated embedding in `obsm[key_added]` (width of the used `dims_to_integrate`) and a record under `uns['sctidy']['integration']['run_seurat_integration'][key_added]` (method id, effective parameters, batch order and sizes, sample tree, anchor counts); the integrated embedding becomes the default reduction (`uns['sctidy']['defaults']['reduction']`).
 
 **Example:**
 
@@ -3746,7 +3746,7 @@ obj = obj.prepare_trajectory_input(source='layer:counts', groupby='celltype', ta
 ##### `sctidy_object.run_paga`
 
 ```python
-sctidy_object.run_paga(*, groupby=None, neighbors_key, key_added='trajectory_paga', inplace=False)
+sctidy_object.run_paga(*, groupby=None, neighbors_key=None, key_added='trajectory_paga', inplace=False)
 ```
 
 Runs Scanpy `tl.paga` (model `v1.2`, no RNA velocity) on an isolated copy of the neighbors graph and stores the undirected group connectivity. Returns a detached object by default; output keys must be new.
@@ -3756,7 +3756,7 @@ Delegates to `sctidy.trajectory.paga.run_paga`.
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `groupby` | `None` | `obs` column of group labels (nonblank strings or finite numbers, no missing values); at least two observed groups. Categories follow order of first appearance. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded. |
-| `neighbors_key` | — | `uns` key of an existing neighbors graph (its `params.n_neighbors` must be a positive integer). |
+| `neighbors_key` | `None` | `uns` key of an existing neighbors graph (its `params.n_neighbors` must be a positive integer). `None` uses the one neighbors graph built by `build_neighbors(route='scanpy')` (`uns[<key>]` with `sctidy_kind` `'neighbors'` and both `obsp` graphs present) and raises when the object holds none or several; Seurat SNN graphs are not considered. |
 | `key_added` | `'trajectory_paga'` | `uns` key for the result; nonblank, no slash/whitespace, not a reserved name (`pca`, `neighbors`, `umap`, `log1p`, `hvg`, `sctidy`). |
 | `inplace` | `False` | Bool; commit into the input and return it, otherwise return a new object. |
 
@@ -3771,7 +3771,7 @@ obj = obj.run_paga(groupby='celltype', neighbors_key='neighbors')
 ##### `sctidy_object.run_dpt`
 
 ```python
-sctidy_object.run_dpt(*, root_cell, neighbors_key, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False)
+sctidy_object.run_dpt(*, root_cell, neighbors_key=None, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False)
 ```
 
 Runs Scanpy `tl.diffmap` and `tl.dpt` (no branchings) from an explicit root cell. Pseudotime is in [0, 1] within the root's connected graph component (at least three cells) and missing (NaN) elsewhere. Returns a detached object by default; output keys must be new.
@@ -3781,14 +3781,14 @@ Delegates to `sctidy.trajectory.paga.run_dpt`.
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `root_cell` | — | Barcode in `obs_names` used as the root. |
-| `neighbors_key` | — | `uns` key of an existing neighbors graph. |
+| `neighbors_key` | `None` | `uns` key of an existing neighbors graph. `None` uses the one neighbors graph built by `build_neighbors(route='scanpy')` (`uns[<key>]` with `sctidy_kind` `'neighbors'` and both `obsp` graphs present) and raises when the object holds none or several; Seurat SNN graphs are not considered. |
 | `n_components` | `10` | Number of diffusion components; integer >= 3 and smaller than the number of cells. |
 | `n_dcs` | `10` | Number of diffusion components used by DPT; integer with 3 <= `n_dcs` <= `n_components`. |
 | `random_seed` | `42` | Integer in uint32 range passed to `diffmap` as `random_state`. |
 | `key_added` | `'trajectory_dpt'` | Output namespace (same naming rules as in `run_paga`). |
 | `inplace` | `False` | Bool; commit into the input and return it, otherwise return a new object. |
 
-**Returns:** AnnData (or `sctidy_object`) with `obs[f'{key_added}_pseudotime']`, `obs[f'{key_added}_component']` (graph component labels), `obsm[f'X_{key_added}']` (diffusion coordinates) and `uns[key_added]` (`diffmap_evals`, `root_cell`, `root_index`, `neighbors_key`, `params`, cell counts, `sctidy_kind`).
+**Returns:** AnnData (or `sctidy_object`) with `obs[f'{key_added}_pseudotime']` (recorded as the default pseudotime column, `uns['sctidy']['defaults']['pseudotime']`), `obs[f'{key_added}_component']` (graph component labels), `obsm[f'X_{key_added}']` (diffusion coordinates) and `uns[key_added]` (`diffmap_evals`, `root_cell`, `root_index`, `neighbors_key`, `params`, cell counts, `sctidy_kind`).
 
 **Example:**
 
@@ -3799,7 +3799,7 @@ obj = obj.run_dpt(root_cell='AAACCTGAGAAACCAT-1', neighbors_key='neighbors')
 ##### `sctidy_object.select_pseudotime_composition_bins`
 
 ```python
-sctidy_object.select_pseudotime_composition_bins(*, pseudotime_column, groupby, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None)
+sctidy_object.select_pseudotime_composition_bins(*, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None)
 ```
 
 Evaluates every (seed bin count, minimum support) combination, then selects by score ascending, final segment count ascending, seed count descending, support ascending. Usable cells have finite pseudotime and a nonblank string group; cells are ordered by pseudotime then barcode. Each seed bin must meet the requested support before optimization. A zero pseudotime span or no feasible combination gives no recommendation (`binning=None`). Work-size limits (grid sizes, seed counts <= 256, DP work, cells x groups) raise an error when exceeded.
@@ -3808,7 +3808,7 @@ Delegates to `sctidy.trajectory.pseudotime_composition.select_pseudotime_composi
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `pseudotime_column` | — | Real numeric (non-boolean) metadata column of pseudotime. |
+| `pseudotime_column` | `None` | Real numeric (non-boolean) metadata column of pseudotime. `None` uses the pseudotime column recorded on an AnnData/`sctidy_object` (`uns['sctidy']['defaults']['pseudotime']`, written by `run_dpt`, `run_slingshot`, `order_monocle3_cells`/`run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`) and raises when none is recorded or the column is gone; DataFrame input needs it explicitly. |
 | `groupby` | — | String or categorical metadata column of group labels (e.g. cell types). |
 | `sample_column` | `None` | Optional metadata column of sample labels used only for the descriptive `sample_support` table; missing labels do not exclude cells. |
 | `bin_candidates` | `None` | Grid of positive integer seed bin counts (sorted, deduplicated, not clipped by `max_bins`). `None` uses 10 through `min(40, max_bins)` (1 through that bound when it is below 10). |
@@ -3828,7 +3828,7 @@ bins = obj.select_pseudotime_composition_bins(pseudotime_column='trajectory_dpt_
 ##### `sctidy_object.compare_pseudotime_composition_bin_sensitivity`
 
 ```python
-sctidy_object.compare_pseudotime_composition_bin_sensitivity(*, pseudotime_column, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None)
+sctidy_object.compare_pseudotime_composition_bin_sensitivity(*, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None)
 ```
 
 Mirrors R `compare_monocle2_composition_bin_sensitivity`: runs `select_pseudotime_composition_bins` with `min_cells_values` as the support grid and returns R's named result. Tables keep the selector's Python column names.
@@ -3837,7 +3837,7 @@ Delegates to `sctidy.trajectory.pseudotime_composition.compare_pseudotime_compos
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `pseudotime_column` | — | Numeric metadata column of pseudotime. |
+| `pseudotime_column` | `None` | Numeric metadata column of pseudotime. `None` uses the pseudotime column recorded on an AnnData/`sctidy_object` (`uns['sctidy']['defaults']['pseudotime']`, written by `run_dpt`, `run_slingshot`, `order_monocle3_cells`/`run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`) and raises when none is recorded or the column is gone; DataFrame input needs it explicitly. |
 | `groupby` | — | String or categorical metadata column of group labels. |
 | `sample_column` | `None` | Optional sample-label column (descriptive support only). |
 | `bin_candidates` | `None` | Seed bin count grid, as in `select_pseudotime_composition_bins`. |
@@ -3857,7 +3857,7 @@ sensitivity = obj.compare_pseudotime_composition_bin_sensitivity(pseudotime_colu
 ##### `sctidy_object.apply_pseudotime_composition_bins`
 
 ```python
-sctidy_object.apply_pseudotime_composition_bins(*, binning, pseudotime_column, groupby, sample_column=None, group_order=None)
+sctidy_object.apply_pseudotime_composition_bins(*, binning, pseudotime_column=None, groupby, sample_column=None, group_order=None)
 ```
 
 Replays a stored `binning` specification after validating its version, source cell IDs/pseudotime/groups (including excluded rows), `auto_merge` mode, recomputed cuts, initial support and assignments. Row reordering is allowed; any change in source identity or an inconsistent specification raises an error. Does not modify the input.
@@ -3867,7 +3867,7 @@ Delegates to `sctidy.trajectory.pseudotime_composition.apply_pseudotime_composit
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `binning` | — | Specification dict from a selector result (`result['binning']`). |
-| `pseudotime_column` | — | Metadata column of pseudotime (must match the stored source identity). |
+| `pseudotime_column` | `None` | Metadata column of pseudotime (must match the stored source identity). `None` uses the pseudotime column recorded on an AnnData/`sctidy_object` (`uns['sctidy']['defaults']['pseudotime']`, written by `run_dpt`, `run_slingshot`, `order_monocle3_cells`/`run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`) and raises when none is recorded or the column is gone; DataFrame input needs it explicitly. |
 | `groupby` | — | Metadata column of group labels (must match the stored source identity). |
 | `sample_column` | `None` | Optional sample-label column for the descriptive `sample_support` table. |
 | `group_order` | `None` | Group order; `None` uses the stored order. The resulting level order must equal the stored one. |
@@ -4203,7 +4203,7 @@ obj = obj.run_fastmnn(batch_column='sample', source='layer:lognorm', k=20, n_com
 ##### `sctidy_object.build_milo_nhoods`
 
 ```python
-sctidy_object.build_milo_nhoods(*, neighbors_key, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False)
+sctidy_object.build_milo_nhoods(*, neighbors_key=None, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False)
 ```
 
 Delegates to `sctidy.stats.milo.build_milo_nhoods`.
@@ -4624,7 +4624,7 @@ Delegates to `sctidy.pp.dimensionality.run_pca`.
 | `overwrite` | `False` | Allow replacing existing outputs of this family. |
 | `inplace` | `False` | Modify `data` instead of returning a copy. |
 
-**Returns:** Object of the input type with PCA scores, loadings and `uns[key_added]` (variance, variance ratio, params); the operation is also recorded under `uns['sctidy']['dimensionality']`.
+**Returns:** Object of the input type with PCA scores, loadings and `uns[key_added]` (variance, variance ratio, params); the operation is also recorded under `uns['sctidy']['dimensionality']`. The PCA name becomes the default reduction (`uns['sctidy']['defaults']['reduction']`, read by `build_neighbors(reduction=None)`) unless a reduction other than `'pca'` is recorded (an integrated embedding stays the default).
 
 **Example:**
 
@@ -4635,7 +4635,7 @@ obj = obj.run_pca(source='layer:scaled', n_comps=50, mask_var='highly_variable')
 ##### `sctidy_object.build_neighbors`
 
 ```python
-sctidy_object.build_neighbors(*, route=None, reduction, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False)
+sctidy_object.build_neighbors(*, route=None, reduction=None, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False)
 ```
 
 `route='scanpy'` is Scanpy `pp.neighbors` (`method='umap'`, Euclidean kNN): `obsp['distances']`/`obsp['connectivities']` and `uns[key_added]` (graph keys prefixed `<key_added>_` when `key_added` is not `'neighbors'`). `route='seurat'` mirrors Seurat `FindNeighbors`: kNN by Seurat's Annoy search (`nn_method='annoy'`, the default; the same neighbours as Seurat) or exact Euclidean search (`'rann'`), shared-neighbour weights `v / (2k - v)` pruned below `prune_snn`; the SNN graph is written to `obsp[key_added]` and the binary kNN graph to `obsp[key_added + '_nn']`. In both routes `n_neighbors` counts the cell itself. Arguments of one route only raise for the other route. `route=None` follows the object's workflow (`set_workflow`; Seurat route unless `'scanpy_default'`). Single-cell data only.
@@ -4645,7 +4645,7 @@ Delegates to `sctidy.pp.dimensionality.build_neighbors`.
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `route` | `None` | `'seurat'` or `'scanpy'`; `None` follows the object's workflow (`set_workflow`): `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
-| `reduction` | — | Lowercase reduction name resolved to an obsm key (`'pca'` reads `obsm['X_pca']`); storage keys such as `'X_pca'` are rejected. |
+| `reduction` | `None` | Lowercase reduction name resolved to an obsm key (`'pca'` reads `obsm['X_pca']`); storage keys such as `'X_pca'` are rejected. `None` uses the default reduction (`uns['sctidy']['defaults']['reduction']`, recorded by `run_pca` and the integration functions `run_harmony`, `run_fastmnn`, `run_seurat_integration` and `run_samples_integration`) and raises when none is recorded or it no longer names one embedding. |
 | `dims` | `None` | Use the leading `dims` columns (Seurat `dims = 1:dims`, Scanpy `n_pcs`); `None` uses all. |
 | `n_neighbors` | `None` | Neighbours including the cell itself; `None` uses 15 (`'scanpy'`, integer in [2, n_obs-1]) or 20 (`'seurat'` `k.param`; above the cell count it becomes `n_cells - 1` with a warning, as Seurat). |
 | `key_added` | `None` | Graph name; `None` uses `'neighbors'` (`'scanpy'`) or `'snn'` (`'seurat'`). |
@@ -4700,7 +4700,7 @@ obj = obj.find_clusters(route='seurat', resolutions=[0.5, 0.8])
 ##### `sctidy_object.run_scanpy_umap`
 
 ```python
-sctidy_object.run_scanpy_umap(*, neighbors_key, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False)
+sctidy_object.run_scanpy_umap(*, neighbors_key=None, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False)
 ```
 
 Exploratory UMAP (Scanpy `tl.umap`) on an existing neighbors graph, with random initialisation and 200 epochs. Single-cell data only.
@@ -4709,7 +4709,7 @@ Delegates to `sctidy.pp.dimensionality.run_scanpy_umap`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `neighbors_key` | — | Existing neighbors graph key (e.g. from `build_neighbors`). |
+| `neighbors_key` | `None` | Existing neighbors graph key (e.g. from `build_neighbors`). `None` uses the one neighbors graph built by `build_neighbors(route='scanpy')` (`uns[<key>]` with `sctidy_kind` `'neighbors'` and both `obsp` graphs present) and raises when the object holds none or several; Seurat SNN graphs are not considered. |
 | `key_added` | `'umap'` | Writes `obsm['X_<key_added>']` and `uns[key_added]`; must not overwrite the graph's source representation. |
 | `min_dist` | `0.5` | Finite nonnegative real; must be `<= spread`. |
 | `spread` | `1.0` | Positive real. |
@@ -8536,7 +8536,7 @@ Centred PCA (Scanpy `pp.pca`) on an explicit source matrix: `route='seurat'` use
 | `overwrite` | `False` | Allow replacing existing outputs of this family. |
 | `inplace` | `False` | Modify `data` instead of returning a copy. |
 
-**Returns:** Object of the input type with PCA scores, loadings and `uns[key_added]` (variance, variance ratio, params); the operation is also recorded under `uns['sctidy']['dimensionality']`.
+**Returns:** Object of the input type with PCA scores, loadings and `uns[key_added]` (variance, variance ratio, params); the operation is also recorded under `uns['sctidy']['dimensionality']`. The PCA name becomes the default reduction (`uns['sctidy']['defaults']['reduction']`, read by `build_neighbors(reduction=None)`) unless a reduction other than `'pca'` is recorded (an integrated embedding stays the default).
 
 **Example:**
 
@@ -8548,7 +8548,7 @@ adata = run_pca(adata, source='layer:scaled', n_comps=30, mask_var='highly_varia
 #### `build_neighbors`
 
 ```python
-build_neighbors(data: Data, *, route=None, reduction, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False)
+build_neighbors(data: Data, *, route=None, reduction=None, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False)
 ```
 
 `route='scanpy'` is Scanpy `pp.neighbors` (`method='umap'`, Euclidean kNN): `obsp['distances']`/`obsp['connectivities']` and `uns[key_added]` (graph keys prefixed `<key_added>_` when `key_added` is not `'neighbors'`). `route='seurat'` mirrors Seurat `FindNeighbors`: kNN by Seurat's Annoy search (`nn_method='annoy'`, the default; the same neighbours as Seurat) or exact Euclidean search (`'rann'`), shared-neighbour weights `v / (2k - v)` pruned below `prune_snn`; the SNN graph is written to `obsp[key_added]` and the binary kNN graph to `obsp[key_added + '_nn']`. In both routes `n_neighbors` counts the cell itself. Arguments of one route only raise for the other route. `route=None` follows the object's workflow (`set_workflow`; Seurat route unless `'scanpy_default'`). Single-cell data only.
@@ -8557,7 +8557,7 @@ build_neighbors(data: Data, *, route=None, reduction, dims=None, n_neighbors=Non
 |---|---|---|
 | `data` | — | AnnData or sctidy_object. |
 | `route` | `None` | `'seurat'` or `'scanpy'`; `None` follows the object's workflow (`set_workflow`): `'scanpy'` under `'scanpy_default'`, else `'seurat'`. |
-| `reduction` | — | Lowercase reduction name resolved to an obsm key (`'pca'` reads `obsm['X_pca']`); storage keys such as `'X_pca'` are rejected. |
+| `reduction` | `None` | Lowercase reduction name resolved to an obsm key (`'pca'` reads `obsm['X_pca']`); storage keys such as `'X_pca'` are rejected. `None` uses the default reduction (`uns['sctidy']['defaults']['reduction']`, recorded by `run_pca` and the integration functions `run_harmony`, `run_fastmnn`, `run_seurat_integration` and `run_samples_integration`) and raises when none is recorded or it no longer names one embedding. |
 | `dims` | `None` | Use the leading `dims` columns (Seurat `dims = 1:dims`, Scanpy `n_pcs`); `None` uses all. |
 | `n_neighbors` | `None` | Neighbours including the cell itself; `None` uses 15 (`'scanpy'`, integer in [2, n_obs-1]) or 20 (`'seurat'` `k.param`; above the cell count it becomes `n_cells - 1` with a warning, as Seurat). |
 | `key_added` | `None` | Graph name; `None` uses `'neighbors'` (`'scanpy'`) or `'snn'` (`'seurat'`). |
@@ -8579,7 +8579,7 @@ adata = build_neighbors(adata, route='seurat', reduction='pca', dims=30)
 #### `run_scanpy_umap`
 
 ```python
-run_scanpy_umap(data: Data, *, neighbors_key, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False)
+run_scanpy_umap(data: Data, *, neighbors_key=None, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False)
 ```
 
 Exploratory UMAP (Scanpy `tl.umap`) on an existing neighbors graph, with random initialisation and 200 epochs. Single-cell data only.
@@ -8587,7 +8587,7 @@ Exploratory UMAP (Scanpy `tl.umap`) on an existing neighbors graph, with random 
 | Parameter | Default | Description |
 |---|---|---|
 | `data` | — | AnnData or sctidy_object. |
-| `neighbors_key` | — | Existing neighbors graph key (e.g. from `build_neighbors`). |
+| `neighbors_key` | `None` | Existing neighbors graph key (e.g. from `build_neighbors`). `None` uses the one neighbors graph built by `build_neighbors(route='scanpy')` (`uns[<key>]` with `sctidy_kind` `'neighbors'` and both `obsp` graphs present) and raises when the object holds none or several; Seurat SNN graphs are not considered. |
 | `key_added` | `'umap'` | Writes `obsm['X_<key_added>']` and `uns[key_added]`; must not overwrite the graph's source representation. |
 | `min_dist` | `0.5` | Finite nonnegative real; must be `<= spread`. |
 | `spread` | `1.0` | Positive real. |
@@ -8705,7 +8705,7 @@ Corrects an existing obsm embedding with Harmony, using vendored harmonypy 0.0.1
 | `overwrite` | `False` | Allow replacing an existing `obsm[key_added]`. |
 | `inplace` | `False` | Modify and return `data` instead of an independent copy. |
 
-**Returns:** Object of the input type with the corrected embedding in `obsm[key_added]` and the configuration (including convergence status) in `uns['sctidy']['integration']['run_harmony']`.
+**Returns:** Object of the input type with the corrected embedding in `obsm[key_added]` and the configuration (including convergence status) in `uns['sctidy']['integration']['run_harmony']`; the corrected embedding becomes the default reduction (`uns['sctidy']['defaults']['reduction']`).
 
 **Example:**
 
@@ -8755,7 +8755,7 @@ Seurat 6.0.1 `IntegrateLayers(method = CCAIntegration | RPCAIntegration)`: integ
 | `max_dense_bytes` | `4294967296` | Positive integer memory budget checked before dense matrices are materialised. |
 | `scale_source` | `None` | `None` recomputes scale.data from `source` (no regression). For `method='cca'` an explicit source (`'X'`, `'raw'` or `'layer:<key>'`, e.g. `'layer:scaled'`) holding the Seurat scale.data values, possibly regressed, for every `features` entry; values must be finite. Must be `None` for `'rpca'` (Seurat 6.0.1 RPCAIntegration rescales each batch without regression). |
 
-**Returns:** Object of the input type with the integrated embedding in `obsm[key_added]` (width of the used `dims_to_integrate`) and a record under `uns['sctidy']['integration']['run_seurat_integration'][key_added]` (method id, effective parameters, batch order and sizes, sample tree, anchor counts).
+**Returns:** Object of the input type with the integrated embedding in `obsm[key_added]` (width of the used `dims_to_integrate`) and a record under `uns['sctidy']['integration']['run_seurat_integration'][key_added]` (method id, effective parameters, batch order and sizes, sample tree, anchor counts); the integrated embedding becomes the default reduction (`uns['sctidy']['defaults']['reduction']`).
 
 **Example:**
 
@@ -8800,7 +8800,7 @@ batchelor 1.30.0 `fastMNN(x, batch)` on log-expression (`source`), or `reducedMN
 | `inplace` | `False` | Modify and return `data` instead of an independent copy. |
 | `max_dense_bytes` | `4294967296` | Positive integer memory budget checked before dense matrices are materialised (source mode). |
 
-**Returns:** Object of the input type with the corrected embedding in `obsm[key_added]`, the rotation in `varm[key_added + '_rotation']` (source mode; stored in the record for `source='raw'`), and a record under `uns['sctidy']['integration']['run_fastmnn'][key_added]` (parameters, batch and merge order, MNN pairs, lost variance).
+**Returns:** Object of the input type with the corrected embedding in `obsm[key_added]`, the rotation in `varm[key_added + '_rotation']` (source mode; stored in the record for `source='raw'`), and a record under `uns['sctidy']['integration']['run_fastmnn'][key_added]` (parameters, batch and merge order, MNN pairs, lost variance); the corrected embedding becomes the default reduction (`uns['sctidy']['defaults']['reduction']`).
 
 **Example:**
 
@@ -9034,7 +9034,7 @@ One call for merge (mapping input such as the `sctidy_dict` from `remove_doublet
 | `inplace` | `False` | Bool; modify and return `data` (not allowed for mapping input). |
 | `**removed` | — | Former doublet arguments `run_doublet_detection`, `min_cells_for_doublet`, `scdblfinder_arguments`: rejected with a `TypeError` pointing to `remove_doublets_scdblfinder`. |
 
-**Returns:** Object of the input type (AnnData for mapping input) with `obs['pct_mt']`, HVG `var` columns, `layers['lognorm']` and `layers['scaled']`, PCA (`obsm['X_pca']`, `varm['PCs']`, `uns['pca']`), `obsm['X_pca_harmony']` and a record in `uns['sctidy']['workflows']['run_samples_integration']`; for a mapping of several samples, each sample's own `uns['sctidy']` records (import, QC, ambient RNA, ...) are kept under `uns['sctidy']['samples'][sample_id]`, and the spatial library column (`uns['sctidy']['spatial']['library_column']`) is recorded on the merged object when every sample records the same one.
+**Returns:** Object of the input type (AnnData for mapping input) with `obs['pct_mt']`, HVG `var` columns, `layers['lognorm']` and `layers['scaled']`, PCA (`obsm['X_pca']`, `varm['PCs']`, `uns['pca']`), `obsm['X_pca_harmony']` (recorded as the default reduction, `uns['sctidy']['defaults']['reduction']`) and a record in `uns['sctidy']['workflows']['run_samples_integration']`; for a mapping of several samples, each sample's own `uns['sctidy']` records (import, QC, ambient RNA, ...) are kept under `uns['sctidy']['samples'][sample_id]`, and the spatial library column (`uns['sctidy']['spatial']['library_column']`) is recorded on the merged object when every sample records the same one.
 
 **Example:**
 
@@ -11504,7 +11504,7 @@ umi = summarize_expression(adata, source='layer:counts', features=['CD3E', 'MS4A
 #### `plot_embedding`
 
 ```python
-plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
+plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
 ```
 
 Scatter-plots two explicit embedding components, optionally coloured by an `obs` column (never a gene). Numeric columns use a viridis colour bar; bool and string/categorical columns are discrete, with a legend of observed levels in declared order plus a missing-value entry.
@@ -11512,7 +11512,7 @@ Scatter-plots two explicit embedding components, optionally coloured by an `obs`
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `adata` | — | In-memory AnnData or `sctidy_object`. |
-| `reduction` | — | Embedding name resolved in `obsm` (ndarray, sparse or index-aligned DataFrame). |
+| `reduction` | `'umap'` | Embedding name resolved in `obsm` (`'umap'` reads `obsm['X_umap']`; ndarray, sparse or index-aligned DataFrame). |
 | `color` | `None` | Optional existing `obs` column; `None` draws uniform points. |
 | `components` | `(0, 1)` | Two distinct zero-based integer components. |
 | `palette` | `None` | Dict whose keys exactly match the observed discrete labels; only for discrete `color` (default `tab20`; `uns` palettes are never used). |
@@ -11533,7 +11533,7 @@ ax = plot_embedding(adata, reduction='umap', color='celltype')
 #### `plot_feature`
 
 ```python
-plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
+plot_feature(adata, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
 ```
 
 Colours embedding points by one exact feature from an explicit source, with values unchanged (no sorting, subsampling, log, scaling or clipping) and NaN drawn in `na_color`. All-NaN features omit the colour bar.
@@ -11541,7 +11541,7 @@ Colours embedding points by one exact feature from an explicit source, with valu
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `adata` | — | In-memory AnnData or `sctidy_object`. |
-| `reduction` | — | Embedding name resolved in `obsm`. |
+| `reduction` | `'umap'` | Embedding name resolved in `obsm` (`'umap'` reads `obsm['X_umap']`). |
 | `source` | `None` | Explicit expression source: `'X'`, `'layer:<key>'` or `'raw'`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `feature` | — | Non-empty exact feature ID. |
 | `components` | `(0, 1)` | Two distinct zero-based integer components. |
@@ -12953,7 +12953,7 @@ Writes `obs['<key>_pseudotime']`, `obs['<key>_State']` and `obs['<key>_branch']`
 | `stability` | `None` | Optional `assess_monocle2_trajectory_stability` result; adds `obs['<key>_stability_flagged']` and `obs['<key>_pseudotime_iqr']`. |
 | `inplace` | `False` | Boolean; if true, modify and return `data`. |
 
-**Returns:** AnnData or `sctidy_object` (same kind as `data`) with the new keys.
+**Returns:** AnnData or `sctidy_object` (same kind as `data`) with the new keys; `obs['<key>_pseudotime']` is recorded as the default pseudotime column (`uns['sctidy']['defaults']['pseudotime']`).
 
 **Example:**
 
@@ -13430,7 +13430,7 @@ Ports R `run_monocle3_trajectory` natively: detection filtering on the counts la
 | `inplace` | `False` | If `True`, edit and return `data`; otherwise return a copy. |
 | `overwrite` | `False` | If `True`, replace this workflow's existing `obs`/`obsm`/`uns` keys; otherwise their presence raises an error. |
 
-**Returns:** AnnData (or `sctidy_object`) with `obs['monocle3_size_factor']`, `obs['monocle3_clusters']`, `obs['monocle3_partitions']`, `obs['monocle3_pseudotime']` (unless `add_pseudotime=False`), `obsm['X_monocle3_pca']`, `obsm['X_monocle3_umap']`, and `uns` entries `monocle3_preprocessing`, `monocle3_umap`, `monocle3_clustering`, `monocle3_graph`, `monocle3_ordering` and `monocle3_trajectory` (graph test table, ordering genes, parameters and schema version). With `umap_coordinates_file` the UMAP is `obsm['X_umap']` and the result is subset to the shared cells.
+**Returns:** AnnData (or `sctidy_object`) with `obs['monocle3_size_factor']`, `obs['monocle3_clusters']`, `obs['monocle3_partitions']`, `obs['monocle3_pseudotime']` (unless `add_pseudotime=False`; recorded as the default pseudotime column, `uns['sctidy']['defaults']['pseudotime']`), `obsm['X_monocle3_pca']`, `obsm['X_monocle3_umap']`, and `uns` entries `monocle3_preprocessing`, `monocle3_umap`, `monocle3_clustering`, `monocle3_graph`, `monocle3_ordering` and `monocle3_trajectory` (graph test table, ordering genes, parameters and schema version). With `umap_coordinates_file` the UMAP is `obsm['X_umap']` and the result is subset to the shared cells.
 
 **Example:**
 
@@ -13545,7 +13545,7 @@ Computes pseudotime as the multi-source shortest-path distance on the learned gr
 | `inplace` | `False` | Object input only: if `True`, edit and return the input; otherwise work on a copy. |
 | `overwrite` | `False` | Object input only: if `True`, replace existing `obs['monocle3_pseudotime']`/`uns['monocle3_ordering']`. |
 
-**Returns:** for dict input, a dict with `pseudotime` (DataFrame with column `Pseudotime`), `root_pr_nodes`, `root_nearest_cells`; for object input, AnnData/`sctidy_object` with `obs['monocle3_pseudotime']` and that dict in `uns['monocle3_ordering']`.
+**Returns:** for dict input, a dict with `pseudotime` (DataFrame with column `Pseudotime`), `root_pr_nodes`, `root_nearest_cells`; for object input, AnnData/`sctidy_object` with `obs['monocle3_pseudotime']` (recorded as the default pseudotime column, `uns['sctidy']['defaults']['pseudotime']`) and that dict in `uns['monocle3_ordering']`.
 
 **Example:**
 
@@ -13874,7 +13874,7 @@ Connects cluster centres by a minimum spanning tree on covariance-scaled distanc
 | `overwrite` | `False` | Bool; replace existing outputs under `key_added`. |
 | `inplace` | `False` | Bool; write into `data` and return it, otherwise return a new object. |
 
-**Returns:** AnnData (or `sctidy_object`) with `obsm[f'{key_added}_pseudotime']` and `obsm[f'{key_added}_weights']` (cells x lineages), `obs[f'{key_added}_unified_pseudotime']`, and `uns[key_added]` with `lineage_names`, `lineages`, `curves`, `curve_order`, `mst_edges`, `branch_clusters`, `cluster_order`, parameters, `storage` and `backend`.
+**Returns:** AnnData (or `sctidy_object`) with `obsm[f'{key_added}_pseudotime']` and `obsm[f'{key_added}_weights']` (cells x lineages), `obs[f'{key_added}_unified_pseudotime']` (recorded as the default pseudotime column, `uns['sctidy']['defaults']['pseudotime']`), and `uns[key_added]` with `lineage_names`, `lineages`, `curves`, `curve_order`, `mst_edges`, `branch_clusters`, `cluster_order`, parameters, `storage` and `backend`.
 
 **Example:**
 
@@ -13890,7 +13890,7 @@ Scanpy PAGA topology and diffusion pseudotime (DPT) adapters on an explicit exis
 #### `run_paga`
 
 ```python
-run_paga(data: Data, *, groupby=None, neighbors_key, key_added='trajectory_paga', inplace=False)
+run_paga(data: Data, *, groupby=None, neighbors_key=None, key_added='trajectory_paga', inplace=False)
 ```
 
 Runs Scanpy `tl.paga` (model `v1.2`, no RNA velocity) on an isolated copy of the neighbors graph and stores the undirected group connectivity. Returns a detached object by default; output keys must be new.
@@ -13899,7 +13899,7 @@ Runs Scanpy `tl.paga` (model `v1.2`, no RNA velocity) on an isolated copy of the
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object`. |
 | `groupby` | `None` | `obs` column of group labels (nonblank strings or finite numbers, no missing values); at least two observed groups. Categories follow order of first appearance. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded. |
-| `neighbors_key` | — | `uns` key of an existing neighbors graph (its `params.n_neighbors` must be a positive integer). |
+| `neighbors_key` | `None` | `uns` key of an existing neighbors graph (its `params.n_neighbors` must be a positive integer). `None` uses the one neighbors graph built by `build_neighbors(route='scanpy')` (`uns[<key>]` with `sctidy_kind` `'neighbors'` and both `obsp` graphs present) and raises when the object holds none or several; Seurat SNN graphs are not considered. |
 | `key_added` | `'trajectory_paga'` | `uns` key for the result; nonblank, no slash/whitespace, not a reserved name (`pca`, `neighbors`, `umap`, `log1p`, `hvg`, `sctidy`). |
 | `inplace` | `False` | Bool; commit into the input and return it, otherwise return a new object. |
 
@@ -13915,7 +13915,7 @@ paga_adata = run_paga(adata, groupby='celltype', neighbors_key='neighbors')
 #### `run_dpt`
 
 ```python
-run_dpt(data: Data, *, root_cell, neighbors_key, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False)
+run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False)
 ```
 
 Runs Scanpy `tl.diffmap` and `tl.dpt` (no branchings) from an explicit root cell. Pseudotime is in [0, 1] within the root's connected graph component (at least three cells) and missing (NaN) elsewhere. Returns a detached object by default; output keys must be new.
@@ -13924,14 +13924,14 @@ Runs Scanpy `tl.diffmap` and `tl.dpt` (no branchings) from an explicit root cell
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object`. |
 | `root_cell` | — | Barcode in `obs_names` used as the root. |
-| `neighbors_key` | — | `uns` key of an existing neighbors graph. |
+| `neighbors_key` | `None` | `uns` key of an existing neighbors graph. `None` uses the one neighbors graph built by `build_neighbors(route='scanpy')` (`uns[<key>]` with `sctidy_kind` `'neighbors'` and both `obsp` graphs present) and raises when the object holds none or several; Seurat SNN graphs are not considered. |
 | `n_components` | `10` | Number of diffusion components; integer >= 3 and smaller than the number of cells. |
 | `n_dcs` | `10` | Number of diffusion components used by DPT; integer with 3 <= `n_dcs` <= `n_components`. |
 | `random_seed` | `42` | Integer in uint32 range passed to `diffmap` as `random_state`. |
 | `key_added` | `'trajectory_dpt'` | Output namespace (same naming rules as in `run_paga`). |
 | `inplace` | `False` | Bool; commit into the input and return it, otherwise return a new object. |
 
-**Returns:** AnnData (or `sctidy_object`) with `obs[f'{key_added}_pseudotime']`, `obs[f'{key_added}_component']` (graph component labels), `obsm[f'X_{key_added}']` (diffusion coordinates) and `uns[key_added]` (`diffmap_evals`, `root_cell`, `root_index`, `neighbors_key`, `params`, cell counts, `sctidy_kind`).
+**Returns:** AnnData (or `sctidy_object`) with `obs[f'{key_added}_pseudotime']` (recorded as the default pseudotime column, `uns['sctidy']['defaults']['pseudotime']`), `obs[f'{key_added}_component']` (graph component labels), `obsm[f'X_{key_added}']` (diffusion coordinates) and `uns[key_added]` (`diffmap_evals`, `root_cell`, `root_index`, `neighbors_key`, `params`, cell counts, `sctidy_kind`).
 
 **Example:**
 
@@ -14072,7 +14072,7 @@ Donor-aware Gaussian regression of a continuous expression or score on supplied 
 #### `trajectory_sample_statistics`
 
 ```python
-trajectory_sample_statistics(data, metadata=None, *, source, response_scale, pseudotime_column, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864)
+trajectory_sample_statistics(data, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864)
 ```
 
 Fits per feature `Y = intercept + spline(PT) + numeric + categorical (+ branch + spline(PT):branch)` and tests joint terms with a donor-cluster Wald F on `F(r, G-1)` (G = donors); coefficients get t(G-1) tests and 95% CIs. Metadata NA/inf fails the call; response NaN is removed per feature and support is rechecked. Features failing support, rank, leverage or covariance checks keep NA with a reason. BH q-values are computed within each joint term over evaluable features. No input mutation.
@@ -14083,7 +14083,7 @@ Fits per feature `Y = intercept + spline(PT) + numeric + categorical (+ branch +
 | `metadata` | `None` | Cell metadata DataFrame indexed by exactly the same cell IDs (reordered by ID); required for DataFrame input. `None` uses `obs`. |
 | `source` | — | `'X'`, `'raw'` (own feature axis) or `'layer:<name>'` for AnnData; `'table'` for DataFrame input. |
 | `response_scale` | — | Caller declaration: `'continuous_expression'` or `'continuous_score'`; raw counts are not supported or transformed. |
-| `pseudotime_column` | — | Finite numeric metadata column of per-cell pseudotime. |
+| `pseudotime_column` | `None` | Finite numeric metadata column of per-cell pseudotime. `None` uses the pseudotime column recorded on an AnnData/`sctidy_object` (`uns['sctidy']['defaults']['pseudotime']`, written by `run_dpt`, `run_slingshot`, `order_monocle3_cells`/`run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`) and raises when none is recorded or the column is gone; DataFrame input needs it explicitly. |
 | `donor_column` | — | Metadata column of biological donor IDs (nonblank strings); the cluster unit for inference. |
 | `sample_column` | — | Metadata column of sample IDs (nonblank strings); each sample must map to exactly one donor. |
 | `features` | `None` | Exact feature IDs to test, in order; `None` uses all source features. |
@@ -14293,7 +14293,7 @@ Read-only, descriptive segmentation of cell-group composition along a supplied p
 #### `select_pseudotime_composition_bins`
 
 ```python
-select_pseudotime_composition_bins(data, *, pseudotime_column, groupby, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None)
+select_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None)
 ```
 
 Evaluates every (seed bin count, minimum support) combination, then selects by score ascending, final segment count ascending, seed count descending, support ascending. Usable cells have finite pseudotime and a nonblank string group; cells are ordered by pseudotime then barcode. Each seed bin must meet the requested support before optimization. A zero pseudotime span or no feasible combination gives no recommendation (`binning=None`). Work-size limits (grid sizes, seed counts <= 256, DP work, cells x groups) raise an error when exceeded.
@@ -14301,7 +14301,7 @@ Evaluates every (seed bin count, minimum support) combination, then selects by s
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | Barcode-indexed metadata DataFrame, AnnData (`obs`) or `sctidy_object` (`meta`); not modified. |
-| `pseudotime_column` | — | Real numeric (non-boolean) metadata column of pseudotime. |
+| `pseudotime_column` | `None` | Real numeric (non-boolean) metadata column of pseudotime. `None` uses the pseudotime column recorded on an AnnData/`sctidy_object` (`uns['sctidy']['defaults']['pseudotime']`, written by `run_dpt`, `run_slingshot`, `order_monocle3_cells`/`run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`) and raises when none is recorded or the column is gone; DataFrame input needs it explicitly. |
 | `groupby` | — | String or categorical metadata column of group labels (e.g. cell types). |
 | `sample_column` | `None` | Optional metadata column of sample labels used only for the descriptive `sample_support` table; missing labels do not exclude cells. |
 | `bin_candidates` | `None` | Grid of positive integer seed bin counts (sorted, deduplicated, not clipped by `max_bins`). `None` uses 10 through `min(40, max_bins)` (1 through that bound when it is below 10). |
@@ -14322,7 +14322,7 @@ bin_selection = select_pseudotime_composition_bins(adata, pseudotime_column='Pse
 #### `compare_pseudotime_composition_bin_sensitivity`
 
 ```python
-compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None)
+compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None)
 ```
 
 Mirrors R `compare_monocle2_composition_bin_sensitivity`: runs `select_pseudotime_composition_bins` with `min_cells_values` as the support grid and returns R's named result. Tables keep the selector's Python column names.
@@ -14330,7 +14330,7 @@ Mirrors R `compare_monocle2_composition_bin_sensitivity`: runs `select_pseudotim
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | Barcode-indexed metadata DataFrame, AnnData or `sctidy_object`. |
-| `pseudotime_column` | — | Numeric metadata column of pseudotime. |
+| `pseudotime_column` | `None` | Numeric metadata column of pseudotime. `None` uses the pseudotime column recorded on an AnnData/`sctidy_object` (`uns['sctidy']['defaults']['pseudotime']`, written by `run_dpt`, `run_slingshot`, `order_monocle3_cells`/`run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`) and raises when none is recorded or the column is gone; DataFrame input needs it explicitly. |
 | `groupby` | — | String or categorical metadata column of group labels. |
 | `sample_column` | `None` | Optional sample-label column (descriptive support only). |
 | `bin_candidates` | `None` | Seed bin count grid, as in `select_pseudotime_composition_bins`. |
@@ -14351,7 +14351,7 @@ bin_sensitivity = compare_pseudotime_composition_bin_sensitivity(adata, pseudoti
 #### `apply_pseudotime_composition_bins`
 
 ```python
-apply_pseudotime_composition_bins(data, *, binning, pseudotime_column, groupby, sample_column=None, group_order=None)
+apply_pseudotime_composition_bins(data, *, binning, pseudotime_column=None, groupby, sample_column=None, group_order=None)
 ```
 
 Replays a stored `binning` specification after validating its version, source cell IDs/pseudotime/groups (including excluded rows), `auto_merge` mode, recomputed cuts, initial support and assignments. Row reordering is allowed; any change in source identity or an inconsistent specification raises an error. Does not modify the input.
@@ -14360,7 +14360,7 @@ Replays a stored `binning` specification after validating its version, source ce
 | --- | --- | --- |
 | `data` | — | Barcode-indexed metadata DataFrame, AnnData or `sctidy_object`. |
 | `binning` | — | Specification dict from a selector result (`result['binning']`). |
-| `pseudotime_column` | — | Metadata column of pseudotime (must match the stored source identity). |
+| `pseudotime_column` | `None` | Metadata column of pseudotime (must match the stored source identity). `None` uses the pseudotime column recorded on an AnnData/`sctidy_object` (`uns['sctidy']['defaults']['pseudotime']`, written by `run_dpt`, `run_slingshot`, `order_monocle3_cells`/`run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`) and raises when none is recorded or the column is gone; DataFrame input needs it explicitly. |
 | `groupby` | — | Metadata column of group labels (must match the stored source identity). |
 | `sample_column` | `None` | Optional sample-label column for the descriptive `sample_support` table. |
 | `group_order` | `None` | Group order; `None` uses the stored order. The resulting level order must equal the stored one. |
@@ -17151,7 +17151,7 @@ Milo neighbourhood differential abundance through a vendored pertpy 1.4.0 `Milo`
 #### `build_milo_nhoods`
 
 ```python
-build_milo_nhoods(data: Data, *, neighbors_key, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False)
+build_milo_nhoods(data: Data, *, neighbors_key=None, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False)
 ```
 
 Defines Milo neighbourhoods on an existing kNN graph (pertpy `make_nhoods`): samples a fraction of cells as candidate index cells, refines each to the neighbour closest to the median position of its graph neighbours in `reduction`, and defines each neighbourhood as the index cell plus its graph neighbours. By default returns a new object; the input is not modified.
@@ -17159,7 +17159,7 @@ Defines Milo neighbourhoods on an existing kNN graph (pertpy `make_nhoods`): sam
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | In-memory AnnData or `sctidy_object` with a neighbours result. |
-| `neighbors_key` | — | `uns` key of the neighbours result (e.g. `'neighbors'`); its distance and connectivity graphs are used and every cell needs at least one neighbour. |
+| `neighbors_key` | `None` | `uns` key of the neighbours result (e.g. `'neighbors'`); its distance and connectivity graphs are used and every cell needs at least one neighbour. `None` uses the one neighbors graph built by `build_neighbors(route='scanpy')` (`uns[<key>]` with `sctidy_kind` `'neighbors'` and both `obsp` graphs present) and raises when the object holds none or several; Seurat SNN graphs are not considered. |
 | `reduction` | `None` | Reduction used for refinement (`'pca'` reads `obsm['X_pca']`); `None` uses the neighbours' recorded `use_rep`. An explicit value must match the recorded one. All columns are used. |
 | `prop` | `0.1` | Fraction in (0, 1] of cells sampled as candidates (`round(n_obs * prop)` cells). |
 | `random_seed` | `0` | Non-negative integer seed for the index-cell sampling. |

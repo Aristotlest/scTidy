@@ -3,7 +3,7 @@
 `sc_milo` wraps a pinned copy of the Milo closure of pertpy 1.4.0 (`sctidy/_vendor/milo`, MIT; LICENSE, NOTICE and SOURCE_MANIFEST.json with original and vendored SHA-256 hashes and every extraction change are shipped with it). The vendored code keeps upstream names and numerics. `_milo_glmm.py` (negative binomial mixed model) and `_types.py` are byte-identical. `_milo.py` is trimmed to neighbourhood construction, counting, DA testing, spatial FDR and annotation. Its imports are relative, `logger` calls become `warnings.warn`, and MuData is replaced by a small dict-backed shim. The upstream `solver='edger'` branch, which calls R edgeR/limma through rpy2, runs the same calls on scTidy's pure-Python port of edgeR 5.0.0 (`sctidy/_vendor/edger`, docs/EDGER_QL.md). External pertpy, mudata, scanpy, scverse_misc, fast_array_utils, matplotlib, seaborn and rpy2 are not imported at runtime. scTidy conventions are applied only in the adapters, which run the vendored methods on an isolated temporary AnnData.
 
 ```python
-build_milo_nhoods(data, *, neighbors_key, reduction=None, prop=0.1, random_seed=0,
+build_milo_nhoods(data, *, neighbors_key=None, reduction=None, prop=0.1, random_seed=0,
                   key_added='nhoods', overwrite=False, inplace=False)
 run_milo_da(data, *, sample_column, design, nhoods_key='nhoods', model_contrasts=None,
             solver='pydeseq2', reml=True, max_iter=50, tol=1e-05)
@@ -13,7 +13,7 @@ annotate_milo_nhoods_continuous(data, *, value_column, nhoods_key='nhoods')
 
 ## Input contract
 
-- **Neighbours.** `neighbors_key` names an existing scTidy/Scanpy neighbours result in `uns`, for example `build_neighbors(..., route='scanpy', reduction='pca')`. Its distance and connectivity graphs are validated as in `find_clusters(route='scanpy')`. Every cell needs at least one neighbour.
+- **Neighbours.** `neighbors_key` names an existing scTidy/Scanpy neighbours result in `uns`, for example `build_neighbors(..., route='scanpy', reduction='pca')`. `neighbors_key=None` takes the one graph built by `build_neighbors(route='scanpy')` and raises when the object holds none or several. Its distance and connectivity graphs are validated as in `find_clusters(route='scanpy')`. Every cell needs at least one neighbour.
 - **Reduction.** `reduction=None` takes the reduction recorded in the neighbours parameters (`params['use_rep']`). Nothing is guessed: upstream falls back to `X_pca` with a warning, scTidy raises instead. An explicit `reduction` must resolve to the same obsm key. The reduction must be a dense, finite, real array.
 - **Sampling.** `prop` is in (0, 1], and `round(n_obs * prop)` candidate index cells are drawn. `random_seed` is a non-negative integer. The same seed draws the same cells as upstream `seed`, but scTidy uses a local `random.Random(seed)`, so the global `random` state is not changed.
 - **Samples.**

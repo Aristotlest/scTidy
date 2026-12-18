@@ -27,6 +27,7 @@ from sctidy.core._threads import single_threaded
 from sctidy.core._sources import COUNTS, resolve_source
 from sctidy.core._idents import active_ident, identity_values, record_idents
 from sctidy.core._library import record_library_column, shared_library_column
+from sctidy.core._artifacts import prune_artifact_records, record_default_reduction
 from sctidy.core._species import (check_species, ensembl_species, mitochondrial_pattern,
                                   record_species, recorded_species, resolve_species, samples_species)
 from sctidy.core._adata_utils import _copy_uns
@@ -699,7 +700,8 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
     -------
     Object of the input type (AnnData for mapping input) with ``obs['pct_mt']``, HVG ``var``
     columns, ``layers['lognorm']`` and ``layers['scaled']``, PCA (``obsm['X_pca']``,
-    ``varm['PCs']``, ``uns['pca']``), ``obsm['X_pca_harmony']`` and a record in
+    ``varm['PCs']``, ``uns['pca']``), ``obsm['X_pca_harmony']`` (recorded as the default reduction,
+    ``uns['sctidy']['defaults']['reduction']``) and a record in
     ``uns['sctidy']['workflows']['run_samples_integration']``; for a mapping of several samples,
     each sample's own ``uns['sctidy']`` records (import, QC, ambient RNA, ...) are kept under
     ``uns['sctidy']['samples'][sample_id]``, and the spatial library column
@@ -863,6 +865,8 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
               'of X_pca.')
         candidate.obsm[_HARMONY] = np.array(candidate.obsm['X_pca'], copy=True)
         harmony = 'copy_of_pca'
+        # Same default as the multi-batch path (run_harmony records it there).
+        record_default_reduction(candidate, _HARMONY)
     config = dict(config_version='1.0', source=source, route=flavor, batch_column=batch_column,
                   batches=[str(b) for b in levels], n_cells=int(candidate.n_obs),
                   pct_mt='computed' if computed_mt else 'existing',
@@ -1397,6 +1401,7 @@ def _fresh_child(a, ids, groupby):
                        if k not in ('layer:' + _LOGNORM, 'layer:' + _SCALED)}
     uns['sctidy'] = root
     child.uns = uns
+    prune_artifact_records(child)   # the parent's embeddings are gone; drop records naming them
     return child
 
 

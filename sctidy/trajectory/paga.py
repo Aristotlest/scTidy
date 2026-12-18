@@ -15,6 +15,7 @@ from sctidy.core.tidy_object import sctidy_object
 from sctidy.core._threads import single_threaded
 from sctidy._utils.typing import Data
 from sctidy.core._idents import resolve_groupby
+from sctidy.core._artifacts import record_pseudotime, resolve_neighbors_key
 
 _RESERVED = {'pca', 'neighbors', 'umap', 'log1p', 'hvg', 'sctidy'}
 
@@ -89,7 +90,7 @@ def _commit(data, adata, wrapper, key, operation, config, native, outputs, inpla
 
 
 @single_threaded
-def run_paga(data: Data, *, groupby=None, neighbors_key, key_added='trajectory_paga', inplace=False) -> Data:
+def run_paga(data: Data, *, groupby=None, neighbors_key=None, key_added='trajectory_paga', inplace=False) -> Data:
     """Compute native undirected Scanpy PAGA connectivity among observed groups.
 
     Parameters
@@ -101,9 +102,12 @@ def run_paga(data: Data, *, groupby=None, neighbors_key, key_added='trajectory_p
         least two observed groups. Categories follow order of first appearance. ``None`` uses the
         active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
         ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
-    neighbors_key : required
+    neighbors_key : default None
         ``uns`` key of an existing neighbors graph (its ``params.n_neighbors`` must be a positive
-        integer).
+        integer). ``None`` uses the one neighbors graph built by
+        ``build_neighbors(route='scanpy')`` (``uns[<key>]`` with ``sctidy_kind`` ``'neighbors'``
+        and both ``obsp`` graphs present) and raises when the object holds none or several; Seurat
+        SNN graphs are not considered.
     key_added : default 'trajectory_paga'
         ``uns`` key for the result; nonblank, no slash/whitespace, not a reserved name (``pca``,
         ``neighbors``, ``umap``, ``log1p``, ``hvg``, ``sctidy``).
@@ -122,6 +126,7 @@ def run_paga(data: Data, *, groupby=None, neighbors_key, key_added='trajectory_p
     >>> paga_adata = run_paga(adata, groupby='celltype', neighbors_key='neighbors')
     """
     groupby = resolve_groupby(data, groupby, caller='run_paga')
+    neighbors_key = resolve_neighbors_key(data, neighbors_key, caller='run_paga')
     adata, wrapper = _data(data)
     _bool(inplace, 'inplace')
     _writable(adata, not inplace)
@@ -170,7 +175,7 @@ def run_paga(data: Data, *, groupby=None, neighbors_key, key_added='trajectory_p
 
 
 @single_threaded
-def run_dpt(data: Data, *, root_cell, neighbors_key, n_components=10, n_dcs=10,
+def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10,
             random_seed=42, key_added='trajectory_dpt', inplace=False) -> Data:
     """Compute root-relative Scanpy diffusion pseudotime on an explicit graph.
 
@@ -180,8 +185,11 @@ def run_dpt(data: Data, *, root_cell, neighbors_key, n_components=10, n_dcs=10,
         AnnData or ``sctidy_object``.
     root_cell : required
         Barcode in ``obs_names`` used as the root.
-    neighbors_key : required
-        ``uns`` key of an existing neighbors graph.
+    neighbors_key : default None
+        ``uns`` key of an existing neighbors graph. ``None`` uses the one neighbors graph built by
+        ``build_neighbors(route='scanpy')`` (``uns[<key>]`` with ``sctidy_kind`` ``'neighbors'``
+        and both ``obsp`` graphs present) and raises when the object holds none or several; Seurat
+        SNN graphs are not considered.
     n_components : default 10
         Number of diffusion components; integer >= 3 and smaller than the number of cells.
     n_dcs : default 10
@@ -196,7 +204,8 @@ def run_dpt(data: Data, *, root_cell, neighbors_key, n_components=10, n_dcs=10,
 
     Returns
     -------
-    AnnData (or ``sctidy_object``) with ``obs[f'{key_added}_pseudotime']``,
+    AnnData (or ``sctidy_object``) with ``obs[f'{key_added}_pseudotime']`` (recorded as the default
+    pseudotime column, ``uns['sctidy']['defaults']['pseudotime']``),
     ``obs[f'{key_added}_component']`` (graph component labels), ``obsm[f'X_{key_added}']``
     (diffusion coordinates) and ``uns[key_added]`` (``diffmap_evals``, ``root_cell``,
     ``root_index``, ``neighbors_key``, ``params``, cell counts, ``sctidy_kind``).
@@ -206,6 +215,7 @@ def run_dpt(data: Data, *, root_cell, neighbors_key, n_components=10, n_dcs=10,
     >>> from sctidy.trajectory.paga import run_dpt
     >>> dpt_adata = run_dpt(adata, root_cell='AAACCTGAGCATCATC-1', neighbors_key='neighbors')
     """
+    neighbors_key = resolve_neighbors_key(data, neighbors_key, caller='run_dpt')
     adata, wrapper = _data(data)
     _bool(inplace, 'inplace')
     _writable(adata, not inplace)
@@ -265,5 +275,7 @@ def run_dpt(data: Data, *, root_cell, neighbors_key, n_components=10, n_dcs=10,
               'n_components': n_components, 'n_dcs': n_dcs,
               'random_state': random_seed, 'key_added': key_added,
               'output_keys': output_keys}
-    return _commit(data, adata, wrapper, key_added, 'run_dpt', config, native,
-                   [('obs', pt_key, pt), ('obs', component_key, component), ('obsm', diff_key, diff[:, :n_components].copy())], inplace)
+    result = _commit(data, adata, wrapper, key_added, 'run_dpt', config, native,
+                     [('obs', pt_key, pt), ('obs', component_key, component), ('obsm', diff_key, diff[:, :n_components].copy())], inplace)
+    record_pseudotime(result, pt_key)  # default for pseudotime_column=None consumers
+    return result

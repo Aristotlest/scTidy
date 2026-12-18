@@ -29,6 +29,25 @@ cannot be read from Ensembl gene IDs raise until `set_species` is called.
 
 ### Changed
 
+- Artifact parameters read object records when left `None` (`core/_artifacts.py`). Breaking:
+  the defaults below were required before.
+  - `build_neighbors(reduction=None)` reads the default reduction
+    `uns['sctidy']['defaults']['reduction']`, recorded by `run_pca` (only when no reduction or
+    `'pca'` is recorded) and by `run_harmony`, `run_fastmnn`, `run_seurat_integration` and
+    `run_samples_integration` (their integrated embedding). `validate(strict=True)` accepts it.
+  - `neighbors_key=None` in `run_scanpy_umap`, `run_paga`, `run_dpt` and `build_milo_nhoods`
+    takes the one graph built by `build_neighbors(route='scanpy')` and raises when there is none
+    or several.
+  - `pseudotime_column=None` in `select_pseudotime_composition_bins`,
+    `compare_pseudotime_composition_bin_sensitivity`, `apply_pseudotime_composition_bins` and
+    `trajectory_sample_statistics` (object input; DataFrame input still needs it) reads
+    `uns['sctidy']['defaults']['pseudotime']`, recorded by `run_dpt`, `run_slingshot`,
+    `order_monocle3_cells` / `run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`.
+  - The records follow the data: `split_by_sample` / `split_by_ident`, the obs verbs and
+    `rerun_subclustering` drop a record whose target is gone; `rename` moves the pseudotime record.
+  - `run_slingshot` and `find_sm_nn` keep `reduction` required; see
+    `docs/API_PARAMETER_DECISIONS.md`.
+- `plot_embedding` and `plot_feature` default to `reduction='umap'`.
 - Spatial objects record their library column: the spatial readers write
   `uns['sctidy']['spatial']['library_column'] = 'library_id'`, kept by subsetting, saving and
   `run_samples_integration` (when every sample records it) and dropped by `split_by_sample` /

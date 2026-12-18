@@ -13,6 +13,7 @@ from sctidy.core._adata_utils import _target
 from sctidy.core._threads import single_threaded
 from sctidy._utils.checks import _mapping
 from sctidy.core._adata_utils import _copy_uns
+from sctidy.core._artifacts import record_default_reduction
 
 
 def _protected(adata, root):
@@ -135,7 +136,8 @@ def run_harmony(data, *, batch_column, reduction='pca', key_added='X_pca_harmony
     -------
     Object of the input type with the corrected embedding in ``obsm[key_added]`` and the
     configuration (including convergence status) in
-    ``uns['sctidy']['integration']['run_harmony']``.
+    ``uns['sctidy']['integration']['run_harmony']``; the corrected embedding becomes the default
+    reduction (``uns['sctidy']['defaults']['reduction']``).
 
     Examples
     --------
@@ -248,4 +250,5 @@ def run_harmony(data, *, batch_column, reduction='pca', key_added='X_pca_harmony
     result = data if inplace else (sctidy_object(target) if wrapped else target)
     target.obsm[key_added] = output
     target.uns = uns
+    record_default_reduction(target, key_added)   # the integrated embedding is the default
     return result

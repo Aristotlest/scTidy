@@ -36,6 +36,7 @@ from sctidy.core._api_utils import resolve_reduction
 from sctidy.core._threads import single_threaded
 from sctidy.core.single_cell import _finish_write as _finish
 from sctidy.core._idents import resolve_groupby
+from sctidy.core._artifacts import record_pseudotime
 
 __all__ = ['run_slingshot']
 
@@ -152,7 +153,8 @@ def run_slingshot(data, *, groupby=None, reduction, start_cluster=None, end_clus
         every lineage, also where its weight is 0),
         ``obs[f'{key_added}_unified_pseudotime']`` (upstream
         ``unified_pseudotime``: each cell takes the pseudotime of the last
-        lineage containing its cluster) and ``uns[key_added]`` with
+        lineage containing its cluster; recorded as the default pseudotime
+        column, ``uns['sctidy']['defaults']['pseudotime']``) and ``uns[key_added]`` with
         ``lineage_names``, ``lineages`` (cluster labels from the start
         cluster), ``curves`` (per lineage, cells' projections onto the curve
         ordered along it), ``curve_order`` (cell positions of those rows),
@@ -276,4 +278,6 @@ def run_slingshot(data, *, groupby=None, reduction, start_cluster=None, end_clus
         target.obsm[stored['weights']] = weights
         target.obs[stored['unified_pseudotime']] = unified
         target.uns[key_added] = record
+        # Unified pseudotime is the default for pseudotime_column=None consumers.
+        record_pseudotime(target, stored['unified_pseudotime'])
     return _finish(data, a, wrapped, inplace, write)

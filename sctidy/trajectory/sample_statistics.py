@@ -18,6 +18,7 @@ from sctidy.trajectory.monocle2_smooth import NaturalSplineBasis
 from sctidy.core.single_cell import _ids
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._artifacts import resolve_pseudotime_column
 
 __all__ = ['trajectory_sample_statistics']
 
@@ -87,7 +88,7 @@ def _support(meta, basis, branch, donor, df, min_cells):
 @sctidy_io
 @single_threaded
 def trajectory_sample_statistics(data, metadata=None, *, source, response_scale,
-        pseudotime_column, donor_column, sample_column, features=None,
+        pseudotime_column=None, donor_column, sample_column, features=None,
         numeric_covariates=(), categorical_covariates=(), branch_column=None,
         branches=None, group_column=None, group_value=None, spline_df=3,
         min_donors=6, min_cells=20, min_cells_per_donor=5,
@@ -115,8 +116,13 @@ def trajectory_sample_statistics(data, metadata=None, *, source, response_scale,
     response_scale : required
         Caller declaration: ``'continuous_expression'`` or ``'continuous_score'``; raw counts are
         not supported or transformed.
-    pseudotime_column : required
-        Finite numeric metadata column of per-cell pseudotime.
+    pseudotime_column : default None
+        Finite numeric metadata column of per-cell pseudotime. ``None`` uses the pseudotime column
+        recorded on an AnnData/``sctidy_object`` (``uns['sctidy']['defaults']['pseudotime']``,
+        written by ``run_dpt``, ``run_slingshot``,
+        ``order_monocle3_cells``/``run_monocle3_trajectory`` and
+        ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column is
+        gone; DataFrame input needs it explicitly.
     donor_column : required
         Metadata column of biological donor IDs (nonblank strings); the cluster unit for inference.
     sample_column : required
@@ -177,6 +183,11 @@ def trajectory_sample_statistics(data, metadata=None, *, source, response_scale,
         _positive_int(value, name, lower)
     if type(exploratory) is not bool:
         raise ValueError('exploratory must be bool')
+    if isinstance(data, pd.DataFrame) and pseudotime_column is None:
+        raise ValueError('trajectory_sample_statistics: DataFrame input requires pseudotime_column '
+                         'explicitly; None reads the column recorded on an AnnData/sctidy_object')
+    pseudotime_column = resolve_pseudotime_column(data, pseudotime_column,
+                                                  caller='trajectory_sample_statistics')
     matrix, cells, positions, feature_ids, meta = _input(data, metadata, source, features)
     numeric = _ids(numeric_covariates, 'numeric covariates').tolist()
     categorical = _ids(categorical_covariates, 'categorical covariates').tolist()

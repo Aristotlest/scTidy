@@ -21,6 +21,7 @@ import pandas as pd
 
 from sctidy.integration import _fastmnn_core as core
 from sctidy.core._api_utils import resolve_reduction
+from sctidy.core._artifacts import record_default_reduction
 from sctidy.core._threads import single_threaded
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.integration.harmony import _batch, _protected
@@ -214,7 +215,8 @@ def run_fastmnn(data, *, batch_column, source=None, reduction=None, features=Non
     Object of the input type with the corrected embedding in ``obsm[key_added]``, the rotation in
     ``varm[key_added + '_rotation']`` (source mode; stored in the record for ``source='raw'``), and
     a record under ``uns['sctidy']['integration']['run_fastmnn'][key_added]`` (parameters, batch
-    and merge order, MNN pairs, lost variance).
+    and merge order, MNN pairs, lost variance); the corrected embedding becomes the default
+    reduction (``uns['sctidy']['defaults']['reduction']``).
 
     Examples
     --------
@@ -388,4 +390,5 @@ def run_fastmnn(data, *, batch_column, source=None, reduction=None, features=Non
     if rotation is not None:
         target.varm[rotation_key] = rotation
     target.uns = uns
+    record_default_reduction(target, key)   # the integrated embedding is the default
     return result

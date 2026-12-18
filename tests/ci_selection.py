@@ -329,6 +329,7 @@ CI_TEST_FILES = [
     'tests/core/test_source_scale_species_defaults.py',
     'tests/core/test_groupby_active_idents.py',
     'tests/core/test_spatial_bulk_record_defaults.py',
+    'tests/core/test_artifact_record_defaults.py',
     'tests/io/test_counts_reconstruction.py',
     'tests/io/test_update_h5ad.py',
     'tests/annotation/test_metaneighbor_vendor.py',

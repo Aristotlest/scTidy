@@ -14,6 +14,7 @@ from scipy.special import xlogy
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._artifacts import resolve_pseudotime_column
 
 
 _FIELDS = ('cell_id', 'composition_bin', 'composition_group_id',
@@ -274,7 +275,7 @@ def _spec(k, counts, m, cuts, assignments, identity, levels, auto_merge):
 
 @sctidy_io
 @single_threaded
-def select_pseudotime_composition_bins(data, *, pseudotime_column, groupby,
+def select_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby,
                                       sample_column=None, bin_candidates=None,
                                       min_cells_candidates=None, max_bins=40,
                                       auto_merge=True, group_order=None):
@@ -289,8 +290,13 @@ def select_pseudotime_composition_bins(data, *, pseudotime_column, groupby,
     data : required
         Barcode-indexed metadata DataFrame, AnnData (``obs``) or ``sctidy_object`` (``meta``); not
         modified.
-    pseudotime_column : required
-        Real numeric (non-boolean) metadata column of pseudotime.
+    pseudotime_column : default None
+        Real numeric (non-boolean) metadata column of pseudotime. ``None`` uses the pseudotime
+        column recorded on an AnnData/``sctidy_object``
+        (``uns['sctidy']['defaults']['pseudotime']``, written by ``run_dpt``, ``run_slingshot``,
+        ``order_monocle3_cells``/``run_monocle3_trajectory`` and
+        ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column is
+        gone; DataFrame input needs it explicitly.
     groupby : required
         String or categorical metadata column of group labels (e.g. cell types).
     sample_column : default None
@@ -324,6 +330,8 @@ def select_pseudotime_composition_bins(data, *, pseudotime_column, groupby,
     >>> from sctidy.trajectory.pseudotime_composition import select_pseudotime_composition_bins
     >>> bin_selection = select_pseudotime_composition_bins(adata, pseudotime_column='Pseudotime', groupby='celltype', sample_column='sample')
     """
+    pseudotime_column = resolve_pseudotime_column(data, pseudotime_column,
+                                                  caller='select_pseudotime_composition_bins')
     maximum = _integer(max_bins, 'max_bins')
     if not isinstance(auto_merge, (bool, np.bool_)):
         raise ValueError('auto_merge must be bool or np.bool_')
@@ -396,7 +404,7 @@ def select_pseudotime_composition_bins(data, *, pseudotime_column, groupby,
 
 @sctidy_io
 @single_threaded
-def compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column, groupby,
+def compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column=None, groupby,
                                                   sample_column=None, bin_candidates=None,
                                                   min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40,
                                                   auto_merge=True, group_order=None):
@@ -413,8 +421,12 @@ def compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column, g
     ----------
     data : required
         Barcode-indexed metadata DataFrame, AnnData or ``sctidy_object``.
-    pseudotime_column : required
-        Numeric metadata column of pseudotime.
+    pseudotime_column : default None
+        Numeric metadata column of pseudotime. ``None`` uses the pseudotime column recorded on an
+        AnnData/``sctidy_object`` (``uns['sctidy']['defaults']['pseudotime']``, written by
+        ``run_dpt``, ``run_slingshot``, ``order_monocle3_cells``/``run_monocle3_trajectory`` and
+        ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column is
+        gone; DataFrame input needs it explicitly.
     groupby : required
         String or categorical metadata column of group labels.
     sample_column : default None
@@ -442,6 +454,8 @@ def compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column, g
     >>> from sctidy.trajectory.pseudotime_composition import compare_pseudotime_composition_bin_sensitivity
     >>> bin_sensitivity = compare_pseudotime_composition_bin_sensitivity(adata, pseudotime_column='Pseudotime', groupby='celltype')
     """
+    pseudotime_column = resolve_pseudotime_column(data, pseudotime_column,
+                                                  caller='compare_pseudotime_composition_bin_sensitivity')
     values = [min_cells_values] if np.isscalar(min_cells_values) else list(min_cells_values)
     if (not values or any(isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, float, np.integer, np.floating))
                           or not np.isfinite(v) or v != np.floor(v) or v < 1 for v in values)):
@@ -463,7 +477,7 @@ def compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column, g
 
 @sctidy_io
 @single_threaded
-def apply_pseudotime_composition_bins(data, *, binning, pseudotime_column, groupby,
+def apply_pseudotime_composition_bins(data, *, binning, pseudotime_column=None, groupby,
                                      sample_column=None, group_order=None):
     """Validate and replay a plain specification without transforming the input.
 
@@ -476,8 +490,13 @@ def apply_pseudotime_composition_bins(data, *, binning, pseudotime_column, group
         Barcode-indexed metadata DataFrame, AnnData or ``sctidy_object``.
     binning : required
         Specification dict from a selector result (``result['binning']``).
-    pseudotime_column : required
-        Metadata column of pseudotime (must match the stored source identity).
+    pseudotime_column : default None
+        Metadata column of pseudotime (must match the stored source identity). ``None`` uses the
+        pseudotime column recorded on an AnnData/``sctidy_object``
+        (``uns['sctidy']['defaults']['pseudotime']``, written by ``run_dpt``, ``run_slingshot``,
+        ``order_monocle3_cells``/``run_monocle3_trajectory`` and
+        ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column is
+        gone; DataFrame input needs it explicitly.
     groupby : required
         Metadata column of group labels (must match the stored source identity).
     sample_column : default None
@@ -496,6 +515,8 @@ def apply_pseudotime_composition_bins(data, *, binning, pseudotime_column, group
     >>> from sctidy.trajectory.pseudotime_composition import apply_pseudotime_composition_bins
     >>> binned = apply_pseudotime_composition_bins(adata, binning=bin_selection['binning'], pseudotime_column='Pseudotime', groupby='celltype')
     """
+    pseudotime_column = resolve_pseudotime_column(data, pseudotime_column,
+                                                  caller='apply_pseudotime_composition_bins')
     if not isinstance(binning, dict):
         raise ValueError('binning must be a specification mapping')
     required = {'version', 'requested_initial_bin_count', 'initial_bin_count', 'bin_count',

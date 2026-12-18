@@ -13,6 +13,7 @@ from sctidy.trajectory.paga import _check_outputs, _commit, _data, _key
 from sctidy.core.single_cell import _writable
 from sctidy._utils.checks import _bool_flag as _bool
 from sctidy._utils.typing import Data
+from sctidy.core._artifacts import record_pseudotime
 
 
 def _axes(cells):
@@ -58,7 +59,9 @@ def add_monocle2_trajectory_to_anndata(data: Data, trajectory, *, key_added='mon
 
     Returns
     -------
-    AnnData or ``sctidy_object`` (same kind as ``data``) with the new keys.
+    AnnData or ``sctidy_object`` (same kind as ``data``) with the new keys;
+    ``obs['<key>_pseudotime']`` is recorded as the default pseudotime column
+    (``uns['sctidy']['defaults']['pseudotime']``).
 
     Examples
     --------
@@ -123,5 +126,7 @@ def add_monocle2_trajectory_to_anndata(data: Data, trajectory, *, key_added='mon
               'extension': EXTENSION_NOTE}
     config = {'key_added': key_added, 'output_keys': [key_added, *names.values(), embedding],
               'stability': stability is not None}
-    return _commit(data, adata, wrapper, key_added, f'add_monocle2_trajectory_to_anndata:{key_added}',
-                   config, native, outputs, inplace)
+    result = _commit(data, adata, wrapper, key_added, f'add_monocle2_trajectory_to_anndata:{key_added}',
+                     config, native, outputs, inplace)
+    record_pseudotime(result, names['Pseudotime'])  # default for pseudotime_column=None
+    return result

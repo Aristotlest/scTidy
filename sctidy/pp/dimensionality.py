@@ -33,6 +33,8 @@ from sctidy.core._api_utils import accepts_sctidy_object, single_cell_only
 from sctidy.core._api_utils import record_cluster_columns, graph_reduction
 from sctidy.core._api_utils import neighbors_graph_type
 from sctidy.core._api_utils import resolve_reduction
+from sctidy.core._artifacts import (record_default_reduction, resolve_default_reduction,
+                                    resolve_neighbors_key)
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core import _workflow
@@ -390,7 +392,10 @@ def run_pca(data: Data, *, source, route=None, n_comps=30, mask_var=None, key_ad
     Returns
     -------
     Object of the input type with PCA scores, loadings and ``uns[key_added]`` (variance, variance
-    ratio, params); the operation is also recorded under ``uns['sctidy']['dimensionality']``.
+    ratio, params); the operation is also recorded under ``uns['sctidy']['dimensionality']``. The
+    PCA name becomes the default reduction (``uns['sctidy']['defaults']['reduction']``, read by
+    ``build_neighbors(reduction=None)``) unless a reduction other than ``'pca'`` is recorded (an
+    integrated embedding stays the default).
 
     Examples
     --------
@@ -459,8 +464,11 @@ def run_pca(data: Data, *, source, route=None, n_comps=30, mask_var=None, key_ad
                   random_state=seed, zero_center=True, svd_solver=solver)
     _warn_downstream(data, change='representation', key=obsm,
                      exclude=[('obsm', obsm), ('varm', varm), ('uns', key_added)])
-    return _finish(data, 'run_pca', key_added, config, native,
-                   [('obsm', obsm, scores), ('varm', varm, loadings)], copy)
+    target = _finish(data, 'run_pca', key_added, config, native,
+                     [('obsm', obsm, scores), ('varm', varm, loadings)], copy)
+    # An integrated embedding recorded as the default is kept (see core._artifacts).
+    record_default_reduction(target, obsm, only_replace={'pca'})
+    return target
 
 
 @single_threaded
@@ -554,7 +562,7 @@ def _build_scanpy_neighbors(data, *, reduction, n_neighbors=15, n_pcs=None,
 @single_threaded
 @accepts_sctidy_object
 @single_cell_only
-def run_scanpy_umap(data: Data, *, neighbors_key, key_added='umap', min_dist=0.5, spread=1.0,
+def run_scanpy_umap(data: Data, *, neighbors_key=None, key_added='umap', min_dist=0.5, spread=1.0,
              n_components=2, random_seed=0, overwrite=False, inplace=False) -> Data:
     """Exploratory UMAP only; fixed random initialization and 200 epochs.
 
@@ -562,8 +570,11 @@ def run_scanpy_umap(data: Data, *, neighbors_key, key_added='umap', min_dist=0.5
     ----------
     data : required
         AnnData or sctidy_object.
-    neighbors_key : required
-        Existing neighbors graph key (e.g. from ``build_neighbors``).
+    neighbors_key : default None
+        Existing neighbors graph key (e.g. from ``build_neighbors``). ``None`` uses the one
+        neighbors graph built by ``build_neighbors(route='scanpy')`` (``uns[<key>]`` with
+        ``sctidy_kind`` ``'neighbors'`` and both ``obsp`` graphs present) and raises when the
+        object holds none or several; Seurat SNN graphs are not considered.
     key_added : default 'umap'
         Writes ``obsm['X_<key_added>']`` and ``uns[key_added]``; must not overwrite the graph's
         source representation.
@@ -589,6 +600,7 @@ def run_scanpy_umap(data: Data, *, neighbors_key, key_added='umap', min_dist=0.5
     >>> from sctidy.pp.dimensionality import run_scanpy_umap
     >>> adata = run_scanpy_umap(adata, neighbors_key='neighbors', min_dist=0.3)
     """
+    neighbors_key = resolve_neighbors_key(data, neighbors_key, caller='run_scanpy_umap')
     _bool(inplace, 'inplace')
     copy = not inplace
     seed = _start(data, 'run_umap', key_added, random_seed, overwrite, copy)
@@ -641,7 +653,7 @@ def _route_only(function, route, **given):
 
 
 @single_threaded
-def build_neighbors(data: Data, *, route=None, reduction, dims=None, n_neighbors=None, key_added=None,
+def build_neighbors(data: Data, *, route=None, reduction=None, dims=None, n_neighbors=None, key_added=None,
                     prune_snn=None, nn_method=None, random_seed=None, overwrite=False,
                     inplace=False) -> Data:
     """Neighbour graph from an explicit reduction, Scanpy or Seurat route (never from X).
@@ -665,9 +677,13 @@ def build_neighbors(data: Data, *, route=None, reduction, dims=None, n_neighbors
     route : default None
         ``'seurat'`` or ``'scanpy'``; ``None`` follows the object's workflow (``set_workflow``):
         ``'scanpy'`` under ``'scanpy_default'``, else ``'seurat'``.
-    reduction : required
+    reduction : default None
         Lowercase reduction name resolved to an obsm key (``'pca'`` reads ``obsm['X_pca']``);
-        storage keys such as ``'X_pca'`` are rejected.
+        storage keys such as ``'X_pca'`` are rejected. ``None`` uses the default reduction
+        (``uns['sctidy']['defaults']['reduction']``, recorded by ``run_pca`` and the integration
+        functions ``run_harmony``, ``run_fastmnn``, ``run_seurat_integration`` and
+        ``run_samples_integration``) and raises when none is recorded or it no longer names one
+        embedding.
     dims : default None
         Use the leading ``dims`` columns (Seurat ``dims = 1:dims``, Scanpy ``n_pcs``); ``None``
         uses all.
@@ -702,6 +718,7 @@ def build_neighbors(data: Data, *, route=None, reduction, dims=None, n_neighbors
     >>> adata = build_neighbors(adata, route='seurat', reduction='pca', dims=30)
     """
     method = _route(_workflow.route(data, route), 'build_neighbors')
+    reduction = resolve_default_reduction(data, reduction, caller='build_neighbors')
     default_k, default_key = _NEIGHBOR_DEFAULTS[method]
     n_neighbors = default_k if n_neighbors is None else n_neighbors
     key_added = default_key if key_added is None else key_added

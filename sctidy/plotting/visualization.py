@@ -405,7 +405,7 @@ def _continuous(ax, coords, values, *, cmap, na_color, size, alpha, label):
 
 @sctidy_io(wrap='input')
 @single_threaded
-def plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=None,
+def plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None,
                    na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None):
     """Plot selected explicit coordinates; color is only an obs column, never a gene.
 
@@ -417,8 +417,9 @@ def plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=N
     ----------
     adata : required
         In-memory AnnData or ``sctidy_object``.
-    reduction : required
-        Embedding name resolved in ``obsm`` (ndarray, sparse or index-aligned DataFrame).
+    reduction : default 'umap'
+        Embedding name resolved in ``obsm`` (``'umap'`` reads ``obsm['X_umap']``; ndarray, sparse
+        or index-aligned DataFrame).
     color : default None
         Optional existing ``obs`` column; ``None`` draws uniform points.
     components : default (0, 1)
@@ -504,7 +505,7 @@ def plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=N
 
 @sctidy_io(wrap='input')
 @single_threaded
-def plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), cmap='viridis',
+def plot_feature(adata, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis',
                  na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None,
                  feature_label=None):
     """One exact feature, unchanged values including negatives/zero and gray NaN.
@@ -517,8 +518,8 @@ def plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), c
     ----------
     adata : required
         In-memory AnnData or ``sctidy_object``.
-    reduction : required
-        Embedding name resolved in ``obsm``.
+    reduction : default 'umap'
+        Embedding name resolved in ``obsm`` (``'umap'`` reads ``obsm['X_umap']``).
     source : default None
         Explicit expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``. ``None`` picks the one
         source registered as natural-log1p normalized in ``uns['sctidy']['sources']``

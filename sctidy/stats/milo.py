@@ -30,6 +30,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
+from sctidy.core._artifacts import resolve_neighbors_key
 from sctidy.core.single_cell import _validate, _finish_write as _finish
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core._api_utils import resolve_reduction
@@ -151,7 +152,7 @@ def _nhood_ids(n):
 # ------------------------------------------------------------ public API
 
 @single_threaded
-def build_milo_nhoods(data: Data, *, neighbors_key, reduction=None, prop=0.1, random_seed=0,
+def build_milo_nhoods(data: Data, *, neighbors_key=None, reduction=None, prop=0.1, random_seed=0,
                       key_added='nhoods', overwrite=False, inplace=False) -> Data:
     """Define Milo neighbourhoods on an existing kNN graph (pertpy 1.4.0 ``make_nhoods``).
 
@@ -166,9 +167,12 @@ def build_milo_nhoods(data: Data, *, neighbors_key, reduction=None, prop=0.1, ra
     ----------
     data : AnnData or sctidy_object
         Cells with a scTidy/Scanpy neighbours result.
-    neighbors_key : str
+    neighbors_key : str or None
         ``uns`` key of the neighbours result (e.g. 'neighbors' from
         ``build_neighbors(route='scanpy')``); its distance and connectivity graphs are used.
+        None uses the one neighbors graph built by ``build_neighbors(route='scanpy')``
+        (``uns[<key>]`` with ``sctidy_kind`` 'neighbors' and both ``obsp`` graphs present) and
+        raises when the object holds none or several; Seurat SNN graphs are not considered.
     reduction : str or None
         Reduction used for refinement ('pca' reads ``obsm['X_pca']``). None
         uses the reduction recorded in the neighbours parameters
@@ -217,6 +221,7 @@ def build_milo_nhoods(data: Data, *, neighbors_key, reduction=None, prop=0.1, ra
             or random_seed < 0):
         raise ValueError('random_seed must be a nonnegative integer')
     prop, random_seed = float(prop), int(random_seed)
+    neighbors_key = resolve_neighbors_key(a, neighbors_key, caller='build_milo_nhoods')
     graphs = _graphs(a, neighbors_key)
     info = a.uns[neighbors_key]
     params = info.get('params') if isinstance(info.get('params'), dict) else {}

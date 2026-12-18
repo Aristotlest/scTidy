@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **241** modules and **779** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **242** modules and **788** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -939,6 +939,22 @@ Class (not a top-level function): `RenamedColumnError`
 }
 ```
 
+### `core/_artifacts.py`
+
+Source: [core/_artifacts.py](../sctidy/core/_artifacts.py); private module (internal implementation).
+
+```python
+default_reduction(data)
+record_default_reduction(adata, obsm_key, *, only_replace=None)
+resolve_default_reduction(data, reduction, *, caller, name='reduction')
+neighbors_graphs(data)
+resolve_neighbors_key(data, neighbors_key, *, caller, name='neighbors_key')
+default_pseudotime(data)
+record_pseudotime(adata, column)
+resolve_pseudotime_column(data, pseudotime_column, *, caller, name='pseudotime_column')
+prune_artifact_records(adata)
+```
+
 ### `core/_boundary.py`
 
 Source: [core/_boundary.py](../sctidy/core/_boundary.py); private module (internal implementation).
@@ -1458,11 +1474,11 @@ Class (not a top-level function): `sctidy_object`
     "downsample_cells": "self, *, groupby=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, random_seed=42, rng='numpy'",
     "build_trajectory_input": "self, *, source=None, groupby=None, min_cells_expressed=20, min_mean_counts=0.1",
     "prepare_trajectory_input": "self, *, source=None, groupby=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, random_seed=42, min_cells_expressed=20, min_mean_counts=0.1, rng='numpy'",
-    "run_paga": "self, *, groupby=None, neighbors_key, key_added='trajectory_paga', inplace=False",
-    "run_dpt": "self, *, root_cell, neighbors_key, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False",
-    "select_pseudotime_composition_bins": "self, *, pseudotime_column, groupby, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None",
-    "compare_pseudotime_composition_bin_sensitivity": "self, *, pseudotime_column, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None",
-    "apply_pseudotime_composition_bins": "self, *, binning, pseudotime_column, groupby, sample_column=None, group_order=None",
+    "run_paga": "self, *, groupby=None, neighbors_key=None, key_added='trajectory_paga', inplace=False",
+    "run_dpt": "self, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False",
+    "select_pseudotime_composition_bins": "self, *, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None",
+    "compare_pseudotime_composition_bin_sensitivity": "self, *, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None",
+    "apply_pseudotime_composition_bins": "self, *, binning, pseudotime_column=None, groupby, sample_column=None, group_order=None",
     "calculate_gene_score_correlation": "self, gene_vec1, gene_vec2, *, score_names=('score1', 'score2'), source='X', groupby=None, sample_column=None, correlation_method='spearman', max_rank=1500, facet_column=None",
     "get_history": "self",
     "tidy_records": "self, path=None, *, keys=None",
@@ -1482,7 +1498,7 @@ Class (not a top-level function): `sctidy_object`
     "score_ithgex": "self, *, groupby, source=None, key_added='ithgex', overwrite=False, inplace=False",
     "score_ithcna": "self, *, groupby, reduction='cnv', key_added='ithcna', overwrite=False, inplace=False",
     "run_fastmnn": "self, *, batch_column, source=None, reduction=None, features=None, k=20, prop_k=None, cos_norm=True, n_dist=3, n_comps=50, weights=None, merge_order=None, auto_merge=False, min_batch_skip=0, correct_all=False, get_variance=False, nn_method='kmknn', key_added='X_fastmnn', overwrite=False, inplace=False, max_dense_bytes=4294967296",
-    "build_milo_nhoods": "self, *, neighbors_key, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False",
+    "build_milo_nhoods": "self, *, neighbors_key=None, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False",
     "add_qc_metrics": "self, *, source=None, species=None, mitochondrial_column='pct_mt', hemoglobin_column='pct_hb', ribosomal_column='pct_rb', preserve_existing_mitochondrial=False, overwrite=True, inplace=False",
     "run_singler": "self, reference, *, label_column, source=None, reference_source=None, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456",
     "run_metaneighbor": "self, *, study_column, label_column, source=None, features=None, fast_version=True, one_vs_best=False, symmetric_output=True, node_degree_normalization=True, top_hits_threshold=0.95, max_dense_bytes=4294967296",
@@ -1505,13 +1521,13 @@ Class (not a top-level function): `sctidy_object`
     "add_module_score": "self, *, source=None, features, pool=None, n_bins=24, n_ctrl=100, random_seed=1, split_column=None, overwrite=False, inplace=False",
     "score_cell_cycle": "self, *, source=None, species=None, s_genes=None, g2m_genes=None, n_ctrl=None, n_bins=24, random_seed=1, split_column=None, overwrite=False, inplace=False",
     "run_pca": "self, *, source, route=None, n_comps=30, mask_var=None, key_added='pca', random_seed=0, overwrite=False, inplace=False",
-    "build_neighbors": "self, *, route=None, reduction, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False",
+    "build_neighbors": "self, *, route=None, reduction=None, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False",
     "find_clusters": "self, *, route=None, cluster_method=None, graph_key=None, resolutions=None, random_seed=0, cluster_prefix=None, modularity_function=None, n_start=None, n_iter=None, group_singletons=None, leiden_method=None, overwrite=False, inplace=False",
-    "run_scanpy_umap": "self, *, neighbors_key, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False",
+    "run_scanpy_umap": "self, *, neighbors_key=None, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False",
     "run_seurat_umap": "self, *, reduction='pca', dims=None, n_neighbors=30, n_components=2, metric='cosine', n_epochs=None, learning_rate=1.0, min_dist=0.3, spread=1.0, set_op_mix_ratio=1.0, local_connectivity=1, repulsion_strength=1.0, negative_sample_rate=5, a=None, b=None, random_seed=42, reduction_name='umap', overwrite=False, inplace=False",
     "rerun_umap": "self, *, random_seed=None, umap_key='umap', key_added=None, min_dist=None, spread=None, overwrite=False, inplace=False",
-    "plot_embedding": "self, *, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None",
-    "plot_feature": "self, *, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None",
+    "plot_embedding": "self, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None",
+    "plot_feature": "self, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None",
     "plot_qc_overview": "self, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5",
     "plot_annotated_heatmap": "self, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12",
     "plot_expression_violin": "self, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None",
@@ -1886,8 +1902,8 @@ Source: [plotting/visualization.py](../sctidy/plotting/visualization.py); packag
 
 ```python
 summarize_expression(adata, *, source, features, groupby=None, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False)
-plot_embedding(adata, *, reduction, color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
-plot_feature(adata, *, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
+plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
+plot_feature(adata, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
 plot_expression_summary(summary, *, feature, groupby=None)
 plot_composition(summary, *, sample_order=None, group_order=None, color_values=None, title=None, legend_position='right')
 ```
@@ -1924,8 +1940,8 @@ Source: [pp/dimensionality.py](../sctidy/pp/dimensionality.py); package module.
 
 ```python
 run_pca(data: Data, *, source, route=None, n_comps=30, mask_var=None, key_added='pca', random_seed=0, overwrite=False, inplace=False) -> Data
-run_scanpy_umap(data: Data, *, neighbors_key, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False) -> Data
-build_neighbors(data: Data, *, route=None, reduction, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False) -> Data
+run_scanpy_umap(data: Data, *, neighbors_key=None, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False) -> Data
+build_neighbors(data: Data, *, route=None, reduction=None, dims=None, n_neighbors=None, key_added=None, prune_snn=None, nn_method=None, random_seed=None, overwrite=False, inplace=False) -> Data
 run_diffusion_map(data: Data, *, source, mask_var=None, n_comps=20, metric='cosine', distance_matrix=None, weight_by_var=True, key_added='diffmap', random_seed=101, overwrite=False, inplace=False) -> Data
 ```
 
@@ -2563,7 +2579,7 @@ plot_maturity(result, *, kind='calibration', n_top_genes=20)
 Source: [stats/milo.py](../sctidy/stats/milo.py); package module.
 
 ```python
-build_milo_nhoods(data: Data, *, neighbors_key, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False) -> Data
+build_milo_nhoods(data: Data, *, neighbors_key=None, reduction=None, prop=0.1, random_seed=0, key_added='nhoods', overwrite=False, inplace=False) -> Data
 run_milo_da(data, *, sample_column, design, nhoods_key='nhoods', model_contrasts=None, solver='pydeseq2', reml=True, max_iter=50, tol=1e-05)
 annotate_milo_nhoods(data, *, groupby=None, nhoods_key='nhoods')
 annotate_milo_nhoods_continuous(data, *, value_column, nhoods_key='nhoods')
@@ -2985,8 +3001,8 @@ plot_monocle_trajectory(prepared, *, method='monocle2', color_column='celltype',
 Source: [trajectory/paga.py](../sctidy/trajectory/paga.py); package module.
 
 ```python
-run_paga(data: Data, *, groupby=None, neighbors_key, key_added='trajectory_paga', inplace=False) -> Data
-run_dpt(data: Data, *, root_cell, neighbors_key, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False) -> Data
+run_paga(data: Data, *, groupby=None, neighbors_key=None, key_added='trajectory_paga', inplace=False) -> Data
+run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False) -> Data
 ```
 
 ### `trajectory/pseudotime_composition.py`
@@ -2994,9 +3010,9 @@ run_dpt(data: Data, *, root_cell, neighbors_key, n_components=10, n_dcs=10, rand
 Source: [trajectory/pseudotime_composition.py](../sctidy/trajectory/pseudotime_composition.py); package module.
 
 ```python
-select_pseudotime_composition_bins(data, *, pseudotime_column, groupby, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None)
-compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None)
-apply_pseudotime_composition_bins(data, *, binning, pseudotime_column, groupby, sample_column=None, group_order=None)
+select_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None)
+compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None)
+apply_pseudotime_composition_bins(data, *, binning, pseudotime_column=None, groupby, sample_column=None, group_order=None)
 ```
 
 ### `trajectory/pseudotime_composition_plotting.py`
@@ -3012,7 +3028,7 @@ plot_monocle2_pseudotime_composition_breakpoints(prepared, *, color_column='cell
 Source: [trajectory/sample_statistics.py](../sctidy/trajectory/sample_statistics.py); package module.
 
 ```python
-trajectory_sample_statistics(data, metadata=None, *, source, response_scale, pseudotime_column, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864)
+trajectory_sample_statistics(data, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864)
 ```
 
 ### `trajectory/slingshot.py`
