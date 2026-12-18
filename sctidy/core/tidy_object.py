@@ -1773,11 +1773,14 @@ class sctidy_object:
             prepared panel per feature.
         source : default None
             Source of gene features: ``'X'``, ``'raw'`` or ``'layer:<key>'``; ``'obs'`` reads a
-            numeric ``obs`` column. ``None`` for a gene feature picks the one source registered as
-            natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+            numeric ``obs`` column. ``None`` picks the one source registered as natural-log1p
+            normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
             ``normalize_log1p``, ``'layer:data'`` for a Seurat object); among several the object
-            default (``set_default_source``) chooses, otherwise it raises, as it does when there is
-            none.
+            default (``set_default_source``) chooses. A feature missing from that source's feature
+            axis but present as a numeric non-boolean, non-complex ``obs`` column uses ``'obs'``;
+            a name in both uses the expression source with a warning; a categorical ``obs`` column
+            raises and should be passed as ``cell_type_column``. With several features each panel
+            resolves independently when ``source=None``.
         split_by : default None
             ``obs`` column defining facet panels; ``True`` means ``'sample_id'``. Split labels of
             selected cells must be non-missing and non-empty.
@@ -2124,11 +2127,14 @@ class sctidy_object:
             prepared panel per feature.
         source : default None
             Source of gene features: ``'X'``, ``'raw'`` or ``'layer:<key>'``; ``'obs'`` reads a
-            numeric ``obs`` column. ``None`` for a gene feature picks the one source registered as
-            natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+            numeric ``obs`` column. ``None`` picks the one source registered as natural-log1p
+            normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
             ``normalize_log1p``, ``'layer:data'`` for a Seurat object); among several the object
-            default (``set_default_source``) chooses, otherwise it raises, as it does when there is
-            none.
+            default (``set_default_source``) chooses. A feature missing from that source's feature
+            axis but present as a numeric non-boolean, non-complex ``obs`` column uses ``'obs'``;
+            a name in both uses the expression source with a warning; a categorical ``obs`` column
+            raises and should be passed as ``cell_type_column``. With several features each panel
+            resolves independently when ``source=None``.
         split_by : default None
             ``obs`` column defining facet panels; ``True`` means ``'sample_id'``. Split labels of
             selected cells must be non-missing and non-empty.

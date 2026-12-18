@@ -9,6 +9,9 @@ as ``kind='log1p_normalized'``; the Seurat reader registers ``layers['data']`` a
 """
 
 from collections.abc import Mapping
+import warnings
+
+import pandas as pd
 
 COUNTS = 'counts'
 LOG1P = 'log1p_normalized'
@@ -98,3 +101,59 @@ def resolve_source(adata, source, kind, *, strict=False):
         return default
     raise ValueError(f"several sources are registered as kind={kind!r} ({', '.join(pick)}); pass "
                      f"source explicitly or choose one with sctidy_object.set_default_source")
+
+
+def _feature_axis(adata, source):
+    if source == 'raw':
+        return adata.raw.var_names if adata.raw is not None else None
+    return adata.var_names
+
+
+def _numeric_obs_column(series):
+    if pd.api.types.is_bool_dtype(series.dtype) or pd.api.types.is_complex_dtype(series.dtype):
+        return False
+    return bool(pd.api.types.is_numeric_dtype(series.dtype))
+
+
+def resolve_feature_source(adata, feature, source=None):
+    """Return the source to read one feature from when ``source=None``.
+
+    Explicit sources are returned unchanged. For ``None`` the registered
+    natural-log1p source is resolved as by ``resolve_source``; a feature found
+    on that source's feature axis is a gene feature (and wins a name also
+    present as a numeric ``obs`` column, with a warning). A feature absent from
+    that axis but present as a numeric non-boolean, non-complex ``obs`` column
+    resolves to ``'obs'``; this also works when no expression source is
+    registered. Non-numeric ``obs`` columns and unrecognised features raise.
+    """
+    if source is not None:
+        return source
+    adata = getattr(adata, 'adata', adata)
+    obs = adata.obs
+    in_obs = feature in obs.columns
+    obs_numeric = in_obs and _numeric_obs_column(obs[feature])
+    source_error = None
+    try:
+        gene_source = resolve_source(adata, None, LOG1P)
+    except ValueError as exc:
+        gene_source = None
+        source_error = exc
+    gene_present = False
+    if gene_source is not None:
+        axis = _feature_axis(adata, gene_source)
+        gene_present = axis is not None and feature in axis
+    if gene_present:
+        if obs_numeric:
+            warnings.warn(f'feature {feature!r} exists in both the resolved expression source '
+                          f'({gene_source!r}) and obs; using the expression source. Pass '
+                          f"source='obs' to plot the metadata column.", UserWarning)
+        return gene_source
+    if in_obs:
+        if not obs_numeric:
+            raise ValueError(f'feature {feature!r} is not on the resolved expression feature axis '
+                             f'and obs[{feature!r}] is not numeric non-boolean; pass '
+                             f'cell_type_column={feature!r} for categorical colouring')
+        return 'obs'
+    if gene_source is not None:
+        return gene_source
+    raise source_error

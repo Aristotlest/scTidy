@@ -23,7 +23,11 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
     Exactly one categorical obs column or ONE continuous feature is required
     (a sequence of features returns ``{'feature_panels': {name: prepared}}``).
     Gene values use source (None: the registered natural-log1p source); source='obs' reads a
-    numeric metadata column.
+    numeric metadata column. With source=None a feature absent from the resolved expression
+    feature axis but present as a numeric non-boolean, non-complex obs column resolves to
+    'obs', independently for each panel of a multi-feature request; a name present in both
+    uses the expression source and warns. The resolved source is stored as 'source' in each
+    continuous prepared result.
     Follows the R code: missing/empty categories become 'unassigned' or, with
     filter_unassigned, are excluded before the levels are formed; levels follow
     stringr::str_sort(numeric=TRUE) (ICU "en"; exact for printable ASCII and
@@ -59,11 +63,14 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
         panel per feature.
     source : default None
         Source of gene features: ``'X'``, ``'raw'`` or ``'layer:<key>'``; ``'obs'`` reads a numeric
-        ``obs`` column. ``None`` for a gene feature picks the one source registered as
-        natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
-        ``normalize_log1p``, ``'layer:data'`` for a Seurat object); among several the object
-        default (``set_default_source``) chooses, otherwise it raises, as it does when there is
-        none.
+        ``obs`` column. ``None`` picks the one source registered as natural-log1p normalized in
+        ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``,
+        ``'layer:data'`` for a Seurat object); among several the object default
+        (``set_default_source``) chooses. A feature missing from that source's feature axis but
+        present as a numeric non-boolean, non-complex ``obs`` column uses ``'obs'``; a name in
+        both uses the expression source with a warning; a categorical ``obs`` column raises and
+        should be passed as ``cell_type_column``. With several features each panel resolves
+        independently when ``source=None``.
     split_by : default None
         ``obs`` column defining facet panels; ``True`` means ``'sample_id'``. Split labels of
         selected cells must be non-missing and non-empty.
@@ -81,8 +88,9 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
     Returns
     -------
     ``dict`` with ``'df'``, ``'counts'``, ``'medians'``, ``'continuous'``, ``'color_name'``,
-    ``'reduction'``, ``'split_by'``, ``'dim_names'``, ``'n_invalid'`` (and ``'facet_column'``); for
-    several features ``{'feature_panels': {name: dict}}``. For a user call it is a
+    ``'reduction'``, ``'split_by'``, ``'dim_names'``, ``'n_invalid'``, ``'source'`` (continuous
+    only; the source actually read, including auto-resolved ``'obs'``) and optionally
+    ``'facet_column'``; for several features ``{'feature_panels': {name: dict}}``. For a user call it is a
     ``sctidy_plot_dict`` or ``sctidy_plot_table`` (see ``sctidy.core.plot_data``) with its plot
     functions as methods.
 
@@ -125,10 +133,15 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
     if continuous:
         if not isinstance(features,str) or not features.strip():
             raise NotImplementedError('this entry supports one continuous feature per plot')
+        if source is None:
+            from sctidy.core._sources import resolve_feature_source
+            source=resolve_feature_source(adata,features)
         if source=='obs':
             vals=_obs_column(adata,features)
-            if not pd.api.types.is_numeric_dtype(vals.dtype) or pd.api.types.is_bool_dtype(vals.dtype):
-                raise ValueError('obs feature must be numeric non-boolean')
+            if (not pd.api.types.is_numeric_dtype(vals.dtype) or
+                    pd.api.types.is_bool_dtype(vals.dtype) or
+                    pd.api.types.is_complex_dtype(vals.dtype)):
+                raise ValueError('obs feature must be numeric non-boolean real')
             vals=vals.to_numpy(dtype=float,na_value=np.nan)
         else:
             from sctidy.core._sources import LOG1P, resolve_source
@@ -184,6 +197,7 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
     result=dict(df=frame,counts=counts,medians=medians,continuous=continuous,
                 color_name=features if continuous else cell_type_column,reduction=reduction,split_by=split_by,
                 dim_names=dim_names,n_invalid=n_invalid)
+    if continuous:result['source']=source
     if facet_column is not None:result['facet_column']=facet_column
     return result
 
