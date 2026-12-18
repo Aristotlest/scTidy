@@ -50,12 +50,13 @@ def main():
                                  n_neighbors=6, random_seed=7)
     # Caller-provided toy labels, not inferred cell types or spatial domains.
     obj.adata.obs['caller_label'] = np.where(obj.adata.obsm['spatial'][:, 1] < 3, 'toy_A', 'toy_B')
-    obj = build_spatial_neighbors(obj, coordinate_key='spatial', library_column='library_id',
+    # library_column defaults to the column read_stereoseq records ('library_id').
+    obj = build_spatial_neighbors(obj, coordinate_key='spatial',
                                   key_added='spatial_local', units='input lattice coordinate', k=4)
     stats = spatial_autocorrelation(obj, source='layer:lognorm', graph_key='spatial_local_connectivities',
-        library_column='library_id', features=['Toy00', 'Toy12'], n_permutations=49, random_seed=7)
+        features=['Toy00', 'Toy12'], n_permutations=49, random_seed=7)
     neighborhoods = summarize_spatial_neighborhoods(obj, graph_key='spatial_local_connectivities',
-        library_column='library_id', annotation_column='caller_label')
+        annotation_column='caller_label')
     p = plot_spatial(prepare_spatial(obj, coordinate_key='spatial',
         features=['Toy00'], source='layer:lognorm'), y_direction='down')
     figure = p.draw()

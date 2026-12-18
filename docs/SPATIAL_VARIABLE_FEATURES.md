@@ -16,7 +16,8 @@ log1p values rank as per-feature scaled values without clipping or regression do
 `coordinate_key` defaults to `'spatial'`.
 Input is AnnData or sctidy_object. `features` are nonempty unique exact source IDs.
 `coordinate_key` names a finite real n×2 obsm matrix; `library_column` must be
-complete. `library` selects exactly one slice; all other libraries are ignored,
+complete (`None` takes the recorded library column,
+`uns['sctidy']['spatial']['library_column']`). `library` selects exactly one slice; all other libraries are ignored,
 not pooled, including their expression values. At least three selected points,
 noncoincident locations, and a positive finite rectangular bounding box are
 required. `units` is mandatory and descriptive; no conversion or inference.

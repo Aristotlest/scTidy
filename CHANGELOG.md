@@ -29,6 +29,28 @@ cannot be read from Ensembl gene IDs raise until `set_species` is called.
 
 ### Changed
 
+- Spatial objects record their library column: the spatial readers write
+  `uns['sctidy']['spatial']['library_column'] = 'library_id'`, kept by subsetting, saving and
+  `run_samples_integration` (when every sample records it) and dropped by `split_by_sample` /
+  `split_by_ident` when the column is not kept. `library_column` now defaults to `None`, which
+  reads this record, in `build_spatial_neighbors`, `spatial_autocorrelation`,
+  `summarize_spatial_neighborhoods`, `spatial_neighborhood_enrichment`,
+  `find_spatially_variable_features`, `run_rctd` and `run_rctd_list` (per slice); it raises when
+  nothing is recorded (single-cell objects). The SCT kernels, `build_niche_assay` and
+  `prepare_spatial` keep their meaning of `None`.
+- `annotation_column` of `summarize_spatial_neighborhoods` and `spatial_neighborhood_enrichment`
+  defaults to `None`, the active identity.
+- `plot_expression_violin` draws a bulk object (`read_sc_object(platform='bulk')`,
+  `create_sc_object(data_type='bulk')`, `aggregate_pseudobulk`) as a sample-level bulk violin
+  (before, it was drawn as cells); `source` and `log_transform` follow its `value_type`
+  (`protein` needs an explicit `log_transform`). Breaking: `groupby` defaults to `None` (the
+  active identity for cells; required for bulk objects and tables, no `'groups_'` default), and
+  `gene_column`, `sample_column` and `log_transform` default to `None` (unchanged results for
+  tables). `prepare_sc_violin`, `compare_sc_violin_groups` and `plot_sc_violin` reject bulk
+  objects.
+- `run_bulk_limma`, `run_bulk_limma_expression`, `run_bulk_limma_design` and `run_bulk_deseq2`
+  record the species of a bulk object input in `attrs['species']` of their tables, which
+  `run_overrepresentation_analysis` reads.
 - Spatial functions pick their expression source and coordinates when not given. `source=None`
   uses the source registry like the other scTidy functions: raw counts (`layer:counts`, else
   `X`) for `run_rctd` / `run_rctd_list` (`reference_source`, `spatial_source`, resolved per

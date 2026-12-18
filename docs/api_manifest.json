@@ -2801,6 +2801,27 @@
       "record_idents": "record_idents(adata, column, values)"
     }
   },
+  "core._library": {
+    "public": {
+      "recorded_library_column": "data",
+      "record_library_column": "adata, column",
+      "prune_library_record": "adata",
+      "shared_library_column": "parts",
+      "resolve_library_column": "data, library_column, *, caller, name='library_column'"
+    },
+    "private": [
+      "_adata",
+      "_record"
+    ],
+    "internal_from_imports": {},
+    "top_level_functions": {
+      "recorded_library_column": "recorded_library_column(data)",
+      "record_library_column": "record_library_column(adata, column)",
+      "prune_library_record": "prune_library_record(adata)",
+      "shared_library_column": "shared_library_column(parts)",
+      "resolve_library_column": "resolve_library_column(data, library_column, *, caller, name='library_column')"
+    }
+  },
   "core._methods_registry": {
     "public": {
       "is_plumbing": "name",
@@ -3991,7 +4012,7 @@
           "run_slingshot": "self, *, groupby=None, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False",
           "set_metadata": "self, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
           "map_annotations": "self, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False",
-          "build_spatial_neighbors": "self, *, coordinate_key='spatial', library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False",
+          "build_spatial_neighbors": "self, *, coordinate_key='spatial', library_column=None, key_added, units, k=None, radius=None, overwrite=False, inplace=False",
           "build_banksy_matrix": "self, *, source=None, coordinate_key='spatial', lambda_value, n_neighbors=15, nbr_weight_decay='scaled_gaussian', max_m=1",
           "build_niche_assay": "self, *, coordinate_key='spatial', groupby=None, library_column=None, n_neighbors=20, n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches', overwrite=False, inplace=False",
           "add_ucell_score": "self, *, signatures, source='X', max_rank=1500, ties_method='average', missing_genes='impute', chunk_size=500, w_neg=1.0, suffix='_UCell', n_jobs=1, overwrite=True, inplace=False, store_ranks=False, ranks=None",
@@ -4012,7 +4033,7 @@
           "plot_feature": "self, *, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None",
           "plot_qc_overview": "self, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5",
           "plot_annotated_heatmap": "self, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12",
-          "plot_expression_violin": "self, features, groupby='groups_', comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=0, sample_column='sample_id', log_transform=True, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None",
+          "plot_expression_violin": "self, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None",
           "summarize_expression": "self, *, source, features, groupby=None, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False",
           "summarize_composition": "self, *, sample_column, groupby=None, samples=None, groups=None, denominator='all', missing='error'",
           "run_samples_clustering": "self, *, route=None, reduction='pca_harmony', dims=30, resolutions=None, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, random_seed=42, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, cluster_method=None, leiden_method=None, overwrite=False, inplace=False",
@@ -5354,6 +5375,10 @@
       "core._boundary": [
         "sctidy_io"
       ],
+      "core._library": [
+        "READER_COLUMN",
+        "record_library_column"
+      ],
       "core._threads": [
         "single_threaded"
       ],
@@ -5580,7 +5605,7 @@
       "prepare_sc_violin": "data, *, source=None, features, groupby=None, group_order=None, facet_column=None",
       "compare_sc_violin_groups": "table, *, comparisons",
       "plot_sc_violin": "table, *, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None",
-      "plot_expression_violin": "data, features, groupby='groups_', comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=0, sample_column='sample_id', log_transform=True, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None"
+      "plot_expression_violin": "data, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None"
     },
     "private": [
       "_detach",
@@ -5607,8 +5632,16 @@
       "_facet_label_y",
       "_plot_faceted",
       "_fresh_stack",
+      "_object_kind",
+      "_reject_bulk",
+      "_table_input",
+      "_bulk_record",
+      "_bulk_source",
+      "_bulk_scale",
+      "_bulk_object_input",
       "_violin_plot_class",
       "_plot_bulk_faceted",
+      "_y_title",
       "_plot_bulk",
       "_feature_levels",
       "_cell_facet_frame",
@@ -5637,6 +5670,7 @@
         "_facet_name"
       ],
       "core._api_utils": [
+        "data_type_of",
         "nonempty_strings"
       ],
       "core._boundary": [
@@ -5646,14 +5680,20 @@
         "resolve_groupby"
       ],
       "core._sources": [
+        "COUNTS",
         "LOG1P",
-        "resolve_source"
+        "registered_kind",
+        "resolve_source",
+        "sources_of_kind"
       ],
       "core._threads": [
         "single_threaded"
       ],
       "core.plot_data": [
         "_plot_data_decorator"
+      ],
+      "core.single_cell": [
+        "_source"
       ],
       "core.tidy_object": [
         "sctidy_object"
@@ -5681,7 +5721,7 @@
       "prepare_sc_violin": "prepare_sc_violin(data, *, source=None, features, groupby=None, group_order=None, facet_column=None)",
       "compare_sc_violin_groups": "compare_sc_violin_groups(table, *, comparisons)",
       "plot_sc_violin": "plot_sc_violin(table, *, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None)",
-      "plot_expression_violin": "plot_expression_violin(data, features, groupby='groups_', comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=0, sample_column='sample_id', log_transform=True, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)"
+      "plot_expression_violin": "plot_expression_violin(data, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)"
     }
   },
   "plotting.visualization": {
@@ -6853,6 +6893,11 @@
       "core._boundary": [
         "sctidy_io"
       ],
+      "core._library": [
+        "prune_library_record",
+        "record_library_column",
+        "recorded_library_column"
+      ],
       "core._sources": [
         "COUNTS",
         "resolve_source"
@@ -7584,9 +7629,9 @@
   },
   "spatial.analysis": {
     "public": {
-      "build_spatial_neighbors": "data: Data, *, coordinate_key='spatial', library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False",
-      "spatial_autocorrelation": "data, *, source=None, graph_key, library_column, features, n_permutations, random_seed",
-      "summarize_spatial_neighborhoods": "data, *, graph_key, library_column, annotation_column"
+      "build_spatial_neighbors": "data: Data, *, coordinate_key='spatial', library_column=None, key_added, units, k=None, radius=None, overwrite=False, inplace=False",
+      "spatial_autocorrelation": "data, *, source=None, graph_key, library_column=None, features, n_permutations, random_seed",
+      "summarize_spatial_neighborhoods": "data, *, graph_key, library_column=None, annotation_column=None"
     },
     "private": [
       "_libraries",
@@ -7616,6 +7661,12 @@
       "core._boundary": [
         "sctidy_io"
       ],
+      "core._idents": [
+        "resolve_groupby"
+      ],
+      "core._library": [
+        "resolve_library_column"
+      ],
       "core._sources": [
         "LOG1P",
         "resolve_source"
@@ -7632,9 +7683,9 @@
       ]
     },
     "top_level_functions": {
-      "build_spatial_neighbors": "build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False) -> Data",
-      "spatial_autocorrelation": "spatial_autocorrelation(data, *, source=None, graph_key, library_column, features, n_permutations, random_seed)",
-      "summarize_spatial_neighborhoods": "summarize_spatial_neighborhoods(data, *, graph_key, library_column, annotation_column)"
+      "build_spatial_neighbors": "build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_column=None, key_added, units, k=None, radius=None, overwrite=False, inplace=False) -> Data",
+      "spatial_autocorrelation": "spatial_autocorrelation(data, *, source=None, graph_key, library_column=None, features, n_permutations, random_seed)",
+      "summarize_spatial_neighborhoods": "summarize_spatial_neighborhoods(data, *, graph_key, library_column=None, annotation_column=None)"
     }
   },
   "spatial.banksy": {
@@ -7679,8 +7730,8 @@
   },
   "spatial.deconvolution": {
     "public": {
-      "run_rctd": "reference, spatial, *, cell_type_column, reference_source=None, spatial_source=None, coordinate_key='spatial', library_column, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800000000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False",
-      "run_rctd_list": "reference, *, cell_type_column, reference_source=None, spatial_objects, spatial_source=None, coordinate_key='spatial', library_column, units, libraries=None, genes=None, random_seed=42, **kwargs"
+      "run_rctd": "reference, spatial, *, cell_type_column, reference_source=None, spatial_source=None, coordinate_key='spatial', library_column=None, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800000000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False",
+      "run_rctd_list": "reference, *, cell_type_column, reference_source=None, spatial_objects, spatial_source=None, coordinate_key='spatial', library_column=None, units, libraries=None, genes=None, random_seed=42, **kwargs"
     },
     "private": [
       "_counts",
@@ -7698,6 +7749,9 @@
       ],
       "core._boundary": [
         "sctidy_io"
+      ],
+      "core._library": [
+        "resolve_library_column"
       ],
       "core._sources": [
         "COUNTS",
@@ -7717,13 +7771,13 @@
       ]
     },
     "top_level_functions": {
-      "run_rctd": "run_rctd(reference, spatial, *, cell_type_column, reference_source=None, spatial_source=None, coordinate_key='spatial', library_column, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800000000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False)",
-      "run_rctd_list": "run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects, spatial_source=None, coordinate_key='spatial', library_column, units, libraries=None, genes=None, random_seed=42, **kwargs)"
+      "run_rctd": "run_rctd(reference, spatial, *, cell_type_column, reference_source=None, spatial_source=None, coordinate_key='spatial', library_column=None, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800000000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False)",
+      "run_rctd_list": "run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects, spatial_source=None, coordinate_key='spatial', library_column=None, units, libraries=None, genes=None, random_seed=42, **kwargs)"
     }
   },
   "spatial.neighborhood_statistics": {
     "public": {
-      "spatial_neighborhood_enrichment": "data, *, graph_key, library_column, annotation_column, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456",
+      "spatial_neighborhood_enrichment": "data, *, graph_key, library_column=None, annotation_column=None, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456",
       "compare_spatial_neighborhoods": "library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05, leave_one_out=False"
     },
     "private": [
@@ -7753,6 +7807,12 @@
       "core._boundary": [
         "sctidy_io"
       ],
+      "core._idents": [
+        "resolve_groupby"
+      ],
+      "core._library": [
+        "resolve_library_column"
+      ],
       "core._threads": [
         "single_threaded"
       ],
@@ -7762,7 +7822,7 @@
       ]
     },
     "top_level_functions": {
-      "spatial_neighborhood_enrichment": "spatial_neighborhood_enrichment(data, *, graph_key, library_column, annotation_column, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456)",
+      "spatial_neighborhood_enrichment": "spatial_neighborhood_enrichment(data, *, graph_key, library_column=None, annotation_column=None, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456)",
       "compare_spatial_neighborhoods": "compare_spatial_neighborhoods(library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05, leave_one_out=False)"
     }
   },
@@ -7955,7 +8015,7 @@
   },
   "spatial.variable_features": {
     "public": {
-      "find_spatially_variable_features": "data, *, source=None, features, coordinate_key='spatial', library_column, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000"
+      "find_spatially_variable_features": "data, *, source=None, features, coordinate_key='spatial', library_column=None, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000"
     },
     "private": [
       "_density_setup",
@@ -7972,6 +8032,9 @@
       "core._adata_utils": [
         "_native_adata"
       ],
+      "core._library": [
+        "resolve_library_column"
+      ],
       "core._sources": [
         "LOG1P",
         "resolve_source"
@@ -7985,7 +8048,7 @@
       ]
     },
     "top_level_functions": {
-      "find_spatially_variable_features": "find_spatially_variable_features(data, *, source=None, features, coordinate_key='spatial', library_column, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000)"
+      "find_spatially_variable_features": "find_spatially_variable_features(data, *, source=None, features, coordinate_key='spatial', library_column=None, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000)"
     }
   },
   "stats._fgsea_core": {
@@ -8180,7 +8243,8 @@
         "_check_deg_options",
         "_check_label_cutoffs",
         "_expression_volcano",
-        "_ids"
+        "_ids",
+        "_tag_species"
       ]
     },
     "top_level_functions": {
@@ -8195,6 +8259,7 @@
       "run_bulk_limma_design": "expression_data, design, contrasts, *, log_transform=False, log2_fc_cutoff=np.log2(1.5), p_value_cutoff=0.05, p_value_column='fdr', label_log2_fc_up=None, label_log2_fc_down=None"
     },
     "private": [
+      "_tag_species",
       "_bulk_frames",
       "_value_type",
       "_ids",
@@ -8208,6 +8273,9 @@
     "internal_from_imports": {
       "core._boundary": [
         "sctidy_io"
+      ],
+      "core._species": [
+        "tag_table_species"
       ],
       "core._threads": [
         "single_threaded"
@@ -10936,6 +11004,10 @@
         "identity_values",
         "record_idents",
         "resolve_groupby"
+      ],
+      "core._library": [
+        "record_library_column",
+        "shared_library_column"
       ],
       "core._sources": [
         "COUNTS",

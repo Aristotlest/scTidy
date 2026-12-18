@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **240** modules and **774** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **241** modules and **779** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -997,6 +997,18 @@ identity_values(obs, column, *, levels=None, ordered=None)
 record_idents(adata, column, values)
 ```
 
+### `core/_library.py`
+
+Source: [core/_library.py](../sctidy/core/_library.py); private module (internal implementation).
+
+```python
+recorded_library_column(data)
+record_library_column(adata, column)
+prune_library_record(adata)
+shared_library_column(parts)
+resolve_library_column(data, library_column, *, caller, name='library_column')
+```
+
 ### `core/_methods_registry.py`
 
 Source: [core/_methods_registry.py](../sctidy/core/_methods_registry.py); private module (internal implementation).
@@ -1481,7 +1493,7 @@ Class (not a top-level function): `sctidy_object`
     "run_slingshot": "self, *, groupby=None, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False",
     "set_metadata": "self, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
     "map_annotations": "self, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False",
-    "build_spatial_neighbors": "self, *, coordinate_key='spatial', library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False",
+    "build_spatial_neighbors": "self, *, coordinate_key='spatial', library_column=None, key_added, units, k=None, radius=None, overwrite=False, inplace=False",
     "build_banksy_matrix": "self, *, source=None, coordinate_key='spatial', lambda_value, n_neighbors=15, nbr_weight_decay='scaled_gaussian', max_m=1",
     "build_niche_assay": "self, *, coordinate_key='spatial', groupby=None, library_column=None, n_neighbors=20, n_niches=4, n_start=30, max_iter=10, random_seed=1, key_added='niches', overwrite=False, inplace=False",
     "add_ucell_score": "self, *, signatures, source='X', max_rank=1500, ties_method='average', missing_genes='impute', chunk_size=500, w_neg=1.0, suffix='_UCell', n_jobs=1, overwrite=True, inplace=False, store_ranks=False, ranks=None",
@@ -1502,7 +1514,7 @@ Class (not a top-level function): `sctidy_object`
     "plot_feature": "self, *, reduction, source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, alpha=0.8, ax=None, feature_label=None",
     "plot_qc_overview": "self, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5",
     "plot_annotated_heatmap": "self, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12",
-    "plot_expression_violin": "self, features, groupby='groups_', comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=0, sample_column='sample_id', log_transform=True, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None",
+    "plot_expression_violin": "self, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None",
     "summarize_expression": "self, *, source, features, groupby=None, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False",
     "summarize_composition": "self, *, sample_column, groupby=None, samples=None, groups=None, denominator='all', missing='error'",
     "run_samples_clustering": "self, *, route=None, reduction='pca_harmony', dims=30, resolutions=None, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, random_seed=42, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, cluster_method=None, leiden_method=None, overwrite=False, inplace=False",
@@ -1865,7 +1877,7 @@ plot_bulk_violin(prepared)
 prepare_sc_violin(data, *, source=None, features, groupby=None, group_order=None, facet_column=None)
 compare_sc_violin_groups(table, *, comparisons)
 plot_sc_violin(table, *, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None)
-plot_expression_violin(data, features, groupby='groups_', comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=0, sample_column='sample_id', log_transform=True, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)
+plot_expression_violin(data, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)
 ```
 
 ### `plotting/visualization.py`
@@ -2324,9 +2336,9 @@ select_pyscenic_candidates(table, *, min_delta_auc=0, min_rss=None, min_consiste
 Source: [spatial/analysis.py](../sctidy/spatial/analysis.py); package module.
 
 ```python
-build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False) -> Data
-spatial_autocorrelation(data, *, source=None, graph_key, library_column, features, n_permutations, random_seed)
-summarize_spatial_neighborhoods(data, *, graph_key, library_column, annotation_column)
+build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_column=None, key_added, units, k=None, radius=None, overwrite=False, inplace=False) -> Data
+spatial_autocorrelation(data, *, source=None, graph_key, library_column=None, features, n_permutations, random_seed)
+summarize_spatial_neighborhoods(data, *, graph_key, library_column=None, annotation_column=None)
 ```
 
 ### `spatial/banksy.py`
@@ -2342,8 +2354,8 @@ build_banksy_matrix(data: Data, *, source=None, coordinate_key='spatial', lambda
 Source: [spatial/deconvolution.py](../sctidy/spatial/deconvolution.py); package module.
 
 ```python
-run_rctd(reference, spatial, *, cell_type_column, reference_source=None, spatial_source=None, coordinate_key='spatial', library_column, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800000000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False)
-run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects, spatial_source=None, coordinate_key='spatial', library_column, units, libraries=None, genes=None, random_seed=42, **kwargs)
+run_rctd(reference, spatial, *, cell_type_column, reference_source=None, spatial_source=None, coordinate_key='spatial', library_column=None, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800000000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False)
+run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects, spatial_source=None, coordinate_key='spatial', library_column=None, units, libraries=None, genes=None, random_seed=42, **kwargs)
 ```
 
 ### `spatial/neighborhood_statistics.py`
@@ -2351,7 +2363,7 @@ run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_obj
 Source: [spatial/neighborhood_statistics.py](../sctidy/spatial/neighborhood_statistics.py); package module.
 
 ```python
-spatial_neighborhood_enrichment(data, *, graph_key, library_column, annotation_column, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456)
+spatial_neighborhood_enrichment(data, *, graph_key, library_column=None, annotation_column=None, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456)
 compare_spatial_neighborhoods(library_statistics, *, libraries, patient_column, sample_column, condition_column, reference, contrast, design, library_replicates='error', categorical_covariates=None, numeric_covariates=None, alpha=0.05, leave_one_out=False)
 ```
 
@@ -2390,7 +2402,7 @@ plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color
 Source: [spatial/variable_features.py](../sctidy/spatial/variable_features.py); package module.
 
 ```python
-find_spatially_variable_features(data, *, source=None, features, coordinate_key='spatial', library_column, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000)
+find_spatially_variable_features(data, *, source=None, features, coordinate_key='spatial', library_column=None, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000)
 ```
 
 ### `stats/_fgsea_core.py`

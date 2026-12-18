@@ -13,6 +13,8 @@ from sctidy.core._adata_utils import _native_adata as _native, _candidate
 from sctidy.core.tidy_object import sctidy_object
 from sctidy.core.single_cell import _source, _ids
 from sctidy.core._sources import LOG1P, resolve_source
+from sctidy.core._idents import resolve_groupby
+from sctidy.core._library import resolve_library_column
 from sctidy._utils.checks import _positive_int, _positive_real, _bool_flag as _bool
 from sctidy._utils.tidy_table import _copy_metadata, _library_rows
 from sctidy._utils._matrix import _dense_values
@@ -32,7 +34,7 @@ def _libraries(a, column):
 
 
 @single_threaded
-def build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_column, key_added,
+def build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_column=None, key_added,
                             units, k=None, radius=None, overwrite=False, inplace=False) -> Data:
     """Build binary symmetric off-diagonal CSR graphs, independently per library.
 
@@ -48,9 +50,13 @@ def build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_col
     coordinate_key : default 'spatial'
         ``obsm`` key holding finite real coordinates with at least two columns. Default
         ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
-    library_column : required
+    library_column : default None
         ``obs`` column identifying libraries/sections; must exist and have no missing values.
-        Graphs are built separately per library.
+        Graphs are built separately per library. ``None`` takes the library column recorded on the
+        object (``uns['sctidy']['spatial']['library_column']``: ``'library_id'``, written by
+        ``read_visium``, ``read_visium_hd``, ``read_stereoseq`` and kept by subsetting, saving and
+        ``run_samples_integration`` when every sample records it) and raises when none is recorded
+        (single-cell objects record none).
     key_added : required
         Nonblank string; writes ``obsp['<key_added>_connectivities']``,
         ``obsp['<key_added>_distances']`` and metadata in ``uns[key_added]``.
@@ -78,9 +84,10 @@ def build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_col
     Examples
     --------
     >>> from sctidy.spatial.analysis import build_spatial_neighbors
-    >>> spatial_nn = build_spatial_neighbors(spatial, coordinate_key='spatial', library_column='library_id', key_added='spatial_knn', units='pixel', k=6)
+    >>> spatial_nn = build_spatial_neighbors(spatial, coordinate_key='spatial', key_added='spatial_knn', units='pixel', k=6)
     """
     a = _native(data)
+    library_column = resolve_library_column(a, library_column, caller='build_spatial_neighbors')
     _bool(overwrite, 'overwrite')
     _bool(inplace, 'inplace')
     if inplace and a.is_view:
@@ -188,7 +195,7 @@ def _bh_full(p):
 
 
 @single_threaded
-def spatial_autocorrelation(data, *, source=None, graph_key, library_column,
+def spatial_autocorrelation(data, *, source=None, graph_key, library_column=None,
                             features, n_permutations, random_seed):
     """Global Moran I per library/feature, excluding isolates; no patient inference.
 
@@ -212,8 +219,12 @@ def spatial_autocorrelation(data, *, source=None, graph_key, library_column,
     graph_key : required
         ``obsp`` key of a sparse, finite, binary (weights 1), symmetric graph with no cross-library
         edges; self loops are ignored.
-    library_column : required
-        ``obs`` column identifying libraries; no missing values.
+    library_column : default None
+        ``obs`` column identifying libraries; no missing values. ``None`` takes the library column
+        recorded on the object (``uns['sctidy']['spatial']['library_column']``: ``'library_id'``,
+        written by ``read_visium``, ``read_visium_hd``, ``read_stereoseq`` and kept by subsetting,
+        saving and ``run_samples_integration`` when every sample records it) and raises when none
+        is recorded (single-cell objects record none).
     features : required
         Nonempty list of exact source feature IDs; request order is preserved.
     n_permutations : required
@@ -231,11 +242,12 @@ def spatial_autocorrelation(data, *, source=None, graph_key, library_column,
     Examples
     --------
     >>> from sctidy.spatial.analysis import spatial_autocorrelation
-    >>> morans = spatial_autocorrelation(spatial_nn, source='layer:lognorm', graph_key='spatial_knn_connectivities', library_column='library_id', features=['IFIT1', 'ISG15'], n_permutations=199, random_seed=0)
+    >>> morans = spatial_autocorrelation(spatial_nn, source='layer:lognorm', graph_key='spatial_knn_connectivities', features=['IFIT1', 'ISG15'], n_permutations=199, random_seed=0)
     """
     a = _native(data)
     b = _positive_int(n_permutations, 'n_permutations', minimum=0)
     random_seed = _positive_int(random_seed, 'random_seed', minimum=0)
+    library_column = resolve_library_column(a, library_column, caller='spatial_autocorrelation')
     w, libs, levels = _graph(a, graph_key, library_column)
     source = resolve_source(a, source, LOG1P)
     x, var = _source(a, source)
@@ -285,7 +297,7 @@ def spatial_autocorrelation(data, *, source=None, graph_key, library_column,
 
 @sctidy_io
 @single_threaded
-def summarize_spatial_neighborhoods(data, *, graph_key, library_column, annotation_column):
+def summarize_spatial_neighborhoods(data, *, graph_key, library_column=None, annotation_column=None):
     """Long observed neighbor counts, not enrichment or a significance test.
 
     Return named tables so the complete, detached original obs metadata is kept
@@ -299,10 +311,17 @@ def summarize_spatial_neighborhoods(data, *, graph_key, library_column, annotati
     graph_key : required
         ``obsp`` key of a sparse binary symmetric graph without cross-library edges (self loops
         ignored).
-    library_column : required
+    library_column : default None
         ``obs`` column identifying libraries; used to validate that no edge crosses libraries.
-    annotation_column : required
-        ``obs`` column with neighbour labels.
+        ``None`` takes the library column recorded on the object
+        (``uns['sctidy']['spatial']['library_column']``: ``'library_id'``, written by
+        ``read_visium``, ``read_visium_hd``, ``read_stereoseq`` and kept by subsetting, saving and
+        ``run_samples_integration`` when every sample records it) and raises when none is recorded
+        (single-cell objects record none).
+    annotation_column : default None
+        ``obs`` column with neighbour labels. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
 
     Returns
     -------
@@ -313,9 +332,12 @@ def summarize_spatial_neighborhoods(data, *, graph_key, library_column, annotati
     Examples
     --------
     >>> from sctidy.spatial.analysis import summarize_spatial_neighborhoods
-    >>> nbhd = summarize_spatial_neighborhoods(spatial_nn, graph_key='spatial_knn_connectivities', library_column='library_id', annotation_column='celltype')
+    >>> nbhd = summarize_spatial_neighborhoods(spatial_nn, graph_key='spatial_knn_connectivities', annotation_column='celltype')
     """
     a = _native(data)
+    caller = 'summarize_spatial_neighborhoods'
+    library_column = resolve_library_column(a, library_column, caller=caller)
+    annotation_column = resolve_groupby(a, annotation_column, name='annotation_column', caller=caller)
     w, _, _ = _graph(a, graph_key, library_column)
     if annotation_column not in a.obs:
         raise ValueError('unknown annotation_column')

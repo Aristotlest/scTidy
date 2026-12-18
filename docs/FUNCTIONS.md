@@ -736,7 +736,7 @@ Reads one Space Ranger `outs` directory: the 10x matrix (validated as counts; Ge
 | `load_images` | `False` | Bool; `True` loads the tissue PNG and `scalefactors_json.json` into `uns['spatial'][library_id]`. |
 | `image_resolution` | `'hires'` | Image to load when `load_images=True`: `'hires'` or `'lowres'`. |
 
-**Returns:** `sctidy_object` with sparse raw counts in `X` and `layers['counts']`, obs columns from the positions table plus `original_barcode`, `sample_id`, `library_id`, `platform` (`'visium'`), `observation_unit` (`'spot'`), `obsm['spatial']`, `uns['spatial'][library_id]` (coordinate metadata, images, scalefactors) and import provenance in `uns['sctidy']['import']`.
+**Returns:** `sctidy_object` with sparse raw counts in `X` and `layers['counts']`, obs columns from the positions table plus `original_barcode`, `sample_id`, `library_id`, `platform` (`'visium'`), `observation_unit` (`'spot'`), `obsm['spatial']`, `uns['spatial'][library_id]` (coordinate metadata, images, scalefactors), import provenance in `uns['sctidy']['import']` and the library column (`'library_id'`) in `uns['sctidy']['spatial']['library_column']`, which spatial functions read for `library_column=None`.
 
 **Example:**
 
@@ -793,7 +793,7 @@ Aggregates a SAW 8 square-bin GEF (`geneExp/bin1` is read and re-binned) or a bi
 | `origin` | `'unknown'` | Non-empty description of the coordinate origin, recorded in the metadata. |
 | `y_direction` | `'unknown'` | `'unknown'`, `'up'` or `'down'`, recorded in the metadata. |
 
-**Returns:** `sctidy_object` with sparse integer counts in `X` and `layers['counts']`, obs columns `bin_x`, `bin_y`, `original_barcode`, `sample_id`, `library_id`, `platform` (`'stereoseq'`), `observation_unit` (`'square_bin'`), var sorted by gene ID, named as in `load_samples` (`gene_name`, a missing name replaced by the ID, made unique with R `make.unique`, `_` -> `-`) with the IDs in `gene_ids` and the original `gene_name` kept, `obsm['spatial']` (bin lower edges, bin index x `bin_size`), coordinate metadata (offsets, units, and `physical_bin_size` when a pitch is declared) in `uns['spatial'][library_id]`, and provenance in `uns['sctidy']['import']`.
+**Returns:** `sctidy_object` with sparse integer counts in `X` and `layers['counts']`, obs columns `bin_x`, `bin_y`, `original_barcode`, `sample_id`, `library_id`, `platform` (`'stereoseq'`), `observation_unit` (`'square_bin'`), var sorted by gene ID, named as in `load_samples` (`gene_name`, a missing name replaced by the ID, made unique with R `make.unique`, `_` -> `-`) with the IDs in `gene_ids` and the original `gene_name` kept, `obsm['spatial']` (bin lower edges, bin index x `bin_size`), coordinate metadata (offsets, units, and `physical_bin_size` when a pitch is declared) in `uns['spatial'][library_id]`, provenance in `uns['sctidy']['import']`, and the library column (`'library_id'`) in `uns['sctidy']['spatial']['library_column']`, which spatial functions read for `library_column=None`.
 
 **Example:**
 
@@ -2479,7 +2479,7 @@ ax = obj.plot_embedding(reduction='umap', color='seurat_louvain_res_0_5')
 ##### `sctidy_object.plot_expression_violin`
 
 ```python
-sctidy_object.plot_expression_violin(features, groupby='groups_', comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=0, sample_column='sample_id', log_transform=True, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)
+sctidy_object.plot_expression_violin(features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)
 ```
 
 Violin plots of features of this object by group, as `plot_expression_violin(obj, ...)`.
@@ -4357,7 +4357,7 @@ obj = obj.map_annotations(groupby='seurat_louvain_res_0_5', mapping={'0': 'T cel
 ##### `sctidy_object.build_spatial_neighbors`
 
 ```python
-sctidy_object.build_spatial_neighbors(*, coordinate_key, library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False)
+sctidy_object.build_spatial_neighbors(*, coordinate_key='spatial', library_column=None, key_added, units, k=None, radius=None, overwrite=False, inplace=False)
 ```
 
 Delegates to `sctidy.spatial.analysis.build_spatial_neighbors`.
@@ -4365,7 +4365,7 @@ Delegates to `sctidy.spatial.analysis.build_spatial_neighbors`.
 **Example:**
 
 ```python
-obj = obj.build_spatial_neighbors(coordinate_key='spatial', library_column='library_id', key_added='spatial_knn', units='pixel', k=6)
+obj = obj.build_spatial_neighbors(coordinate_key='spatial', key_added='spatial_knn', units='pixel', k=6)
 ```
 
 ##### `sctidy_object.build_banksy_matrix`
@@ -9034,7 +9034,7 @@ One call for merge (mapping input such as the `sctidy_dict` from `remove_doublet
 | `inplace` | `False` | Bool; modify and return `data` (not allowed for mapping input). |
 | `**removed` | — | Former doublet arguments `run_doublet_detection`, `min_cells_for_doublet`, `scdblfinder_arguments`: rejected with a `TypeError` pointing to `remove_doublets_scdblfinder`. |
 
-**Returns:** Object of the input type (AnnData for mapping input) with `obs['pct_mt']`, HVG `var` columns, `layers['lognorm']` and `layers['scaled']`, PCA (`obsm['X_pca']`, `varm['PCs']`, `uns['pca']`), `obsm['X_pca_harmony']` and a record in `uns['sctidy']['workflows']['run_samples_integration']`; for a mapping of several samples, each sample's own `uns['sctidy']` records (import, QC, ambient RNA, ...) are kept under `uns['sctidy']['samples'][sample_id]`.
+**Returns:** Object of the input type (AnnData for mapping input) with `obs['pct_mt']`, HVG `var` columns, `layers['lognorm']` and `layers['scaled']`, PCA (`obsm['X_pca']`, `varm['PCs']`, `uns['pca']`), `obsm['X_pca_harmony']` and a record in `uns['sctidy']['workflows']['run_samples_integration']`; for a mapping of several samples, each sample's own `uns['sctidy']` records (import, QC, ambient RNA, ...) are kept under `uns['sctidy']['samples'][sample_id]`, and the spatial library column (`uns['sctidy']['spatial']['library_column']`) is recorded on the merged object when every sample records the same one.
 
 **Example:**
 
@@ -11019,7 +11019,7 @@ Builds a long cell x feature table with the original `obs` metadata (prefixed `o
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `data` | — | AnnData or `sctidy_object`. |
+| `data` | — | Single-cell AnnData or `sctidy_object`; a bulk object raises (use `plot_expression_violin` for sample-level violins). |
 | `source` | `None` | `'X'`, `'raw'` or `'layer:<key>'` for genes, or `'obs'` for numeric metadata features. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none; metadata features still need `source='obs'`. |
 | `features` | — | Feature IDs (or `obs` column names with `source='obs'`); must differ from `groupby`. |
 | `groupby` | `None` | `obs` column with group labels (whitespace stripped; empty labels excluded). Groups are sorted. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded. |
@@ -11045,7 +11045,7 @@ Optional cell-level Wilcoxon rank-sum tests per feature and comparison (R 4.6 `w
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `table` | — | Result of `prepare_sc_violin`. |
+| `table` | — | Result of `prepare_sc_violin`; an AnnData/`sctidy_object` raises (a bulk object points to `plot_expression_violin`). |
 | `comparisons` | — | Non-empty list of unique unordered two-group pairs; groups must be observed for each feature. |
 
 **Returns:** `DataFrame` with `feature`, `group1`, `group2`, `p_value`, `fdr`, `label` (faceted: also `facet_value`, counts, medians and `testability`). `fdr` is R's `p_fdr` (BH, `p.adjust(method = "fdr")`); the plot label text keeps R's `"p_fdr = ..."`.
@@ -11068,7 +11068,7 @@ Plots one violin per feature as R `seurat_violin_impl` (width-scaled violin for 
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `table` | — | Result of `prepare_sc_violin`. |
+| `table` | — | Result of `prepare_sc_violin`; an AnnData/`sctidy_object` raises (a bulk object points to `plot_expression_violin`). |
 | `stats` | `None` | Optional result of `compare_sc_violin_groups` used for brackets and labels. |
 | `point_size` | `0.02` | Non-negative jitter point size. |
 | `plot_n_columns` | `None` | Positive integer plots per row (default `min(n_features, 3)`). |
@@ -11090,41 +11090,42 @@ fig = plot_sc_violin(table, plot_n_columns=2)
 #### `plot_expression_violin`
 
 ```python
-plot_expression_violin(data, features, groupby='groups_', comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=0, sample_column='sample_id', log_transform=True, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)
+plot_expression_violin(data, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)
 ```
 
-Public wrapper matching R `plot_expression_violin`: dispatches AnnData/`sctidy_object` input to the `seurat` functions (comparisons optional, cell-level) and bulk input to `prepare_bulk_violin` / `plot_bulk_violin` (comparisons required). Does not mutate input.
+Public wrapper matching R `plot_expression_violin`: dispatches single-cell AnnData/`sctidy_object` input to the `seurat` functions (comparisons optional, cell-level), and a bulk object (`uns['sctidy']['data_type'] == 'bulk'`: `read_sc_object(platform='bulk')`, `create_sc_object(data_type='bulk')`, `aggregate_pseudobulk`) or a bulk table to `prepare_bulk_violin` / `plot_bulk_violin` (one point per sample; comparisons required). Does not mutate input.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `data` | — | AnnData/`sctidy_object` (cells) or a bulk genes x samples `DataFrame`/NumPy array. |
+| `data` | — | Single-cell AnnData/`sctidy_object` (cells), a bulk AnnData/`sctidy_object` (samples in `obs`, sample IDs = `obs_names`), or a bulk genes x samples `DataFrame`/NumPy array. |
 | `features` | — | Unique feature IDs. |
-| `groupby` | `'groups_'` | Group column (`obs` for cells, `sample_metadata` for bulk). |
+| `groupby` | `None` | Group column (`obs` for cells and bulk objects, `sample_metadata` for bulk tables). `None` uses the active identity for cells (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded; bulk objects and bulk tables have no active identity and require it (R's default `'groups_'` is not assumed). |
 | `comparisons` | `None` | Unique unordered group pairs; required for bulk, optional for cells. |
-| `sample_metadata` | `None` | Bulk only: sample metadata `DataFrame`; must be `None` for AnnData. |
-| `source` | `None` | Cells only: `'X'`, `'raw'`, `'layer:<key>'` or `'obs'`; must be `None` for bulk. |
+| `sample_metadata` | `None` | Bulk tables only: sample metadata `DataFrame`; must be `None` for objects (a bulk object uses its `obs`). |
+| `source` | `None` | Objects only. Cells: `'X'`, `'raw'`, `'layer:<key>'` or `'obs'`; `None` picks the one registered natural-log1p source. Bulk object: `'X'` or `'layer:<key>'`; `None` takes the source registered with its `value_type` (`'layer:counts'` for counts, else `'X'`). Must be `None` for bulk tables. |
 | `group_order` | `None` | Groups to place first in this order. |
 | `plot_n_columns` | `None` | Plots per row; `None` gives at most 3 (cells), 5 (bulk) or `min(n, 5)` (faceted bulk). |
 | `point_size` | `None` | Jitter point size; `None` gives 0.02 (cells) or 1.0 (bulk). |
 | `p_value_label_offset` | `None` | Label offset; `None` gives 0.03 (cells) or 0.12 (bulk). |
 | `random_seed` | `42` | Seed for the local plot jitter. |
 | `color_values` | `None` | Mapping group -> colour or a colour sequence in final group order; `None` keeps R defaults. |
-| `gene_column` | `0` | Bulk only: gene ID column name or zero-based position. |
-| `sample_column` | `'sample_id'` | Bulk only: metadata sample ID column. |
-| `log_transform` | `True` | Bulk only: apply `log2(x+1)`; ignored for cells. |
+| `gene_column` | `None` | Bulk tables only: gene ID column name or zero-based position; `None` is R's first column (`0`). Must be `None` for objects. |
+| `sample_column` | `None` | Bulk tables only: metadata sample ID column; `None` is R's `'sample_id'`. Must be `None` for objects. |
+| `log_transform` | `None` | Bulk only: apply `log2(x+1)`; ignored for cells. `None` is `True` for bulk tables (R default); for a bulk object it follows the registered `value_type` of the source: `counts`, `tpm`, `fpkm` -> `True`, `log_expression` -> `False`, `protein` (stored linear or log) or an unregistered source raises. `True` on `log_expression` raises. |
 | `feature_aliases` | `None` | Bulk only: mapping requested -> actual feature IDs. |
 | `row_names` | `None` | Bulk NumPy input only: gene IDs. |
 | `sample_names` | `None` | Bulk NumPy input only: sample IDs. |
 | `facet_column` | `None` | Optional categorical metadata column for faceted plots and per-facet tests. |
 | `facet_n_columns` | `None` | Positive integer facet panels per row. |
 
-**Returns:** `dict` with `'plot'`, `'stats'`, `'df'`, plus `'sample_metadata'` for bulk input.
+**Returns:** `dict` with `'plot'`, `'stats'`, `'df'`, plus `'sample_metadata'` for bulk input (for a bulk object: its `obs` with the `obs_names` in a leading `obs_id` column).
 
 **Example:**
 
 ```python
 from sctidy.plotting.expression_violin import plot_expression_violin
 violin = plot_expression_violin(adata, ['CD3E', 'MS4A1'], groupby='celltype', comparisons=[('T cells', 'B cells')], source='layer:lognorm')
+bulk_violin = plot_expression_violin(bulk, ['FREM1'], groupby='condition', comparisons=[('RA', 'OA')])
 ```
 
 ### `sctidy.stats.expression_comparison`
@@ -16154,7 +16155,7 @@ Library-local spatial coordinate graphs and descriptive spatial summaries (Moran
 #### `build_spatial_neighbors`
 
 ```python
-build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_column, key_added, units, k=None, radius=None, overwrite=False, inplace=False)
+build_spatial_neighbors(data: Data, *, coordinate_key='spatial', library_column=None, key_added, units, k=None, radius=None, overwrite=False, inplace=False)
 ```
 
 Builds a binary, symmetric, off-diagonal CSR connectivity graph and a matching Euclidean distance graph independently within each library (no cross-library edges), using either k nearest neighbours or a fixed radius; the kNN union is symmetrised. Accepts AnnData or `sctidy_object`; by default returns a detached object of the input type and does not modify the input.
@@ -16163,7 +16164,7 @@ Builds a binary, symmetric, off-diagonal CSR connectivity graph and a matching E
 | --- | --- | --- |
 | `data` | — | In-memory AnnData or `sctidy_object` (backed and empty objects are rejected). |
 | `coordinate_key` | `'spatial'` | `obsm` key holding finite real coordinates with at least two columns. Default `'spatial'`, where the scTidy spatial readers (and scanpy) store coordinates. |
-| `library_column` | — | `obs` column identifying libraries/sections; must exist and have no missing values. Graphs are built separately per library. |
+| `library_column` | `None` | `obs` column identifying libraries/sections; must exist and have no missing values. Graphs are built separately per library. `None` takes the library column recorded on the object (`uns['sctidy']['spatial']['library_column']`: `'library_id'`, written by `read_visium`, `read_visium_hd`, `read_stereoseq` and kept by subsetting, saving and `run_samples_integration` when every sample records it) and raises when none is recorded (single-cell objects record none). |
 | `key_added` | — | Nonblank string; writes `obsp['<key_added>_connectivities']`, `obsp['<key_added>_distances']` and metadata in `uns[key_added]`. |
 | `units` | — | Nonblank string describing the coordinate units; recorded in metadata, no conversion is done. |
 | `k` | `None` | Positive integer number of nearest neighbours (capped at library size minus one). Exactly one of `k` or `radius` is required. |
@@ -16177,13 +16178,13 @@ Builds a binary, symmetric, off-diagonal CSR connectivity graph and a matching E
 
 ```python
 from sctidy.spatial.analysis import build_spatial_neighbors
-spatial_nn = build_spatial_neighbors(spatial, coordinate_key='spatial', library_column='library_id', key_added='spatial_knn', units='pixel', k=6)
+spatial_nn = build_spatial_neighbors(spatial, coordinate_key='spatial', key_added='spatial_knn', units='pixel', k=6)
 ```
 
 #### `spatial_autocorrelation`
 
 ```python
-spatial_autocorrelation(data, *, source=None, graph_key, library_column, features, n_permutations, random_seed)
+spatial_autocorrelation(data, *, source=None, graph_key, library_column=None, features, n_permutations, random_seed)
 ```
 
 Computes global Moran's I per library and feature on a binary symmetric graph, excluding isolated observations, with an optional right-tail permutation p-value and per-library Benjamini-Hochberg adjustment over the full requested feature family. This is a descriptive per-library statistic with no patient-level inference. Read-only.
@@ -16193,7 +16194,7 @@ Computes global Moran's I per library and feature on a binary symmetric graph, e
 | `data` | — | In-memory AnnData or `sctidy_object`. |
 | `source` | `None` | Expression source: `'X'`, `'layer:<key>'` or `'raw'`; must be real numeric in-memory storage, and requested features must be finite. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. Seurat's default input is `scale.data`; Moran I does not change when a feature is shifted or multiplied by a positive constant, so log1p values give the same result as per-feature scaled values without clipping or regression. |
 | `graph_key` | — | `obsp` key of a sparse, finite, binary (weights 1), symmetric graph with no cross-library edges; self loops are ignored. |
-| `library_column` | — | `obs` column identifying libraries; no missing values. |
+| `library_column` | `None` | `obs` column identifying libraries; no missing values. `None` takes the library column recorded on the object (`uns['sctidy']['spatial']['library_column']`: `'library_id'`, written by `read_visium`, `read_visium_hd`, `read_stereoseq` and kept by subsetting, saving and `run_samples_integration` when every sample records it) and raises when none is recorded (single-cell objects record none). |
 | `features` | — | Nonempty list of exact source feature IDs; request order is preserved. |
 | `n_permutations` | — | Non-negative integer number of permutations; `0` skips permutation p-values (`p_value` is NaN). |
 | `random_seed` | — | Non-negative integer seed for the permutation RNG. |
@@ -16204,13 +16205,13 @@ Computes global Moran's I per library and feature on a binary symmetric graph, e
 
 ```python
 from sctidy.spatial.analysis import spatial_autocorrelation
-morans = spatial_autocorrelation(spatial_nn, source='layer:lognorm', graph_key='spatial_knn_connectivities', library_column='library_id', features=['IFIT1', 'ISG15'], n_permutations=199, random_seed=0)
+morans = spatial_autocorrelation(spatial_nn, source='layer:lognorm', graph_key='spatial_knn_connectivities', features=['IFIT1', 'ISG15'], n_permutations=199, random_seed=0)
 ```
 
 #### `summarize_spatial_neighborhoods`
 
 ```python
-summarize_spatial_neighborhoods(data, *, graph_key, library_column, annotation_column)
+summarize_spatial_neighborhoods(data, *, graph_key, library_column=None, annotation_column=None)
 ```
 
 Counts, for every observation, how many graph neighbours carry each label of `annotation_column`. These are observed counts, not an enrichment or significance test. Missing labels are not counted as a category; proportions divide by labelled neighbours. Read-only.
@@ -16219,8 +16220,8 @@ Counts, for every observation, how many graph neighbours carry each label of `an
 | --- | --- | --- |
 | `data` | — | In-memory AnnData or `sctidy_object`. |
 | `graph_key` | — | `obsp` key of a sparse binary symmetric graph without cross-library edges (self loops ignored). |
-| `library_column` | — | `obs` column identifying libraries; used to validate that no edge crosses libraries. |
-| `annotation_column` | — | `obs` column with neighbour labels. |
+| `library_column` | `None` | `obs` column identifying libraries; used to validate that no edge crosses libraries. `None` takes the library column recorded on the object (`uns['sctidy']['spatial']['library_column']`: `'library_id'`, written by `read_visium`, `read_visium_hd`, `read_stereoseq` and kept by subsetting, saving and `run_samples_integration` when every sample records it) and raises when none is recorded (single-cell objects record none). |
+| `annotation_column` | `None` | `obs` column with neighbour labels. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded. |
 
 **Returns:** dict with `neighborhoods` (long DataFrame with `obs_id`, `neighbor_group`, `neighbor_count`, `n_neighbors`, `n_labeled_neighbors`, `proportion`) and `obs` (detached copy of the input `obs`).
 
@@ -16228,7 +16229,7 @@ Counts, for every observation, how many graph neighbours carry each label of `an
 
 ```python
 from sctidy.spatial.analysis import summarize_spatial_neighborhoods
-nbhd = summarize_spatial_neighborhoods(spatial_nn, graph_key='spatial_knn_connectivities', library_column='library_id', annotation_column='celltype')
+nbhd = summarize_spatial_neighborhoods(spatial_nn, graph_key='spatial_knn_connectivities', annotation_column='celltype')
 ```
 
 ### `sctidy.spatial.variable_features`
@@ -16238,7 +16239,7 @@ Single-library ranking of spatially variable features by the translation-correct
 #### `find_spatially_variable_features`
 
 ```python
-find_spatially_variable_features(data, *, source=None, features, coordinate_key='spatial', library_column, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000)
+find_spatially_variable_features(data, *, source=None, features, coordinate_key='spatial', library_column=None, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000)
 ```
 
 Computes the mark variogram value at `r_metric` for each requested feature within one explicitly selected library (other libraries are ignored, not pooled), using the coordinates' bounding box as the window. Lower values rank first. Sparse expression is densified one feature at a time; the input is not modified and no normalization is applied.
@@ -16249,7 +16250,7 @@ Computes the mark variogram value at `r_metric` for each requested feature withi
 | `source` | `None` | Expression source: `'X'`, `'layer:<key>'` or `'raw'`; must be real numeric in-memory storage. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. Seurat's default input is `scale.data`; the normalized mark variogram does not change when a feature is shifted or multiplied by a positive constant, so log1p values give the same result as per-feature scaled values without clipping or regression. |
 | `features` | — | Nonempty list of unique exact feature IDs of the source; output keeps this order. |
 | `coordinate_key` | `'spatial'` | `obsm` key of a finite real n x 2 coordinate matrix; selected points must be noncoincident and span a positive-area bounding box. Default `'spatial'`, where the scTidy spatial readers (and scanpy) store coordinates. |
-| `library_column` | — | `obs` column identifying libraries; must have no missing values. |
+| `library_column` | `None` | `obs` column identifying libraries; must have no missing values. `None` takes the library column recorded on the object (`uns['sctidy']['spatial']['library_column']`: `'library_id'`, written by `read_visium`, `read_visium_hd`, `read_stereoseq` and kept by subsetting, saving and `run_samples_integration` when every sample records it) and raises when none is recorded (single-cell objects record none). |
 | `library` | — | Scalar value of `library_column` selecting the single library to analyse (at least three observations). |
 | `units` | — | Nonblank string describing coordinate units; recorded in `attrs`, no conversion is done. |
 | `r_metric` | `5.0` | Nonnegative real distance (in coordinate units) at which the variogram is read; the nearest grid radius is used, clamped to the grid endpoints. |
@@ -16262,7 +16263,7 @@ Computes the mark variogram value at `r_metric` for each requested feature withi
 
 ```python
 from sctidy.spatial.variable_features import find_spatially_variable_features
-svf = find_spatially_variable_features(spatial, source='layer:lognorm', features=['IFIT1', 'ISG15', 'MX1'], coordinate_key='spatial', library_column='library_id', library='slice1', units='pixel', r_metric=100.0)
+svf = find_spatially_variable_features(spatial, source='layer:lognorm', features=['IFIT1', 'ISG15', 'MX1'], coordinate_key='spatial', library='slice1', units='pixel', r_metric=100.0)
 ```
 
 ### `sctidy.spatial.neighborhood_statistics`
@@ -16272,7 +16273,7 @@ Per-library conditional random-labeling tests of unordered cell-type edge counts
 #### `spatial_neighborhood_enrichment`
 
 ```python
-spatial_neighborhood_enrichment(data, *, graph_key, library_column, annotation_column, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456)
+spatial_neighborhood_enrichment(data, *, graph_key, library_column=None, annotation_column=None, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_working_bytes=268435456)
 ```
 
 For each library, counts graph edges between each unordered label pair and compares them with a Monte Carlo null obtained by shuffling labels within the library (and within optional strata) on the fixed graph, giving one-sided enrichment and depletion p-values with Benjamini-Hochberg adjustment per library and tail. The null does not preserve tissue label autocorrelation. Read-only; no global RNG is used.
@@ -16281,8 +16282,8 @@ For each library, counts graph edges between each unordered label pair and compa
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object` with unique nonblank string observation IDs. |
 | `graph_key` | — | `obsp` key of a sparse, finite, binary, symmetric graph with no cross-library edges; self loops are ignored. |
-| `library_column` | — | `obs` column identifying libraries; each library is tested separately. |
-| `annotation_column` | — | `obs` column with labels (nonmissing strings or finite real numbers). |
+| `library_column` | `None` | `obs` column identifying libraries; each library is tested separately. `None` takes the library column recorded on the object (`uns['sctidy']['spatial']['library_column']`: `'library_id'`, written by `read_visium`, `read_visium_hd`, `read_stereoseq` and kept by subsetting, saving and `run_samples_integration` when every sample records it) and raises when none is recorded (single-cell objects record none). |
+| `annotation_column` | `None` | `obs` column with labels (nonmissing strings or finite real numbers). `None` uses the active identity (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded. |
 | `n_permutations` | — | Integer >= 1, number of label shuffles. |
 | `random_seed` | — | Non-negative integer seed. |
 | `exchangeability_strata` | `None` | Column name or list of `obs` columns (no missing values); labels are shuffled only within each combination of these columns. |
@@ -16296,7 +16297,7 @@ For each library, counts graph edges between each unordered label pair and compa
 
 ```python
 from sctidy.spatial.neighborhood_statistics import spatial_neighborhood_enrichment
-nhood_enrichment = spatial_neighborhood_enrichment(spatial_nn, graph_key='spatial_knn_connectivities', library_column='library_id', annotation_column='celltype', n_permutations=1000, random_seed=0)
+nhood_enrichment = spatial_neighborhood_enrichment(spatial_nn, graph_key='spatial_knn_connectivities', annotation_column='celltype', n_permutations=1000, random_seed=0)
 ```
 
 #### `compare_spatial_neighborhoods`
@@ -16406,7 +16407,7 @@ Native CPU implementation of RCTD cell-type deconvolution derived from spacexr 2
 #### `run_rctd`
 
 ```python
-run_rctd(reference, spatial, *, cell_type_column, reference_source=None, spatial_source=None, coordinate_key='spatial', library_column, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800_000_000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False)
+run_rctd(reference, spatial, *, cell_type_column, reference_source=None, spatial_source=None, coordinate_key='spatial', library_column=None, library, units, mode='full', genes=None, gene_cutoff=0.000125, fc_cutoff=0.5, gene_cutoff_reg=0.0002, fc_cutoff_reg=0.75, random_seed=0, max_dense_bytes=800_000_000, max_multi_types=4, confidence_threshold=5.0, doublet_threshold=20.0, cell_type_classes=None, return_type='rctd', metadata_prefix='RCTD_', overwrite=True, inplace=False)
 ```
 
 Builds per-type reference profiles from reference cells with at least 100 UMI (each type needs at least 25 such cells), selects marker genes, fits a bulk platform effect and sigma, and fits cell-type weights for every filtered spot of one selected spatial library. Both sources must hold raw integer counts. Other libraries and filtered spots keep NA rows. Inputs are not modified unless `inplace=True` (which writes only `obs`).
@@ -16419,7 +16420,7 @@ Builds per-type reference profiles from reference cells with at least 100 UMI (e
 | `reference_source` | `None` | Reference count source: `'X'`, `'layer:<key>'` or `'raw'`; finite nonnegative integer counts. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `spatial_source` | `None` | Spatial count source: `'X'`, `'layer:<key>'` or `'raw'`; finite nonnegative integer counts. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `coordinate_key` | `'spatial'` | Spatial `obsm` key of finite numeric n x 2 coordinates for the selected library. Default `'spatial'`, where the scTidy spatial readers (and scanpy) store coordinates. |
-| `library_column` | — | Spatial `obs` column identifying libraries; must have no missing values. |
+| `library_column` | `None` | Spatial `obs` column identifying libraries; must have no missing values. `None` takes the library column recorded on the object (`uns['sctidy']['spatial']['library_column']`: `'library_id'`, written by `read_visium`, `read_visium_hd`, `read_stereoseq` and kept by subsetting, saving and `run_samples_integration` when every sample records it) and raises when none is recorded (single-cell objects record none). |
 | `library` | — | Nonmissing scalar selecting one library; libraries are never pooled. |
 | `units` | — | Nonblank string describing coordinate units; recorded in `fit`, no conversion is done. |
 | `mode` | `'full'` | `'full'` (unnormalized weights over all types), `'doublet'` (best pair with singlet/doublet classification) or `'multi'` (greedy multi-type selection); restricted-mode weights sum to one. |
@@ -16445,14 +16446,14 @@ Builds per-type reference profiles from reference cells with at least 100 UMI (e
 
 ```python
 from sctidy.spatial.deconvolution import run_rctd
-rctd_res = run_rctd(reference, spatial, cell_type_column='celltype', reference_source='layer:counts', spatial_source='layer:counts', coordinate_key='spatial', library_column='library_id', library='slice1', units='pixel', mode='full')
+rctd_res = run_rctd(reference, spatial, cell_type_column='celltype', reference_source='layer:counts', spatial_source='layer:counts', coordinate_key='spatial', library='slice1', units='pixel', mode='full')
 weights = rctd_res['weights']
 ```
 
 #### `run_rctd_list`
 
 ```python
-run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects, spatial_source=None, coordinate_key='spatial', library_column, units, libraries=None, genes=None, random_seed=42, **kwargs)
+run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects, spatial_source=None, coordinate_key='spatial', library_column=None, units, libraries=None, genes=None, random_seed=42, **kwargs)
 ```
 
 Runs RCTD separately on several spatial slices that share one single-cell reference. The shared gene set is the intersection of the slices' feature names (optionally intersected with `genes`, whose order is kept); each slice is fitted with that gene set and the same seed, so its result matches a standalone `run_rctd` call with those genes. Slices are never pooled, and nothing is saved.
@@ -16465,7 +16466,7 @@ Runs RCTD separately on several spatial slices that share one single-cell refere
 | `spatial_objects` | — | Mapping of slice name -> spatial AnnData/`sctidy_object`, or a sequence of them (named `slice1` ... `sliceN`). Names must be nonblank strings and unique. |
 | `spatial_source` | `None` | Spatial count source: `'X'`, `'layer:<key>'` or `'raw'`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. Resolved for each slice from its own registry. |
 | `coordinate_key` | `'spatial'` | Spatial `obsm` key of finite numeric n x 2 coordinates in every slice. Default `'spatial'`, where the scTidy spatial readers (and scanpy) store coordinates. |
-| `library_column` | — | Spatial `obs` column identifying libraries; must be complete in every slice. |
+| `library_column` | `None` | Spatial `obs` column identifying libraries; must be complete in every slice. `None` takes, for each slice, the library column recorded on it (`uns['sctidy']['spatial']['library_column']`, `'library_id'` from the spatial readers) and raises for a slice without a record. |
 | `units` | — | Nonblank string describing coordinate units; recorded in every `fit`. |
 | `libraries` | `None` | Mapping of slice name -> nonmissing scalar library, or `None` when each slice holds exactly one library value. Other libraries are never pooled. |
 | `genes` | `None` | Optional exact gene IDs intersected with the genes shared by all slices; the intersection follows `genes` order, as R `intersect(genes, shared)`. The shared genes are then restricted to those in `reference_source`, as R `build_rctd_reference` does. |
@@ -16478,7 +16479,7 @@ Runs RCTD separately on several spatial slices that share one single-cell refere
 
 ```python
 from sctidy.spatial.deconvolution import run_rctd_list
-slices = run_rctd_list(reference, cell_type_column='celltype', reference_source='layer:counts', spatial_objects={'slice1': spatial1, 'slice2': spatial2}, spatial_source='layer:counts', coordinate_key='spatial', library_column='library_id', units='pixel', mode='full')
+slices = run_rctd_list(reference, cell_type_column='celltype', reference_source='layer:counts', spatial_objects={'slice1': spatial1, 'slice2': spatial2}, spatial_source='layer:counts', coordinate_key='spatial', units='pixel', mode='full')
 ```
 
 ### `sctidy.spatial.spatial_plots`
@@ -17425,7 +17426,7 @@ Raw-count limma: filters genes on original libraries, computes TMM factors, runs
 | `label_log2_fc_up` | `None` | Optional nonnegative threshold; significant genes with `log_fc` >= this are labelled on the volcano. |
 | `label_log2_fc_down` | `None` | Optional nonnegative threshold; significant genes with `log_fc` <= -this are labelled on the volcano. |
 
-**Returns:** dict with `df` (per-contrast tables with `gene_id`, `passed_filter`, `log_fc`, `ave_expr`, `t`, `p_value`, `fdr`, `log_odds`, `fold_change`, `regulation`), `plot` (per-contrast plotnine volcano), `fit`, `weighted_fit`, `voom`, `design`, `contrasts`, `sample_metadata`, `libraries`, `filter`, `normalization` and `fdr_scope`.
+**Returns:** dict with `df` (per-contrast tables with `gene_id`, `passed_filter`, `log_fc`, `ave_expr`, `t`, `p_value`, `fdr`, `log_odds`, `fold_change`, `regulation`), `plot` (per-contrast plotnine volcano), `fit`, `weighted_fit`, `voom`, `design`, `contrasts`, `sample_metadata`, `libraries`, `filter`, `normalization` and `fdr_scope`. For a bulk object input, each `df` table records the object's species (`uns['sctidy']['species']`, see `set_species`) in `attrs['species']`, which `run_overrepresentation_analysis` and `convert_gene_ids_to_symbol` read.
 
 **Example:**
 
@@ -17457,7 +17458,7 @@ Fits a group-means limma model on continuous genes x samples expression (optiona
 | `label_log2_fc_up` | `None` | As in `run_bulk_limma`. |
 | `label_log2_fc_down` | `None` | As in `run_bulk_limma`. |
 
-**Returns:** dict as returned by `run_bulk_limma_design` (`df`, `plot`, `fit`, `coefficients`, `design`, `contrasts`, `df_residual`, `provenance`) plus `sample_metadata`.
+**Returns:** dict as returned by `run_bulk_limma_design` (`df`, `plot`, `fit`, `coefficients`, `design`, `contrasts`, `df_residual`, `provenance`) plus `sample_metadata`. For a bulk object input, each `df` table records the object's species (`uns['sctidy']['species']`, see `set_species`) in `attrs['species']`, which `run_overrepresentation_analysis` and `convert_gene_ids_to_symbol` read.
 
 **Example:**
 
@@ -17486,7 +17487,7 @@ Fits an unweighted limma linear model with a caller-supplied design and named co
 | `label_log2_fc_up` | `None` | As in `run_bulk_limma`. |
 | `label_log2_fc_down` | `None` | As in `run_bulk_limma`. |
 
-**Returns:** dict with `df` (per-comparison tables: `gene_id`, `log_fc`, `ave_expr`, `t`, `p_value`, `fdr`, `log_odds`, `fold_change`, `regulation`), `plot` (volcanoes), `fit`, `coefficients`, `design`, `contrasts`, `df_residual` and `provenance`.
+**Returns:** dict with `df` (per-comparison tables: `gene_id`, `log_fc`, `ave_expr`, `t`, `p_value`, `fdr`, `log_odds`, `fold_change`, `regulation`), `plot` (volcanoes), `fit`, `coefficients`, `design`, `contrasts`, `df_residual` and `provenance`. For a bulk object input, each `df` table records the object's species (`uns['sctidy']['species']`, see `set_species`) in `attrs['species']`, which `run_overrepresentation_analysis` and `convert_gene_ids_to_symbol` read.
 
 **Example:**
 
@@ -17520,7 +17521,7 @@ Ports `r_scripts/run_bulk_deseq2.R` on the native DESeq2 1.54.0 Wald port: desig
 | `label_log2_fc_up` | `None` | Optional nonnegative threshold; significant genes with log2 fold change >= this are labelled on the volcano. |
 | `label_log2_fc_down` | `None` | Optional nonnegative threshold; significant genes with log2 fold change <= -this are labelled on the volcano. |
 
-**Returns:** dict with `df` (per-comparison tables with `gene_id`, `base_mean`, `log2_fold_change`, `lfc_se`, `stat`, `p_value`, `fdr`, `fold_change`, `regulation`), `plot` (per-comparison plotnine volcano), `size_factors`, `design`, `sample_metadata`, `diagnostics` and `backend`.
+**Returns:** dict with `df` (per-comparison tables with `gene_id`, `base_mean`, `log2_fold_change`, `lfc_se`, `stat`, `p_value`, `fdr`, `fold_change`, `regulation`), `plot` (per-comparison plotnine volcano), `size_factors`, `design`, `sample_metadata`, `diagnostics` and `backend`. For a bulk object input, each `df` table records the object's species (`uns['sctidy']['species']`, see `set_species`) in `attrs['species']`, which `run_overrepresentation_analysis` and `convert_gene_ids_to_symbol` read.
 
 **Example:**
 

@@ -11,6 +11,8 @@ from sctidy._utils._leave_one_out import _audit, _design_signature, _RefitUnavai
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._idents import resolve_groupby
+from sctidy.core._library import resolve_library_column
 
 __all__ = ['spatial_neighborhood_enrichment', 'compare_spatial_neighborhoods']
 
@@ -40,8 +42,8 @@ def _label_key(value):
 
 
 @single_threaded
-def spatial_neighborhood_enrichment(data, *, graph_key, library_column,
-                                    annotation_column, n_permutations, random_seed,
+def spatial_neighborhood_enrichment(data, *, graph_key, library_column=None,
+                                    annotation_column=None, n_permutations, random_seed,
                                     exchangeability_strata=None, type_pairs=None,
                                     missing='fixed', max_working_bytes=268435456):
     """Test unordered edge counts per library under conditional random labeling.
@@ -63,10 +65,16 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column,
     graph_key : required
         ``obsp`` key of a sparse, finite, binary, symmetric graph with no cross-library edges; self
         loops are ignored.
-    library_column : required
-        ``obs`` column identifying libraries; each library is tested separately.
-    annotation_column : required
-        ``obs`` column with labels (nonmissing strings or finite real numbers).
+    library_column : default None
+        ``obs`` column identifying libraries; each library is tested separately. ``None`` takes the
+        library column recorded on the object (``uns['sctidy']['spatial']['library_column']``:
+        ``'library_id'``, written by ``read_visium``, ``read_visium_hd``, ``read_stereoseq`` and
+        kept by subsetting, saving and ``run_samples_integration`` when every sample records it)
+        and raises when none is recorded (single-cell objects record none).
+    annotation_column : default None
+        ``obs`` column with labels (nonmissing strings or finite real numbers). ``None`` uses the
+        active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+        ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
     n_permutations : required
         Integer >= 1, number of label shuffles.
     random_seed : required
@@ -96,9 +104,12 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column,
     Examples
     --------
     >>> from sctidy.spatial.neighborhood_statistics import spatial_neighborhood_enrichment
-    >>> nhood_enrichment = spatial_neighborhood_enrichment(spatial_nn, graph_key='spatial_knn_connectivities', library_column='library_id', annotation_column='celltype', n_permutations=1000, random_seed=0)
+    >>> nhood_enrichment = spatial_neighborhood_enrichment(spatial_nn, graph_key='spatial_knn_connectivities', annotation_column='celltype', n_permutations=1000, random_seed=0)
     """
     a = _native(data)
+    caller = 'spatial_neighborhood_enrichment'
+    library_column = resolve_library_column(a, library_column, caller=caller)
+    annotation_column = resolve_groupby(a, annotation_column, name='annotation_column', caller=caller)
     b = _integer(n_permutations, 'n_permutations', 1)
     random_seed = _integer(random_seed, 'random_seed')
     budget = _integer(max_working_bytes, 'max_working_bytes', 1)

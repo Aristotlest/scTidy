@@ -7,6 +7,7 @@ import pandas as pd
 from sctidy.core._threads import single_threaded
 from sctidy.stats.bulk_limma import (
     _bulk_frames,
+    _tag_species,
     _check_deg_options,
     _check_label_cutoffs,
     _expression_volcano,
@@ -104,7 +105,9 @@ def run_bulk_deseq2(counts, samples=None, comparisons=None, *, condition, biolog
     dict with ``df`` (per-comparison tables with ``gene_id``, ``base_mean``, ``log2_fold_change``,
     ``lfc_se``, ``stat``, ``p_value``, ``fdr``, ``fold_change``, ``regulation``), ``plot``
     (per-comparison plotnine volcano), ``size_factors``, ``design``, ``sample_metadata``,
-    ``diagnostics`` and ``backend``.
+    ``diagnostics`` and ``backend``. For a bulk object input, each ``df`` table records the
+    object's species (``uns['sctidy']['species']``, see ``set_species``) in ``attrs['species']``,
+    which ``run_overrepresentation_analysis`` and ``convert_gene_ids_to_symbol`` read.
 
     Examples
     --------
@@ -119,6 +122,7 @@ def run_bulk_deseq2(counts, samples=None, comparisons=None, *, condition, biolog
     if not p_value_cutoff < 1:
         raise ValueError('p_value_cutoff is the DESeq2 results alpha and must be < 1')
     _check_label_cutoffs(label_log2_fc_up, label_log2_fc_down)
+    source = counts
     counts, samples = _bulk_frames(counts, samples, 'counts', role='counts', counts=True)
     if comparisons is None:
         raise ValueError("comparisons are required, e.g. ['B - A']")
@@ -197,6 +201,7 @@ def run_bulk_deseq2(counts, samples=None, comparisons=None, *, condition, biolog
         diagnostics[name] = {'contrast': (up, down), 'contrast_all_zero_genes': int(zero.sum()),
                              'cooks_outlier_genes': int(fit['genes']['cooks_outlier'].sum()),
                              'dispersion_trend': dict(fit['trend'])}
+    _tag_species(tables, source)
     return {'df': tables, 'plot': plots,
             'size_factors': pd.Series(size_factors, index=counts.columns.copy(), name='size_factor'),
             'design': design, 'sample_metadata': meta, 'diagnostics': diagnostics,

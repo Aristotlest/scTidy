@@ -19,7 +19,7 @@ pairs = [('Early_RA', 'OA'), ('Late_RA', 'OA'), ('Late_RA', 'Early_RA')]
 # Linear (TPM-like) input: log_transform=True is the R default, shown explicitly;
 # already-log data would pass log_transform=False. Each point is one bulk sample.
 bulk_result = plot_expression_violin(
-    expression, ['FREM1', 'Constant', 'Missing'], sample_metadata=metadata,
+    expression, ['FREM1', 'Constant', 'Missing'], groupby='groups_', sample_metadata=metadata,
     comparisons=pairs, log_transform=True, group_order=['OA', 'Early_RA', 'Late_RA'],
     plot_n_columns=1, color_values=['#4C78A8', '#E45756', '#59A14F'],
 )
@@ -30,6 +30,6 @@ adata = AnnData(
 )
 # Values are unchanged; comparisons are optional and cell-level, not patient inference.
 cell_result = plot_expression_violin(
-    adata, ['FREM1', 'Constant'], source='X', comparisons=[('OA', 'Late_RA')],
+    adata, ['FREM1', 'Constant'], groupby='groups_', source='X', comparisons=[('OA', 'Late_RA')],
     plot_n_columns=2, point_size=.5,
 )

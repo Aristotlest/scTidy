@@ -26,6 +26,7 @@ from sctidy.core import _workflow
 from sctidy.core._threads import single_threaded
 from sctidy.core._sources import COUNTS, resolve_source
 from sctidy.core._idents import active_ident, identity_values, record_idents
+from sctidy.core._library import record_library_column, shared_library_column
 from sctidy.core._species import (check_species, ensembl_species, mitochondrial_pattern,
                                   record_species, recorded_species, resolve_species, samples_species)
 from sctidy.core._adata_utils import _copy_uns
@@ -215,6 +216,9 @@ def _merge_samples(samples, batch_column, *, source=None):
         species = samples_species(dict(zip(names, parts)), caller='merging samples')
         if species is not None:    # so is the samples' common species
             record_species(merged, species)
+        library_column = shared_library_column(parts)
+        if library_column is not None:   # and the library column all samples record
+            record_library_column(merged, library_column)
     if not merged.obs_names.is_unique:
         raise ValueError('cell names are not unique after merging')
     merged.obs[batch_column] = pd.Categorical(merged.obs[batch_column].astype(str), categories=names)
@@ -698,7 +702,9 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
     ``varm['PCs']``, ``uns['pca']``), ``obsm['X_pca_harmony']`` and a record in
     ``uns['sctidy']['workflows']['run_samples_integration']``; for a mapping of several samples,
     each sample's own ``uns['sctidy']`` records (import, QC, ambient RNA, ...) are kept under
-    ``uns['sctidy']['samples'][sample_id]``.
+    ``uns['sctidy']['samples'][sample_id]``, and the spatial library column
+    (``uns['sctidy']['spatial']['library_column']``) is recorded on the merged object when every
+    sample records the same one.
 
     Examples
     --------

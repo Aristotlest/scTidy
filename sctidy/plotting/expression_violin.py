@@ -4,11 +4,12 @@ Python port of r_scripts/plot_expression_violin.R (seurat_violin_impl,
 bulk_violin_impl, faceted_violin and the public wrapper). Computed plot data
 (ggplot2 4.0.1 StatYdensity/StatBoxplot layers, brackets, labels, scales,
 facets, titles and theme sizes) are checked against ggplot2::ggplot_build() in
-tests/plotting/test_expression_violin_r_oracle.py. AnnData sources are explicit; bulk
-values get log2(x+1) by default (log_transform=True, as in R), so bulk input is
-expected on a linear scale such as TPM; already-log data must pass
-log_transform=False. No automatic saving, normalization or
-biological-replicate inference from cells.
+tests/plotting/test_expression_violin_r_oracle.py. Bulk tables get log2(x+1)
+by default (as in R), so they are expected on a linear scale such as TPM;
+already-log tables must pass log_transform=False. A bulk object
+(``uns['sctidy']['data_type'] == 'bulk'``) is plotted per sample from its own
+matrix and obs, and log2(x+1) follows its recorded value_type. No automatic
+saving, normalization or biological-replicate inference from cells.
 """
 from copy import deepcopy
 from collections.abc import Mapping
@@ -28,6 +29,7 @@ from sctidy._utils.facets import (
     _facet_levels,
 )
 from sctidy.core._idents import resolve_groupby
+from sctidy.core._api_utils import data_type_of
 
 __all__ = ['plot_expression_violin', 'prepare_bulk_violin', 'plot_bulk_violin',
            'prepare_sc_violin', 'compare_sc_violin_groups', 'plot_sc_violin']
@@ -452,6 +454,122 @@ def _fresh_stack(rows):
     return FacetStack(rows)
 
 
+def _object_kind(data):
+    """'bulk' or 'cells' for AnnData/sctidy_object input, None for tables."""
+    from anndata import AnnData
+    from sctidy.core.tidy_object import sctidy_object
+    if not isinstance(data, (AnnData, sctidy_object)):
+        return None
+    return 'bulk' if data_type_of(data) == 'bulk' else 'cells'
+
+
+def _reject_bulk(data, caller):
+    """Cell violins read cells; a bulk object goes to the sample-level violin."""
+    if _object_kind(data) == 'bulk':
+        raise ValueError(
+            f"{caller}() draws cells and received a bulk object (uns['sctidy']['data_type'] == "
+            "'bulk'); use plot_expression_violin(bulk_object, features, groupby=..., "
+            "comparisons=...) for sample-level violins, or prepare_bulk_violin with an expression "
+            'table and sample metadata.')
+
+
+def _table_input(table, caller):
+    """compare_sc_violin_groups / plot_sc_violin take the prepare_sc_violin table, not an object."""
+    _reject_bulk(table, caller)
+    if _object_kind(table) is not None:
+        raise TypeError(f'{caller}() takes the table returned by prepare_sc_violin, not an object')
+
+
+# log2(x + 1) per bulk value_type (read_sc_object(platform='bulk') VALUE_TYPES): linear scales
+# are transformed, log_expression is already log. 'protein' is left out: abundances are stored
+# both as linear intensities and as log values, so the scale must be stated.
+_BULK_LOG = {'counts': True, 'tpm': True, 'fpkm': True, 'log_expression': False}
+_BULK_Y_NAME = {'counts': 'counts', 'tpm': 'TPM', 'fpkm': 'FPKM', 'protein': 'protein'}
+# Synthetic metadata column holding the obs_names of a bulk object (its sample IDs).
+_OBS_ID = 'obs_id'
+
+
+def _bulk_record(adata):
+    root = adata.uns.get('sctidy')
+    return root if isinstance(root, Mapping) else {}
+
+
+def _bulk_source(adata, source, caller):
+    """``source=None`` of a bulk object: the source registered with the object's value_type."""
+    from sctidy.core._sources import COUNTS, resolve_source, sources_of_kind
+    if source is not None:
+        return source
+    record = _bulk_record(adata)
+    value_type = record.get('value_type')
+    if value_type == COUNTS:
+        return resolve_source(adata, None, COUNTS)
+    found = sources_of_kind(adata, value_type) if isinstance(value_type, str) else []
+    if len(found) == 1:
+        return found[0]
+    defaults = record.get('defaults')
+    default = defaults.get('source') if isinstance(defaults, Mapping) else None
+    if default in found:
+        return default
+    raise ValueError(f"{caller}: source=None takes the source registered with the bulk object's "
+                     f"value_type ({value_type!r}) in uns['sctidy']['sources'], and "
+                     f"{'several are' if found else 'none is'} registered; pass source explicitly "
+                     "('X' or 'layer:<key>')")
+
+
+def _bulk_scale(adata, source, log_transform, caller):
+    """(log_transform, y title) for a bulk object, from the registered kind of ``source``."""
+    from sctidy.core._sources import registered_kind
+    kind = registered_kind(adata, source)
+    if log_transform is None:
+        if kind not in _BULK_LOG:
+            what = (f'registered as {kind!r}, which is stored both linear and log-scaled'
+                    if kind == 'protein' else
+                    f'registered as {kind!r}' if kind is not None else 'not registered')
+            raise ValueError(f"{caller}: log_transform=None follows the bulk value_type of the "
+                             f"source, but {source!r} is {what}; pass log_transform=True for "
+                             "linear values (log2(x+1)) or False for already-log values")
+        log_transform = _BULK_LOG[kind]
+    elif not isinstance(log_transform, (bool, np.bool_)):
+        raise ValueError('log_transform must be None or boolean')
+    elif log_transform and kind == 'log_expression':
+        raise ValueError(f"{caller}: {source!r} is registered as 'log_expression' (already log "
+                         'scale); pass log_transform=False or None')
+    title = f"log2({_BULK_Y_NAME.get(kind, 'x')} + 1)" if log_transform else 'Expression'
+    return bool(log_transform), title
+
+
+def _bulk_object_input(data, features, feature_aliases, source, log_transform, caller):
+    """Genes x samples table and sample metadata of a bulk object, for prepare_bulk_violin.
+
+    Only the requested (and aliased) genes are read; the sample IDs are the obs_names,
+    stored in a synthetic metadata column. Returns (expression, metadata, sample column,
+    log_transform, y title).
+    """
+    from scipy import sparse
+    from sctidy.core.single_cell import _source
+    adata = getattr(data, 'adata', data)
+    _start(adata)
+    source = _bulk_source(adata, source, caller)
+    log_transform, title = _bulk_scale(adata, source, log_transform, caller)
+    matrix, var = _source(adata, source)
+    requested = nonempty_strings(features, 'features', unique=True)
+    aliases = list((feature_aliases or {}).values()) if isinstance(feature_aliases, Mapping) else []
+    wanted = [g for g in dict.fromkeys(requested + [str(a) for a in aliases]) if g in var.index]
+    if not wanted:
+        raise ValueError(f'{caller}: none of the features are in the source {source!r}')
+    values = matrix[:, var.index.get_indexer(wanted)]
+    values = values.toarray() if sparse.issparse(values) else np.asarray(values)
+    samples = pd.Index(adata.obs_names.astype(str))
+    expression = pd.DataFrame(values.T.astype(float), index=pd.Index(wanted), columns=samples)
+    meta = _detach(adata.obs)
+    column = _OBS_ID
+    while column in meta:
+        column = '_' + column
+    meta.insert(0, column, samples.to_numpy())
+    meta.index = pd.RangeIndex(len(meta))
+    return expression, meta, column, log_transform, title
+
+
 @plot_data
 @sctidy_io
 @single_threaded
@@ -752,13 +870,17 @@ def _violin_plot_class():
 
 def _plot_bulk_faceted(result):
     frame = result['df']
-    log = result['log_transform']
     return _plot_faceted(frame, result['stats'], features=list(frame.feature.cat.categories),
         facets=list(frame.facet_value.cat.categories), groups=list(frame.group.cat.categories),
         palette=result['palette'], facet_column=result['facet_column'],
         facet_n_columns=result['facet_n_columns'], plot_n_columns=result['plot_n_columns'],
         point_size=result['point_size'], random_seed=result['random_seed'],
-        y_label=lambda feature: 'log2(TPM + 1)' if log else 'Expression', default_columns=5)
+        y_label=lambda feature: _y_title(result), default_columns=5)
+
+
+def _y_title(result):
+    # R: 'log2(TPM + 1)' or 'Expression'; a bulk object names its value_type ('y_label').
+    return result.get('y_label') or ('log2(TPM + 1)' if result['log_transform'] else 'Expression')
 
 
 _BULK_CAPTION = ('Each point is one sample; two-sided Wilcoxon rank-sum; '
@@ -793,7 +915,7 @@ def _plot_bulk(result):
             + free_facet_wrap('~facet', ncol=5 if result['plot_n_columns'] is None else int(result['plot_n_columns']), scales='free_y', drop=False)
             + scale_y_continuous(expand=(.05, 0, .15, 0))
             + scale_fill_manual(values=result['palette'])
-            + labs(x='', y='log2(TPM + 1)' if result['log_transform'] else 'Expression', caption=_BULK_CAPTION)
+            + labs(x='', y=_y_title(result), caption=_BULK_CAPTION)
             + theme_bw(base_size=10)
             + theme(legend_position='none', axis_text_x=element_text(rotation=25, ha='right'),
                     strip_background=element_rect(fill='#F2F2F2', color='#333333'), axis_title_x=element_blank(),
@@ -818,7 +940,8 @@ def prepare_sc_violin(data, *, source=None, features, groupby=None, group_order=
     Parameters
     ----------
     data : required
-        AnnData or ``sctidy_object``.
+        Single-cell AnnData or ``sctidy_object``; a bulk object raises (use
+        ``plot_expression_violin`` for sample-level violins).
     source : default None
         ``'X'``, ``'raw'`` or ``'layer:<key>'`` for genes, or ``'obs'`` for numeric metadata
         features. ``None`` picks the one source registered as natural-log1p normalized in
@@ -850,6 +973,7 @@ def prepare_sc_violin(data, *, source=None, features, groupby=None, group_order=
     >>> from sctidy.plotting.expression_violin import prepare_sc_violin
     >>> table = prepare_sc_violin(adata, source='layer:lognorm', features=['CD3E', 'MS4A1'], groupby='celltype')
     """
+    _reject_bulk(data, 'prepare_sc_violin')
     groupby = resolve_groupby(data, groupby, caller='prepare_sc_violin')
     from sctidy.core.tidy_object import sctidy_object
     if isinstance(data, sctidy_object):
@@ -935,7 +1059,8 @@ def compare_sc_violin_groups(table, *, comparisons):
     Parameters
     ----------
     table : required
-        Result of ``prepare_sc_violin``.
+        Result of ``prepare_sc_violin``; an AnnData/``sctidy_object`` raises (a bulk object points
+        to ``plot_expression_violin``).
     comparisons : required
         Non-empty list of unique unordered two-group pairs; groups must be observed for each
         feature.
@@ -952,6 +1077,7 @@ def compare_sc_violin_groups(table, *, comparisons):
     >>> table = prepare_sc_violin(adata, source='layer:lognorm', features=['CD3E', 'MS4A1'], groupby='celltype')
     >>> stats = compare_sc_violin_groups(table, comparisons=[('T cells', 'B cells')])
     """
+    _table_input(table, 'compare_sc_violin_groups')
     pairs = _pairs(comparisons)
     if table.attrs.get('facet_column') is not None:
         return _cell_facet_tests(table, pairs)
@@ -1044,7 +1170,8 @@ def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
     Parameters
     ----------
     table : required
-        Result of ``prepare_sc_violin``.
+        Result of ``prepare_sc_violin``; an AnnData/``sctidy_object`` raises (a bulk object points
+        to ``plot_expression_violin``).
     stats : default None
         Optional result of ``compare_sc_violin_groups`` used for brackets and labels.
     point_size : default 0.02
@@ -1071,6 +1198,7 @@ def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
     >>> table = prepare_sc_violin(adata, source='layer:lognorm', features=['CD3E', 'MS4A1'], groupby='celltype')
     >>> fig = plot_sc_violin(table, plot_n_columns=2)
     """
+    _table_input(table, 'plot_sc_violin')
     point_size=_real(point_size,'point_size')
     offset=_real(p_value_label_offset,'p_value_label_offset')
     if point_size<0 or offset<0:
@@ -1163,36 +1291,53 @@ def _plot_seurat_feature(table, feature, ann, *, point_size, offset, random_seed
 
 @sctidy_io
 @single_threaded
-def plot_expression_violin(data, features, groupby='groups_', comparisons=None, *,
+def plot_expression_violin(data, features, groupby=None, comparisons=None, *,
         sample_metadata=None, source=None, group_order=None, plot_n_columns=None,
         point_size=None, p_value_label_offset=None, random_seed=42, color_values=None,
-        gene_column=0, sample_column='sample_id', log_transform=True,
+        gene_column=None, sample_column=None, log_transform=None,
         feature_aliases=None, row_names=None, sample_names=None, facet_column=None,
         facet_n_columns=None):
     """Return plot/stats/df (and bulk sample_metadata), without mutating input.
 
-    Bulk comparisons are required; AnnData comparisons are opt-in cell-level
-    descriptive tests. Bulk log2(x+1) is the default (R), never inferred.
+    Three inputs: a single-cell AnnData/sctidy_object (cells), a bulk object
+    (``uns['sctidy']['data_type'] == 'bulk'``: ``read_sc_object(platform='bulk')``,
+    ``create_sc_object(data_type='bulk')`` or ``aggregate_pseudobulk``; one
+    point per sample) and a bulk table (genes x samples DataFrame/NumPy array
+    with ``sample_metadata``). Bulk comparisons are required; cell comparisons
+    are opt-in cell-level descriptive tests.
 
     Parameters follow plot_expression_violin.R unless noted: ``features`` is a
-    unique feature sequence; ``groupby`` names the group metadata column
-    (default 'groups_'). ``comparisons`` contains unique unordered group pairs.
-    Bulk ``sample_metadata`` requires unique ``sample_column='sample_id'`` IDs;
-    AnnData/sctidy_object instead uses obs and requires an explicit ``source``
-    ('X', 'raw', 'layer:<key>', or 'obs' for numeric metadata features).
+    unique feature sequence; ``groupby`` names the group metadata column.
+    ``groupby=None`` uses the active identity for cells
+    (``uns['sctidy']['defaults']['idents']``); bulk objects and tables have no
+    active identity and require it (R's default ``"groups_"`` is no longer
+    assumed). ``comparisons`` contains unique unordered group pairs.
+    Cells use obs and the ``source`` (``None``: the registered natural-log1p
+    source; 'X', 'raw', 'layer:<key>', or 'obs' for numeric metadata
+    features). A bulk object uses its obs (the obs_names are the sample IDs;
+    ``groupby`` and ``facet_column`` are obs columns) and its matrix:
+    ``source=None`` takes the source registered with its value_type (``'X'``,
+    or ``'layer:counts'`` for counts); ``sample_metadata``, ``gene_column``,
+    ``sample_column``, ``row_names`` and ``sample_names`` must stay ``None``.
+    A bulk table needs ``sample_metadata`` with unique ``sample_column`` IDs
+    (``None``: R's ``'sample_id'``).
     ``group_order`` moves listed observed groups first without dropping others;
     bulk retains only the union of comparison groups.
 
     ``plot_n_columns=None``, ``point_size=None`` and
     ``p_value_label_offset=None`` select cell defaults (at most 3 columns, .02,
     .03) or bulk defaults (5 columns, 1., .12; faceted bulk ``min(n, 5)``
-    outer columns). ``gene_column=0`` is zero-based
-    (R: 1-based), or a column name; named numeric DataFrame matrices use their
+    outer columns). ``gene_column=None`` means R's first column (zero-based
+    ``0``), or a column name; named numeric DataFrame matrices use their
     index. NumPy matrices require ``row_names`` and ``sample_names``.
-    ``log_transform=True`` (R default) applies bulk log2(x+1) and the y title
-    'log2(TPM + 1)', so bulk input is expected on a linear scale such as TPM;
-    already-log data must pass ``log_transform=False`` explicitly (y title
-    'Expression'). As in R it is ignored for AnnData/sctidy_object (cells).
+    ``log_transform=None`` means ``True`` (R default, log2(x+1), y title
+    'log2(TPM + 1)') for bulk tables, so they are expected on a linear scale
+    such as TPM; already-log tables must pass ``log_transform=False`` (y title
+    'Expression'). For a bulk object ``None`` follows the registered value_type
+    of the source: counts, TPM and FPKM get log2(x+1) (y title
+    'log2(<scale> + 1)'), ``log_expression`` is used as stored, and ``protein``
+    (stored linear or log) or an unregistered source raises and asks for an
+    explicit value. As in R it is ignored for cells.
     ``feature_aliases`` explicitly maps requested to actual bulk feature IDs.
     ``random_seed=42`` controls local plot jitter, not global RNG state.
     ``color_values`` maps groups to colors (extra names allowed) or is a color
@@ -1203,6 +1348,7 @@ def plot_expression_violin(data, features, groupby='groups_', comparisons=None, 
 
     Bulk tests give each sample one observation, never inferred cell replicates;
     BH covers all requested features x comparisons, retaining NA hypotheses.
+    A bulk object gives the same statistics as the table of its matrix and obs.
     Cell BH is per feature across comparisons (R ``p.adjust(method = "fdr")``:
     NaN p-values from constant data are excluded from n). Labels follow R
     printing: bulk ``"P=<format.pval>; BH=<format.pval>"``, cells
@@ -1211,7 +1357,7 @@ def plot_expression_violin(data, features, groupby='groups_', comparisons=None, 
     and (bulk only) detached sample_metadata; there is no file output.
 
     ``facet_column`` (R faceted_violin) names one categorical metadata column
-    (AnnData obs, or bulk sample_metadata aligned by sample ID); labels must be
+    (obs of an object, or bulk sample_metadata aligned by sample ID); labels must be
     nonmissing and nonblank. Categorical columns keep categories that are
     observed, otherwise first-appearance order; empty feature panels are kept.
     Stats then gain ``facet_value`` and use feature x facet x comparison tests
@@ -1224,17 +1370,26 @@ def plot_expression_violin(data, features, groupby='groups_', comparisons=None, 
     Parameters
     ----------
     data : required
-        AnnData/``sctidy_object`` (cells) or a bulk genes x samples ``DataFrame``/NumPy array.
+        Single-cell AnnData/``sctidy_object`` (cells), a bulk AnnData/``sctidy_object`` (samples in
+        ``obs``, sample IDs = ``obs_names``), or a bulk genes x samples ``DataFrame``/NumPy array.
     features : required
         Unique feature IDs.
-    groupby : default 'groups_'
-        Group column (``obs`` for cells, ``sample_metadata`` for bulk).
+    groupby : default None
+        Group column (``obs`` for cells and bulk objects, ``sample_metadata`` for bulk tables).
+        ``None`` uses the active identity for cells (``uns['sctidy']['defaults']['idents']``, set
+        by ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when none is
+        recorded; bulk objects and bulk tables have no active identity and require it (R's default
+        ``'groups_'`` is not assumed).
     comparisons : default None
         Unique unordered group pairs; required for bulk, optional for cells.
     sample_metadata : default None
-        Bulk only: sample metadata ``DataFrame``; must be ``None`` for AnnData.
+        Bulk tables only: sample metadata ``DataFrame``; must be ``None`` for objects (a bulk
+        object uses its ``obs``).
     source : default None
-        Cells only: ``'X'``, ``'raw'``, ``'layer:<key>'`` or ``'obs'``; must be ``None`` for bulk.
+        Objects only. Cells: ``'X'``, ``'raw'``, ``'layer:<key>'`` or ``'obs'``; ``None`` picks the
+        one registered natural-log1p source. Bulk object: ``'X'`` or ``'layer:<key>'``; ``None``
+        takes the source registered with its ``value_type`` (``'layer:counts'`` for counts, else
+        ``'X'``). Must be ``None`` for bulk tables.
     group_order : default None
         Groups to place first in this order.
     plot_n_columns : default None
@@ -1248,12 +1403,18 @@ def plot_expression_violin(data, features, groupby='groups_', comparisons=None, 
     color_values : default None
         Mapping group -> colour or a colour sequence in final group order; ``None`` keeps R
         defaults.
-    gene_column : default 0
-        Bulk only: gene ID column name or zero-based position.
-    sample_column : default 'sample_id'
-        Bulk only: metadata sample ID column.
-    log_transform : default True
-        Bulk only: apply ``log2(x+1)``; ignored for cells.
+    gene_column : default None
+        Bulk tables only: gene ID column name or zero-based position; ``None`` is R's first column
+        (``0``). Must be ``None`` for objects.
+    sample_column : default None
+        Bulk tables only: metadata sample ID column; ``None`` is R's ``'sample_id'``. Must be
+        ``None`` for objects.
+    log_transform : default None
+        Bulk only: apply ``log2(x+1)``; ignored for cells. ``None`` is ``True`` for bulk tables (R
+        default); for a bulk object it follows the registered ``value_type`` of the source:
+        ``counts``, ``tpm``, ``fpkm`` -> ``True``, ``log_expression`` -> ``False``, ``protein``
+        (stored linear or log) or an unregistered source raises. ``True`` on ``log_expression``
+        raises.
     feature_aliases : default None
         Bulk only: mapping requested -> actual feature IDs.
     row_names : default None
@@ -1267,27 +1428,30 @@ def plot_expression_violin(data, features, groupby='groups_', comparisons=None, 
 
     Returns
     -------
-    ``dict`` with ``'plot'``, ``'stats'``, ``'df'``, plus ``'sample_metadata'`` for bulk input.
+    ``dict`` with ``'plot'``, ``'stats'``, ``'df'``, plus ``'sample_metadata'`` for bulk input (for
+    a bulk object: its ``obs`` with the ``obs_names`` in a leading ``obs_id`` column).
 
     Examples
     --------
     >>> from sctidy.plotting.expression_violin import plot_expression_violin
     >>> violin = plot_expression_violin(adata, ['CD3E', 'MS4A1'], groupby='celltype', comparisons=[('T cells', 'B cells')], source='layer:lognorm')
+    >>> bulk_violin = plot_expression_violin(bulk, ['FREM1'], groupby='condition', comparisons=[('RA', 'OA')])
     """
-    from anndata import AnnData
-    from sctidy.core.tidy_object import sctidy_object
-    cell = isinstance(data, (AnnData, sctidy_object))
+    kind = _object_kind(data)
+    cell = kind == 'cells'
     size = (.02 if cell else 1.) if point_size is None else point_size
     offset = (.03 if cell else .12) if p_value_label_offset is None else p_value_label_offset
     _style(size, offset, plot_n_columns, random_seed)
     _facet_n(facet_n_columns)
     if facet_column is not None:
         _facet_name(facet_column)
+    table_only = {'gene_column': gene_column, 'sample_column': sample_column,
+                  'row_names': row_names, 'sample_names': sample_names}
     if cell:
         if sample_metadata is not None:
             raise ValueError('AnnData uses its own obs metadata')
         # R ignores log_transform for Seurat (never applied to cells); the other bulk-only options raise.
-        if feature_aliases is not None or row_names is not None or sample_names is not None:
+        if feature_aliases is not None or any(v is not None for v in table_only.values()):
             raise ValueError('bulk-only options cannot be applied to AnnData')
         if facet_column is None:
             table = prepare_sc_violin(data, source=source, features=features,
@@ -1312,8 +1476,30 @@ def plot_expression_violin(data, features, groupby='groups_', comparisons=None, 
                     random_seed=random_seed, color_values=color_values,
                     facet_n_columns=facet_n_columns)
         return {'plot': plot, 'stats': stats, 'df': table}
-    if source is not None:
-        raise ValueError('source applies only to AnnData')
+    y_label = None
+    if kind == 'bulk':
+        if sample_metadata is not None:
+            raise ValueError('a bulk object uses its own obs as sample metadata')
+        given = [name for name, value in table_only.items() if value is not None]
+        if given:
+            raise ValueError(f"{', '.join(given)} apply only to bulk tables; a bulk object takes its "
+                             'genes from var_names and its sample IDs from obs_names')
+        if groupby is None:
+            raise ValueError("plot_expression_violin: a bulk object has no active identity; pass "
+                             "groupby, the obs column that holds the sample groups")
+        data, sample_metadata, sample_column, log_transform, y_label = _bulk_object_input(
+            data, features, feature_aliases, source, log_transform, 'plot_expression_violin')
+        gene_column = 0
+    else:
+        if source is not None:
+            raise ValueError('source applies only to AnnData/sctidy_object input')
+        if groupby is None:
+            raise ValueError("plot_expression_violin: groupby is required for a bulk table: the "
+                             "sample_metadata column that holds the sample groups (R's default "
+                             "'groups_' is not assumed)")
+        gene_column = 0 if gene_column is None else gene_column
+        sample_column = 'sample_id' if sample_column is None else sample_column
+        log_transform = True if log_transform is None else log_transform
     facet = {} if facet_column is None else {'facet_column': facet_column, 'facet_n_columns': facet_n_columns}
     # Faceted bulk: NULL plot_n_columns means min(n_features, 5) outer columns.
     columns = 5 if plot_n_columns is None and facet_column is None else plot_n_columns
@@ -1324,5 +1510,7 @@ def plot_expression_violin(data, features, groupby='groups_', comparisons=None, 
         color_values=color_values, gene_column=gene_column, sample_column=sample_column,
         log_transform=log_transform, feature_aliases=feature_aliases,
         row_names=row_names, sample_names=sample_names, **facet)
+    if y_label is not None:
+        prepared['y_label'] = y_label
     return {'plot': plot_bulk_violin(prepared), 'stats': prepared['stats'], 'df': prepared['df'],
             'sample_metadata': prepared['sample_metadata']}

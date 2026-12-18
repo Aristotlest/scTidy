@@ -6368,7 +6368,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def build_spatial_neighbors(self, *, coordinate_key='spatial', library_column, key_added, units,
+    def build_spatial_neighbors(self, *, coordinate_key='spatial', library_column=None, key_added, units,
                                 k=None, radius=None, overwrite=False,
                                 inplace=False) -> 'sctidy_object':
         """Builds a binary, symmetric, off-diagonal CSR connectivity graph and a matching Euclidean
@@ -6384,9 +6384,13 @@ class sctidy_object:
         coordinate_key : default 'spatial'
             ``obsm`` key holding finite real coordinates with at least two columns. Default
             ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
-        library_column : required
+        library_column : default None
             ``obs`` column identifying libraries/sections; must exist and have no missing values.
-            Graphs are built separately per library.
+            Graphs are built separately per library. ``None`` takes the library column recorded on
+            the object (``uns['sctidy']['spatial']['library_column']``: ``'library_id'``, written
+            by ``read_visium``, ``read_visium_hd``, ``read_stereoseq`` and kept by subsetting,
+            saving and ``run_samples_integration`` when every sample records it) and raises when
+            none is recorded (single-cell objects record none).
         key_added : required
             Nonblank string; writes ``obsp['<key_added>_connectivities']``,
             ``obsp['<key_added>_distances']`` and metadata in ``uns[key_added]``.
@@ -6414,7 +6418,7 @@ class sctidy_object:
 
         Examples
         --------
-        >>> obj = obj.build_spatial_neighbors(coordinate_key='spatial', library_column='library_id', key_added='spatial_knn', units='pixel', k=6)
+        >>> obj = obj.build_spatial_neighbors(coordinate_key='spatial', key_added='spatial_knn', units='pixel', k=6)
         """
         from sctidy.spatial.analysis import build_spatial_neighbors
         result = build_spatial_neighbors(self, coordinate_key=coordinate_key,
@@ -7532,11 +7536,11 @@ class sctidy_object:
             show_column_names=show_column_names, row_font_size=row_font_size)
 
     @single_threaded
-    def plot_expression_violin(self, features, groupby='groups_', comparisons=None, *,
+    def plot_expression_violin(self, features, groupby=None, comparisons=None, *,
                                sample_metadata=None, source=None, group_order=None,
                                plot_n_columns=None, point_size=None, p_value_label_offset=None,
-                               random_seed=42, color_values=None, gene_column=0,
-                               sample_column='sample_id', log_transform=True, feature_aliases=None,
+                               random_seed=42, color_values=None, gene_column=None,
+                               sample_column=None, log_transform=None, feature_aliases=None,
                                row_names=None, sample_names=None, facet_column=None,
                                facet_n_columns=None):
         """Violin plots of features by group, with optional comparisons, as R ``plot_expression_violin``.
@@ -7547,15 +7551,22 @@ class sctidy_object:
         ----------
         features : required
             Unique feature IDs.
-        groupby : default 'groups_'
-            Group column (``obs`` for cells, ``sample_metadata`` for bulk).
+        groupby : default None
+            Group column (``obs`` for cells and bulk objects, ``sample_metadata`` for bulk tables).
+            ``None`` uses the active identity for cells (``uns['sctidy']['defaults']['idents']``,
+            set by ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when
+            none is recorded; bulk objects and bulk tables have no active identity and require it
+            (R's default ``'groups_'`` is not assumed).
         comparisons : default None
             Unique unordered group pairs; required for bulk, optional for cells.
         sample_metadata : default None
-            Bulk only: sample metadata ``DataFrame``; must be ``None`` for AnnData.
+            Bulk tables only: sample metadata ``DataFrame``; must be ``None`` for objects (a bulk
+            object uses its ``obs``).
         source : default None
-            Cells only: ``'X'``, ``'raw'``, ``'layer:<key>'`` or ``'obs'``; must be ``None`` for
-            bulk.
+            Objects only. Cells: ``'X'``, ``'raw'``, ``'layer:<key>'`` or ``'obs'``; ``None`` picks
+            the one registered natural-log1p source. Bulk object: ``'X'`` or ``'layer:<key>'``;
+            ``None`` takes the source registered with its ``value_type`` (``'layer:counts'`` for
+            counts, else ``'X'``). Must be ``None`` for bulk tables.
         group_order : default None
             Groups to place first in this order.
         plot_n_columns : default None
@@ -7570,12 +7581,18 @@ class sctidy_object:
         color_values : default None
             Mapping group -> colour or a colour sequence in final group order; ``None`` keeps R
             defaults.
-        gene_column : default 0
-            Bulk only: gene ID column name or zero-based position.
-        sample_column : default 'sample_id'
-            Bulk only: metadata sample ID column.
-        log_transform : default True
-            Bulk only: apply ``log2(x+1)``; ignored for cells.
+        gene_column : default None
+            Bulk tables only: gene ID column name or zero-based position; ``None`` is R's first
+            column (``0``). Must be ``None`` for objects.
+        sample_column : default None
+            Bulk tables only: metadata sample ID column; ``None`` is R's ``'sample_id'``. Must be
+            ``None`` for objects.
+        log_transform : default None
+            Bulk only: apply ``log2(x+1)``; ignored for cells. ``None`` is ``True`` for bulk tables
+            (R default); for a bulk object it follows the registered ``value_type`` of the source:
+            ``counts``, ``tpm``, ``fpkm`` -> ``True``, ``log_expression`` -> ``False``, ``protein``
+            (stored linear or log) or an unregistered source raises. ``True`` on ``log_expression``
+            raises.
         feature_aliases : default None
             Bulk only: mapping requested -> actual feature IDs.
         row_names : default None

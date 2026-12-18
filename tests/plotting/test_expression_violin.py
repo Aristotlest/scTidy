@@ -23,10 +23,10 @@ PAIRS = [('Early_RA', 'OA'), ('Late_RA', 'OA'), ('Late_RA', 'Early_RA')]
 def test_documented_bulk_default_and_explicit_transform():
     # R default log_transform=TRUE: linear (TPM-like) input gets log2(x+1).
     x, meta = fixture()
-    default = violin(x, ['FREM1'], sample_metadata=meta, comparisons=PAIRS)
-    logged = violin(x, ['FREM1'], sample_metadata=meta, comparisons=PAIRS,
+    default = violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=PAIRS)
+    logged = violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=PAIRS,
                     log_transform=True, random_seed=42)
-    plain = violin(x, ['FREM1'], sample_metadata=meta, comparisons=PAIRS, log_transform=False)
+    plain = violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=PAIRS, log_transform=False)
     np.testing.assert_array_equal(default['df'].value, np.log2(x.loc['FREM1'] + 1))
     assert_frame_equal(default['df'], logged['df'])
     np.testing.assert_array_equal(plain['df'].value, x.loc['FREM1'])
@@ -37,13 +37,13 @@ def test_documented_bulk_default_and_explicit_transform():
     # Ignored for cells, as in R (never applied to Seurat expression).
     a = cells()
     for flag in (True, False):
-        r = violin(a, ['FREM1'], source='X', log_transform=flag)
+        r = violin(a, ['FREM1'], groupby='groups_', source='X', log_transform=flag)
         np.testing.assert_array_equal(r['df'].loc[r['df'].feature.eq('FREM1'), 'value'], a.X[:, 0])
 
 
 def bulk(**kwargs):
     x, m = fixture()
-    return violin(x, ['FREM1', 'Constant', 'Missing'], sample_metadata=m,
+    return violin(x, ['FREM1', 'Constant', 'Missing'], groupby='groups_', sample_metadata=m,
                   comparisons=PAIRS, **kwargs)
 
 
@@ -84,8 +84,8 @@ def test_multiple_pairs_full_bh_and_actual_endpoints(tmp_path):
 
 def test_reversed_pairs_order_palette_and_detachment():
     x, meta = fixture()
-    base = violin(x, ['FREM1'], sample_metadata=meta, comparisons=PAIRS)
-    changed = violin(x, ['FREM1'], sample_metadata=meta.iloc[::-1],
+    base = violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=PAIRS)
+    changed = violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta.iloc[::-1],
                      comparisons=[p[::-1] for p in PAIRS], group_order=['Late_RA', 'absent'],
                      color_values={'OA': 'red', 'Early_RA': 'blue', 'Late_RA': 'green', 'extra': 'gray'})
     # R 4.6 asymptotic two-sided p = 2 * min(p, 1 - p) depends on the side of z at the last bit.
@@ -98,10 +98,10 @@ def test_reversed_pairs_order_palette_and_detachment():
     unnamed = prepare_bulk_violin(x, meta, ['FREM1'], PAIRS, group_order=['Late_RA'],
                                  color_values=['red', 'blue', 'green'])
     assert unnamed['palette'] == {'Late_RA': 'red', 'Early_RA': 'blue', 'OA': 'green'}
-    selected = violin(x, ['FREM1'], sample_metadata=meta, comparisons=[PAIRS[0]])
+    selected = violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=[PAIRS[0]])
     assert set(selected['df'].group) == {'OA', 'Early_RA'}
     thin = x.copy(); thin.iloc[0, :2] = np.nan
-    r = violin(thin, ['FREM1'], sample_metadata=meta, comparisons=[PAIRS[0]])
+    r = violin(thin, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=[PAIRS[0]])
     assert r['stats'].testability.tolist() == ['insufficient_samples'] and r['stats'].p_value.isna().all()
 
 
@@ -113,7 +113,7 @@ def test_cell_saved_bottom_facets_repeat_group_labels(tmp_path, monkeypatch):
     a = cells()
     a.var_names = ['g1', 'g2']
     a.obs['groups_'] = np.repeat(['A', 'B', 'C'], 3)
-    result = violin(a, ['g1', 'g2'], source='X', group_order=['B', 'A', 'C'],
+    result = violin(a, ['g1', 'g2'], groupby='groups_', source='X', group_order=['B', 'A', 'C'],
                     comparisons=[('A', 'B')], plot_n_columns=2)
     p = result['plot']
     p.draw()
@@ -160,7 +160,7 @@ def test_sources_facade_no_tests_and_nested_copy(tmp_path):
     a = cells()
     for obj in [a, sctidy_object(a)]:
         for source in ['X', 'raw', 'layer:shift']:
-            r = violin(obj, ['FREM1', 'Constant'], source=source, group_order=['Late_RA'], plot_n_columns=2)
+            r = violin(obj, ['FREM1', 'Constant'], groupby='groups_', source=source, group_order=['Late_RA'], plot_n_columns=2)
             assert r['stats'].empty
             expected = a.X[:, 0] + (10 if source == 'layer:shift' else 0)
             np.testing.assert_array_equal(r['df'].value[:9], expected)
@@ -168,15 +168,15 @@ def test_sources_facade_no_tests_and_nested_copy(tmp_path):
             fig = r['plot'].draw(); assert len(fig.axes) == 2
             r['plot'].save(tmp_path/f'{source.replace(":", "_")}.png', width=8, height=4, verbose=False)
             plt.close('all')
-    r = violin(a, ['score'], source='obs', comparisons=[('OA', 'Late_RA')])
+    r = violin(a, ['score'], groupby='groups_', source='obs', comparisons=[('OA', 'Late_RA')])
     np.testing.assert_array_equal(r['df'].value, a.obs.score)
     r['df'].loc[0, 'obs:nested']['a'].append(99)
     assert a.obs.iloc[0]['nested'] == {'a': [0]}
     a.X[0, 0] = np.nan
-    r = violin(a, ['FREM1'], source='X')
+    r = violin(a, ['FREM1'], groupby='groups_', source='X')
     assert r['df'].value.isna().sum() == 1 and len(r['df']) == 9
     # R 4.6 wilcox.test: constant input with both n < 50 takes the exact branch, p = 1.
-    assert (violin(a, ['Constant'], source='X', comparisons=[('OA', 'Late_RA')])['stats'].p_value == 1.0).all()
+    assert (violin(a, ['Constant'], groupby='groups_', source='X', comparisons=[('OA', 'Late_RA')])['stats'].p_value == 1.0).all()
 
 
 @pytest.mark.parametrize('kwargs', [
@@ -191,43 +191,43 @@ def test_invalid_style(kwargs):
     with pytest.raises(ValueError):
         bulk(**kwargs)
     with pytest.raises(ValueError):
-        violin(cells(), ['FREM1'], source='X', **kwargs)
+        violin(cells(), ['FREM1'], groupby='groups_', source='X', **kwargs)
 
 
 @pytest.mark.parametrize('pairs', [None, [], [('OA', 'OA')], [('OA', 'Late_RA'), ('Late_RA', 'OA')], [('OA', 'absent')]])
 def test_invalid_pairs(pairs):
     x, meta = fixture()
     with pytest.raises(ValueError):
-        violin(x, ['FREM1'], sample_metadata=meta, comparisons=pairs)
+        violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=pairs)
     if pairs is not None:
         with pytest.raises(ValueError):
-            violin(cells(), ['FREM1'], source='X', comparisons=pairs)
+            violin(cells(), ['FREM1'], groupby='groups_', source='X', comparisons=pairs)
 
 
 def test_explicit_structure_and_alignment():
     x, m = fixture()
-    ref = violin(x, ['FREM1'], sample_metadata=m, comparisons=PAIRS)
+    ref = violin(x, ['FREM1'], groupby='groups_', sample_metadata=m, comparisons=PAIRS)
     for obj, kwargs in [(x.to_numpy(), {'row_names': x.index, 'sample_names': x.columns}),
                         (x.rename_axis('gene').reset_index(), {'gene_column': 'gene'})]:
-        r = violin(obj, ['FREM1'], sample_metadata=m, comparisons=PAIRS, **kwargs)
+        r = violin(obj, ['FREM1'], groupby='groups_', sample_metadata=m, comparisons=PAIRS, **kwargs)
         assert_frame_equal(r['stats'], ref['stats'])
     for obj, meta, opts in [(x.to_numpy(), m, {}), (x, m.iloc[:-1], {}),
                             (x, pd.concat([m, m.iloc[:1]]), {}),
                             (x.astype(complex), m, {}), (x, m, {'gene_column': True})]:
         with pytest.raises(ValueError):
-            violin(obj, ['FREM1'], sample_metadata=meta, comparisons=PAIRS, **opts)
+            violin(obj, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=PAIRS, **opts)
     with pytest.raises(ValueError):
-        violin(cells(), ['FREM1'])
+        violin(cells(), ['FREM1'], groupby='groups_')
     a = cells(); a.X[:3, 0] = np.nan
     with pytest.raises(ValueError):
-        violin(a, ['FREM1'], source='X', comparisons=[('OA', 'Late_RA')])
+        violin(a, ['FREM1'], groupby='groups_', source='X', comparisons=[('OA', 'Late_RA')])
 
 
 def test_cell_r_auto_threshold_and_per_feature_bh():
     a = AnnData(np.arange(80, dtype=float).reshape(40, 2),
                 obs=pd.DataFrame({'groups_': ['A']*20+['B']*20}, index=[f'c{i}' for i in range(40)]),
                 var=pd.DataFrame(index=['g1', 'g2']))
-    r = violin(a, ['g1', 'g2'], source='X', comparisons=[('A', 'B')])
+    r = violin(a, ['g1', 'g2'], groupby='groups_', source='X', comparisons=[('A', 'B')])
     expected = mannwhitneyu(a.X[:20, 0], a.X[20:, 0], method='exact').pvalue
     np.testing.assert_allclose(r['stats'].p_value, expected, rtol=1e-12, atol=0)
     np.testing.assert_array_equal(r['stats'].p_value, r['stats'].fdr)
@@ -236,8 +236,8 @@ def test_cell_r_auto_threshold_and_per_feature_bh():
 def test_palette_changes_fill_only_and_native_plot_does_not_test(monkeypatch):
     from sctidy.plotting import expression_violin as module
     x, m = fixture()
-    a = violin(x, ['FREM1'], sample_metadata=m, comparisons=PAIRS)
-    b = violin(x, ['FREM1'], sample_metadata=m, comparisons=PAIRS,
+    a = violin(x, ['FREM1'], groupby='groups_', sample_metadata=m, comparisons=PAIRS)
+    b = violin(x, ['FREM1'], groupby='groups_', sample_metadata=m, comparisons=PAIRS,
                color_values=['red', 'green', 'blue'])
     assert_frame_equal(a['stats'], b['stats'])
     assert_frame_equal(a['df'], b['df'])
@@ -246,7 +246,7 @@ def test_palette_changes_fill_only_and_native_plot_does_not_test(monkeypatch):
         raise AssertionError('plotting must not compute tests')
     monkeypatch.setattr(module, 'compare_sc_violin_groups', forbidden)
     module.plot_sc_violin(table)
-    assert violin(cells(), ['FREM1'], source='X')['stats'].empty
+    assert violin(cells(), ['FREM1'], groupby='groups_', source='X')['stats'].empty
 
 
 @pytest.mark.parametrize('mode', ['bulk'])
@@ -260,14 +260,14 @@ def test_repeated_draw_resized_save_preserves_facet_order_and_viewport(mode, tmp
     pairs = [('A', 'B'), ('A', 'C'), ('B', 'C')]
     order = ['g1', 'g2', 'constant', 'missing'] if mode == 'bulk' else ['g2', 'g1', 'constant']
     if mode == 'bulk':
-        r = violin(pd.DataFrame(x, index=['g1', 'g2', 'constant'], columns=names), order,
+        r = violin(pd.DataFrame(x, index=['g1', 'g2', 'constant'], columns=names), order, groupby='groups_',
                    sample_metadata=pd.DataFrame({'sample_id': names, 'groups_': groups}),
                    comparisons=pairs, group_order=['C', 'A', 'B'], plot_n_columns=2)
     else:
         a = AnnData(x.T.copy(), obs=pd.DataFrame({'groups_': groups}, index=names),
                     var=pd.DataFrame(index=['g1', 'g2', 'constant']))
         a.layers['twice'] = a.X*2
-        r = violin(a, order, source='layer:twice', comparisons=pairs,
+        r = violin(a, order, groupby='groups_', source='layer:twice', comparisons=pairs,
                    group_order=['C', 'A', 'B'], plot_n_columns=2)
     original_stats, original_df = r['stats'].copy(deep=True), r['df'].copy(deep=True)
     p = r['plot']
@@ -349,7 +349,7 @@ def test_cell_multi_feature_composition_redraw_and_save(tmp_path):
                 var=pd.DataFrame(index=['g1', 'g2', 'constant']))
     a.layers['twice'] = a.X*2
     order = ['g2', 'g1', 'constant']
-    r = violin(a, order, source='layer:twice', comparisons=[('A', 'B'), ('A', 'C'), ('B', 'C')],
+    r = violin(a, order, groupby='groups_', source='layer:twice', comparisons=[('A', 'B'), ('A', 'C'), ('B', 'C')],
                group_order=['C', 'A', 'B'], plot_n_columns=2)
     stats, df = r['stats'].copy(deep=True), r['df'].copy(deep=True)
     rows = r['plot'].items

@@ -58,7 +58,7 @@ def test_violin_facet_cell_stats_bh_n_and_empty_panel():
     adata = cell_adata()
     obs_before = adata.obs.copy(deep=True)
     x_before = adata.X.copy()
-    res = violin(adata, ['G1', 'G2', 'G3'], comparisons=PAIRS, source='X',
+    res = violin(adata, ['G1', 'G2', 'G3'], groupby='groups_', comparisons=PAIRS, source='X',
                  facet_column='batch', facet_n_columns=2)
     stats, df = res['stats'], res['df']
     assert set(res) == {'plot', 'stats', 'df'}
@@ -113,7 +113,7 @@ def test_violin_facet_cell_functions_compose_and_object_column_order():
 
 
 def test_violin_facet_cell_without_comparisons_returns_empty_facet_stats():
-    res = violin(cell_adata(), ['G1'], source='X', facet_column='batch')
+    res = violin(cell_adata(), ['G1'], groupby='groups_', source='X', facet_column='batch')
     assert res['stats'].empty and 'facet_value' in res['stats']
     assert len(res['plot'].draw().axes) == 3
 
@@ -134,7 +134,7 @@ def bulk_inputs():
 def test_violin_facet_bulk_aligns_sample_metadata_and_bh_n():
     x, meta = bulk_inputs()
     meta_before = meta.copy(deep=True)
-    res = violin(x, ['FREM1', 'CD3E', 'Missing'], sample_metadata=meta, comparisons=[('OA', 'RA')],
+    res = violin(x, ['FREM1', 'CD3E', 'Missing'], groupby='groups_', sample_metadata=meta, comparisons=[('OA', 'RA')],
                  facet_column='site', facet_n_columns=3, log_transform=True)
     stats, df = res['stats'], res['df']
     assert set(res) == {'plot', 'stats', 'df', 'sample_metadata'}
@@ -167,8 +167,8 @@ def test_violin_facet_bulk_allows_absent_comparison_group():
     meta = meta.assign(groups_=meta.groups_.replace({'RA': 'OA'}))
     meta.loc[meta.sample_id.eq('s0'), 'groups_'] = 'Ctrl'
     with pytest.raises(ValueError, match='both comparison groups'):
-        violin(x, ['FREM1'], sample_metadata=meta, comparisons=[('OA', 'RA')])
-    res = violin(x, ['FREM1'], sample_metadata=meta, comparisons=[('OA', 'RA')], facet_column='site')
+        violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=[('OA', 'RA')])
+    res = violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=[('OA', 'RA')], facet_column='site')
     stats = res['stats']
     assert stats.testability.eq('insufficient_samples').all() and stats.fdr.isna().all()
     assert stats.n_group2.eq(0).all() and stats.label_x.eq(1.5).all()
@@ -177,27 +177,27 @@ def test_violin_facet_bulk_allows_absent_comparison_group():
 
 def test_violin_facet_n_columns_applied_and_validated():
     adata = cell_adata()
-    one = violin(adata, ['G1'], comparisons=PAIRS, source='X', facet_column='batch', facet_n_columns=1)
+    one = violin(adata, ['G1'], groupby='groups_', comparisons=PAIRS, source='X', facet_column='batch', facet_n_columns=1)
     assert one['plot'].facet._ncol == 1
-    default = violin(adata, ['G1'], comparisons=PAIRS, source='X', facet_column='batch')
+    default = violin(adata, ['G1'], groupby='groups_', comparisons=PAIRS, source='X', facet_column='batch')
     assert default['plot'].facet._ncol is None
     fig = one['plot'].draw()
     xs = {round(ax.get_position().x0, 3) for ax in fig.axes}
     assert len(xs) == 1 and len(fig.axes) == 3
     x, meta = bulk_inputs()
-    bulk = violin(x, ['FREM1'], sample_metadata=meta, comparisons=[('OA', 'RA')],
+    bulk = violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=[('OA', 'RA')],
                   facet_column='site', facet_n_columns=2)
     assert bulk['plot'].facet._ncol == 2
     for bad in (0, -1, 1.5, True, '2', np.iinfo(np.int32).max + 1):
         with pytest.raises(ValueError, match='facet_n_columns'):
-            violin(adata, ['G1'], source='X', facet_column='batch', facet_n_columns=bad)
+            violin(adata, ['G1'], groupby='groups_', source='X', facet_column='batch', facet_n_columns=bad)
         with pytest.raises(ValueError, match='facet_n_columns'):
-            violin(x, ['FREM1'], sample_metadata=meta, comparisons=[('OA', 'RA')],
+            violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=[('OA', 'RA')],
                    facet_column='site', facet_n_columns=bad)
 
 
 def test_violin_facet_composite_redraw_and_save_are_stable(tmp_path):
-    p = violin(cell_adata(), ['G1', 'G2'], comparisons=PAIRS, source='X',
+    p = violin(cell_adata(), ['G1', 'G2'], groupby='groups_', comparisons=PAIRS, source='X',
                facet_column='batch', facet_n_columns=1)['plot']
 
     def boxes(fig):
@@ -214,8 +214,8 @@ def test_violin_facet_composite_redraw_and_save_are_stable(tmp_path):
 
 def test_violin_facet_none_matches_existing_behavior():
     adata = cell_adata()
-    base = violin(adata, ['G1', 'G2'], comparisons=PAIRS, source='X')
-    same = violin(adata, ['G1', 'G2'], comparisons=PAIRS, source='X', facet_column=None,
+    base = violin(adata, ['G1', 'G2'], groupby='groups_', comparisons=PAIRS, source='X')
+    same = violin(adata, ['G1', 'G2'], groupby='groups_', comparisons=PAIRS, source='X', facet_column=None,
                   facet_n_columns=None)
     assert_frame_equal(base['stats'], same['stats'])
     assert_frame_equal(base['df'], same['df'])
@@ -223,8 +223,8 @@ def test_violin_facet_none_matches_existing_behavior():
     assert 'facet_column' not in same['df'].attrs
     x, meta = bulk_inputs()
     kw = dict(sample_metadata=meta, comparisons=[('OA', 'RA')])
-    b0 = violin(x, ['FREM1', 'Missing'], **kw)
-    b1 = violin(x, ['FREM1', 'Missing'], facet_column=None, facet_n_columns=None, **kw)
+    b0 = violin(x, ['FREM1', 'Missing'], groupby='groups_', **kw)
+    b1 = violin(x, ['FREM1', 'Missing'], groupby='groups_', facet_column=None, facet_n_columns=None, **kw)
     for key in ('stats', 'df', 'sample_metadata'):
         assert_frame_equal(b0[key], b1[key])
     prepared = prepare_bulk_violin(x, meta, ['FREM1'], [('OA', 'RA')])
@@ -246,26 +246,26 @@ def test_violin_facet_column_validation_errors(column, values, message):
     if values is not None:
         adata.obs['batch'] = pd.Series(values, index=adata.obs_names, dtype=object)
     with pytest.raises(ValueError, match=message):
-        violin(adata, ['G1'], source='X', facet_column=column)
+        violin(adata, ['G1'], groupby='groups_', source='X', facet_column=column)
     x, meta = bulk_inputs()
     if values is not None:
         meta = meta.assign(site=pd.Series(values[:len(meta)], dtype=object))
         column = 'site'
     with pytest.raises(ValueError, match=message):
-        violin(x, ['FREM1'], sample_metadata=meta, comparisons=[('OA', 'RA')], facet_column=column)
+        violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=[('OA', 'RA')], facet_column=column)
 
 
 @pytest.mark.parametrize('bad', ['', '   ', 3, ['batch'], True])
 def test_violin_facet_column_name_validation(bad):
     with pytest.raises(ValueError, match='facet_column must be None or one nonempty'):
-        violin(cell_adata(), ['G1'], source='X', facet_column=bad)
+        violin(cell_adata(), ['G1'], groupby='groups_', source='X', facet_column=bad)
     x, meta = bulk_inputs()
     with pytest.raises(ValueError, match='facet_column must be None or one nonempty'):
-        violin(x, ['FREM1'], sample_metadata=meta, comparisons=[('OA', 'RA')], facet_column=bad)
+        violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=[('OA', 'RA')], facet_column=bad)
 
 
 def test_violin_facet_column_numeric_labels_are_categorical_strings():
     x, meta = bulk_inputs()
     meta = meta.assign(batch=meta.sample_id.str[1:].astype(int) % 2 + 1)
-    res = violin(x, ['FREM1'], sample_metadata=meta, comparisons=[('OA', 'RA')], facet_column='batch')
+    res = violin(x, ['FREM1'], groupby='groups_', sample_metadata=meta, comparisons=[('OA', 'RA')], facet_column='batch')
     assert res['df'].facet_value.cat.categories.tolist() == ['1', '2']

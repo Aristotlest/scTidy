@@ -9,6 +9,7 @@ from sctidy.core.single_cell import subset_by_ids, _shared_copy, _writable
 from sctidy.core._adata_utils import _detach
 from sctidy.core._adata_utils import _copy_uns
 from sctidy.core._species import record_species, resolve_species
+from sctidy.core._library import prune_library_record, record_library_column, recorded_library_column
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -112,6 +113,7 @@ def split_by_sample(data, *, sample_column, missing='error', keep_metadata_colum
                 # Preserve explicit identity while restricting metadata on request.
                 drop = [c for c in child.obs.columns if c not in keep_metadata_columns]
                 child.obs = child.obs.drop(columns=drop)
+                prune_library_record(child)       # a dropped library column leaves no record
             children.append(sctidy_object(child) if wrapped else child)
     warnings.warn('split_by_sample inherits full-context integrated embeddings and induced graphs; '
                   'retained uns results require reassessment, not recomputation or inverse Harmony.',
@@ -401,6 +403,7 @@ def split_by_ident(data, *, source=None, identity_column='sample_id', species=No
                 if child.n_obs == 0:
                     raise ValueError('QC filtering removed all cells from at least one sample.')
             child.obs = child.obs[output].copy()
+            prune_library_record(child)           # a dropped library column leaves no record
             children[label] = sctidy_object(child) if wrapped else child
     warnings.warn('split_by_ident inherits full-context integrated embeddings and induced graphs; '
                   'retained uns results require reassessment, not recomputation or inverse Harmony.',
@@ -529,6 +532,9 @@ def subtract_cells_from_samples(samples, subsets, *, sample_column='sample_id', 
             child.layers['counts'] = counts.copy()
             child.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
                                    'defaults': {'source': 'layer:counts'}, 'schema_version': '1.0'}
+            library_column = recorded_library_column(a)
+            if library_column is not None and library_column in child.obs:
+                record_library_column(child, library_column)   # the rebuilt sample keeps its libraries
         else:
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore', UserWarning)

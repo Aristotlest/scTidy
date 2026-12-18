@@ -268,6 +268,9 @@ max). Jitter layers are excluded (R RNG stream).
   `log_transform=False`. The oracle's default bulk cases (`bulk_log`,
   `bulk_facet`, `bulk_negative_log`) omit it on both sides. As in R it is
   ignored for AnnData cells (previously Python raised for a truthy value).
+  Since 2026-12-17 the signature default is `None` (`True` for tables; bulk
+  objects follow their `value_type`), and `groupby` defaults to `None` (the
+  active identity for cells; required for bulk) instead of R's `'groups_'`.
 - Style-only differences: jitter positions; plotnine/matplotlib font and line
   units; patchwork vs plotnine composition geometry; y-title vertical
   justification expressed as plotnine `va`.

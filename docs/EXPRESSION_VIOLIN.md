@@ -43,6 +43,19 @@ plotting entry points are available in this same module for explicit workflows.
   (NaN prints `"p_fdr = NaN"`, as in R).
   These are descriptive cell-level results, **not biological/patient replicate
   inference**. p-values and BH match R at rtol 1e-10 on the synthetic oracle.
+- `groupby=None` (2026-12-17; R's default `'groups_'` is no longer assumed)
+  uses the active identity for cells (`uns['sctidy']['defaults']['idents']`)
+  and raises without one; bulk objects and bulk tables require `groupby`.
+- Bulk objects (`uns['sctidy']['data_type'] == 'bulk'`: `read_sc_object(
+  platform='bulk')`, `create_sc_object(data_type='bulk')`,
+  `aggregate_pseudobulk`) take the bulk branch, one point per sample: `obs` is
+  the sample metadata, `obs_names` the sample IDs (returned in an `obs_id`
+  column of `sample_metadata`), and `groupby`/`facet_column` are `obs`
+  columns. `source=None` takes the source registered with the `value_type`
+  (`'layer:counts'` for counts, else `'X'`). `sample_metadata`, `gene_column`,
+  `sample_column`, `row_names` and `sample_names` must stay `None`.
+  `prepare_sc_violin`, `compare_sc_violin_groups` and `plot_sc_violin` reject
+  bulk objects and point here; `prepare_bulk_violin` stays table-only.
 - Bulk accepts numeric gene-by-sample DataFrames (string row/column IDs),
   gene-column tables (`gene_column` name or zero-based index), or ndarrays with
   explicit `row_names` and `sample_names`. Detection is structural, not based on
@@ -68,8 +81,13 @@ plotting entry points are available in this same module for explicit workflows.
   was `False`): bulk values get log2(x+1), negatives are rejected and the y
   title is `log2(TPM + 1)`. Bulk input is therefore expected on a linear scale
   such as TPM; already-log data must pass `log_transform=False` explicitly
-  (y title `Expression`). No normalization or scale inference. As in R the
-  option is ignored for AnnData/sctidy_object: cells never receive it.
+  (y title `Expression`). No normalization or scale inference for tables. For a
+  bulk object `log_transform=None` (the signature default since 2026-12-17)
+  follows the registered `value_type` of the source: `counts`, `tpm`, `fpkm`
+  get log2(x+1) (y title `log2(<value type> + 1)`), `log_expression` gets none
+  (`True` raises), and `protein` (stored linear or log) or an unregistered
+  source raises until `log_transform` is given. As in R the option is ignored
+  for single-cell AnnData/sctidy_object: cells never receive it.
 
 Both branches return a named dict with `plot`, `stats`, `df`; bulk additionally
 returns `sample_metadata`. `prepare_bulk_violin` computes data/tests without

@@ -13,6 +13,7 @@ from scipy import sparse
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core.single_cell import get_expression, _ids
 from sctidy.core._sources import COUNTS, resolve_source
+from sctidy.core._library import resolve_library_column
 from sctidy._vendor.rctd import fit, likelihood, tables
 from sctidy._r.random import _RUnif, _sample_int, _sample_int_fast
 from sctidy.core._threads import single_threaded
@@ -53,7 +54,7 @@ def _dense(x):
 @sctidy_io
 @single_threaded
 def run_rctd(reference, spatial, *, cell_type_column, reference_source=None,
-             spatial_source=None, coordinate_key='spatial', library_column, library, units,
+             spatial_source=None, coordinate_key='spatial', library_column=None, library, units,
              mode='full', genes=None, gene_cutoff=.000125, fc_cutoff=.5,
              gene_cutoff_reg=.0002, fc_cutoff_reg=.75, random_seed=0,
              max_dense_bytes=800_000_000, max_multi_types=4,
@@ -128,8 +129,12 @@ def run_rctd(reference, spatial, *, cell_type_column, reference_source=None,
     coordinate_key : default 'spatial'
         Spatial ``obsm`` key of finite numeric n x 2 coordinates for the selected library. Default
         ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
-    library_column : required
-        Spatial ``obs`` column identifying libraries; must have no missing values.
+    library_column : default None
+        Spatial ``obs`` column identifying libraries; must have no missing values. ``None`` takes
+        the library column recorded on the object (``uns['sctidy']['spatial']['library_column']``:
+        ``'library_id'``, written by ``read_visium``, ``read_visium_hd``, ``read_stereoseq`` and
+        kept by subsetting, saving and ``run_samples_integration`` when every sample records it)
+        and raises when none is recorded (single-cell objects record none).
     library : required
         Nonmissing scalar selecting one library; libraries are never pooled.
     units : required
@@ -189,7 +194,7 @@ def run_rctd(reference, spatial, *, cell_type_column, reference_source=None,
     Examples
     --------
     >>> from sctidy.spatial.deconvolution import run_rctd
-    >>> rctd_res = run_rctd(reference, spatial, cell_type_column='celltype', reference_source='layer:counts', spatial_source='layer:counts', coordinate_key='spatial', library_column='library_id', library='slice1', units='pixel', mode='full')
+    >>> rctd_res = run_rctd(reference, spatial, cell_type_column='celltype', reference_source='layer:counts', spatial_source='layer:counts', coordinate_key='spatial', library='slice1', units='pixel', mode='full')
     >>> weights = rctd_res['weights']
     """
     if return_type not in ('rctd', 'spatial', 'both'):
@@ -224,6 +229,7 @@ def run_rctd(reference, spatial, *, cell_type_column, reference_source=None,
     _ids(r.obs_names, 'reference barcodes'); _ids(a.obs_names, 'spatial barcodes')
     if not isinstance(units, str) or not units.strip():
         raise ValueError('units must explicitly describe coordinate units')
+    library_column = resolve_library_column(a, library_column, caller='run_rctd')
     if library_column not in a.obs or a.obs[library_column].isna().any():
         raise ValueError('library_column must be present and complete')
     if not pd.api.types.is_scalar(library) or pd.isna(library):
@@ -498,7 +504,7 @@ def run_rctd(reference, spatial, *, cell_type_column, reference_source=None,
 @sctidy_io
 @single_threaded
 def run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects,
-                  spatial_source=None, coordinate_key='spatial', library_column, units, libraries=None,
+                  spatial_source=None, coordinate_key='spatial', library_column=None, units, libraries=None,
                   genes=None, random_seed=42, **kwargs):
     """Run RCTD on several spatial slices with one shared reference and gene set.
 
@@ -531,8 +537,11 @@ def run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial
     coordinate_key : default 'spatial'
         Spatial ``obsm`` key of finite numeric n x 2 coordinates in every slice. Default
         ``'spatial'``, where the scTidy spatial readers (and scanpy) store coordinates.
-    library_column : required
-        Spatial ``obs`` column identifying libraries; must be complete in every slice.
+    library_column : default None
+        Spatial ``obs`` column identifying libraries; must be complete in every slice. ``None``
+        takes, for each slice, the library column recorded on it
+        (``uns['sctidy']['spatial']['library_column']``, ``'library_id'`` from the spatial readers)
+        and raises for a slice without a record.
     units : required
         Nonblank string describing coordinate units; recorded in every ``fit``.
     libraries : default None
@@ -556,7 +565,7 @@ def run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial
     Examples
     --------
     >>> from sctidy.spatial.deconvolution import run_rctd_list
-    >>> slices = run_rctd_list(reference, cell_type_column='celltype', reference_source='layer:counts', spatial_objects={'slice1': spatial1, 'slice2': spatial2}, spatial_source='layer:counts', coordinate_key='spatial', library_column='library_id', units='pixel', mode='full')
+    >>> slices = run_rctd_list(reference, cell_type_column='celltype', reference_source='layer:counts', spatial_objects={'slice1': spatial1, 'slice2': spatial2}, spatial_source='layer:counts', coordinate_key='spatial', units='pixel', mode='full')
     """
     if isinstance(spatial_objects, Mapping):
         names = list(spatial_objects)
@@ -604,14 +613,17 @@ def run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial
         extra = [str(name) for name in libraries if name not in names]
         if extra:
             raise ValueError('libraries names not in spatial_objects: ' + ', '.join(extra))
-    selected = {}
+    selected, columns = {}, {}
     for name, a in zip(names, native):
-        if library_column not in a.obs or a.obs[library_column].isna().any():
+        # library_column=None resolves per slice: each slice uses its own record.
+        column = columns[name] = resolve_library_column(a, library_column,
+                                                        caller=f'run_rctd_list (slice {name!r})')
+        if column not in a.obs or a.obs[column].isna().any():
             raise ValueError('library_column must be present and complete')
         if libraries is not None:
             selected[name] = libraries[name]
         else:
-            unique = a.obs[library_column].drop_duplicates()
+            unique = a.obs[column].drop_duplicates()
             if len(unique) != 1:
                 raise ValueError(f'slice {name!r} contains {len(unique)} library values; '
                                  'pass libraries to select one per slice')
@@ -622,7 +634,7 @@ def run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial
                                  reference_source=reference_source,
                                  spatial_source=source,
                                  coordinate_key=coordinate_key,
-                                 library_column=library_column, library=selected[name],
+                                 library_column=columns[name], library=selected[name],
                                  units=units, genes=shared, random_seed=random_seed,
                                  **kwargs)
     return results

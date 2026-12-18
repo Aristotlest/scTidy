@@ -40,7 +40,10 @@ Choices made in the merge:
   passed directly; its `obs` is the sample table when `samples` /
   `sample_metadata` is None. `run_bulk_limma` requires `value_type='counts'`;
   the expression entry rejects raw counts and requires
-  `log_transform=False` for `value_type='log_expression'`.
+  `log_transform=False` for `value_type='log_expression'`. The `df` tables
+  computed from a bulk object (also by `run_bulk_deseq2`) record its species
+  (`set_species`) in `attrs['species']`, which `run_overrepresentation_analysis`
+  reads.
 
 ## Explicit continuous design and named numeric contrasts
 

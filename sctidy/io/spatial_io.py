@@ -17,6 +17,7 @@ from scipy import sparse
 from sctidy.io.object_io import create_sc_object, _validated_ids, _validate_count_values
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._library import READER_COLUMN, record_library_column
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from sctidy.core.tidy_object import sctidy_object
@@ -98,6 +99,8 @@ def _finish(matrix, obs, var, *, sample_id, library_id, platform, unit, xy, coor
     result.uns['sctidy']['import'] = provenance
     # Assay token for Seurat-style QC names (nCount_Spatial); see _api_utils.qc_assay.
     result.uns['sctidy']['assay'] = 'Spatial'
+    # Spatial functions read library_column=None from this record.
+    record_library_column(result, READER_COLUMN)
     result.uns['spatial'] = {library_id: {'metadata': {'platform': platform,
         'observation_unit': unit, **coordinate}, 'images': {}, 'scalefactors': {}}}
     return result
@@ -230,8 +233,10 @@ def read_visium(path, *, sample_id, library_id=None, tissue_only=False, matrix_f
     ``sctidy_object`` with sparse raw counts in ``X`` and ``layers['counts']``, obs columns from
     the positions table plus ``original_barcode``, ``sample_id``, ``library_id``, ``platform``
     (``'visium'``), ``observation_unit`` (``'spot'``), ``obsm['spatial']``,
-    ``uns['spatial'][library_id]`` (coordinate metadata, images, scalefactors) and import
-    provenance in ``uns['sctidy']['import']``.
+    ``uns['spatial'][library_id]`` (coordinate metadata, images, scalefactors), import provenance
+    in ``uns['sctidy']['import']`` and the library column (``'library_id'``) in
+    ``uns['sctidy']['spatial']['library_column']``, which spatial functions read for
+    ``library_column=None``.
 
     Examples
     --------
@@ -651,6 +656,7 @@ def _finish_square_bins(matrix, bin_x, bin_y, var, *, sample_id, library_id, bin
     result.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
                             'defaults': {'source': 'layer:counts'}, 'schema_version': '1.0',
                             'import': provenance, 'assay': 'Spatial'}
+    record_library_column(result, READER_COLUMN)
     result.uns['spatial'] = {library_id: {'metadata': {'platform': 'stereoseq',
         'observation_unit': 'square_bin', **coordinate}, 'images': {}, 'scalefactors': {}}}
     return result
@@ -705,7 +711,9 @@ def read_stereoseq(path, *, sample_id, bin_size, library_id=None, lattice_pitch=
     ``make.unique``, ``_`` -> ``-``) with the IDs in ``gene_ids`` and the original ``gene_name``
     kept, ``obsm['spatial']`` (bin lower edges, bin index x ``bin_size``), coordinate metadata
     (offsets, units, and ``physical_bin_size`` when a pitch is declared) in
-    ``uns['spatial'][library_id]``, and provenance in ``uns['sctidy']['import']``.
+    ``uns['spatial'][library_id]``, provenance in ``uns['sctidy']['import']``, and the library
+    column (``'library_id'``) in ``uns['sctidy']['spatial']['library_column']``, which spatial
+    functions read for ``library_column=None``.
 
     Examples
     --------

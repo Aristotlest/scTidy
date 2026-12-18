@@ -440,6 +440,15 @@ No additional wrapper pipeline is created. As elsewhere in scTidy, `source=None`
 registered source of the kind the function needs (log1p values for Moran I, mark variogram,
 BANKSY and spatial feature plots; raw counts for RCTD and the spatial SCT kernels), and
 `coordinate_key` defaults to `'spatial'`, where the spatial readers store coordinates.
+`library_column=None` takes the library column recorded on the object
+(`uns['sctidy']['spatial']['library_column']`: the readers record `'library_id'`;
+subsetting, saving and `run_samples_integration` keep it, `split_by_sample`/
+`split_by_ident` drop it when the column is not kept) and raises when none is
+recorded, e.g. on single-cell objects. `annotation_column=None` of
+`summarize_spatial_neighborhoods` and `spatial_neighborhood_enrichment` takes the
+active identity. The SCT kernels, `build_niche_assay` and `prepare_spatial` keep
+`library_column=None` with its own meaning (one pooled library, pooled neighbours,
+no image registration).
 
 ```python
 from sctidy.spatial.analysis import (
@@ -449,19 +458,20 @@ from sctidy.spatial.analysis import (
 
 # Choose units from the reader's coordinate metadata, not the platform name.
 # This example is specifically full-resolution Visium pixel coordinates.
+# library_column=None reads the column the reader recorded ('library_id').
 v = build_spatial_neighbors(
-    v, coordinate_key='spatial', library_column='library_id',
+    v, coordinate_key='spatial',
     key_added='spatial_local', units='full-resolution pixel', k=6,
 )
 # Alternatively explicitly choose radius=<positive distance> without k.
 moran = spatial_autocorrelation(
     v, source='layer:lognorm', graph_key='spatial_local_connectivities',
-    library_column='library_id', features=['exact_feature_id_1', 'exact_feature_id_2'],
+    features=['exact_feature_id_1', 'exact_feature_id_2'],
     n_permutations=999, random_seed=7,
 )
 summary = summarize_spatial_neighborhoods(
-    v, graph_key='spatial_local_connectivities', library_column='library_id',
-    annotation_column='caller_label',
+    v, graph_key='spatial_local_connectivities',
+    annotation_column='caller_label',   # None: the active identity (set_idents)
 )
 # summary['neighborhoods']: long obs_id × observed nonmissing neighbor_group
 # summary['obs']: complete detached original obs, without renaming or collisions

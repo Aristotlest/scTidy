@@ -8,12 +8,19 @@ from sctidy._vendor.tmm import tmm_normalization, filter_by_cpm
 from sctidy._vendor.expression_filter import filter_by_expr, required_sample_support
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._species import tag_table_species
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from sctidy.core.tidy_dict import sctidy_dict
 
 __all__ = ["as_expression_matrix", "run_bulk_limma", "run_bulk_limma_expression",
            "run_bulk_limma_design"]
+
+
+def _tag_species(tables, data):
+    """Copy the species recorded on a bulk object to every result table (``attrs['species']``)."""
+    for table in tables.values():
+        tag_table_species(table, data)
 
 
 def _bulk_frames(data, samples, data_name, *, role, counts):
@@ -251,7 +258,9 @@ def run_bulk_limma(counts, samples=None, comparisons=None, *, condition,
     ``ave_expr``, ``t``, ``p_value``, ``fdr``, ``log_odds``, ``fold_change``, ``regulation``),
     ``plot`` (per-contrast plotnine volcano), ``fit``, ``weighted_fit``, ``voom``, ``design``,
     ``contrasts``, ``sample_metadata``, ``libraries``, ``filter``, ``normalization`` and
-    ``fdr_scope``.
+    ``fdr_scope``. For a bulk object input, each ``df`` table records the object's species
+    (``uns['sctidy']['species']``, see ``set_species``) in ``attrs['species']``, which
+    ``run_overrepresentation_analysis`` and ``convert_gene_ids_to_symbol`` read.
 
     Examples
     --------
@@ -264,6 +273,7 @@ def run_bulk_limma(counts, samples=None, comparisons=None, *, condition,
 
     _check_deg_options(log2_fc_cutoff, p_value_cutoff, p_value_column)
     _check_label_cutoffs(label_log2_fc_up, label_log2_fc_down)
+    source = counts
     counts, samples = _bulk_frames(counts, samples, 'counts', role='counts', counts=True)
     if comparisons is None:
         raise ValueError("comparisons are required, e.g. ['B - A']")
@@ -379,6 +389,7 @@ def run_bulk_limma(counts, samples=None, comparisons=None, *, condition,
     plots = {name: _expression_volcano(table, name, p_value_column, p_value_cutoff, log2_fc_cutoff,
                                        contrasts[name], label_log2_fc_up, label_log2_fc_down)
              for name, table in tables.items()}
+    _tag_species(tables, source)
     return {'df': tables, 'plot': plots, 'fit': fit, 'weighted_fit': weighted, 'voom': v,
             'design': design, 'contrasts': contrasts, 'sample_metadata': meta,
             'libraries': libraries, 'filter': filter_info,
@@ -584,7 +595,10 @@ def run_bulk_limma_expression(expression_data, sample_metadata=None, comparisons
     Returns
     -------
     dict as returned by ``run_bulk_limma_design`` (``df``, ``plot``, ``fit``, ``coefficients``,
-    ``design``, ``contrasts``, ``df_residual``, ``provenance``) plus ``sample_metadata``.
+    ``design``, ``contrasts``, ``df_residual``, ``provenance``) plus ``sample_metadata``. For a
+    bulk object input, each ``df`` table records the object's species
+    (``uns['sctidy']['species']``, see ``set_species``) in ``attrs['species']``, which
+    ``run_overrepresentation_analysis`` and ``convert_gene_ids_to_symbol`` read.
 
     Examples
     --------
@@ -597,6 +611,7 @@ def run_bulk_limma_expression(expression_data, sample_metadata=None, comparisons
     if value_type == 'log_expression' and log_transform:
         raise ValueError("value_type='log_expression' is already log scale; pass log_transform=False")
     from_object = not isinstance(expression_data, pd.DataFrame)
+    source = expression_data
     expression_data, sample_metadata = _bulk_frames(expression_data, sample_metadata, 'expression_data',
                                                     role='expression', counts=False)
     if from_object and sample_column not in sample_metadata:
@@ -670,6 +685,7 @@ def run_bulk_limma_expression(expression_data, sample_metadata=None, comparisons
     result['provenance'] = dict(result['provenance'], log_transform=bool(log_transform),
                                 transform='log2(x+1)' if log_transform else 'none')
     result['sample_metadata'] = meta
+    _tag_species(result['df'], source)
     return result
 
 
@@ -752,7 +768,10 @@ def run_bulk_limma_design(expression_data, design, contrasts, *, log_transform=F
     -------
     dict with ``df`` (per-comparison tables: ``gene_id``, ``log_fc``, ``ave_expr``, ``t``,
     ``p_value``, ``fdr``, ``log_odds``, ``fold_change``, ``regulation``), ``plot`` (volcanoes),
-    ``fit``, ``coefficients``, ``design``, ``contrasts``, ``df_residual`` and ``provenance``.
+    ``fit``, ``coefficients``, ``design``, ``contrasts``, ``df_residual`` and ``provenance``. For a
+    bulk object input, each ``df`` table records the object's species
+    (``uns['sctidy']['species']``, see ``set_species``) in ``attrs['species']``, which
+    ``run_overrepresentation_analysis`` and ``convert_gene_ids_to_symbol`` read.
 
     Examples
     --------
@@ -761,6 +780,7 @@ def run_bulk_limma_design(expression_data, design, contrasts, *, log_transform=F
     """
     if _value_type(expression_data) == 'log_expression' and log_transform:
         raise ValueError("value_type='log_expression' is already log scale; pass log_transform=False")
+    source = expression_data
     expression_data, _ = _bulk_frames(expression_data, None, 'expression_data',
                                       role='expression', counts=False)
     _check_label_cutoffs(label_log2_fc_up, label_log2_fc_down)
@@ -819,6 +839,7 @@ def run_bulk_limma_design(expression_data, design, contrasts, *, log_transform=F
     plots = {name: _expression_volcano(table, name, p_value_column, p_value_cutoff, log2_fc_cutoff,
                                        contrasts[name], label_log2_fc_up, label_log2_fc_down)
              for name, table in tables.items()}
+    _tag_species(tables, source)
     return {'df': tables, 'plot': plots, 'fit': fit, 'coefficients': coefficients,
             'design': design, 'contrasts': contrasts,
             'df_residual': pd.Series(fit['df_residual'].copy(), index=expression_data.index.copy(),

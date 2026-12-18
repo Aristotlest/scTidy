@@ -182,14 +182,16 @@ legacy `'identity'` marker. No initial-full weights matrix is returned in restri
 ## Multi-slice wrapper
 
 `run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects,
-spatial_source=None, coordinate_key='spatial', library_column, units, libraries=None, genes=None,
+spatial_source=None, coordinate_key='spatial', library_column=None, units, libraries=None, genes=None,
 random_seed=42, **kwargs)` mirrors R `run_rctd_list`. Every slice must be a native
 AnnData/`sctidy_object` with the same reference columns; names come from the mapping
 (a plain sequence is named `slice1` ... `sliceN`). The shared gene set is the
 intersection of the slices' features in first-slice order, restricted to `genes` in
 that argument's order when given; an empty intersection raises. Each slice takes
 exactly one library value, either from `libraries` (keyed by slice name) or inferred
-when its `library_column` holds a single distinct nonmissing value. Fits are
+when its `library_column` holds a single distinct nonmissing value
+(`library_column=None` takes each slice's recorded library column,
+`uns['sctidy']['spatial']['library_column']`). Fits are
 independent, use identical `genes` and `random_seed`, and are returned as a
 slice-name -> result dict; counts are never pooled and nothing is saved.
 

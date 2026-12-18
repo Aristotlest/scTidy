@@ -15,6 +15,7 @@ from scipy.spatial import cKDTree
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core.single_cell import _source, _ids
 from sctidy.core._sources import LOG1P, resolve_source
+from sctidy.core._library import resolve_library_column
 from sctidy._utils.checks import _positive_int, _positive_real
 from sctidy._utils._matrix import _dense_values
 from sctidy.core._threads import single_threaded
@@ -54,7 +55,7 @@ def _density(weights, setup, r):
 
 @single_threaded
 def find_spatially_variable_features(data, *, source=None, features, coordinate_key='spatial',
-                                    library_column, library, units, r_metric=5.0,
+                                    library_column=None, library, units, r_metric=5.0,
                                     n_features=2000, max_pairs=2000000):
     """Return one native DataFrame; no mutation, saving, normalization or R.
 
@@ -88,8 +89,12 @@ def find_spatially_variable_features(data, *, source=None, features, coordinate_
         ``obsm`` key of a finite real n x 2 coordinate matrix; selected points must be
         noncoincident and span a positive-area bounding box. Default ``'spatial'``, where the
         scTidy spatial readers (and scanpy) store coordinates.
-    library_column : required
-        ``obs`` column identifying libraries; must have no missing values.
+    library_column : default None
+        ``obs`` column identifying libraries; must have no missing values. ``None`` takes the
+        library column recorded on the object (``uns['sctidy']['spatial']['library_column']``:
+        ``'library_id'``, written by ``read_visium``, ``read_visium_hd``, ``read_stereoseq`` and
+        kept by subsetting, saving and ``run_samples_integration`` when every sample records it)
+        and raises when none is recorded (single-cell objects record none).
     library : required
         Scalar value of ``library_column`` selecting the single library to analyse (at least three
         observations).
@@ -116,7 +121,7 @@ def find_spatially_variable_features(data, *, source=None, features, coordinate_
     Examples
     --------
     >>> from sctidy.spatial.variable_features import find_spatially_variable_features
-    >>> svf = find_spatially_variable_features(spatial, source='layer:lognorm', features=['IFIT1', 'ISG15', 'MX1'], coordinate_key='spatial', library_column='library_id', library='slice1', units='pixel', r_metric=100.0)
+    >>> svf = find_spatially_variable_features(spatial, source='layer:lognorm', features=['IFIT1', 'ISG15', 'MX1'], coordinate_key='spatial', library='slice1', units='pixel', r_metric=100.0)
     """
     a = _native(data)
     n_features = _positive_int(n_features, 'n_features', minimum=0)
@@ -128,6 +133,7 @@ def find_spatially_variable_features(data, *, source=None, features, coordinate_
     r_metric = float(r_metric)
     if not isinstance(units, str) or not units.strip():
         raise ValueError('units must explicitly describe coordinate units')
+    library_column = resolve_library_column(a, library_column, caller='find_spatially_variable_features')
     if (library_column not in a.obs or a.obs[library_column].isna().any()
             or not pd.api.types.is_scalar(library) or pd.isna(library)):
         raise ValueError('library_column must be complete and library an explicit scalar')
