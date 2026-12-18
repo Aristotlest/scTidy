@@ -73,6 +73,36 @@ class Monocle3TrajectoryRunTests(unittest.TestCase):
         self.assertEqual(list(self.data.obsm), list(self.before.obsm))
         self.assertEqual(set(self.data.uns), set(self.before.uns))
 
+    def test_add_pseudotime_false_restores_pseudotime_record(self):
+        from sctidy.core._artifacts import (default_pseudotime, record_pseudotime,
+                                            resolve_pseudotime_column)
+        from sctidy.trajectory.pseudotime_composition import select_pseudotime_composition_bins
+        data = self.data.copy()
+        data.obs['cluster'] = np.asarray(data.obs['type'].astype(str))
+        data.obs['earlier_pt'] = np.linspace(0.0, 1.0, data.n_obs)
+        record_pseudotime(data, 'earlier_pt')
+        out = run(data, root_cell_ids=['c0', 'c1'], add_pseudotime=False)
+        self.assertNotIn('monocle3_pseudotime', out.obs)
+        self.assertEqual(default_pseudotime(out), 'earlier_pt')
+        self.assertEqual(resolve_pseudotime_column(out, None, caller='test'), 'earlier_pt')
+        self.assertEqual(default_pseudotime(data), 'earlier_pt')
+        # No earlier record: the flag leaves no pseudotime record behind.
+        plain = self.data.copy()
+        plain.obs['cluster'] = np.asarray(plain.obs['type'].astype(str))
+        dropped = run(plain, root_cell_ids=['c0', 'c1'], add_pseudotime=False)
+        self.assertNotIn('monocle3_pseudotime', dropped.obs)
+        self.assertIsNone(default_pseudotime(dropped))
+        self.assertNotIn('pseudotime', dropped.uns.get('sctidy', {}).get('defaults', {}))
+        with self.assertRaisesRegex(ValueError, 'no pseudotime column is recorded'):
+            select_pseudotime_composition_bins(dropped, groupby='cluster')
+        # A record pointing at the dropped column does not survive either.
+        stale = self.data.copy()
+        stale.obs['monocle3_pseudotime'] = np.linspace(0.0, 1.0, stale.n_obs)
+        record_pseudotime(stale, 'monocle3_pseudotime')
+        del stale.obs['monocle3_pseudotime']
+        out_stale = run(stale, root_cell_ids=['c0', 'c1'], add_pseudotime=False)
+        self.assertNotIn('pseudotime', out_stale.uns.get('sctidy', {}).get('defaults', {}))
+
     def test_root_ids_and_pseudotime_flag(self):
         out = run(self.data.copy(), root_cell_ids=['c0', 'c59', 'c3'],
                   add_pseudotime=False)
