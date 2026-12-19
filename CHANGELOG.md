@@ -158,6 +158,15 @@ cannot be read from Ensembl gene IDs raise until `set_species` is called.
 - `fit_reference_mapping`, `map_query_labels` and `evaluate_reference_mapping` default to
   `expression_scale=None`, read from the registered kind of the source (`'log_normalized'` for
   a log1p source); a counts or unregistered source raises and asks for the value.
+- `prepare_umap` and `plot_umap` (and their `sctidy_object` methods) detect the source of a
+  feature when `source=None`: a name on the resolved expression source's feature axis is a gene
+  (and wins over a same-named numeric `obs` column, with a warning); otherwise a numeric
+  non-boolean real `obs` column is read, also when no expression source is registered and the
+  name is not in `var_names`/`raw.var_names`. Each feature panel resolves independently; an
+  explicit `source` applies to all panels. Without a usable default among several registered
+  sources the ambiguity error is kept when the feature is on a candidate axis. Non-real or
+  non-numeric `obs` columns, duplicate `obs` columns needed for obs and unknown features raise
+  `ValueError`; the resolved source is stored as `'source'` in the prepared result.
 - Synonym parameters take one name (no aliases): `memory_budget_mb` (MiB) -> `max_memory_bytes`
   (bytes; defaults `512 * 1024 ** 2`) in EMT scoring, pySCENIC, CellChat, CellPhoneDB,
   `compare_score_conditions`, `run_mfuzz` and `spatial_neighborhood_enrichment`; every memory

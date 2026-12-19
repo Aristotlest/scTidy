@@ -3056,17 +3056,26 @@
     "public": {
       "registered_kind": "adata, source",
       "sources_of_kind": "adata, kind",
-      "resolve_source": "adata, source, kind, *, strict=False"
+      "resolve_source": "adata, source, kind, *, strict=False",
+      "resolve_feature_source": "adata, feature, source=None"
     },
     "private": [
       "_registry",
-      "_present"
+      "_present",
+      "_feature_axis",
+      "_numeric_obs_column",
+      "_require_numeric_obs"
     ],
-    "internal_from_imports": {},
+    "internal_from_imports": {
+      "_utils.paths": [
+        "SKIP_PACKAGE_FRAMES"
+      ]
+    },
     "top_level_functions": {
       "registered_kind": "registered_kind(adata, source)",
       "sources_of_kind": "sources_of_kind(adata, kind)",
-      "resolve_source": "resolve_source(adata, source, kind, *, strict=False)"
+      "resolve_source": "resolve_source(adata, source, kind, *, strict=False)",
+      "resolve_feature_source": "resolve_feature_source(adata, feature, source=None)"
     }
   },
   "core._species": {
@@ -5621,6 +5630,8 @@
       ],
       "core._sources": [
         "LOG1P",
+        "_require_numeric_obs",
+        "resolve_feature_source",
         "resolve_source"
       ],
       "core._threads": [

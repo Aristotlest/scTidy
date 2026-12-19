@@ -206,6 +206,7 @@ CI_TEST_FILES = [
     'tests/qc/test_sc_doublets.py',
     'tests/qc/test_sc_doublets_paths.py',
     'tests/plotting/test_sc_embedding_plotting.py',
+    'tests/plotting/test_umap_feature_source_autodetect.py',
     'tests/stats/test_sc_expression_comparison.py',
     'tests/annotation/test_sc_find_all_markers_oracle.py',
     'tests/annotation/test_sc_ingest_transfer.py',

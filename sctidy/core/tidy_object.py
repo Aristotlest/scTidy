@@ -1773,13 +1773,18 @@ class sctidy_object:
             prepared panel per feature.
         source : default None
             Source of gene features: ``'X'``, ``'raw'`` or ``'layer:<key>'``; ``'obs'`` reads a
-            numeric ``obs`` column. ``None`` picks the one source registered as natural-log1p
-            normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
-            ``normalize_log1p``, ``'layer:data'`` for a Seurat object); among several the object
-            default (``set_default_source``) chooses. A feature missing from that source's feature
-            axis but present as a numeric non-boolean, non-complex ``obs`` column uses ``'obs'``;
-            a name in both uses the expression source with a warning; a categorical ``obs`` column
-            raises and should be passed as ``cell_type_column``. With several features each panel
+            numeric non-boolean real ``obs`` column (complex columns are rejected). ``None`` picks
+            the one source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+            (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object);
+            among several the object default (``set_default_source``) chooses; several without a
+            usable default raise rather than falling back to obs when the feature is on a candidate
+            axis. A feature missing from that source's feature axis but present as a numeric
+            non-boolean real ``obs`` column uses ``'obs'`` (with no registered expression source
+            only when the feature is not in ``var_names`` or ``raw.var_names``); a name in both
+            uses the expression source with a warning when the obs column is numeric non-boolean
+            real (categorical, boolean or complex obs columns do not warn); a categorical ``obs``
+            column raises and should be passed as ``cell_type_column``; duplicate obs column names
+            raise when obs is needed and unknown features raise. With several features each panel
             resolves independently when ``source=None``.
         split_by : default None
             ``obs`` column defining facet panels; ``True`` means ``'sample_id'``. Split labels of
@@ -2127,13 +2132,18 @@ class sctidy_object:
             prepared panel per feature.
         source : default None
             Source of gene features: ``'X'``, ``'raw'`` or ``'layer:<key>'``; ``'obs'`` reads a
-            numeric ``obs`` column. ``None`` picks the one source registered as natural-log1p
-            normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
-            ``normalize_log1p``, ``'layer:data'`` for a Seurat object); among several the object
-            default (``set_default_source``) chooses. A feature missing from that source's feature
-            axis but present as a numeric non-boolean, non-complex ``obs`` column uses ``'obs'``;
-            a name in both uses the expression source with a warning; a categorical ``obs`` column
-            raises and should be passed as ``cell_type_column``. With several features each panel
+            numeric non-boolean real ``obs`` column (complex columns are rejected). ``None`` picks
+            the one source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+            (``'layer:lognorm'`` after ``normalize_log1p``, ``'layer:data'`` for a Seurat object);
+            among several the object default (``set_default_source``) chooses; several without a
+            usable default raise rather than falling back to obs when the feature is on a candidate
+            axis. A feature missing from that source's feature axis but present as a numeric
+            non-boolean real ``obs`` column uses ``'obs'`` (with no registered expression source
+            only when the feature is not in ``var_names`` or ``raw.var_names``); a name in both
+            uses the expression source with a warning when the obs column is numeric non-boolean
+            real (categorical, boolean or complex obs columns do not warn); a categorical ``obs``
+            column raises and should be passed as ``cell_type_column``; duplicate obs column names
+            raise when obs is needed and unknown features raise. With several features each panel
             resolves independently when ``source=None``.
         split_by : default None
             ``obs`` column defining facet panels; ``True`` means ``'sample_id'``. Split labels of

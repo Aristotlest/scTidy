@@ -124,3 +124,127 @@ def test_missing_feature_with_no_source_registry_raises_source_error():
     a = make_adata(registered=False)
     with pytest.raises(ValueError, match='source=None'):
         prepare_umap(a, features='NotThere')
+
+
+def test_missing_feature_with_registered_source_raises():
+    a = make_adata()
+    with pytest.raises(ValueError, match='not on the feature axis'):
+        prepare_umap(a, features='NotThere')
+
+
+def test_ambiguous_registered_sources_do_not_fall_back_to_same_named_obs():
+    a = make_adata(obs_extra={'GeneA': [10.0, 20.0, 30.0, 40.0]})
+    a.uns['sctidy']['sources']['layer:lognorm2'] = {'kind': 'log1p_normalized'}
+    a.layers['lognorm2'] = a.layers['lognorm'].copy()
+    with pytest.raises(ValueError, match='several sources'):
+        prepare_umap(a, features='GeneA')
+    # A feature on no candidate axis may still resolve to a numeric obs column.
+    prepared = prepare_umap(a, features='Meta_UCell')
+    assert prepared['source'] == 'obs'
+
+
+def test_default_source_chooses_among_several_registered_sources():
+    a = make_adata()
+    a.uns['sctidy']['sources']['layer:lognorm2'] = {'kind': 'log1p_normalized'}
+    a.layers['lognorm2'] = a.layers['lognorm'] * 10
+    a.uns['sctidy']['defaults']['source'] = 'layer:lognorm2'
+    prepared = prepare_umap(a, features='GeneA')
+    assert prepared['source'] == 'layer:lognorm2'
+    np.testing.assert_array_equal(
+        prepared['df'].sort_values('cell_id').ColorValue,
+        [10.0, 20.0, 0.0, 40.0])
+
+
+def test_raw_feature_axis_is_used_when_raw_is_the_registered_source():
+    a = make_adata()
+    raw = AnnData(
+        np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]]),
+        obs=a.obs.copy(),
+        var=pd.DataFrame(index=['RawOnly', 'GeneB']))
+    a.raw = raw
+    a.uns['sctidy'] = {
+        'sources': {'raw': {'kind': 'log1p_normalized'}},
+        'defaults': {}}
+    prepared = prepare_umap(a, features='RawOnly')
+    assert prepared['source'] == 'raw'
+    np.testing.assert_array_equal(
+        prepared['df'].sort_values('cell_id').ColorValue,
+        [1.0, 3.0, 5.0, 7.0])
+    # A feature on adata.var_names but not on raw.var_names is not a raw feature.
+    with pytest.raises(ValueError, match='not on the feature axis'):
+        prepare_umap(a, features='GeneA')
+
+
+def test_duplicate_obs_columns_do_not_break_gene_lookup_and_raise_for_obs():
+    from sctidy.core._sources import resolve_feature_source
+    a = make_adata()
+    a.obs = pd.concat([
+        a.obs,
+        pd.Series([10.0, 20.0, 30.0, 40.0], index=a.obs.index, name='GeneA'),
+        pd.Series([1.0, 2.0, 3.0, 4.0], index=a.obs.index, name='GeneA')], axis=1)
+    assert resolve_feature_source(a, 'GeneA') == 'layer:lognorm'
+    a.obs = pd.concat([
+        a.obs.drop(columns=['GeneA']),
+        pd.Series([1.0, 2.0, 3.0, 4.0], index=a.obs.index, name='Dup'),
+        pd.Series([5.0, 6.0, 7.0, 8.0], index=a.obs.index, name='Dup')], axis=1)
+    with pytest.raises(ValueError, match='duplicate'):
+        resolve_feature_source(a, 'Dup')
+
+
+def test_auto_and_explicit_obs_type_errors_share_message():
+    a = make_adata(registered=False)
+    with pytest.raises(ValueError) as auto:
+        prepare_umap(a, features='Flag')
+    with pytest.raises(ValueError) as explicit:
+        prepare_umap(a, features='Flag', source='obs')
+    assert str(auto.value) == str(explicit.value)
+    assert 'numeric non-boolean real' in str(auto.value)
+
+
+def test_no_registered_source_does_not_fall_back_to_same_named_obs_gene():
+    a = make_adata(registered=False, obs_extra={'GeneA': [10.0, 20.0, 30.0, 40.0]})
+    with pytest.raises(ValueError, match='source=None'):
+        prepare_umap(a, features='GeneA')
+    prepared = prepare_umap(a, features='GeneA', source='obs')
+    assert prepared['source'] == 'obs'
+
+
+def test_no_registered_source_raw_axis_feature_raises_instead_of_obs():
+    a = make_adata(registered=False, obs_extra={'RawOnly': [1.0, 2.0, 3.0, 4.0]})
+    a.raw = AnnData(
+        np.array([[1.0], [2.0], [3.0], [4.0]]),
+        obs=a.obs.copy(), var=pd.DataFrame(index=['RawOnly']))
+    with pytest.raises(ValueError, match='source=None'):
+        prepare_umap(a, features='RawOnly')
+
+
+def test_bool_and_complex_errors_do_not_suggest_cell_type_column():
+    a = make_adata(registered=False)
+    a.obs['Complex'] = np.array([1 + 1j, 2 + 0j, 0j, 1j])
+    for feature in ('Flag', 'Complex'):
+        with pytest.raises(ValueError) as auto:
+            prepare_umap(a, features=feature)
+        assert 'numeric non-boolean real' in str(auto.value)
+        assert 'cell_type_column' not in str(auto.value)
+        with pytest.raises(ValueError) as explicit:
+            prepare_umap(a, features=feature, source='obs')
+        assert str(auto.value) == str(explicit.value)
+    with pytest.raises(ValueError, match='cell_type_column'):
+        prepare_umap(a, features='cluster')
+
+
+def test_ambiguity_checks_the_candidates_named_in_the_error():
+    a = make_adata()
+    a.raw = AnnData(
+        np.array([[1.0], [2.0], [3.0], [4.0]]),
+        obs=a.obs.copy(), var=pd.DataFrame(index=['RawOnly']))
+    a.uns['sctidy']['sources'] = {
+        'X': {'kind': 'log1p_normalized'},
+        'raw': {'kind': 'log1p_normalized'}}
+    a.obs['RawOnly'] = [1.0, 2.0, 3.0, 4.0]
+    with pytest.raises(ValueError, match='several sources'):
+        prepare_umap(a, features='GeneA')
+    with pytest.raises(ValueError, match='several sources'):
+        prepare_umap(a, features='RawOnly')
+    prepared = prepare_umap(a, features='Meta_UCell')
+    assert prepared['source'] == 'obs'
