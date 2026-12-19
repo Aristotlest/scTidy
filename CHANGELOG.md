@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
-The species is recorded once on the object and read by every species-dependent function.
-Breaking: there is no default species any more; objects whose species is not recorded and
-cannot be read from Ensembl gene IDs raise until `set_species` is called.
+Object records replace repeated arguments: the species, the active identity, the default
+reduction, neighbour graph and pseudotime column are stored on the object and read when a
+parameter is left `None`, and `prepare_umap`/`plot_umap` resolve a numeric `obs` feature when
+`source=None`. The species is recorded once on the object and read by every species-dependent
+function. Breaking: there is no default species any more; objects whose species is not recorded
+and cannot be read from Ensembl gene IDs raise until `set_species` is called. Several other
+breaking default changes are listed under Changed; explicit arguments give the same results as
+before.
 
 ### Added
 
