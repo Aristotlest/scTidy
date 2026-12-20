@@ -24,7 +24,7 @@ PACKAGE = Path(__file__).resolve().parents[1] / 'sctidy'
 
 LEVELS = {
     '_utils': 0,
-    '_r': 1,
+    '_r': 1, 'resources': 1,
     'core': 2, '_kernels': 2,
     'pp': 3, 'plotting': 3, 'integration': 3,
     'qc': 4, 'stats': 4, 'clustering': 4, 'annotation': 4, 'trajectory': 4, 'spatial': 4,

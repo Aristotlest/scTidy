@@ -59,6 +59,16 @@ SOURCE_FILES = {
 
 
 def _cache_dir(cache_dir):
+    """Resolve the NicheNet conversion output cache directory.
+
+    When cache_dir is explicitly given or $SCTIDY_NICHENET_DIR is set, that
+    directory serves as both the resource-layer cache root (for original .rds
+    files in nichenet_prior/<version>/) and the conversion output directory
+    (for nichenet_v2_<species>.h5/.json).
+
+    When neither is set, converted files go to ~/.cache/sctidy/nichenet and
+    the resource layer uses its own default cache root (~/.cache/sctidy).
+    """
     if cache_dir is not None:
         if not isinstance(cache_dir, (str, os.PathLike)) or not str(cache_dir).strip():
             raise ValueError('cache_dir must be a path')
@@ -207,12 +217,23 @@ def download_nichenet_prior(*, species, cache_dir=None, source_dir=None, overwri
     """Fetch, verify and convert the NicheNet v2 prior of one species (run once).
 
     ``source_dir`` takes the three published ``.rds`` files from a local
-    directory instead of downloading them from Zenodo record 7074291. Every
-    file must match the MD5 published in the record's ``MD5SUMS``; a mismatch
+    directory instead of downloading them from Zenodo record 7074291. When
+    ``source_dir=None``, this function calls
+    :func:`sctidy.resources.fetch_resource('nichenet_prior', species=...)` to
+    download and verify the files via the unified resource layer. Every file
+    must match the MD5 published in the record's ``MD5SUMS``; a mismatch
     raises ``ValueError`` and nothing is converted. Downloads go to a temporary
     directory inside the cache and are removed after conversion; files in
     ``source_dir`` are never modified. An existing conversion is kept unless
     ``overwrite=True``.
+
+    **Cache directory behavior**: converted output (``nichenet_v2_<species>.h5``
+    and ``.json``) uses the directory resolved by: explicit ``cache_dir``,
+    ``$SCTIDY_NICHENET_DIR``, or ``~/.cache/sctidy/nichenet``. Original ``.rds``
+    files fetched via the resource layer are cached in
+    ``<cache_dir>/nichenet_prior/7074291/`` when an explicit ``cache_dir`` or
+    ``$SCTIDY_NICHENET_DIR`` is given; otherwise the resource layer's default
+    cache root (``~/.cache/sctidy``) is used.
 
     Returns the manifest dict (also written as ``nichenet_v2_<species>.json``
     next to ``nichenet_v2_<species>.h5``). The data are CC-BY 4.0; cite
@@ -236,12 +257,16 @@ def download_nichenet_prior(*, species, cache_dir=None, source_dir=None, overwri
     -------
     ``dict`` manifest with keys ``format``, ``format_version``, ``species``, ``doi``,
     ``zenodo_record``, ``license``, ``source``, ``source_files``, ``converted_file``,
-    ``converted_sha256``, ``converted_at``, ``sctidy_version``, ``shapes``, ``citation``.
+    ``converted_sha256``, ``converted_at``, ``sctidy_version``, ``shapes``, ``citation``,
+    and resource-layer provenance (``resource_id``, ``resource_version``, ``source_paths``).
 
     Examples
     --------
     >>> from sctidy.communication.nichenet_prior import download_nichenet_prior
     >>> manifest = download_nichenet_prior(species='human', cache_dir='nichenet_cache')
+    >>> # Equivalent resource-layer call:
+    >>> # from sctidy.resources import fetch_resource
+    >>> # fetch_resource('nichenet_prior', species='human', cache_dir='nichenet_cache')
     """
     species = check_species(species)
     if type(overwrite) is not bool:
@@ -267,11 +292,28 @@ def download_nichenet_prior(*, species, cache_dir=None, source_dir=None, overwri
             if missing:
                 raise FileNotFoundError(f'source_dir lacks NicheNet files: {", ".join(missing)}')
         else:
-            workdir = Path(tempfile.mkdtemp(prefix=f'.download-{species}-', dir=directory))
+            # Fetch via resource layer
+            from sctidy.resources import fetch_resource, OfflineError
+            resource_cache_dir = None
+            # When explicit cache_dir or env is set, use it as the resource cache root.
+            # Otherwise let the resource layer use its own default.
+            if cache_dir is not None or os.environ.get(CACHE_ENV, '').strip():
+                resource_cache_dir = directory
+            try:
+                resource_root = fetch_resource('nichenet_prior', species=species,
+                                               cache_dir=resource_cache_dir, verify=True, force=False)
+            except OfflineError:
+                raise
+            # resource_root is <cache>/nichenet_prior/<version>/; list the 3 rds files
+            rds_files = list(resource_root.glob('*.rds'))
+            if len(rds_files) != 3:
+                raise ValueError(f'Expected 3 .rds files in {resource_root}, got {len(rds_files)}')
             paths = {}
             for role, (name, _) in files.items():
-                paths[role] = workdir / name
-                _download(_URL.format(name=name), paths[role])
+                found = [p for p in rds_files if p.name == name]
+                if not found:
+                    raise FileNotFoundError(f'Resource layer did not return {name}')
+                paths[role] = found[0]
         sources = []
         for role, (name, expected) in files.items():
             observed = _digest(paths[role], 'md5')
@@ -297,7 +339,7 @@ def download_nichenet_prior(*, species, cache_dir=None, source_dir=None, overwri
     manifest = {
         'format': _FORMAT, 'format_version': _FORMAT_VERSION, 'species': species,
         'doi': ZENODO_DOI, 'zenodo_record': ZENODO_RECORD, 'license': PRIOR_LICENSE,
-        'source': 'local source_dir' if source_dir is not None else 'zenodo download',
+        'source': 'local source_dir' if source_dir is not None else 'resource_layer',
         'source_files': sources, 'converted_file': h5_path.name,
         'converted_sha256': _digest(h5_path, 'sha256'),
         'converted_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
@@ -305,6 +347,9 @@ def download_nichenet_prior(*, species, cache_dir=None, source_dir=None, overwri
         'citation': 'Browaeys R, Saelens W, Saeys Y. NicheNet: modeling intercellular '
                     'communication by linking ligands to target genes. Nat Methods '
                     '17, 159-162 (2020).',
+        'resource_id': 'nichenet_prior' if source_dir is None else None,
+        'resource_version': ZENODO_RECORD if source_dir is None else None,
+        'source_paths': {role: str(paths[role]) for role in paths},
     }
     manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
     return manifest
@@ -320,7 +365,8 @@ def load_nichenet_prior(*, species, cache_dir=None):
     {'lr_sig': DataFrame, 'gr': DataFrame} (from, to, weight), 'manifest':
     dict}``. The HDF5 file must match the SHA-256 in its manifest. When no
     conversion exists, the error explains how to run
-    :func:`download_nichenet_prior`; nothing is downloaded implicitly.
+    :func:`download_nichenet_prior` or the equivalent resource-layer call; nothing is
+    downloaded implicitly.
 
     Parameters
     ----------
@@ -351,8 +397,9 @@ def load_nichenet_prior(*, species, cache_dir=None):
             f"{h5_path.name} and {manifest_path.name}; cache lookup: cache_dir argument, then "
             f"${CACHE_ENV}, then ~/.cache/sctidy/nichenet). Run once: "
             f"from sctidy.communication.nichenet_prior import download_nichenet_prior; "
-            f"download_nichenet_prior(species={species!r}) to fetch Zenodo {ZENODO_DOI} "
-            f"(CC-BY 4.0), or pass source_dir=<directory with the published .rds files>.")
+            f"download_nichenet_prior(species={species!r}) to convert, or equivalently: "
+            f"from sctidy.resources import fetch_resource; "
+            f"fetch_resource('nichenet_prior', species={species!r})")
     manifest = json.loads(manifest_path.read_text())
     if manifest.get('format') != _FORMAT or manifest.get('species') != species:
         raise ValueError(f'{manifest_path.name} is not a NicheNet prior manifest for {species!r}')

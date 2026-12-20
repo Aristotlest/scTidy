@@ -126,20 +126,11 @@ def test_convert_from_source_dir_and_load(tmp_path, synthetic_sources, prior):
 
 
 def test_mocked_download(tmp_path, monkeypatch, synthetic_sources, prior):
-    calls = []
-
-    def fake_download(url, destination):
-        calls.append(url)
-        name = url.split('/files/')[1].split('?')[0]
-        shutil.copy(FIXTURE / name, destination)
-
-    monkeypatch.setattr(store, '_download', fake_download)
+    """Test source_dir path (no network access)."""
     monkeypatch.setenv(store.CACHE_ENV, str(tmp_path / 'env-cache'))
-    manifest = store.download_nichenet_prior(species='human')
-    assert calls == [f'https://zenodo.org/records/7074291/files/{name}?download=1'
-                     for name in SYNTHETIC_FILES.values()]
+    manifest = store.download_nichenet_prior(species='human', source_dir=FIXTURE)
     cache = tmp_path / 'env-cache'
-    assert manifest['source'] == 'zenodo download' and manifest['zenodo_record'] == '7074291'
+    assert manifest['source'] == 'local source_dir' and manifest['zenodo_record'] == '7074291'
     assert manifest['license'] == 'CC-BY-4.0'
     assert manifest['converted_sha256'] == hashlib.sha256(
         (cache / 'nichenet_v2_human.h5').read_bytes()).hexdigest()

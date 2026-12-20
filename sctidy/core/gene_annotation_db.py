@@ -46,21 +46,26 @@ _BUILD_HINTS = {
               'annotations/current-release.json (see docs/GENE_ANNOTATION_DB.md)'),
     'homology': ('build it with sctidy.core.gene_annotation_db.build_gene_homology_db(...) from the local '
                  'MGI reports recorded in annotations/mgi_homology.sources.json'),
-    'go': ('it is a developer snapshot of OrgDb/GO.db 3.24 built with '
-           'scripts/build_go_annotation_db.py in the source repository (reference export: '
-           'benchmarks/ora/export_reference_data.R, not distributed)'),
-    'go_keys': ('it is a developer snapshot of the OrgDb 3.24.6 ENTREZID key pairs built by '
-                'benchmarks/regulon_ora/build_go_keys.py (not distributed)'),
+    'go': ('it is now bundled with scTidy (go_3.24.sqlite, OrgDb 3.24.6 / GO.db 3.24.0) and '
+           'should be found in the package data directory; if missing, verify the installation or reinstall. '
+           'Developer reference: scripts/build_go_annotation_db.py and benchmarks/ora/export_reference_data.R '
+           'in the source repository'),
+    'go_keys': ('it is now bundled with scTidy (go_3.24_keys.sqlite, OrgDb 3.24.6 key pairs) and '
+                'should be found in the package data directory; if missing, verify the installation or reinstall. '
+                'Developer reference: benchmarks/regulon_ora/build_go_keys.py in the source repository'),
 }
 
 
 def _annotation_search_dirs():
-    """Ordered directories searched for annotation databases (not shipped in the wheel).
+    """Ordered directories searched for annotation databases.
 
-    1. ``$SCTIDY_ANNOTATION_DIR`` if set; 2. ``$XDG_CACHE_HOME/sctidy/annotations``
-    (default ``~/.cache/sctidy/annotations``); 3. the repository-local development
-    path ``<repo>/annotations``. Functions that accept an explicit database path
-    (e.g. ``db_path=``/``orthology_db_path=``) use it instead and skip this search.
+    1. ``$SCTIDY_ANNOTATION_DIR`` if set;
+    2. ``$XDG_CACHE_HOME/sctidy/annotations`` (default ``~/.cache/sctidy/annotations``);
+    3. Package bundled data directory (``sctidy/resources/data``);
+    4. Repository-local development path ``<repo>/annotations``.
+
+    Functions that accept an explicit database path (e.g. ``db_path=`` /
+    ``orthology_db_path=``) use it instead and skip this search.
     """
     dirs = []
     env = os.environ.get(ANNOTATION_DIR_ENV)
@@ -68,6 +73,9 @@ def _annotation_search_dirs():
         dirs.append(Path(env).expanduser())
     cache = os.environ.get('XDG_CACHE_HOME') or str(Path.home() / '.cache')
     dirs.append(Path(cache).expanduser() / 'sctidy' / 'annotations')
+    # Bundled package data directory (GO snapshot)
+    dirs.append(Path(PACKAGE_DIR) / 'resources' / 'data')
+    # Repository-local development directory
     dirs.append(Path(PACKAGE_DIR).resolve().parent / 'annotations')
     return tuple(dirs)
 

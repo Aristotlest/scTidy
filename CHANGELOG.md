@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `sctidy.plotting.palettes`: R-compatible colour palettes returning a Python list of `n`
+  `#RRGGBB` colours. `hue_pal(n, c=100, l=65, h=(15, 375), h_start=0, direction=1)` reproduces
+  `scales::hue_pal()(n)`; `sctidy_palette(n, palette='hue', rev=False, **kwargs)` covers the hue
+  palette, the viridisLite family (`viridis`, `plasma`, `magma`, `inferno`, `cividis`, `rocket`,
+  `mako`, `turbo`), all RColorBrewer palettes, all `grDevices::hcl.pals()` palettes and matplotlib
+  `tab10`/`tab20`/`tab20b`/`tab20c`, with `viridis:`/`brewer:`/`hcl:` prefixes to disambiguate
+  shadowed names; `palettes()` lists every accepted name. Colours are checked against R in
+  `tests/plotting/test_palettes_r_oracle.py`.
+- `preview_palette` displays HTML swatches in notebooks and ANSI true-colour blocks in
+  terminals, with plain hex codes when `NO_COLOR` is non-empty.
+- `sctidy.resources`: manifest-driven resource layer (`fetch_resource`, `resolve_resource`,
+  `list_resources`, `resource_status`, `verify_resource`, `prune_cache` and `python -m
+  sctidy.resources`). Bundled gene aliases and the GO 3.24 annotation snapshot are verified
+  offline; NicheNet priors download on demand with checksum verification into a unified cache
+  (`$SCTIDY_CACHE_DIR`, default `~/.cache/sctidy`); license-gated databases are never fetched
+  automatically. `download_nichenet_prior` and the GO annotation search path now use the
+  resource layer, and the GO snapshot ships in the package data directory.
+
 ## 0.8.0
 
 Object records replace repeated arguments: the species, the active identity, the default

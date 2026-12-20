@@ -5463,6 +5463,12 @@
       "read_stereoseq": "read_stereoseq(path, *, sample_id, bin_size, library_id=None, lattice_pitch=None, lattice_pitch_unit=None, origin='unknown', y_direction='unknown') -> 'sctidy_object'"
     }
   },
+  "plotting._palette_data": {
+    "public": {},
+    "private": [],
+    "internal_from_imports": {},
+    "top_level_functions": {}
+  },
   "plotting._plotnine_compat": {
     "public": {
       "stacked_plots": "plots",
@@ -5788,6 +5794,37 @@
       "compare_sc_violin_groups": "compare_sc_violin_groups(table, *, comparisons)",
       "plot_sc_violin": "plot_sc_violin(table, *, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None)",
       "plot_expression_violin": "plot_expression_violin(data, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)"
+    }
+  },
+  "plotting.palettes": {
+    "public": {
+      "hue_pal": "n, *, c=100, l=65, h=(15, 375), h_start=0, direction=1",
+      "sctidy_palette": "n, palette='hue', *, rev=False, **kwargs",
+      "palettes": "",
+      "preview_palette": "n, palette=None, *, rev=False, **kwargs"
+    },
+    "private": [
+      "_validate_n",
+      "_number",
+      "_srgb_to_lab",
+      "_lab_to_srgb",
+      "_seq_0_1",
+      "_dd3",
+      "_spline_coef",
+      "_spline_eval",
+      "_viridis_colors",
+      "_brewer_colors",
+      "_tab_colors",
+      "_unknown_palette",
+      "_resolve_palette",
+      "_PalettePreview"
+    ],
+    "internal_from_imports": {},
+    "top_level_functions": {
+      "hue_pal": "hue_pal(n, *, c=100, l=65, h=(15, 375), h_start=0, direction=1)",
+      "sctidy_palette": "sctidy_palette(n, palette='hue', *, rev=False, **kwargs)",
+      "palettes": "palettes()",
+      "preview_palette": "preview_palette(n, palette=None, *, rev=False, **kwargs)"
     }
   },
   "plotting.visualization": {
@@ -7699,6 +7736,249 @@
       "summarize_pyscenic_auc": "summarize_pyscenic_auc(auc, metadata, *, cell_type_column='celltype', sample_column='sample_id', level='group', min_cells_per_sample_group=1, cell_policy='exact')",
       "analyze_pyscenic_modules": "analyze_pyscenic_modules(auc, metadata, *, cell_type_column='celltype', sample_column='sample_id', min_cells_per_sample_group=1, row_cluster_k=None, row_distance_method='euclidean', row_hclust_method='complete', cell_policy='exact', leaf_order='lexical')",
       "select_pyscenic_candidates": "select_pyscenic_candidates(table, *, min_delta_auc=0, min_rss=None, min_consistency=None, min_comparable_samples=2, min_nearest_group_gap=None, group_specificity='above_rest')"
+    }
+  },
+  "resources.__main__": {
+    "public": {},
+    "private": [],
+    "internal_from_imports": {
+      "resources._cli": [
+        "main"
+      ]
+    },
+    "top_level_functions": {}
+  },
+  "resources._api": {
+    "public": {
+      "fetch_resource": "resource_id, *, species=None, cache_dir=None, verify=True, force=False, progress=None, timeout=READ_TIMEOUT, retries=MAX_RETRIES",
+      "resolve_resource": "resource_id, *, species=None, cache_dir=None, path=None, verify=True, allow_download=False",
+      "verify_resource": "resource_id, *, species=None, cache_dir=None, path=None, full=False",
+      "list_resources": "*, species=None, kind=None",
+      "load_resources": "",
+      "resource_status": "resource_id=None, *, cache_dir=None",
+      "prune_cache": "resource_id=None, *, keep=2, cache_dir=None, dry_run=True"
+    },
+    "private": [
+      "_package_dir",
+      "_bundled_file",
+      "_fetch_call",
+      "_env_override",
+      "_result_path",
+      "_verify_against"
+    ],
+    "internal_from_imports": {
+      "_utils.paths": [
+        "PACKAGE_DIR"
+      ],
+      "resources._download": [
+        "download_url",
+        "offline_enabled"
+      ],
+      "resources._errors": [
+        "OfflineError",
+        "ResourceLicenseError",
+        "ResourceNotFoundError"
+      ],
+      "resources._verify": [
+        "check_file",
+        "verified_sha256"
+      ]
+    },
+    "top_level_functions": {
+      "fetch_resource": "fetch_resource(resource_id, *, species=None, cache_dir=None, verify=True, force=False, progress=None, timeout=READ_TIMEOUT, retries=MAX_RETRIES)",
+      "resolve_resource": "resolve_resource(resource_id, *, species=None, cache_dir=None, path=None, verify=True, allow_download=False)",
+      "verify_resource": "verify_resource(resource_id, *, species=None, cache_dir=None, path=None, full=False)",
+      "list_resources": "list_resources(*, species=None, kind=None)",
+      "load_resources": "load_resources()",
+      "resource_status": "resource_status(resource_id=None, *, cache_dir=None)",
+      "prune_cache": "prune_cache(resource_id=None, *, keep=2, cache_dir=None, dry_run=True)"
+    }
+  },
+  "resources._cache": {
+    "public": {
+      "cache_root": "cache_dir=None",
+      "resource_dir": "resource_id: str, version: str, cache_dir=None",
+      "file_path": "resource_id: str, version: str, filename: str, cache_dir=None",
+      "sidecar_path": "target: Path",
+      "now_iso": "",
+      "read_sidecar": "target: Path",
+      "write_sidecar": "target: Path, record: dict",
+      "is_complete": "target: Path",
+      "make_sidecar": "*, resource_id, version, filename, source_url, sha256, md5, size, license_value"
+    },
+    "private": [],
+    "internal_from_imports": {},
+    "top_level_functions": {
+      "cache_root": "cache_root(cache_dir=None) -> Path",
+      "resource_dir": "resource_dir(resource_id: str, version: str, cache_dir=None) -> Path",
+      "file_path": "file_path(resource_id: str, version: str, filename: str, cache_dir=None) -> Path",
+      "sidecar_path": "sidecar_path(target: Path) -> Path",
+      "now_iso": "now_iso() -> str",
+      "read_sidecar": "read_sidecar(target: Path) -> dict | None",
+      "write_sidecar": "write_sidecar(target: Path, record: dict) -> None",
+      "is_complete": "is_complete(target: Path) -> bool",
+      "make_sidecar": "make_sidecar(*, resource_id, version, filename, source_url, sha256, md5, size, license_value)"
+    }
+  },
+  "resources._cli": {
+    "public": {
+      "build_parser": "",
+      "main": "argv=None"
+    },
+    "private": [
+      "_print_frame",
+      "_cmd_list",
+      "_cmd_status",
+      "_cmd_verify",
+      "_cmd_fetch",
+      "_cmd_prune"
+    ],
+    "internal_from_imports": {
+      "resources._errors": [
+        "ResourceError"
+      ]
+    },
+    "top_level_functions": {
+      "build_parser": "build_parser() -> argparse.ArgumentParser",
+      "main": "main(argv=None) -> int"
+    }
+  },
+  "resources._download": {
+    "public": {
+      "offline_enabled": "",
+      "check_url_scheme": "url: str",
+      "download_url": "url, dest, *, sha256=None, md5=None, size=None, progress=None, timeout=None, retries=MAX_RETRIES, verify=True, force=False, cache_dir=None"
+    },
+    "private": [
+      "_allow_http",
+      "_Progress",
+      "_make_tqdm",
+      "_open",
+      "_state_path",
+      "_read_state",
+      "_write_state",
+      "_clear_part",
+      "_validators",
+      "_check_space",
+      "_hash_existing",
+      "_acquire_lock",
+      "_stream_file_url",
+      "_attempt_http",
+      "_download_with_retries",
+      "_sleep_backoff"
+    ],
+    "internal_from_imports": {
+      "resources._errors": [
+        "OfflineError",
+        "ResourceChecksumError",
+        "ResourceError"
+      ],
+      "resources._verify": [
+        "md5_file"
+      ]
+    },
+    "top_level_functions": {
+      "offline_enabled": "offline_enabled() -> bool",
+      "check_url_scheme": "check_url_scheme(url: str) -> str",
+      "download_url": "download_url(url, dest, *, sha256=None, md5=None, size=None, progress=None, timeout=None, retries=MAX_RETRIES, verify=True, force=False, cache_dir=None)"
+    }
+  },
+  "resources._errors": {
+    "public": {
+      "ResourceError": {
+        "kind": "class",
+        "constructor": null,
+        "methods": {},
+        "props": []
+      },
+      "ResourceNotFoundError": {
+        "kind": "class",
+        "constructor": null,
+        "methods": {},
+        "props": []
+      },
+      "ResourceLicenseError": {
+        "kind": "class",
+        "constructor": null,
+        "methods": {},
+        "props": []
+      },
+      "ResourceChecksumError": {
+        "kind": "class",
+        "constructor": null,
+        "methods": {},
+        "props": []
+      },
+      "OfflineError": {
+        "kind": "class",
+        "constructor": null,
+        "methods": {},
+        "props": []
+      }
+    },
+    "private": [],
+    "internal_from_imports": {},
+    "top_level_functions": {}
+  },
+  "resources._manifest": {
+    "public": {
+      "ResourceManifestError": {
+        "kind": "class",
+        "constructor": null,
+        "methods": {},
+        "props": []
+      },
+      "load_manifest_text": "text: str",
+      "load_manifest": "",
+      "get_entry": "resource_id: str",
+      "entry_files": "entry: dict, species: str | None"
+    },
+    "private": [
+      "_require",
+      "_validate_file",
+      "_validate_entry",
+      "_validate_document",
+      "_bundled_manifest"
+    ],
+    "internal_from_imports": {
+      "resources._errors": [
+        "ResourceError"
+      ]
+    },
+    "top_level_functions": {
+      "load_manifest_text": "load_manifest_text(text: str) -> dict",
+      "load_manifest": "load_manifest() -> dict",
+      "get_entry": "get_entry(resource_id: str) -> dict",
+      "entry_files": "entry_files(entry: dict, species: str | None) -> list"
+    }
+  },
+  "resources._verify": {
+    "public": {
+      "sha256_file": "path, *, chunk_size=1 << 20",
+      "md5_file": "path, *, chunk_size=1 << 20",
+      "verified_sha256": "path, *, cache_dir=None, full=False",
+      "check_file": "path, *, sha256=None, md5=None, size=None, cache_dir=None, full=False"
+    },
+    "private": [
+      "_stat_signature",
+      "_verify_cache_path",
+      "_load_verify_cache",
+      "_store_verify_cache"
+    ],
+    "internal_from_imports": {
+      "resources._cache": [
+        "cache_root",
+        "now_iso"
+      ],
+      "resources._errors": [
+        "ResourceChecksumError"
+      ]
+    },
+    "top_level_functions": {
+      "sha256_file": "sha256_file(path, *, chunk_size=1 << 20)",
+      "md5_file": "md5_file(path, *, chunk_size=1 << 20)",
+      "verified_sha256": "verified_sha256(path, *, cache_dir=None, full=False)",
+      "check_file": "check_file(path, *, sha256=None, md5=None, size=None, cache_dir=None, full=False)"
     }
   },
   "spatial.analysis": {

@@ -36,6 +36,8 @@ site/
 docs/benchmarks/
 validation/
 data/
+!sctidy/resources/data/
+!sctidy/resources/data/**
 # ...except the small versioned test references read by the test suite.
 !tests/data/
 *.h5ad

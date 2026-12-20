@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "resources": [
+    {
+      "id": "gene_aliases_human",
+      "title": "Human gene symbol alias table (org.Hs.eg.db snapshot)",
+      "species": ["human"],
+      "version": "3.24.6",
+      "kind": "bundled",
+      "license": "Artistic-2.0",
+      "license_status": "verified",
+      "auto_fetch": false,
+      "source_url": "https://bioconductor.org/packages/org.Hs.eg.db",
+      "notes": "Alias->current-symbol table derived from org.Hs.eg.db 3.24.6; shipped in the wheel and read by sctidy.core.gene_symbol_update. Bundled in sctidy/core, not sctidy/resources/data.",
+      "requires": [],
+      "files": [
+        {
+          "filename": "gene_aliases_human.tsv.gz",
+          "url": null,
+          "sha256": "e3a88a8a45ea81e1f863a8514934b0f34e3ca6b2f2a677fa7d64d380fb372d9f",
+          "md5": null,
+          "size": 403077,
+          "bundled_path": "core/gene_aliases_human.tsv.gz",
+          "species": "human"
+        }
+      ]
+    },
+    {
+      "id": "gene_aliases_mouse",
+      "title": "Mouse gene symbol alias table (org.Mm.eg.db snapshot)",
+      "species": ["mouse"],
+      "version": "3.24.6",
+      "kind": "bundled",
+      "license": "Artistic-2.0",
+      "license_status": "verified",
+      "auto_fetch": false,
+      "source_url": "https://bioconductor.org/packages/org.Mm.eg.db",
+      "notes": "Alias->current-symbol table derived from org.Mm.eg.db 3.24.6; shipped in the wheel and read by sctidy.core.gene_symbol_update. Bundled in sctidy/core, not sctidy/resources/data.",
+      "requires": [],
+      "files": [
+        {
+          "filename": "gene_aliases_mouse.tsv.gz",
+          "url": null,
+          "sha256": "59106e0503c73e69a667e09ff25d3e1892121a934ebed75906b28cbdc33a2e53",
+          "md5": null,
+          "size": 461117,
+          "bundled_path": "core/gene_aliases_mouse.tsv.gz",
+          "species": "mouse"
+        }
+      ]
+    },
+    {
+      "id": "go_annotation",
+      "title": "GO annotation SQLite snapshot (OrgDb 3.24.6 / GO.db 3.24.0)",
+      "species": null,
+      "version": "3.24",
+      "kind": "bundled",
+      "license": "Artistic-2.0",
+      "license_status": "verified",
+      "auto_fetch": false,
+      "source_url": "https://bioconductor.org/packages/GO.db",
+      "notes": "Developer snapshot of OrgDb/GO.db 3.24 used by over-representation analysis. The sha256/size are those of the repository copies annotations/go_3.24.sqlite and annotations/go_3.24_keys.sqlite; the bundled_path files are not copied into the package yet (a later task wires the copy and search path).",
+      "requires": [],
+      "files": [
+        {
+          "filename": "go_3.24.sqlite",
+          "url": null,
+          "sha256": "f2ac5e61cc263f53e784f29ef5ac7db85a926822138a6e2f4a4a3646cf7d696f",
+          "md5": null,
+          "size": 24113152,
+          "bundled_path": "resources/data/go_3.24.sqlite",
+          "species": null
+        },
+        {
+          "filename": "go_3.24_keys.sqlite",
+          "url": null,
+          "sha256": "f67e971a7eba4f8daf8c1262665ab05a0950bca41bd2e51a4f89048a32c8ea47",
+          "md5": null,
+          "size": 2076672,
+          "bundled_path": "resources/data/go_3.24_keys.sqlite",
+          "species": null
+        }
+      ]
+    },
+    {
+      "id": "nichenet_prior",
+      "title": "NicheNet v2 prior models (ligand-target matrix, LR network, weighted networks)",
+      "species": ["human", "mouse"],
+      "version": "7074291",
+      "kind": "download",
+      "license": "CC-BY-4.0",
+      "license_status": "verified",
+      "auto_fetch": true,
+      "env": "SCTIDY_NICHENET_SOURCE_DIR",
+      "source_url": "https://zenodo.org/records/7074291",
+      "notes": "Published by Browaeys et al. on Zenodo record 7074291 (DOI 10.5281/zenodo.7074291, CC-BY 4.0). The published MD5 are verified on download; the SHA-256 and size are not published and are recorded in the sidecar after the first download. sctidy never redistributes the files.",
+      "requires": [],
+      "files": [
+        {
+          "filename": "ligand_target_matrix_nsga2r_final.rds",
+          "url": "https://zenodo.org/records/7074291/files/ligand_target_matrix_nsga2r_final.rds?download=1",
+          "sha256": null,
+          "md5": "b09606b04b2d4490418d9028c0e58b9f",
+          "size": null,
+          "bundled_path": null,
+          "species": "human"
+        },
+        {
+          "filename": "lr_network_human_21122021.rds",
+          "url": "https://zenodo.org/records/7074291/files/lr_network_human_21122021.rds?download=1",
+          "sha256": null,
+          "md5": "2a155f81e9ffffd5d5e709fe66bcc465",
+          "size": null,
+          "bundled_path": null,
+          "species": "human"
+        },
+        {
+          "filename": "weighted_networks_nsga2r_final.rds",
+          "url": "https://zenodo.org/records/7074291/files/weighted_networks_nsga2r_final.rds?download=1",
+          "sha256": null,
+          "md5": "80014dee22df42e98d1c608731c685b5",
+          "size": null,
+          "bundled_path": null,
+          "species": "human"
+        },
+        {
+          "filename": "ligand_target_matrix_nsga2r_final_mouse.rds",
+          "url": "https://zenodo.org/records/7074291/files/ligand_target_matrix_nsga2r_final_mouse.rds?download=1",
+          "sha256": null,
+          "md5": "ac80d846fe0bfc4879a5b52ca85ffeb9",
+          "size": null,
+          "bundled_path": null,
+          "species": "mouse"
+        },
+        {
+          "filename": "lr_network_mouse_21122021.rds",
+          "url": "https://zenodo.org/records/7074291/files/lr_network_mouse_21122021.rds?download=1",
+          "sha256": null,
+          "md5": "cf33ee8b6bf84bdf2d11cab9c8f94b9e",
+          "size": null,
+          "bundled_path": null,
+          "species": "mouse"
+        },
+        {
+          "filename": "weighted_networks_nsga2r_final_mouse.rds",
+          "url": "https://zenodo.org/records/7074291/files/weighted_networks_nsga2r_final_mouse.rds?download=1",
+          "sha256": null,
+          "md5": "6620b465a566a9e556ee0f49f5f19cfa",
+          "size": null,
+          "bundled_path": null,
+          "species": "mouse"
+        }
+      ]
+    },
+    {
+      "id": "cellchatdb",
+      "title": "CellChatDB ligand-receptor database",
+      "species": ["human", "mouse"],
+      "version": "user-supplied",
+      "kind": "license_gated",
+      "license": null,
+      "license_status": "unverified",
+      "auto_fetch": false,
+      "source_url": "https://github.com/jinworks/CellChat",
+      "notes": "Distributed inside the CellChat R package; its redistribution license is not verified here, so sctidy never downloads it. Provide it through sctidy.communication.cellchat.import_cellchat_db.",
+      "requires": [],
+      "files": []
+    },
+    {
+      "id": "cellphonedb",
+      "title": "CellPhoneDB v5 database archive",
+      "species": ["human"],
+      "version": "v5",
+      "kind": "license_gated",
+      "license": null,
+      "license_status": "unverified",
+      "auto_fetch": false,
+      "env": "SCTIDY_CELLPHONEDB_ZIP",
+      "source_url": "https://github.com/ventolab/cellphonedb-data",
+      "notes": "CellPhoneDB v5 ships a database .zip; its redistribution license is not verified here, so sctidy never downloads it. Download it yourself and pass the local zip to run_cellphonedb_statistical(database_zip=...).",
+      "requires": [],
+      "files": [
+        {
+          "filename": "cellphonedb.zip",
+          "url": null,
+          "sha256": null,
+          "md5": null,
+          "size": null,
+          "bundled_path": null,
+          "species": "human"
+        }
+      ]
+    },
+    {
+      "id": "cistarget",
+      "title": "pySCENIC cisTarget motif ranking databases",
+      "species": ["human", "mouse"],
+      "version": "user-supplied",
+      "kind": "license_gated",
+      "license": null,
+      "license_status": "unverified",
+      "auto_fetch": false,
+      "source_url": "https://resources.aertslab.org/cistarget/",
+      "notes": "cisTarget ranking (.feather) and motif annotation (.tbl) databases for pySCENIC. No verified single URL/checksum is recorded here; register local files with sctidy.regulon.resources.register_resources.",
+      "requires": [],
+      "files": []
+    },
+    {
+      "id": "celltypist_models",
+      "title": "CellTypist pre-trained models",
+      "species": ["human", "mouse"],
+      "version": "user-supplied",
+      "kind": "user_supplied",
+      "license": null,
+      "license_status": "unverified",
+      "auto_fetch": false,
+      "source_url": "https://www.celltypist.org/models",
+      "notes": "CellTypist downloads and caches its own models under ~/.celltypist via celltypist.models.download_models; sctidy does not fetch them. Listed here for discoverability only.",
+      "requires": [],
+      "files": []
+    }
+  ]
+}

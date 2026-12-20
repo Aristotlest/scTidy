@@ -1,0 +1,484 @@
+"""R-compatible colour palettes for categorical and sequential use.
+
+Use :func:`preview_palette` to display generated or supplied colours in a
+notebook or terminal. The generators return lists of uppercase ``#RRGGBB`` strings:
+
+- :func:`hue_pal`: ``scales::hue_pal()(n)`` (default ``h = c(0, 360) + 15``,
+  ``c = 100``, ``l = 65``, ``h.start = 0``, ``direction = 1``), using farver's
+  polar-Luv ("hcl") encoding, with the same arithmetic for non-default
+  parameters.
+- :func:`sctidy_palette`: one entry point for the mainstream palettes:
+
+  * ``hue`` (aliases ``ggplot``, ``ggplot2``, ``scales``);
+  * the viridisLite family (``viridis``, ``plasma``, ``magma``, ``inferno``,
+    ``cividis``, ``rocket``, ``mako``, ``turbo``), reproducing
+    ``viridisLite::viridis(n, option)`` exactly: the 256-colour map is
+    converted to CIE Lab with grDevices' ``convertColor`` rules, each channel
+    is interpolated with ``stats::splinefun(method = "fmm")`` (third divided
+    difference end conditions) over 256 knots and converted back to sRGB;
+  * all ``RColorBrewer::brewer.pal.info`` names with the
+    ``scales::pal_brewer`` rules (``brewer.pal(n, name)`` for every ``n``;
+    ``n = 1, 2`` are the first ``n`` colours of the 3-colour palette);
+  * all ``grDevices::hcl.pals()`` names via
+    :func:`sctidy.plotting._rplot_scales.r_hcl_pal_colors` (exact and unique
+    prefix matching as in ``grDevices``);
+  * the matplotlib categorical palettes ``tab10``, ``tab20``, ``tab20b``,
+    ``tab20c``.
+
+Name collisions resolve in the order hue aliases, viridis family,
+RColorBrewer, ``hcl.pals``, matplotlib. A palette can be forced with the
+case-insensitive prefixes ``viridis:``, ``brewer:`` and ``hcl:`` (for example
+``'hcl:Spectral'`` selects ``grDevices::hcl.colors(n, "Spectral")`` while
+``'Spectral'`` is the RColorBrewer palette); :func:`palettes` lists the
+canonical names, including namespaced ``hcl:`` entries for shadowed
+``hcl.pals`` names. Fixed-size palettes (RColorBrewer and ``tab*``) raise
+``ValueError`` when ``n`` exceeds their number of colours; hue, viridis and
+``hcl.pals`` palettes accept any ``n >= 1``. ``rev=True`` reverses the final
+list for every family.
+
+Checked against the reference R environment by
+tests/plotting/test_palettes_r_oracle.py.
+"""
+import html
+import numbers
+import os
+import re
+from itertools import batched
+
+import numpy as np
+
+from ._palette_data import BREWER_TABLES, TAB_COLORS, VIRIDIS_TABLES
+from ._rplot_scales import (
+    R_HCL_PALS,
+    R_PLASMA_256,
+    R_VIRIDIS_256,
+    _hcl_charmatch,
+    _hcl_fx,
+    _r_hcl,
+    r_hcl_pal_colors,
+)
+
+__all__ = ['hue_pal', 'sctidy_palette', 'palettes', 'preview_palette']
+
+_HUE_ALIASES = ('hue', 'ggplot', 'ggplot2', 'scales')
+_VIRIDIS_OPTIONS = ('viridis', 'plasma', 'magma', 'inferno', 'cividis', 'rocket', 'mako', 'turbo')
+_VIRIDIS_TABLES = {
+    'viridis': tuple(R_VIRIDIS_256),
+    'plasma': tuple(R_PLASMA_256),
+    **VIRIDIS_TABLES,
+}
+_BREWER_NAMES = {name.lower(): name for name in BREWER_TABLES}
+_HCL_NAMES = {_hcl_fx(name): name for name in R_HCL_PALS}
+_HCL_SHADOWED = sorted(name for name in R_HCL_PALS
+                       if name.lower() in _VIRIDIS_OPTIONS or name.lower() in _BREWER_NAMES)
+
+
+def _validate_n(n):
+    """Non-negative integer (bools rejected); 0 is allowed."""
+    if isinstance(n, bool) or not isinstance(n, numbers.Integral):
+        raise TypeError(f'n must be an integer, got {type(n).__name__}')
+    n = int(n)
+    if n < 0:
+        raise ValueError(f'n must be a non-negative integer, got {n}')
+    return n
+
+
+def _number(value, name):
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        raise TypeError(f'{name} must be a real number, got {type(value).__name__}')
+    value = float(value)
+    if not np.isfinite(value):
+        raise ValueError(f'{name} must be finite')
+    return value
+
+
+def hue_pal(n, *, c=100, l=65, h=(15, 375), h_start=0, direction=1):
+    """``scales::hue_pal(h, c, l, h.start, direction)(n)``.
+
+    Parameters
+    ----------
+    n : required
+        Non-negative integer number of colours; ``0`` returns ``[]``.
+    c : default 100
+        Non-negative chroma passed to farver's HCL encoding.
+    l : default 65
+        Luminance in ``[0, 100]``.
+    h : default (15, 375)
+        Two-element hue range in degrees (``c(0, 360) + 15``). When ``(h[1] - h[0]) % 360 < 1``,
+        the upper bound is reduced by ``360 / n`` as in ``scales``.
+    h_start : default 0
+        Rotation in degrees added to every hue before wrapping modulo 360.
+    direction : default 1
+        ``1`` for the default order, ``-1`` to reverse the colours.
+
+    Returns
+    -------
+    ``list`` of ``n`` uppercase ``#RRGGBB`` strings.
+
+    Examples
+    --------
+    >>> from sctidy.plotting.palettes import hue_pal
+    >>> colors = hue_pal(5)
+    >>> colors = hue_pal(6, c=50, l=50, h=(0, 360), h_start=30, direction=-1)
+    """
+    n = _validate_n(n)
+    c = _number(c, 'c')
+    l = _number(l, 'l')
+    if c < 0:
+        raise ValueError('c must be non-negative')
+    if not 0 <= l <= 100:
+        raise ValueError('l must be between 0 and 100')
+    if isinstance(h, (str, bytes)) or not hasattr(h, '__len__') or len(h) != 2:
+        raise ValueError('h must be a sequence of two numbers')
+    h0, h1 = (_number(v, 'h') for v in h)
+    h_start = _number(h_start, 'h_start')
+    if isinstance(direction, bool) or direction not in (1, -1):
+        raise ValueError('direction must be 1 or -1')
+    if n == 0:
+        return []
+    if (h1 - h0) % 360 < 1:                 # R: (diff(h) %% 360) < 1
+        h1 = h1 - 360. / n
+    if n == 1:
+        hues = [h0]
+    else:                                   # R seq(h[1], h[2], length.out = n)
+        step = (h1 - h0) / (n - 1)
+        hues = [h0] + [h0 + k * step for k in range(1, n - 1)] + [h1]
+    hues = [(x + h_start) % 360. for x in hues]
+    cols = list(_r_hcl(hues, c=c, l=l))
+    return cols[::-1] if direction == -1 else cols
+
+
+# --- viridisLite::viridis (grDevices::colorRamp space = "Lab", spline) ------
+# Constants from R's grDevices convertColor (sRGB <-> XYZ <-> Lab, D65).
+_CONVERT_M = np.array([
+    [0.41682134188531705, 0.21492350440961661, 0.019538500400874251],
+    [0.35657671707797467, 0.71315343415594934, 0.11885890569265833],
+    [0.17980765358608541, 0.071923061434434166, 0.94698697555338329],
+])
+_CONVERT_M_INV = np.linalg.inv(_CONVERT_M)
+_WHITE_XYZ = np.array([0.3137 / 0.3291, 1.0, (1.0 - 0.3137 - 0.3291) / 0.3291])
+_LAB_EPS = 216. / 24389.
+_LAB_KAPPA = 24389. / 27.
+
+
+def _srgb_to_lab(rgb):
+    """grDevices::convertColor(from = "sRGB", to = "Lab") for (k, 3) rgb in 0..1."""
+    lin = np.where(rgb < 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+    r = (lin @ _CONVERT_M) / _WHITE_XYZ
+    f = np.where(r <= _LAB_EPS, (_LAB_KAPPA * r + 16.) / 116., np.cbrt(r))
+    return np.stack([116. * f[:, 1] - 16.,
+                     500. * (f[:, 0] - f[:, 1]),
+                     200. * (f[:, 1] - f[:, 2])], axis=1)
+
+
+def _lab_to_srgb(lab):
+    """Inverse of :func:`_srgb_to_lab`; grDevices convertColor trims to 5 digits."""
+    L = lab[:, 0]
+    yr = np.where(L < _LAB_KAPPA * _LAB_EPS, L / _LAB_KAPPA, ((L + 16.) / 116.) ** 3)
+    fy = (np.where(yr <= _LAB_EPS, _LAB_KAPPA * yr, L) + 16.) / 116.
+    fx = lab[:, 1] / 500. + fy
+    fz = fy - lab[:, 2] / 200.
+    fx3, fz3 = fx ** 3, fz ** 3
+    xr = np.where(fx3 <= _LAB_EPS, (116. * fx - 16.) / _LAB_KAPPA, fx3)
+    zr = np.where(fz3 <= _LAB_EPS, (116. * fz - 16.) / _LAB_KAPPA, fz3)
+    xyz = np.stack([xr * _WHITE_XYZ[0], yr * _WHITE_XYZ[1], zr * _WHITE_XYZ[2]], axis=1)
+    lin = xyz @ _CONVERT_M_INV
+    out = np.where(lin <= 0.0031308, 12.92 * lin,
+                   1.055 * np.where(lin > 0, lin, 0) ** (1. / 2.4) - 0.055)
+    return np.round(np.clip(out, 0., 1.), 5)
+
+
+def _seq_0_1(n):
+    """R ``seq(0, 1, length.out = n)`` arithmetic."""
+    if n == 1:
+        return np.array([0.])
+    if n == 2:
+        return np.array([0., 1.])
+    step = 1. / (n - 1)
+    return np.array([0.] + [k * step for k in range(1, n - 1)] + [1.])
+
+
+def _dd3(xs, ys):
+    """Third divided difference of four knots."""
+    f = np.diff(ys) / np.diff(xs)
+    g = np.diff(f) / (xs[2:] - xs[:-2])
+    return (g[1] - g[0]) / (xs[3] - xs[0])
+
+
+def _spline_coef(x, y):
+    """Cubic spline second derivatives and polynomial coefficients.
+
+    Matches ``stats::splinefun(x, y, method = "fmm")``: continuous first and
+    second derivatives with the FMM end conditions (third derivative on the
+    first/last interval equals the third divided difference of the first/last
+    four knots).
+    """
+    n = len(x)
+    h = np.diff(x)
+    A = np.zeros((n, n))
+    rhs = np.zeros(n)
+    for i in range(1, n - 1):
+        A[i, i - 1] = h[i - 1]
+        A[i, i] = 2. * (h[i - 1] + h[i])
+        A[i, i + 1] = h[i]
+        rhs[i] = 6. * ((y[i + 1] - y[i]) / h[i] - (y[i] - y[i - 1]) / h[i - 1])
+    A[0, 0] = -1.
+    A[0, 1] = 1.
+    rhs[0] = 6. * h[0] * _dd3(x[:4], y[:4])
+    A[n - 1, n - 2] = -1.
+    A[n - 1, n - 1] = 1.
+    rhs[n - 1] = 6. * h[n - 2] * _dd3(x[n - 4:], y[n - 4:])
+    M = np.linalg.solve(A, rhs)
+    b = np.diff(y) / h - h * (2. * M[:-1] + M[1:]) / 6.
+    c = M[:-1] / 2.
+    d = (M[1:] - M[:-1]) / (6. * h)
+    return x, y, b, c, d
+
+
+def _spline_eval(coef, xs):
+    x, y, b, c, d = coef
+    xs = np.asarray(xs, dtype=float)
+    idx = np.clip(np.searchsorted(x, xs, side='right') - 1, 0, len(x) - 2)
+    t = xs - x[idx]
+    return y[idx] + t * (b[idx] + t * (c[idx] + t * d[idx]))
+
+
+def _viridis_colors(n, option):
+    """``viridisLite::viridis(n, option = option)`` (default begin = 0, end = 1)."""
+    if n == 0:
+        return []
+    table = _VIRIDIS_TABLES[option]
+    rgb = np.array([[int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in table], dtype=float) / 255.
+    lab = _srgb_to_lab(rgb)
+    x = _seq_0_1(len(table))
+    xs = _seq_0_1(n)
+    vals = np.stack([_spline_eval(_spline_coef(x, lab[:, ch]), xs) for ch in range(3)], axis=1)
+    out = np.round(_lab_to_srgb(vals) * 255.)
+    return ['#%02X%02X%02X' % tuple(int(v) for v in row) for row in out]
+
+
+def _brewer_colors(n, name):
+    """``scales::pal_brewer(palette = name)(n)`` (error above maxcolors)."""
+    table = BREWER_TABLES[name]
+    max_n = max(table)
+    if n > max_n:
+        raise ValueError(f'palette {name!r} has at most {max_n} colours (requested n={n})')
+    if n < 3:
+        return list(table[3][:n])
+    return list(table[n])
+
+
+def _tab_colors(n, name):
+    colors = TAB_COLORS[name]
+    if n > len(colors):
+        raise ValueError(f'palette {name!r} has at most {len(colors)} colours (requested n={n})')
+    return list(colors[:n])
+
+
+def _unknown_palette(palette):
+    return ValueError(f'unknown palette {palette!r}; available palettes: '
+                      + ', '.join(palettes()))
+
+
+def _resolve_palette(n, palette, kwargs):
+    """Return the colour list for a validated n and palette name."""
+    key = palette.strip()
+    low = key.lower()
+    forced = None
+    for prefix in ('hcl:', 'brewer:', 'viridis:'):
+        if low.startswith(prefix):
+            forced = prefix[:-1]
+            key = key[len(prefix):].strip()
+            low = key.lower()
+            break
+
+    def _no_kwargs(family):
+        if kwargs:
+            names = ', '.join(sorted(kwargs))
+            raise TypeError(f'unexpected keyword argument(s) for {family} palette: {names}')
+
+    if forced == 'hcl' or (forced is None and low not in _HUE_ALIASES
+                           and low not in _VIRIDIS_OPTIONS and low not in _BREWER_NAMES
+                           and _hcl_fx(key) in _HCL_NAMES):
+        _no_kwargs('hcl.pals')
+        name = _HCL_NAMES.get(_hcl_fx(key))
+        if name is None:
+            try:
+                name = _hcl_charmatch(key)
+            except ValueError:
+                raise _unknown_palette(palette) from None
+        return r_hcl_pal_colors(n, name)
+    if forced in ('hcl', 'brewer', 'viridis'):
+        if forced == 'viridis' and low in _VIRIDIS_OPTIONS:
+            _no_kwargs('viridis')
+            return _viridis_colors(n, low)
+        if forced == 'brewer' and low in _BREWER_NAMES:
+            _no_kwargs('RColorBrewer')
+            return _brewer_colors(n, _BREWER_NAMES[low])
+        raise _unknown_palette(palette)
+    if low in _HUE_ALIASES:
+        return hue_pal(n, **kwargs)
+    if low in _VIRIDIS_OPTIONS:
+        _no_kwargs('viridis')
+        return _viridis_colors(n, low)
+    if low in _BREWER_NAMES:
+        _no_kwargs('RColorBrewer')
+        return _brewer_colors(n, _BREWER_NAMES[low])
+    if low in TAB_COLORS:
+        _no_kwargs('matplotlib')
+        return _tab_colors(n, low)
+    # grDevices hcl.pals accepts unique prefixes (charmatch).
+    try:
+        hcl_name = _hcl_charmatch(key)
+    except ValueError:
+        raise _unknown_palette(palette) from None
+    _no_kwargs('hcl.pals')
+    return r_hcl_pal_colors(n, hcl_name)
+
+
+def sctidy_palette(n, palette='hue', *, rev=False, **kwargs):
+    """Generate ``n`` colours from a mainstream R/Python palette.
+
+    Parameters
+    ----------
+    n : required
+        Non-negative integer number of colours; ``0`` returns ``[]``.
+    palette : default 'hue'
+        Palette name: ``'hue'`` (aliases ``'ggplot'``, ``'ggplot2'``, ``'scales'``); viridisLite
+        options ``'viridis'``, ``'plasma'``, ``'magma'``, ``'inferno'``, ``'cividis'``,
+        ``'rocket'``, ``'mako'``, ``'turbo'``; any RColorBrewer palette (``'Set1'``, ``'Blues'``,
+        ``'Spectral'``, ...); any ``grDevices::hcl.pals()`` palette (``'Dark 3'``, ``'Red-Blue'``,
+        ...); or matplotlib ``'tab10'``, ``'tab20'``, ``'tab20b'``, ``'tab20c'``.
+    rev : default False
+        Bool; reverse the returned list for any family.
+    **kwargs
+        Hue palette only: passed to ``hue_pal`` (``c``, ``l``, ``h``, ``h_start``, ``direction``).
+        Other families reject keyword arguments.
+
+    Returns
+    -------
+    ``list`` of ``n`` uppercase ``#RRGGBB`` strings.
+
+    Examples
+    --------
+    >>> from sctidy.plotting.palettes import sctidy_palette
+    >>> colors = sctidy_palette(8, 'Set1')
+    >>> viridis = sctidy_palette(50, 'viridis', rev=True)
+    >>> hcl = sctidy_palette(7, 'hcl:Spectral')
+    """
+    if not isinstance(palette, str):
+        raise TypeError(f'palette must be a string, got {type(palette).__name__}')
+    if not isinstance(rev, bool):
+        raise TypeError('rev must be a bool')
+    n = _validate_n(n)
+    cols = _resolve_palette(n, palette, kwargs)
+    if n == 0:
+        return []
+    cols = list(cols)
+    if rev:
+        cols.reverse()
+    return cols
+
+
+def palettes():
+    """Names of all palettes accepted by :func:`sctidy_palette` (sorted).
+
+    Includes the namespaced ``hcl:<name>`` entries for ``hcl.pals`` palettes
+    whose bare names are shadowed by the viridis family or RColorBrewer.
+
+    Returns
+    -------
+    sorted ``list`` of unique palette names (aliases such as ``'ggplot'`` are not listed).
+
+    Examples
+    --------
+    >>> from sctidy.plotting.palettes import palettes
+    >>> names = palettes()
+    """
+    names = {'hue', *_VIRIDIS_OPTIONS, *TAB_COLORS, *_BREWER_NAMES.values()}
+    shadowed = set(_HCL_SHADOWED)
+    names.update(name for name in R_HCL_PALS if name not in shadowed)
+    names.update(f'hcl:{name}' for name in _HCL_SHADOWED)
+    return sorted(names)
+
+
+class _PalettePreview:
+    """Display the same colours as notebook or terminal swatches."""
+
+    def __init__(self, colors):
+        self.colors = colors
+
+    def __repr__(self):
+        return f'_PalettePreview({self.colors!r})'
+
+    def _repr_html_(self):
+        swatches = []
+        for color in self.colors:
+            code = html.escape(color)
+            swatches.append(
+                f'<span role="img" title="{code}" aria-label="{code}" '
+                f'style="background-color:{code};width:24px;height:24px;flex:none;'
+                'box-sizing:border-box;border:1px solid #808080;overflow:hidden;'
+                f'color:transparent;font-size:1px">{code}</span>'
+            )
+        return ('<div class="sctidy-palette" style="display:flex;flex-wrap:wrap;gap:4px">'
+                + ' '.join(swatches) + '</div>')
+
+    def __str__(self):
+        if os.environ.get('NO_COLOR'):
+            return ' '.join(self.colors)
+        blocks = []
+        for color in self.colors:
+            r, g, b = bytes.fromhex(color[1:])
+            blocks.append(f'\x1b[48;2;{r};{g};{b}m  \x1b[0m')
+        return '\n'.join(' '.join(row) for row in batched(blocks, 32))
+
+
+def preview_palette(n, palette=None, *, rev=False, **kwargs):
+    """Display HTML swatches in notebooks or print ANSI blocks in rows of 32.
+
+    Set ``NO_COLOR`` to a non-empty value for space-separated hex codes.
+
+    Parameters
+    ----------
+    n : required
+        Non-negative integer colour count, a single ``#RRGGBB`` string or an iterable of such
+        strings. Zero gives an empty preview.
+    palette : default None
+        Palette name accepted by ``sctidy_palette``. Defaults to ``'hue'`` for counts. Leave as
+        ``None`` for supplied colours.
+    rev : default False
+        Reverse the display order without changing the input.
+    **kwargs
+        For hue generation only, pass ``c``, ``l``, ``h``, ``h_start`` or ``direction`` to
+        ``hue_pal``.
+
+    Returns
+    -------
+    A preview object whose ``.colors`` is a list of uppercase ``#RRGGBB`` strings in display order.
+
+    Examples
+    --------
+    >>> from sctidy.plotting.palettes import hue_pal, preview_palette
+    >>> print(preview_palette(10, 'viridis'))
+    >>> preview_palette(hue_pal(8))
+    """
+    if isinstance(n, numbers.Integral) and not isinstance(n, bool):
+        return _PalettePreview(sctidy_palette(int(n), palette or 'hue', rev=rev, **kwargs))
+
+    if palette is not None or kwargs:
+        raise TypeError('palette and palette options require an integer n')
+    if not isinstance(rev, bool):
+        raise TypeError('rev must be a bool')
+    try:
+        values = (n,) if isinstance(n, str) else iter(n)
+    except TypeError:
+        raise TypeError('n must be an integer, a hex colour or an iterable of hex colours') from None
+    colors = []
+    for index, color in enumerate(values):
+        if not isinstance(color, str) or not re.fullmatch(r'#[0-9A-Fa-f]{6}', color):
+            raise ValueError(f'invalid colour {color!r} at position {index}: expected #RRGGBB')
+        colors.append(color.upper())
+    if rev:
+        colors.reverse()
+    return _PalettePreview(colors)

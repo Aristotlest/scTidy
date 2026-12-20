@@ -11464,6 +11464,105 @@ prepared = prepare_cell_type_percentage(adata.obs, groupby='sample', cell_type_c
 fig = plot_cell_type_percentage(prepared, show_value=False)
 ```
 
+### `sctidy.plotting.palettes`
+
+R-compatible colour palettes: `scales::hue_pal()(n)`, the viridisLite family, RColorBrewer palettes, `grDevices::hcl.pals()` palettes and matplotlib categorical palettes, each returning a list of `n` uppercase `#RRGGBB` strings. Checked colour by colour against R by `tests/plotting/test_palettes_r_oracle.py`.
+
+#### `hue_pal`
+
+```python
+hue_pal(n, *, c=100, l=65, h=(15, 375), h_start=0, direction=1)
+```
+
+Exact port of `scales::hue_pal(h, c, l, h.start, direction)(n)`: hues are evenly spaced over `h`, wrapped modulo 360 after adding `h_start` and encoded with farver's polar-Luv ("hcl") conversion.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `n` | — | Non-negative integer number of colours; `0` returns `[]`. |
+| `c` | `100` | Non-negative chroma passed to farver's HCL encoding. |
+| `l` | `65` | Luminance in `[0, 100]`. |
+| `h` | `(15, 375)` | Two-element hue range in degrees (`c(0, 360) + 15`). When `(h[1] - h[0]) % 360 < 1`, the upper bound is reduced by `360 / n` as in `scales`. |
+| `h_start` | `0` | Rotation in degrees added to every hue before wrapping modulo 360. |
+| `direction` | `1` | `1` for the default order, `-1` to reverse the colours. |
+
+**Returns:** `list` of `n` uppercase `#RRGGBB` strings.
+
+**Example:**
+
+```python
+from sctidy.plotting.palettes import hue_pal
+colors = hue_pal(5)
+colors = hue_pal(6, c=50, l=50, h=(0, 360), h_start=30, direction=-1)
+```
+
+#### `sctidy_palette`
+
+```python
+sctidy_palette(n, palette='hue', *, rev=False, **kwargs)
+```
+
+Main palette entry point. Palette names are case-insensitive and resolve in the order hue aliases, viridis family, RColorBrewer, `hcl.pals`, matplotlib; a family can be forced with the prefixes `viridis:`, `brewer:` and `hcl:` (for example `'hcl:Spectral'`). Fixed-size palettes raise `ValueError` above their maximum number of colours; hue, viridis and `hcl.pals` palettes accept any `n >= 1`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `n` | — | Non-negative integer number of colours; `0` returns `[]`. |
+| `palette` | `'hue'` | Palette name: `'hue'` (aliases `'ggplot'`, `'ggplot2'`, `'scales'`); viridisLite options `'viridis'`, `'plasma'`, `'magma'`, `'inferno'`, `'cividis'`, `'rocket'`, `'mako'`, `'turbo'`; any RColorBrewer palette (`'Set1'`, `'Blues'`, `'Spectral'`, ...); any `grDevices::hcl.pals()` palette (`'Dark 3'`, `'Red-Blue'`, ...); or matplotlib `'tab10'`, `'tab20'`, `'tab20b'`, `'tab20c'`. |
+| `rev` | `False` | Bool; reverse the returned list for any family. |
+| `**kwargs` | — | Hue palette only: passed to `hue_pal` (`c`, `l`, `h`, `h_start`, `direction`). Other families reject keyword arguments. |
+
+**Returns:** `list` of `n` uppercase `#RRGGBB` strings.
+
+**Example:**
+
+```python
+from sctidy.plotting.palettes import sctidy_palette
+colors = sctidy_palette(8, 'Set1')
+viridis = sctidy_palette(50, 'viridis', rev=True)
+hcl = sctidy_palette(7, 'hcl:Spectral')
+```
+
+#### `palettes`
+
+```python
+palettes()
+```
+
+Lists every palette name accepted by `sctidy_palette`, including namespaced `hcl:<name>` entries for `hcl.pals` palettes whose bare names are shadowed by the viridis family or RColorBrewer.
+
+**Returns:** sorted `list` of unique palette names (aliases such as `'ggplot'` are not listed).
+
+**Example:**
+
+```python
+from sctidy.plotting.palettes import palettes
+names = palettes()
+```
+
+#### `preview_palette`
+
+```python
+preview_palette(n, palette=None, *, rev=False, **kwargs)
+```
+
+Display the result in a notebook for wrapping HTML swatches, or use `print()` for ANSI true-colour blocks in rows of 32. A non-empty `NO_COLOR` environment variable switches terminal output to space-separated hex codes.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `n` | — | Non-negative integer colour count, a single `#RRGGBB` string or an iterable of such strings. Zero gives an empty preview. |
+| `palette` | `None` | Palette name accepted by `sctidy_palette`. Defaults to `'hue'` for counts. Leave as `None` for supplied colours. |
+| `rev` | `False` | Reverse the display order without changing the input. |
+| `**kwargs` | — | For hue generation only, pass `c`, `l`, `h`, `h_start` or `direction` to `hue_pal`. |
+
+**Returns:** A preview object whose `.colors` is a list of uppercase `#RRGGBB` strings in display order.
+
+**Example:**
+
+```python
+from sctidy.plotting.palettes import hue_pal, preview_palette
+print(preview_palette(10, 'viridis'))
+preview_palette(hue_pal(8))
+```
+
 ### `sctidy.plotting.visualization`
 
 Read-only expression summaries and native plots from explicitly selected sources, with no symbol, species or cell-type inference, normalisation, statistical testing, file output or global plotting configuration. Backed AnnData must be loaded with `to_memory()` first.
