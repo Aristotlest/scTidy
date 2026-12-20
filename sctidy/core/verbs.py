@@ -34,7 +34,8 @@ import numpy as np
 import pandas as pd
 
 from sctidy._utils.tidy_table import _copy_metadata, _duplicate_names
-from sctidy.core._artifacts import default_pseudotime, prune_artifact_records, record_pseudotime
+from sctidy.core._artifacts import _rename_obs_records, prune_artifact_records
+from sctidy.core._library import prune_library_record
 from sctidy.core._tidy_frame import (
     _ColumnReference,
     _Descending,
@@ -692,6 +693,7 @@ def _commit_obs(obj, frame, inplace, verb='mutate', *, palette=None):
         key, colors = palette
         target._adata.uns[key] = colors
     prune_artifact_records(target._adata)   # a dropped pseudotime column leaves no record
+    prune_library_record(target._adata)
     return _native_commit(pending, target, inplace)
 
 
@@ -804,7 +806,7 @@ def _distinct_object(obj, columns, keep, inplace):
 
 
 def _rename_object(obj, mapping, inplace):
-    """Rename obs columns; the registered idents column and colour palettes follow."""
+    """Rename obs columns and update live column references and colour palettes."""
     inplace = _bool(inplace)
     pending = _native_pending(obj)
     adata = obj._adata
@@ -812,18 +814,13 @@ def _rename_object(obj, mapping, inplace):
     frame = _copy_metadata(adata.obs)
     frame.columns = names
     sc = _sc()
-    ident = sc._mapping(sc._record(adata), 'defaults').get('idents')
-    pseudotime = default_pseudotime(adata)
     if inplace:
         adata.obs = frame
         target = obj
     else:
         target = sc.sctidy_object(_metadata_copy(adata, obs=frame))
     uns = target._adata.uns
-    if isinstance(ident, str) and ident in mapping:
-        uns['sctidy']['defaults']['idents'] = mapping[ident]
-    if pseudotime in mapping:
-        record_pseudotime(target._adata, mapping[pseudotime])   # the pseudotime record follows
+    _rename_obs_records(target._adata, mapping)
     palettes = {old: uns.pop(f'{old}_colors') for old in mapping if f'{old}_colors' in uns}
     for old, colors in palettes.items():
         uns[f'{mapping[old]}_colors'] = colors
@@ -1525,7 +1522,8 @@ def distinct(data, /, *columns, keep='first', inplace=False):
 def rename(data, /, mapping, *, inplace=False):
     """Rename columns with ``mapping={'old': 'new'}``.
 
-    On objects the registered idents column and ``uns['<col>_colors']`` follow.
+    On objects the registered idents, pseudotime and spatial library columns
+    and ``uns['<col>_colors']`` follow.
 
     Parameters
     ----------

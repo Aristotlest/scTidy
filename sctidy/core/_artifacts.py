@@ -175,3 +175,20 @@ def prune_artifact_records(adata):
         _write(adata, 'reduction', None)
     if _recorded(adata, 'pseudotime') is not None and default_pseudotime(adata) is None:
         _write(adata, 'pseudotime', None)
+
+
+def _rename_obs_records(adata, mapping):
+    """Move live obs references once, including simultaneous swaps. Keep past step records intact."""
+    root = adata.uns.get('sctidy')
+    if not isinstance(root, Mapping):
+        return
+    for section, fields in (('defaults', ('idents', 'pseudotime')), ('spatial', ('library_column',))):
+        values = root.get(section)
+        if not isinstance(values, Mapping):
+            continue
+        updates = {field: mapping[values[field]] for field in fields
+                   if isinstance(values.get(field), str) and values[field] in mapping}
+        if updates:
+            root = {**root, section: {**values, **updates}}
+    if root is not adata.uns['sctidy']:
+        adata.uns['sctidy'] = root

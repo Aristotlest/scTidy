@@ -2693,7 +2693,8 @@
       "_adata",
       "_recorded",
       "_write",
-      "_reduction_present"
+      "_reduction_present",
+      "_rename_obs_records"
     ],
     "internal_from_imports": {
       "core._api_utils": [
@@ -2959,6 +2960,7 @@
       "_baseline_text",
       "_set_baseline",
       "_parse",
+      "_upgrade_baseline",
       "_upgrade_categories",
       "_detect",
       "_keyed_changes",
@@ -3343,6 +3345,9 @@
         "neighbors_graph_type",
         "qc_assay",
         "record_cluster_columns"
+      ],
+      "core._artifacts": [
+        "_rename_obs_records"
       ],
       "core._boundary": [
         "sctidy_io"
@@ -4554,9 +4559,11 @@
         "reduction_names"
       ],
       "core._artifacts": [
-        "default_pseudotime",
-        "prune_artifact_records",
-        "record_pseudotime"
+        "_rename_obs_records",
+        "prune_artifact_records"
+      ],
+      "core._library": [
+        "prune_library_record"
       ],
       "core._native": [
         "carry",
@@ -5138,9 +5145,18 @@
       "_load_anndata_samples"
     ],
     "internal_from_imports": {
+      "core._adata_utils": [
+        "_validate_count_range"
+      ],
       "core._sources": [
         "COUNTS",
-        "resolve_source"
+        "registered_kind",
+        "resolve_source",
+        "sources_of_kind"
+      ],
+      "core._species": [
+        "record_species",
+        "recorded_species"
       ],
       "core.gene_annotation_db": [
         "_SYMBOL_COLUMNS",
@@ -7015,6 +7031,7 @@
       ],
       "core._species": [
         "record_species",
+        "recorded_species",
         "resolve_species"
       ],
       "core._threads": [
@@ -11387,11 +11404,14 @@
         "resolve_groupby"
       ],
       "core._library": [
+        "READER_COLUMN",
         "record_library_column",
+        "recorded_library_column",
         "shared_library_column"
       ],
       "core._sources": [
         "COUNTS",
+        "registered_kind",
         "resolve_source"
       ],
       "core._species": [

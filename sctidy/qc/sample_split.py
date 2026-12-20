@@ -8,7 +8,7 @@ import pandas as pd
 from sctidy.core.single_cell import subset_by_ids, _shared_copy, _writable
 from sctidy.core._adata_utils import _detach
 from sctidy.core._adata_utils import _copy_uns
-from sctidy.core._species import record_species, resolve_species
+from sctidy.core._species import record_species, recorded_species, resolve_species
 from sctidy.core._library import prune_library_record, record_library_column, recorded_library_column
 from sctidy.core._artifacts import prune_artifact_records
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
@@ -535,6 +535,9 @@ def subtract_cells_from_samples(samples, subsets, *, sample_column='sample_id', 
             child.layers['counts'] = counts.copy()
             child.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
                                    'defaults': {'source': 'layer:counts'}, 'schema_version': '1.0'}
+            species = recorded_species(a)
+            if species is not None:
+                record_species(child, species)
             library_column = recorded_library_column(a)
             if library_column is not None and library_column in child.obs:
                 record_library_column(child, library_column)   # the rebuilt sample keeps its libraries

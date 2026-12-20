@@ -336,8 +336,9 @@ class _ColumnExpression:
         return _ColumnExpression(run, f'np.{ufunc.__name__}({", ".join(_text(x) for x in inputs)})')
 
     def __bool__(self):
-        raise TypeError(f'{self._text}: a col expression has no truth value; combine conditions '
-                        'with & | ~ (not and/or/not) and parenthesise comparisons')
+        raise TypeError(f'{self._text}: a col expression has no truth value. Combine conditions '
+                        'with & | ~ (not and/or/not) and parenthesise comparisons. '
+                        'For pandas rows use df.f_filter(condition). DataFrame.filter selects labels.')
 
     def __iter__(self):
         raise TypeError(f'{self._text}: a col expression is not iterable')

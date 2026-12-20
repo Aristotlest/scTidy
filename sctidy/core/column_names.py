@@ -65,6 +65,7 @@ from sctidy.core._api_utils import cluster_column, qc_assay, data_type_of, recor
 from sctidy.core._api_utils import neighbors_graph_type, graph_reduction
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._boundary import sctidy_io
+from sctidy.core._artifacts import _rename_obs_records
 from sctidy.core import _workflow
 from sctidy._utils.typing import Data
 
@@ -466,13 +467,10 @@ def _standardize_adata(adata, default_assay=None, semantic=True):
             merged['not_renamed'][axis].update(plan.notes)
         record['renamed_columns'] = merged
         root['import'] = record
-        if 'defaults' in root and isinstance(root['defaults'], dict):
-            ident = root['defaults'].get('idents')
-            if ident in plans['obs'].mapping:
-                root['defaults'] = dict(root['defaults'], idents=plans['obs'].mapping[ident])
         if records:
             root = record_cluster_columns(root, records)
         adata.uns['sctidy'] = root
+        _rename_obs_records(adata, plans['obs'].mapping)
     return plans
 
 

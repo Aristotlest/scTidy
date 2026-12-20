@@ -24,6 +24,14 @@ adata = run_samples_clustering(adata, reduction='pca_harmony', dims=30, default_
 adata = run_samples_clustering(adata, route='scanpy', dims=30, default_resolution=0.5)
 ```
 
+With `source=None`, all samples must resolve to the same counts source.
+After merging, the validated counts used for normalization are recorded
+on the result so `aggregate_pseudobulk` can find them. An explicit source
+registered as a different kind in any input is excluded from that automatic
+registration. Keep counts outside the `lognorm` and `scaled` output layers.
+Repeated slide IDs are renamed in both `uns['spatial']` and the recorded
+library column, including when that column has been renamed.
+
 ## `run_samples_integration`
 
 | Step | R script | scTidy call |

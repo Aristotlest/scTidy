@@ -206,7 +206,12 @@ obj = obj.build_neighbors(reduction='pca', dims=30)   # continues from the edite
 - Detected edits: the same access stores a fingerprint of the data in
   `uns['sctidy']['native_baseline']` (JSON: shapes, cell and feature names,
   Adler-32 checksums of every matrix, hashes of the obs/var columns and of the
-  top-level `uns` entries). `obj.obs`, `obj.var` and `obj.uns` store it
+  top-level `uns` entries). Version 3 also fingerprints each entry under
+  `uns['sctidy']`, including species, sources, defaults and spatial records.
+  It excludes `history` and `native_baseline` so recording a step does not
+  trigger another step. Older fingerprints retain pending data changes on
+  upgrade. Changes to previously untracked records can only be detected
+  from the first new baseline onward. `obj.obs`, `obj.var` and `obj.uns` store it
   without unsharing matrices. The next scTidy call on the object (and
   `write_h5ad`, the metadata verbs, `obj.native`) compares the data with the
   fingerprint and records any difference as one history step

@@ -188,7 +188,12 @@ names. Each returns a new DataFrame, so calls chain:
 cut = 0.1
 markers.f_filter("pct_1 > @cut").arrange(tv.desc("avg_log2FC")).slice_head(10)
 markers.group_by("cluster").summarise(n_genes=("gene", "size"))
+go.f_filter(tv.row_contains(tv.col.term_description, "kidney"))
 ```
+
+For a pandas DataFrame, `go.filter(...)` selects labels. Passing a row
+expression there can raise a truth-value error involving `.ndim`. Use
+`go.f_filter(condition)` or `tv.filter(go, condition)` to evaluate it on rows.
 
 `df.<method>(...)` is exactly `tv.<verb>(df, ...)`, including `@name` lookup
 in the caller's scope. `group_by` returns a `GroupedFrame`, which continues

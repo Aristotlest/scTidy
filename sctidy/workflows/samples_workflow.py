@@ -24,9 +24,10 @@ import pandas as pd
 
 from sctidy.core import _workflow
 from sctidy.core._threads import single_threaded
-from sctidy.core._sources import COUNTS, resolve_source
+from sctidy.core._sources import COUNTS, registered_kind, resolve_source
 from sctidy.core._idents import active_ident, identity_values, record_idents
-from sctidy.core._library import record_library_column, shared_library_column
+from sctidy.core._library import (READER_COLUMN, record_library_column, recorded_library_column,
+                                   shared_library_column)
 from sctidy.core._artifacts import prune_artifact_records, record_default_reduction
 from sctidy.core._species import (check_species, ensembl_species, mitochondrial_pattern,
                                   record_species, recorded_species, resolve_species, samples_species)
@@ -101,7 +102,8 @@ def _unique_spatial_libraries(names, parts):
     """Renames an ``uns['spatial']`` library that repeats one of an earlier sample.
 
     Slides read with the same library ID (scanpy's default 'spatial', or one Space Ranger
-    ``--id``) are merged under the sample name instead; ``obs['library_id']`` follows.
+    ``--id``) are merged under the sample name. Update the recorded obs column
+    or the reader's original column for older inputs without a record.
     """
     seen = set()
     for name, part in zip(names, parts):
@@ -120,9 +122,10 @@ def _unique_spatial_libraries(names, parts):
         if not renamed:
             continue
         part.uns['spatial'] = {renamed.get(k, k): v for k, v in libraries.items()}
-        if 'library_id' in part.obs:
-            column = part.obs['library_id']
-            part.obs['library_id'] = column.astype(object).map(lambda v: renamed.get(v, v)).astype(
+        key = recorded_library_column(part) or READER_COLUMN
+        if key in part.obs:
+            column = part.obs[key]
+            part.obs[key] = column.astype(object).map(lambda v: renamed.get(v, v)).astype(
                 'category' if isinstance(column.dtype, pd.CategoricalDtype) else object)
         _warn(f"Sample {name}: uns['spatial'] library "
               + ', '.join(f'{old!r} -> {new!r}' for old, new in renamed.items())
@@ -759,7 +762,7 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
             raise ValueError('inplace=True is not available for mapping input')
         wrapped, adata = False, None
         if source is None:
-            # Each sample's registry; the merged object keeps them only under 'samples'.
+            # Resolve before merging, while each sample still has its own registry.
             picked = {name: resolve_source(value, None, COUNTS) for name, value in data.items()}
             if len(set(picked.values())) > 1:
                 raise ValueError('source=None resolves to different sources across samples ('
@@ -780,6 +783,8 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
         _batch_levels(adata, batch_column)
         source = resolve_source(adata, source, COUNTS)
         candidate = _private_copy(adata)
+    if source == 'layer:' + _SCALED:
+        raise ValueError("the scaled output layer cannot overwrite the input counts source")
     levels = _batch_levels(candidate, batch_column)
     multi = len(levels) > 1
     computed_mt = 'pct_mt' not in candidate.obs
@@ -806,6 +811,11 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
 
     normalize_log1p(candidate, source=source, target_sum=10000.0, layer=_LOGNORM, route=flavor,
                     overwrite=overwrite, inplace=True)
+    if mapping_input and len(data) > 1 and all(
+            registered_kind(part, source) in (None, 'unknown', COUNTS) for part in data.values()):
+        # Restore just the validated matrix. An explicit source can override
+        # selection, but must never promote a known non-counts input to counts.
+        candidate.uns['sctidy']['sources'][source] = {'kind': COUNTS}
     # Seurat vst ranks counts; Scanpy's dispersion rule reads the log-normalised layer.
     select_highly_variable(candidate, source=source if flavor == 'seurat' else 'layer:' + _LOGNORM,
                            route=flavor, n_top_genes=min(n_features, candidate.n_vars),

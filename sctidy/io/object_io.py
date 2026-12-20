@@ -816,15 +816,17 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=None, min
     ``sample_paths`` may also be one AnnData, ``sctidy_object`` or ``.h5ad`` path holding several
     single-cell samples (processed public data). The samples are split and laid out as on the 10x
     route, with each choice detected, printed once and recorded in ``uns['sctidy']['import']``:
-    raw counts are the first integer-valued source among the registered counts source,
-    ``layers['counts']``, other count/UMI layers, ``raw`` and ``X`` (normalized-only data raise);
-    the sample column is ``split_by`` or, when ``None``, the finest of the sample-like obs columns
+    raw counts are sought in the registered counts source, ``layers['counts']``, other
+    count/UMI/raw layers, ``raw`` and ``X``, in that order. All stored values must be finite
+    nonnegative integers. Known non-counts sources are skipped and unresolved ties raise.
+    The sample column is ``split_by`` or, when ``None``, the finest of the sample-like obs columns
     (``sample_id``, ``sample``, ``library``, ``orig.ident``, ``gsm``, ``batch``, ``donor``, ...)
     that is nested in all the others (non-nested candidates raise and list them; none gives one
     sample with a warning); with Ensembl ``var_names`` the symbols come from
     ``gene_symbol_column`` or the first var column of symbols (``gene_symbols``, ``gene_symbol``, ``gene_name``,
     ``feature_name``, ...) and the IDs go to ``var['gene_ids']``; a ``feature_types`` column keeps
-    ``gene_expression_name`` only. Other obs columns are kept; existing QC columns are recomputed
+    ``gene_expression_name`` only. A declared 10x modality must include the requested type.
+    CELLxGENE gene biotypes are kept. Other obs columns are kept. Existing QC columns are recomputed
     from the counts with a warning.
 
     Parameters
@@ -837,8 +839,9 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=None, min
         Required: ``'10x_chromium'``, ``'visium'``, ``'visium_hd'`` or ``'stereoseq'``; never
         inferred from the files. For AnnData input: ``'10x_chromium'``, ``'other_single_cell'``
         (any non-10x single-cell chemistry) or ``'auto'``, which reads the assay that CELLxGENE
-        files record in ``obs['assay']`` and raises when it is absent. The platform is stored in
-        ``uns['sctidy']['import']['platform']``, where doublet scoring reads it.
+        files record in ``obs['assay']``. Each sample needs a single nonblank assay with no missing
+        values. The platform is stored in ``uns['sctidy']['import']['platform']``, where doublet
+        scoring reads it.
     matrix : default 'filtered'
         ``'10x_chromium'`` only: ``'filtered'`` (called cells) or ``'raw'`` (all droplets, every
         gene kept). ``'raw'`` on a matrix named as filtered raises ``ValueError``, and so does cell

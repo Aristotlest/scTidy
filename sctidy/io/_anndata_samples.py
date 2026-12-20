@@ -17,6 +17,9 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy.core.gene_annotation_db import _SYMBOL_COLUMNS
+from sctidy.core._adata_utils import _validate_count_range
+from sctidy.core._sources import COUNTS, registered_kind, resolve_source, sources_of_kind
+from sctidy.core._species import recorded_species, record_species
 
 SINGLE_CELL_PLATFORMS = ('10x_chromium', 'other_single_cell')
 
@@ -41,51 +44,66 @@ def _is_anndata_input(value):
     return isinstance(value, (str, Path)) and str(value).lower().endswith('.h5ad')
 
 
-def _integer_counts(matrix, n_rows=2000):
-    """Whether the first ``n_rows`` rows hold finite non-negative integers."""
-    rows = matrix[:min(matrix.shape[0], n_rows)]
-    values = rows.data if sparse.issparse(rows) else np.asarray(rows).ravel()
-    values = np.asarray(values, dtype=float)
-    return bool(np.isfinite(values).all() and (values >= 0).all()
-                and np.equal(values, np.floor(values)).all())
+def _integer_counts(matrix):
+    """Validate all stored entries before filtering cells or coalescing sparse duplicates."""
+    if sparse.issparse(matrix):
+        values = matrix.data if matrix.format in ('csr', 'csc', 'coo') else matrix.tocoo().data
+    else:
+        values = np.asarray(matrix).ravel(order='K')
+    try:
+        _validate_count_range(values)
+    except ValueError:
+        return False
+    return True
 
 
 def _find_counts(a):
-    """(cells x genes counts, var, source label) from the first integer-valued candidate.
+    """Return counts, var and source label from the highest-priority unambiguous match.
 
     Order: the registered counts source, ``layers['counts']``, other layers named like counts or
     UMIs, ``raw``, then ``X``.
     """
-    candidates = []
-    try:
-        from sctidy.core._sources import COUNTS, resolve_source
-        candidates.append(resolve_source(a, None, COUNTS))
-    except (ValueError, TypeError):
-        pass
-    candidates.append('layer:counts')
-    candidates += [f'layer:{k}' for k in a.layers if re.search(r'count|umi|raw', k, re.I)]
-    candidates += ['raw', 'X']
-    tried = []
-    for source in dict.fromkeys(candidates):
-        if source.startswith('layer:'):
-            key = source[len('layer:'):]
-            if key not in a.layers:
+    # A conflict in the registry must not fall through to layer iteration order.
+    tiers = []
+    if sources_of_kind(a, COUNTS):
+        tiers.append([resolve_source(a, None, COUNTS)])
+    tiers.extend([['layer:counts'],
+                  [f'layer:{k}' for k in a.layers if re.search(r'count|umi|raw', k, re.I)],
+                  ['raw'], ['X']])
+    tried = {}
+    for tier in tiers:
+        matches = {}
+        for source in tier:
+            if source in tried:
                 continue
-            matrix, var = a.layers[key], a.var.copy()
-        elif source == 'raw':
-            if a.raw is None:
-                continue
-            matrix, var = a.raw.X, a.raw.var.copy()
-            # raw.var often lacks the symbol/ID columns of var; take them for shared genes.
-            extra = [c for c in a.var.columns if c not in var.columns]
-            if extra:
-                var = var.join(a.var[extra], how='left')
-        else:
-            matrix, var = a.X, a.var.copy()
-        tried.append(source)
-        if matrix is not None and _integer_counts(matrix):
+            if source.startswith('layer:'):
+                matrix = a.layers.get(source[6:])
+            elif source == 'raw':
+                matrix = a.raw.X if a.raw is not None else None
+            else:
+                matrix = a.X
+            if matrix is not None:
+                kind = registered_kind(a, source)
+                if kind not in (None, 'unknown', COUNTS):
+                    tried[source] = f'{source} registered as {kind}'
+                elif _integer_counts(matrix):
+                    matches[source] = matrix
+                else:
+                    tried[source] = source
+        if len(matches) > 1:
+            raise ValueError(f"ambiguous counts layers: {', '.join(sorted(matches))}; "
+                             "register the intended counts source or provide layers['counts']")
+        if matches:
+            source, matrix = next(iter(matches.items()))
+            var = (a.raw.var if source == 'raw' else a.var).copy()
+            if source == 'raw':
+                # raw.var often lacks the symbol/ID columns of var. Keep them for shared genes.
+                extra = [c for c in a.var.columns if c not in var.columns]
+                if extra:
+                    var = var.join(a.var[extra], how='left')
             return sparse.csr_matrix(matrix), var, source
-    raise ValueError('no raw integer counts found (checked ' + ', '.join(tried) + '); load_samples '
+    checked = ', '.join(tried.values()) or 'no candidate matrices'
+    raise ValueError(f'no raw integer counts found (checked {checked}); load_samples '
                      'needs the unnormalized counts, e.g. in layers["counts"], raw or X')
 
 
@@ -130,7 +148,7 @@ def _gene_names(var, gene_symbol_column, feature_type_column, gene_expression_na
             # CELLxGENE-style var['feature_type'] holds gene biotypes, not 10x feature types
             described += f'; var[{type_column!r}] holds gene biotypes, not feature types (all kept)'
             types, levels = None, []
-        if len(levels) > 1:
+        if levels:
             if gene_expression_name not in levels:
                 raise ValueError(f'var[{type_column!r}] holds {", ".join(levels)} without '
                                  f'{gene_expression_name!r}')
@@ -192,7 +210,11 @@ def _platform(platform, obs, sample_ids, labels):
                          "'other_single_cell'")
     out = {}
     for sample_id in sample_ids:
-        values = sorted(set(obs.loc[labels == sample_id, 'assay'].astype(str)))
+        assay = obs.loc[labels == sample_id, 'assay'].astype('string').str.strip()
+        if assay.isna().any() or assay.eq('').any():
+            raise ValueError(f'sample {sample_id}: obs["assay"] has missing or blank values; '
+                             'pass platform explicitly')
+        values = sorted(set(assay))
         if len(values) != 1:
             raise ValueError(f'sample {sample_id}: obs["assay"] holds several assays: {values}')
         value = values[0].lower()
@@ -228,6 +250,7 @@ def _load_anndata_samples(data, *, platform, matrix, min_cells, min_features, ge
                 or not np.isfinite(value) or value < 0):
             raise ValueError(f'{name} must be one finite non-negative number')
     x, var, counts_source = _find_counts(a)
+    species = recorded_species(a)
     keep, var, gene_text = _gene_names(var, gene_symbol_column, None, gene_expression_name)
     x = x[:, keep]
     column, split_text = _split_column(a.obs, split_by)
@@ -291,6 +314,8 @@ def _load_anndata_samples(data, *, platform, matrix, min_cells, min_features, ge
                        'split_by': column, 'counts_source': counts_source, 'gene_names': gene_text,
                        'recomputed_obs_columns': replaced, 'matrix': 'filtered',
                        'min_cells': min_cells, 'min_features': min_features}}
+        if species is not None:
+            record_species(one, species)
         out[sample_id] = one
     n_cells = sum(o.n_obs for o in out.values())
     print(f'load_samples: {len(out)} samples, {n_cells} cells\n'

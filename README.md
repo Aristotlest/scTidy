@@ -302,9 +302,15 @@ on the Scanpy route. When several matrices qualify, the object default
 nothing qualifies, the call stops and says what to pass. An explicit `source`
 is used as given, so existing scripts give the same results; the marker
 functions also reject an explicit source of the wrong kind (raw counts passed
-to a log1p test). Inputs of another kind still need `source`: scaled data
-(`run_pca`, `plot_annotated_heatmap`), linear-scale summaries, and the
-ambient-RNA, trajectory, pseudobulk and spatial functions.
+to a log1p test).
+
+`estimate_ambient_contamination`, `prepare_trajectory_input` and
+`aggregate_pseudobulk` also look up registered counts. `run_rctd` resolves
+counts separately on the reference and the spatial object.
+`find_spatially_variable_features` looks up log1p values. Supply the source
+explicitly for scaled matrices in `run_pca` and `plot_annotated_heatmap`.
+Sample IDs, experimental design and measurement units still need to describe
+your experiment.
 
 ### FASTQ processing (separate module)
 

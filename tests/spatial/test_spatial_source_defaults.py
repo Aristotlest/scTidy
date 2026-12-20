@@ -16,7 +16,9 @@ from sctidy.spatial.analysis import build_spatial_neighbors, spatial_autocorrela
 from sctidy.spatial.banksy import build_banksy_matrix
 from sctidy.spatial.deconvolution import run_rctd, run_rctd_list
 from sctidy.spatial.niche import build_niche_assay
-from sctidy.spatial.sct import sctransform_nb_offset
+from sctidy.spatial.sct import (sctransform_glmgampoi, sctransform_glmgampoi_offset,
+                                sctransform_nb, sctransform_nb_offset, sctransform_nb_theta_given,
+                                sctransform_v2)
 from sctidy.spatial.spatial_plots import prepare_spatial
 from sctidy.spatial.variable_features import find_spatially_variable_features
 from tests.spatial.test_spatial_deconvolution import fixture as rctd_fixture
@@ -88,8 +90,9 @@ def test_moran_auto_source_is_registered_log1p_and_scale_invariant():
 
 def test_svf_auto_source_and_coordinate_key():
     a = _tissue()
+    a.uns['sctidy']['spatial'] = {'library_column': 'lib'}
     kw = dict(features=list(a.var_names), library_column='lib', library='L', units='um', r_metric=5)
-    auto = find_spatially_variable_features(a, **kw)
+    auto = find_spatially_variable_features(a, **{**kw, 'library_column': None})
     explicit = find_spatially_variable_features(a, source='layer:lognorm', coordinate_key='spatial', **kw)
     pd.testing.assert_frame_equal(auto, explicit)
     assert auto.attrs['source'] == 'layer:lognorm'
@@ -156,10 +159,11 @@ def _counts_registered(adata, *, counts_layer=True):
 def test_rctd_auto_counts_source():
     r, a = rctd_fixture()
     _counts_registered(r); _counts_registered(a)
+    a.uns['sctidy']['spatial'] = {'library_column': 'lib'}
     kw = dict(cell_type_column='type', library_column='lib', library='L', units='um')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        auto = run_rctd(r, a, **kw)
+        auto = run_rctd(r, a, **{**kw, 'library_column': None})
         explicit = run_rctd(r, a, reference_source='layer:counts', spatial_source='layer:counts',
                             coordinate_key='spatial', **kw)
     pd.testing.assert_frame_equal(auto['weights'], explicit['weights'])
@@ -176,19 +180,29 @@ def test_rctd_list_resolves_per_slice():
     _counts_registered(r)
     _counts_registered(a)                             # resolves to layer:counts
     _counts_registered(b, counts_layer=False)         # only X is registered
+    for tissue in (a, b):
+        tissue.uns['sctidy']['spatial'] = {'library_column': 'lib'}
     kw = dict(cell_type_column='type', library_column='lib', units='um')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        auto = run_rctd_list(r, spatial_objects={'s1': a, 's2': b}, **kw)
+        auto = run_rctd_list(r, spatial_objects={'s1': a, 's2': b}, **{**kw, 'library_column': None})
         explicit = run_rctd_list(r, spatial_objects={'s1': a, 's2': b}, reference_source='X',
                                  spatial_source='X', coordinate_key='spatial', **kw)
     for name in ('s1', 's2'):
         pd.testing.assert_frame_equal(auto[name]['weights'], explicit[name]['weights'])
 
 
-def test_sct_auto_counts_source():
-    a = _tissue()
-    auto = sctransform_nb_offset(a, library_column=None, covariates=[], random_seed=1)
-    explicit = sctransform_nb_offset(a, source='layer:counts', library_column=None, covariates=[],
-                                     random_seed=1)
+@pytest.mark.parametrize('transform', [
+    sctransform_nb_offset, sctransform_nb, sctransform_nb_theta_given, sctransform_v2,
+    sctransform_glmgampoi, sctransform_glmgampoi_offset,
+])
+def test_sct_auto_counts_source(transform):
+    a = _tissue(g=60)  # enough genes for dispersion regularization after outlier removal
+    kw = dict(library_column=None, covariates=[], random_seed=1)
+    if transform in (sctransform_glmgampoi, sctransform_nb_theta_given):
+        kw['predictors'] = []
+    if transform is sctransform_nb_theta_given:
+        kw['theta_given'] = pd.Series(np.linspace(2, 8, a.n_vars), index=a.var_names)
+    auto = transform(a, **kw)
+    explicit = transform(a, source='layer:counts', **kw)
     _equal(auto.layers['sct_residuals'], explicit.layers['sct_residuals'])

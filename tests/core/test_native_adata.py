@@ -51,6 +51,50 @@ def test_native_categorical_metadata(levels, ordered):
     assert _functions(obj) == ['untracked_modification']
 
 
+@pytest.mark.parametrize('field,value', [
+    ('species', 'mouse'), ('defaults', {'idents': 'group'}),
+    ('sources', {'X': {'kind': 'counts'}}), ('spatial', {'library_column': 'group'}),
+])
+def test_native_registry_changes_are_detected_once(field, value):
+    a = _adata()
+    a.uns['sctidy'] = {'species': 'human'}
+    obj = sctidy_object(a)
+    obj.adata.uns['sctidy'][field] = value
+    assert _functions(obj) == ['untracked_modification']
+    assert field in str(get_history(obj).iloc[0]['params']['changes'])
+    out = obj.set_idents('group')
+    assert _functions(out).count('untracked_modification') == 1
+    assert _functions(obj) == ['untracked_modification']
+
+
+def test_native_legacy_baseline_upgrades_without_false_positives():
+    import json
+    a = _adata()
+    a.uns['sctidy'] = {'species': 'human'}
+    old = _native.fingerprint(a)
+    old['v'] = 2
+    old.pop('registry', None)
+    a.uns['sctidy'][_native.BASELINE] = json.dumps(old)
+    obj = sctidy_object(a)
+    exposed = obj.adata
+    assert _functions(obj) == []
+    exposed.uns['sctidy']['species'] = 'mouse'
+    assert _functions(obj) == ['untracked_modification']
+
+
+def test_registry_h5ad_keeps_baseline_across_string_array_conversion(tmp_path):
+    a = _adata()
+    a.uns['sctidy'] = {'import': {'recomputed_obs_columns': ['nCount_RNA', 'pct_mt']},
+                       'species': 'human'}
+    obj = sctidy_object(a)
+    obj.adata
+    obj.write_h5ad(tmp_path / 'registry.h5ad')
+    back = sctidy_object(ad.read_h5ad(tmp_path / 'registry.h5ad'))
+    assert not _functions(back)
+    back.adata.uns['sctidy']['import']['recomputed_obs_columns'][0] = 'nFeature_RNA'
+    assert _functions(back) == ['untracked_modification']
+
+
 def test_legacy_categorical_baseline(tmp_path):
     import json
     a = _adata(n_obs=2)

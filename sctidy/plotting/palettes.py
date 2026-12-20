@@ -47,8 +47,8 @@ from itertools import batched
 
 import numpy as np
 
-from ._palette_data import BREWER_TABLES, TAB_COLORS, VIRIDIS_TABLES
-from ._rplot_scales import (
+from sctidy.plotting._palette_data import BREWER_TABLES, TAB_COLORS, VIRIDIS_TABLES
+from sctidy.plotting._rplot_scales import (
     R_HCL_PALS,
     R_PLASMA_256,
     R_VIRIDIS_256,

@@ -193,8 +193,8 @@ def expose(adata, release=True):
             text = _baseline_text(adata)
             if text is None:
                 _set_baseline(adata, _dumps(fingerprint(adata)))
-            elif (old := _parse(text)) is not None and old['v'] == 1:
-                _upgrade_categories(old, fingerprint(adata))
+            elif (old := _parse(text)) is not None and old['v'] < 3:
+                _upgrade_baseline(old, fingerprint(adata))
                 _set_baseline(adata, _dumps(old))
         except Exception as exc:
             history._last_error = exc
@@ -302,7 +302,9 @@ def _canon(value, depth=0):
     if isinstance(value, np.ndarray):
         if value.dtype.names:            # record array, e.g. rank_genes_groups names
             return {str(f): _canon(np.asarray(value[f]), depth + 1) for f in value.dtype.names}
-        if value.size <= 10000 and not value.dtype.hasobject:
+        # h5ad reads a list of strings as an object array.
+        if value.size <= 10000 and (not value.dtype.hasobject or
+                                    all(isinstance(item, str) for item in value.flat)):
             return _canon(value.tolist(), depth)
         return ['<array>'] + _value_sum(value)
     if isinstance(value, (list, tuple)):
@@ -321,8 +323,9 @@ def _uns_hash(value):
 
 def fingerprint(adata):
     """Data fingerprint of ``adata`` (JSON-compatible dict)."""
+    registry = adata.uns.get('sctidy')
     out = {
-        'v': 2,
+        'v': 3,
         'shape': [int(adata.n_obs), int(adata.n_vars)],
         'obs_names': _index_hash(adata.obs_names),
         'var_names': _index_hash(adata.var_names),
@@ -330,6 +333,10 @@ def fingerprint(adata):
         'obs': {str(c): _series_hash(adata.obs[c]) for c in adata.obs.columns},
         'var': {str(c): _series_hash(adata.var[c]) for c in adata.var.columns},
         'uns': {str(k): _uns_hash(v) for k, v in adata.uns.items() if k != 'sctidy'},
+        # Track the scientific records separately. Including the fingerprint or
+        # the log that stores its changes would make history report itself.
+        'registry': {str(k): _uns_hash(v) for k, v in registry.items()
+                     if k not in (BASELINE, 'history')} if isinstance(registry, Mapping) else {},
         'raw': None,
     }
     for name in _SLOTS:
@@ -423,7 +430,15 @@ def _parse(text):
         value = json.loads(text)
     except (TypeError, ValueError):
         return None
-    return value if isinstance(value, dict) and value.get('v') in (1, 2) else None
+    return value if isinstance(value, dict) and value.get('v') in (1, 2, 3) else None
+
+
+def _upgrade_baseline(old, new):
+    """Keep earlier pending changes and initialize only fields not tracked before v3."""
+    if old['v'] == 1:
+        _upgrade_categories(old, new)
+    old['registry'] = new['registry']
+    old['v'] = 3
 
 
 def _upgrade_categories(old, new):
@@ -450,8 +465,10 @@ def _detect(adata):
     if new_text == text:
         return None, None
     old = _parse(text)
-    if old is not None and old['v'] == 1:
-        _upgrade_categories(old, new)
+    if old is not None and old['v'] < 3:
+        _upgrade_baseline(old, new)
+        if _dumps(old) == new_text:
+            return None, new_text
     entry = _untracked_entry(adata, old, json.loads(new_text))
     return entry, new_text
 
@@ -572,6 +589,7 @@ def _diff(old, new):
         changes.append('raw changed')
     uns_old, uns_new = old.get('uns') or {}, new.get('uns') or {}
     changes += _keyed_changes('uns', uns_old, uns_new)
+    changes += _keyed_changes("uns['sctidy']", old.get('registry'), new.get('registry'))
     touched = [k for k in uns_new if uns_old.get(k) != uns_new[k]]
     return changes, touched
 

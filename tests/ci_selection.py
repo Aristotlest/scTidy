@@ -9,7 +9,11 @@ Chosen from a local CI simulation (only the dependency closure of
 ``.[test,scanpy,plotting]`` importable, no Rscript on PATH, no annotation
 databases): files that pass there in <= 8 s each. Exception:
 ``test_sc_regulon_grn.py`` (~45 s), which now exercises the native GRNBoost2/GENIE3
-port instead of skipping on a missing arboreto/Dask runtime. Optional backends
+port instead of skipping on a missing arboreto/Dask runtime. The cross-module
+default checks in ``test_detection_defaults.py`` also exceed 8 s because they
+run the full synthetic trajectories and communication calculations.
+``test_resource_layer.py`` likewise runs long because it drives the download,
+cache and verification paths over a local loopback HTTP server. Optional backends
 absent from that closure (gseapy, pydeseq2 for Milo's solver='pydeseq2', xgboost, scrublet, scikit-fuzzy,
 pyucell, cellphonedb/pySCENIC oracles) are skipped per test, not per file. Exception: some
 listed tests call xgboost or gseapy without a skip, so CI also installs the ``doublets`` and
@@ -217,6 +221,7 @@ CI_TEST_FILES = [
     'tests/test_sc_native_missing_plots.py',
     'tests/communication/test_sc_nichenet.py',
     'tests/communication/test_nichenet_resource_layer.py',
+    'tests/resources/test_resource_layer.py',
     'tests/core/test_bundled_go.py',
     'tests/trajectory/test_sc_pseudotime_composition.py',
     'tests/qc/test_sc_qc.py',
@@ -334,6 +339,8 @@ CI_TEST_FILES = [
     'tests/core/test_groupby_active_idents.py',
     'tests/core/test_spatial_bulk_record_defaults.py',
     'tests/core/test_artifact_record_defaults.py',
+    'tests/core/test_detection_records.py',
+    'tests/core/test_detection_defaults.py',
     'tests/io/test_counts_reconstruction.py',
     'tests/io/test_update_h5ad.py',
     'tests/annotation/test_metaneighbor_vendor.py',
