@@ -1071,14 +1071,18 @@ Core methods:
 - `native(function, *args, inplace=False, **kwargs)`: runs an AnnData/Scanpy function and records its name and all parameters. Edits made directly through `obj.adata` stay in the object and are recorded at the next scTidy step as an `untracked_modification` step (see [ANALYSIS_HISTORY.md](ANALYSIS_HISTORY.md)).
 
 Analysis methods: each has the name of the function it delegates to, with the object as `data` (`obj.filter_qc(...)` is `filter_qc(obj, ...)`). The Seurat name of the corresponding R function is given in parentheses where it differs:
-- Input and QC: `check_sc_input`, `annotate_sc_features`, `calculate_qc`, `calculate_gene_qc`, `calculate_qc_metrics`, `preview_qc`, `filter_qc`, `flag_sc_qc`, `filter_flagged_cells`, `summarize_cell_retention`, `call_droplet_cells`, `run_scrublet`, `run_scdblfinder`, `remove_doublets`.
+- Input and QC: `check_sc_input`, `annotate_sc_features`, `calculate_qc`, `calculate_gene_qc`, `calculate_qc_metrics`, `preview_qc`, `preview_qc_mad`, `filter_qc`, `filter_qc_mad`, `run_qc_report`, `flag_sc_qc`, `filter_flagged_cells`, `summarize_cell_retention`, `call_droplet_cells`, `run_scrublet`, `run_scdblfinder`, `remove_doublets`, `remove_doublets_scdblfinder` (scDblFinder), `remove_ambient_rna` (SoupX / DecontX).
 - Normalisation, features and reductions: `normalize_log1p` (NormalizeData), `mark_low_expression`, `select_highly_variable` (FindVariableFeatures), `scale_data` (ScaleData), `run_sctransform` (SCTransform), `add_module_score` (AddModuleScore), `score_cell_cycle` (CellCycleScoring), `run_pca` (RunPCA), `build_neighbors` (FindNeighbors), `run_scanpy_umap` (RunUMAP), `run_seurat_umap` (RunUMAP), `rerun_umap`.
-- Integration and clustering: `run_harmony` (RunHarmony), `run_seurat_integration` (IntegrateLayers), `run_samples_clustering`, `build_neighbors(route='seurat')` (FindNeighbors SNN), `find_clusters(route='seurat')` (FindClusters), `find_subclusters` (FindSubCluster), `rerun_subclustering`, `summarize_cluster_transitions`, `plot_clustree` (clustree::clustree), `plot_clustree_overlay`.
-- Markers and annotation: `find_all_markers` (FindAllMarkers), `find_all_cluster_markers` (find_all_cluster_markers.R), `annotate_cells_manual`, `summarize_celltype_qc`, `transfer_cell_labels`, `predict_cell_labels`, `find_transfer_anchors` (FindTransferAnchors), `apply_cell_label_prediction`, `calculate_gene_score_correlation`, `summarize_celltype_state_expression`, `summarize_state_expression`.
+- Integration and clustering: `run_harmony` (RunHarmony), `run_seurat_integration` (IntegrateLayers), `run_samples_integration`, `run_samples_clustering`, `build_neighbors(route='seurat')` (FindNeighbors SNN), `find_clusters(route='seurat')` (FindClusters), `find_subclusters` (FindSubCluster), `rerun_subclustering`, `summarize_cluster_transitions`, `plot_clustree` (clustree::clustree), `plot_clustree_overlay`.
+- Markers and annotation: `find_all_markers` (FindAllMarkers), `find_all_cluster_markers` (find_all_cluster_markers.R), `find_conserved_markers` (FindConservedMarkers), `score_markers`, `summarize_marker_consistency`, `evaluate_reference_mapping`, `annotate_cells_manual`, `summarize_celltype_qc`, `transfer_cell_labels`, `predict_cell_labels`, `find_transfer_anchors` (FindTransferAnchors), `apply_cell_label_prediction`, `calculate_gene_score_correlation`, `summarize_celltype_state_expression`, `summarize_state_expression`.
+- Expression access and gene identifiers: `get_metadata`, `get_features`, `get_expression`, `fetch_data`, `subset_by_ids`, `feature_cv`, `convert_gene_ids_to_symbol`, `update_gene_symbols`, `genes_on_chromosomes`.
+- Differential expression and abundance: `run_pseudobulk_de`, `run_pseudobulk_design_de`, `run_sample_differential_abundance`, `run_milo_da` (miloR), `annotate_milo_nhoods`, `annotate_milo_nhoods_continuous`.
+- Sample-level inference and sketching: `sketch_data`, `sketch_data_by_group`, `quick_cor_test`, `run_pls`, `find_sm_nn`, `find_mm_nn`, `prepare_sample_object`.
+- Spatial: `spatial_autocorrelation`, `summarize_spatial_neighborhoods`, `spatial_neighborhood_enrichment`, `find_spatially_variable_features`, `sctransform_glmgampoi`, `sctransform_glmgampoi_offset`, `sctransform_v2`, `sctransform_nb`, `sctransform_nb_offset`, `sctransform_nb_theta_given` (SCTransform variants).
 - Sample handling: `split_by_sample`, `split_by_ident`, `rename_cells_to_barcode`, `remove_cell_prefix`.
-- Trajectories: `preprocess_monocle3_cds`, `align_monocle3_cds`, `reduce_monocle3_dimension`, `cluster_monocle3_cells`, `learn_monocle3_graph`, `order_monocle3_cells` (Monocle 3), `downsample_cells`, `build_trajectory_input`, `prepare_trajectory_input`, `run_paga`, `run_dpt`, `select_pseudotime_composition_bins`, `compare_pseudotime_composition_bin_sensitivity`, `apply_pseudotime_composition_bins`.
+- Trajectories: `preprocess_monocle3_cds`, `align_monocle3_cds`, `reduce_monocle3_dimension`, `cluster_monocle3_cells`, `learn_monocle3_graph`, `order_monocle3_cells` (Monocle 3), `find_monocle3_gene_modules`, `aggregate_monocle3_gene_expression`, `compute_monocle3_graph_weights`, `run_monocle3_graph_test`, `fit_monocle3_models`, `run_monocle2_trajectory` (Monocle 2), `run_trajectory_de` (TrajDETest), `trajectory_sample_statistics`, `downsample_cells`, `build_trajectory_input`, `prepare_trajectory_input`, `run_paga`, `run_dpt`, `select_pseudotime_composition_bins`, `compare_pseudotime_composition_bin_sensitivity`, `apply_pseudotime_composition_bins`.
 - Velocity and fate: `add_velocity_layers_from_loom`, `prepare_velocity_input`, `run_velocity`, `plot_rna_velocity`, `plot_velocity_result`, `run_cellrank_transition`, `run_cellrank_fate`, `plot_cellrank_result`.
-- Cell-cell communication: `run_nichenet`.
+- Cell-cell communication: `run_nichenet`, `get_expressed_genes`, `generate_info_tables`, `infer_cellchat_communication`, `infer_cellchat_native` (CellChat), `run_cellphonedb_statistical` (CellPhoneDB).
 
 **Example:**
 
@@ -4921,6 +4925,911 @@ Delegates to `sctidy.communication.nichenet.run_nichenet`.
 
 ```python
 nichenet = obj.run_nichenet(source='layer:lognorm', groupby='celltype', receiver='T cell', condition_column='condition', condition_oi='stim', condition_reference='ctrl', species='human', cache_dir='nichenet_cache')
+```
+
+##### `sctidy_object.get_embedding`
+
+Embedding coordinates with an `obs_id` column (see `get_embedding`).
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `name` | `None` | Registered reduction name (e.g. `'umap'`) or an `obsm` key (`'X_umap'`); `None` uses the registered default reduction. |
+
+**Returns:** DataFrame with `obs_id` followed by the embedding columns.
+
+**Example:**
+
+```python
+table = obj.get_embedding('umap')
+```
+
+##### `sctidy_object.find_conserved_markers`
+
+```python
+sctidy_object.find_conserved_markers(*, source=None, groupby=None, group, grouping_column, reference=None, test='wilcox', features=None, logfc_threshold=0.1, min_pct=0.01, min_diff_pct=-np.inf, only_pos=False, max_cells_per_ident=None, random_seed=1, min_cells_group=3, pseudocount=1.0, base=2.0, gene_symbol_column=None)
+```
+
+FindConservedMarkers port; see `find_conserved_markers`.
+
+Delegates to `sctidy.annotation.markers.find_conserved_markers`.
+
+**Example:**
+
+```python
+conserved = obj.find_conserved_markers(source='layer:lognorm', groupby='celltype', group='T cells', grouping_column='condition', only_pos=True)
+```
+
+##### `sctidy_object.score_markers`
+
+```python
+sctidy_object.score_markers(*, source=None, groupby=None, features=None)
+```
+
+Score marker genes per group; see `score_markers`.
+
+Delegates to `sctidy.annotation.markers.score_markers`.
+
+**Example:**
+
+```python
+marker_scores = obj.score_markers(source='layer:lognorm', groupby='celltype')
+```
+
+##### `sctidy_object.summarize_marker_consistency`
+
+```python
+sctidy_object.summarize_marker_consistency(*, source=None, groupby=None, sample_column, markers, min_cells=3, leave_one_out=False)
+```
+
+Summarize marker consistency across samples; see `summarize_marker_consistency`.
+
+Delegates to `sctidy.annotation.markers.summarize_marker_consistency`.
+
+**Example:**
+
+```python
+consistency = obj.summarize_marker_consistency(source='layer:lognorm', groupby='seurat_louvain_res_0_5', sample_column='sample', markers=markers)
+```
+
+##### `sctidy_object.evaluate_reference_mapping`
+
+```python
+sctidy_object.evaluate_reference_mapping(*, donor_column, label_column, genes, source=None, expression_scale=None, n_components, k, random_seed, max_dense_bytes, train_donors, calibration_donors, evaluation_donors, thresholds, max_empirical_error, withheld_label=None, batch_size=256)
+```
+
+Conformal evaluation of reference label mapping; see `evaluate_reference_mapping`.
+
+Delegates to `sctidy.annotation.reference_mapping_validation.evaluate_reference_mapping`.
+
+**Example:**
+
+```python
+evaluation = obj.evaluate_reference_mapping(donor_column='sample', label_column='celltype', genes=list(adata.var_names[adata.var['highly_variable']]), source='layer:lognorm', expression_scale='log_normalized', n_components=20, k=15, random_seed=0, max_dense_bytes=2 ** 28, train_donors=['D1', 'D2', 'D3'], calibration_donors=['D4'], evaluation_donors=['D5', 'D6'], thresholds=[{'min_support': None, 'max_distance': None}, {'min_support': 0.6, 'max_distance': None}], max_empirical_error=0.05)
+```
+
+##### `sctidy_object.infer_cellchat_communication`
+
+```python
+sctidy_object.infer_cellchat_communication(*, source=None, groupby=None, species=None, resource, n_boot=100, random_seed=1, aggregator='triMean', kh=0.5, hill_n=1, threshold=0.05, max_memory_bytes=512 * 1024 ** 2, population_size=True, min_cells_per_group=None)
+```
+
+CellChat communication probabilities; see `infer_cellchat_communication`.
+
+Delegates to `sctidy.communication.cellchat.infer_cellchat_communication`.
+
+**Example:**
+
+```python
+cellchat_res = obj.infer_cellchat_communication(source='layer:lognorm', groupby='celltype', species='human', resource=lr_resource, n_boot=100)
+```
+
+##### `sctidy_object.infer_cellchat_native`
+
+```python
+sctidy_object.infer_cellchat_native(*, selection, source=None, groupby=None, species=None, **kwargs)
+```
+
+Native CellChat inference from a prepared selection; see `infer_cellchat_native`.
+
+Delegates to `sctidy.communication.cellchat.infer_cellchat_native`.
+
+**Example:**
+
+```python
+cellchat_res = obj.infer_cellchat_native(selection=cellchat_selection, source='layer:lognorm', groupby='celltype', species='human', n_boot=100)
+```
+
+##### `sctidy_object.run_cellphonedb_statistical`
+
+```python
+sctidy_object.run_cellphonedb_statistical(*, source=None, groupby=None, species=None, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, max_memory_bytes=None)
+```
+
+CellPhoneDB statistical analysis; see `run_cellphonedb_statistical`.
+
+Delegates to `sctidy.communication.cellphonedb.run_cellphonedb_statistical`.
+
+**Example:**
+
+```python
+cpdb_res = obj.run_cellphonedb_statistical(source='layer:lognorm', groupby='celltype', counts_data='hgnc_symbol', database_zip='cellphonedb.zip', n_permutations=1000)
+```
+
+##### `sctidy_object.get_expressed_genes`
+
+```python
+sctidy_object.get_expressed_genes(*, source=None, groupby=None, cell_type, pct=0.1)
+```
+
+Genes expressed in a cell type above a detection fraction; see `get_expressed_genes`.
+
+Delegates to `sctidy.communication.nichenet.get_expressed_genes`.
+
+**Example:**
+
+```python
+receiver_genes = obj.get_expressed_genes(source='layer:lognorm', groupby='celltype', cell_type='Monocyte', pct=0.1)
+```
+
+##### `sctidy_object.generate_info_tables`
+
+```python
+sctidy_object.generate_info_tables(*, source=None, groupby=None, senders_oi, receivers_oi, lr_network_filtered, condition_column=None, condition_oi=None, condition_reference=None, scenario='case_control')
+```
+
+NicheNet sender/receiver information tables; see `generate_info_tables`.
+
+Delegates to `sctidy.communication.nichenet.generate_info_tables`.
+
+**Example:**
+
+```python
+info = obj.generate_info_tables(source='layer:lognorm', groupby='celltype', senders_oi=['T cell', 'NK cell'], receivers_oi='Monocyte', lr_network_filtered=lr_network_filtered, condition_column='condition', condition_oi='treated', condition_reference='control')
+```
+
+##### `sctidy_object.convert_gene_ids_to_symbol`
+
+```python
+sctidy_object.convert_gene_ids_to_symbol(*, species=None, gene_column=None, from_type='auto', ambiguous='keep', db_path=None, inplace=False, reference_policy='error', gene_symbol_column=None)
+```
+
+Rename feature IDs to gene symbols offline; see `convert_gene_ids_to_symbol`.
+
+Delegates to `sctidy.core.gene_annotation_db.convert_gene_ids_to_symbol`.
+
+**Example:**
+
+```python
+converted = obj.convert_gene_ids_to_symbol(species='human', from_type='ENSEMBL')
+```
+
+##### `sctidy_object.genes_on_chromosomes`
+
+```python
+sctidy_object.genes_on_chromosomes(chromosomes, *, column='chromosome')
+```
+
+Feature IDs on the given chromosomes; see `genes_on_chromosomes`.
+
+Delegates to `sctidy.core.gene_positions.genes_on_chromosomes`.
+
+**Example:**
+
+```python
+chr_y = obj.genes_on_chromosomes('chrY')
+```
+
+##### `sctidy_object.update_gene_symbols`
+
+```python
+sctidy_object.update_gene_symbols(*, species=None, reference_policy='error')
+```
+
+Update outdated gene symbols to current ones; see `update_gene_symbols`.
+
+Delegates to `sctidy.core.gene_symbol_update.update_gene_symbols`.
+
+**Example:**
+
+```python
+samples = obj.update_gene_symbols(species='human')
+```
+
+##### `sctidy_object.get_metadata`
+
+```python
+sctidy_object.get_metadata(*, columns=None)
+```
+
+Cell metadata as a detached DataFrame; see `get_metadata`.
+
+Delegates to `sctidy.core.single_cell.get_metadata`.
+
+**Example:**
+
+```python
+table = obj.get_metadata(columns=['sample', 'celltype'])
+```
+
+##### `sctidy_object.get_features`
+
+```python
+sctidy_object.get_features(*, columns=None)
+```
+
+Feature metadata as a detached DataFrame; see `get_features`.
+
+Delegates to `sctidy.core.single_cell.get_features`.
+
+**Example:**
+
+```python
+table = obj.get_features(columns=['highly_variable'])
+```
+
+##### `sctidy_object.get_expression`
+
+```python
+sctidy_object.get_expression(*, source, obs_ids=None, feature_ids=None, order='original', copy=True)
+```
+
+Expression values for selected cells and features; see `get_expression`.
+
+Delegates to `sctidy.core.single_cell.get_expression`.
+
+**Example:**
+
+```python
+expression = obj.get_expression(source='layer:lognorm', feature_ids=['CD3E', 'MS4A1', 'LYZ'], order='request')
+```
+
+##### `sctidy_object.fetch_data`
+
+```python
+sctidy_object.fetch_data(*, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)
+```
+
+Assemble obs columns, expression and embeddings into one table; see `fetch_data`.
+
+Delegates to `sctidy.core.single_cell.fetch_data`.
+
+**Example:**
+
+```python
+table = obj.fetch_data(obs_columns=['celltype'], feature_ids=['CD3E', 'MS4A1'], source='layer:lognorm', embeddings=['X_umap'])
+```
+
+##### `sctidy_object.subset_by_ids`
+
+```python
+sctidy_object.subset_by_ids(*, obs_ids=None, feature_ids=None)
+```
+
+Subset to exact cell and feature IDs; see `subset_by_ids`.
+
+Delegates to `sctidy.core.single_cell.subset_by_ids`.
+
+**Example:**
+
+```python
+t_cells = obj.subset_by_ids(obs_ids=adata.obs_names[adata.obs['celltype'] == 'T cell'])
+```
+
+##### `sctidy_object.feature_cv`
+
+```python
+sctidy_object.feature_cv(*, source, feature_ids=None, max_values=1000000)
+```
+
+Per-feature coefficient of variation; see `feature_cv`.
+
+Delegates to `sctidy.pp.feature_statistics.feature_cv`.
+
+**Example:**
+
+```python
+table = obj.feature_cv(source='layer:lognorm', feature_ids=['CD3E', 'MS4A1', 'LYZ'])
+```
+
+##### `sctidy_object.remove_doublets_scdblfinder`
+
+```python
+sctidy_object.remove_doublets_scdblfinder(*, source=None, library_column, unassessed='keep', expected_doublet_rate=None, doublet_rate_sd=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, overwrite=False)
+```
+
+scDblFinder doublet removal; see `remove_doublets_scdblfinder`.
+
+Delegates to `sctidy.qc.doublets.remove_doublets_scdblfinder`.
+
+**Example:**
+
+```python
+cleaned = obj.remove_doublets_scdblfinder(library_column='sample_id')
+cleaned = obj.remove_doublets_scdblfinder(library_column='sample_id', expected_doublet_rate=0.06, random_seed=1)
+```
+
+##### `sctidy_object.preview_qc_mad`
+
+```python
+sctidy_object.preview_qc_mad(*, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, min_diff='auto')
+```
+
+Preview MAD-based QC thresholds without filtering; see `preview_qc_mad`.
+
+Delegates to `sctidy.qc.filtering.preview_qc_mad`.
+
+**Example:**
+
+```python
+qc_preview = obj.preview_qc_mad(batch_column='sample', n_mads=4)
+```
+
+##### `sctidy_object.filter_qc_mad`
+
+```python
+sctidy_object.filter_qc_mad(*, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto')
+```
+
+MAD-based QC filtering; see `filter_qc_mad`.
+
+Delegates to `sctidy.qc.filtering.filter_qc_mad`.
+
+**Example:**
+
+```python
+qc_result = obj.filter_qc_mad(batch_column='sample', n_mads=4)
+fixed = obj.filter_qc_mad(fixed_thresholds={'nFeature_RNA': (200, 6000), 'pct_mt': (None, 20)})
+```
+
+##### `sctidy_object.run_qc_report`
+
+```python
+sctidy_object.run_qc_report(*, sample_name='sample', qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, scatter_x=None, scatter_y=None, facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto')
+```
+
+MAD QC report with tables and plots; see `run_qc_report`.
+
+Delegates to `sctidy.qc.filtering.run_qc_report`.
+
+**Example:**
+
+```python
+qc_report = obj.run_qc_report(sample_name='pbmc', batch_column='sample')
+qc_report['plots']['after']['donorA']
+qc = obj.run_qc_report()
+```
+
+##### `sctidy_object.spatial_autocorrelation`
+
+```python
+sctidy_object.spatial_autocorrelation(*, source=None, graph_key, library_column=None, features, n_permutations, random_seed)
+```
+
+Spatial autocorrelation (Moran's I); see `spatial_autocorrelation`.
+
+Delegates to `sctidy.spatial.analysis.spatial_autocorrelation`.
+
+**Example:**
+
+```python
+morans = obj.spatial_autocorrelation(source='layer:lognorm', graph_key='spatial_knn_connectivities', features=['IFIT1', 'ISG15'], n_permutations=199, random_seed=0)
+```
+
+##### `sctidy_object.summarize_spatial_neighborhoods`
+
+```python
+sctidy_object.summarize_spatial_neighborhoods(*, graph_key, library_column=None, annotation_column=None)
+```
+
+Summarize spatial neighborhood composition; see `summarize_spatial_neighborhoods`.
+
+Delegates to `sctidy.spatial.analysis.summarize_spatial_neighborhoods`.
+
+**Example:**
+
+```python
+nbhd = obj.summarize_spatial_neighborhoods(graph_key='spatial_knn_connectivities', annotation_column='celltype')
+```
+
+##### `sctidy_object.spatial_neighborhood_enrichment`
+
+```python
+sctidy_object.spatial_neighborhood_enrichment(*, graph_key, library_column=None, annotation_column=None, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_memory_bytes=256 * 1024 ** 2)
+```
+
+Spatial neighborhood enrichment test; see `spatial_neighborhood_enrichment`.
+
+Delegates to `sctidy.spatial.neighborhood_statistics.spatial_neighborhood_enrichment`.
+
+**Example:**
+
+```python
+nhood_enrichment = obj.spatial_neighborhood_enrichment(graph_key='spatial_knn_connectivities', annotation_column='celltype', n_permutations=1000, random_seed=0)
+```
+
+##### `sctidy_object.sctransform_glmgampoi`
+
+```python
+sctidy_object.sctransform_glmgampoi(*, source=None, library_column, predictors, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+```
+
+SCTransform with glmGamPoi estimation; see `sctransform_glmgampoi`.
+
+Delegates to `sctidy.spatial.sct.sctransform_glmgampoi`.
+
+**Example:**
+
+```python
+adata = obj.sctransform_glmgampoi(source='layer:counts', library_column='sample', predictors=[], covariates=['pct_mt'], random_seed=1448145)
+```
+
+##### `sctidy_object.sctransform_v2`
+
+```python
+sctidy_object.sctransform_v2(*, source=None, library_column, covariates, random_seed, min_cells=5, sctransform_version='0.4.3', n_cells=2000, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+```
+
+SCTransform v2 residuals; see `sctransform_v2`.
+
+Delegates to `sctidy.spatial.sct.sctransform_v2`.
+
+**Example:**
+
+```python
+adata = obj.sctransform_v2(source='layer:counts', library_column='sample', covariates=[], random_seed=1448145)
+```
+
+##### `sctidy_object.sctransform_glmgampoi_offset`
+
+```python
+sctidy_object.sctransform_glmgampoi_offset(*, source=None, library_column, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+```
+
+SCTransform glmGamPoi offset model; see `sctransform_glmgampoi_offset`.
+
+Delegates to `sctidy.spatial.sct.sctransform_glmgampoi_offset`.
+
+**Example:**
+
+```python
+adata = obj.sctransform_glmgampoi_offset(source='layer:counts', library_column='sample', covariates=[], random_seed=1448145)
+```
+
+##### `sctidy_object.sctransform_nb_offset`
+
+```python
+sctidy_object.sctransform_nb_offset(*, source=None, library_column, covariates, random_seed, min_cells=5)
+```
+
+SCTransform negative-binomial offset model; see `sctransform_nb_offset`.
+
+Delegates to `sctidy.spatial.sct.sctransform_nb_offset`.
+
+**Example:**
+
+```python
+adata = obj.sctransform_nb_offset(source='layer:counts', library_column='sample', covariates=[], random_seed=1448145)
+```
+
+##### `sctidy_object.sctransform_nb`
+
+```python
+sctidy_object.sctransform_nb(*, source=None, library_column, covariates, random_seed, min_cells=5)
+```
+
+SCTransform negative-binomial model; see `sctransform_nb`.
+
+Delegates to `sctidy.spatial.sct.sctransform_nb`.
+
+**Example:**
+
+```python
+adata = obj.sctransform_nb(source='layer:counts', library_column='sample', covariates=['pct_mt'], random_seed=1448145)
+```
+
+##### `sctidy_object.sctransform_nb_theta_given`
+
+```python
+sctidy_object.sctransform_nb_theta_given(*, source=None, library_column, predictors, covariates, random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+```
+
+SCTransform negative-binomial model with fixed theta; see `sctransform_nb_theta_given`.
+
+Delegates to `sctidy.spatial.sct.sctransform_nb_theta_given`.
+
+**Example:**
+
+```python
+adata = obj.sctransform_nb_theta_given(source='layer:counts', library_column='sample', predictors=[], covariates=[], random_seed=1448145, theta_given=gene_theta)
+```
+
+##### `sctidy_object.find_spatially_variable_features`
+
+```python
+sctidy_object.find_spatially_variable_features(*, source=None, features, coordinate_key='spatial', library_column=None, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000)
+```
+
+Spatially variable features; see `find_spatially_variable_features`.
+
+Delegates to `sctidy.spatial.variable_features.find_spatially_variable_features`.
+
+**Example:**
+
+```python
+svf = obj.find_spatially_variable_features(source='layer:lognorm', features=['IFIT1', 'ISG15', 'MX1'], coordinate_key='spatial', library='slice1', units='pixel', r_metric=100.0)
+```
+
+##### `sctidy_object.run_pseudobulk_de`
+
+```python
+sctidy_object.run_pseudobulk_de(*, source=None, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby='group', categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False, leave_one_out=False)
+```
+
+Pseudobulk differential expression; see `run_pseudobulk_de`.
+
+Delegates to `sctidy.stats.differential_expression.run_pseudobulk_de`.
+
+**Example:**
+
+```python
+de_table = obj.run_pseudobulk_de(source='X', group='T cell', condition='condition', biological_unit='donor', reference='control', contrast='treated', method='deseq2')
+```
+
+##### `sctidy_object.run_milo_da`
+
+```python
+sctidy_object.run_milo_da(*, sample_column, design, nhoods_key='nhoods', model_contrasts=None, solver='pydeseq2', reml=True, max_iter=50, tol=1e-05)
+```
+
+Milo differential abundance; see `run_milo_da`.
+
+Delegates to `sctidy.stats.milo.run_milo_da`.
+
+**Example:**
+
+```python
+milo_res = obj.run_milo_da(sample_column='sample', design='~ condition')
+nhood_results = milo_res['results']
+```
+
+##### `sctidy_object.annotate_milo_nhoods`
+
+```python
+sctidy_object.annotate_milo_nhoods(*, groupby=None, nhoods_key='nhoods')
+```
+
+Annotate Milo neighbourhoods by a categorical label; see `annotate_milo_nhoods`.
+
+Delegates to `sctidy.stats.milo.annotate_milo_nhoods`.
+
+**Example:**
+
+```python
+nhood_annot = obj.annotate_milo_nhoods(groupby='celltype')
+```
+
+##### `sctidy_object.annotate_milo_nhoods_continuous`
+
+```python
+sctidy_object.annotate_milo_nhoods_continuous(*, value_column, nhoods_key='nhoods')
+```
+
+Annotate Milo neighbourhoods by a continuous value; see `annotate_milo_nhoods_continuous`.
+
+Delegates to `sctidy.stats.milo.annotate_milo_nhoods_continuous`.
+
+**Example:**
+
+```python
+nhood_pseudotime = obj.annotate_milo_nhoods_continuous(value_column='pseudotime')
+```
+
+##### `sctidy_object.run_pseudobulk_design_de`
+
+```python
+sctidy_object.run_pseudobulk_design_de(*, source=None, group, condition, biological_unit, design_mode, design, contrast, sample_column='sample_id', groupby='group', min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False)
+```
+
+Pseudobulk differential expression with a custom design; see `run_pseudobulk_design_de`.
+
+Delegates to `sctidy.stats.pseudobulk_design.run_pseudobulk_design_de`.
+
+**Example:**
+
+```python
+de_table = obj.run_pseudobulk_design_de(source='X', group='T cell', condition='condition', biological_unit='donor', design_mode='independent', design=design, contrast=contrast_weights)
+```
+
+##### `sctidy_object.sketch_data`
+
+```python
+sctidy_object.sketch_data(*, source=None, n_cells=5000, method='LeverageScore', features=None, layer_column=None, random_seed=123)
+```
+
+Sketch cells by leverage or uniform sampling; see `sketch_data`.
+
+Delegates to `sctidy.stats.sample_density.sketch_data`.
+
+**Example:**
+
+```python
+sketch = obj.sketch_data(source='layer:lognorm', n_cells=2000, method='LeverageScore', features=hvg_list)
+```
+
+##### `sctidy_object.sketch_data_by_group`
+
+```python
+sctidy_object.sketch_data_by_group(*, source=None, groupby=None, n_cells=1000, method='Uniform', features=None, layer_column=None, min_cells_per_group=10, random_seed=123)
+```
+
+Sketch cells within groups; see `sketch_data_by_group`.
+
+Delegates to `sctidy.stats.sample_density.sketch_data_by_group`.
+
+**Example:**
+
+```python
+training = obj.sketch_data_by_group(source='layer:lognorm', groupby='sample', n_cells=500, method='Uniform')
+```
+
+##### `sctidy_object.quick_cor_test`
+
+```python
+sctidy_object.quick_cor_test(*, source=None, response, groupby=None, cor_cutoff=None, top_prop=0.01, min_pct=0.1, min_cells=100)
+```
+
+Quick correlation screen of features against a response; see `quick_cor_test`.
+
+Delegates to `sctidy.stats.sample_density.quick_cor_test`.
+
+**Example:**
+
+```python
+cor_res = obj.quick_cor_test(source='layer:lognorm', response='condition', groupby='celltype', top_prop=0.01)
+```
+
+##### `sctidy_object.run_pls`
+
+```python
+sctidy_object.run_pls(*, source, response, features=None, n_comps=20, method='plsr')
+```
+
+Partial least squares against a response; see `run_pls`.
+
+Delegates to `sctidy.stats.sample_density.run_pls`.
+
+**Example:**
+
+```python
+pls_res = obj.run_pls(source='layer:scaled', response='condition', n_comps=10)
+```
+
+##### `sctidy_object.find_sm_nn`
+
+```python
+sctidy_object.find_sm_nn(*, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)
+```
+
+Single-modality nearest neighbours to landmarks; see `find_sm_nn`.
+
+Delegates to `sctidy.stats.sample_density.find_sm_nn`.
+
+**Example:**
+
+```python
+neighbors = obj.find_sm_nn(reduction='pca', landmarks=landmark_sketch, k_nn=20)
+```
+
+##### `sctidy_object.find_mm_nn`
+
+```python
+sctidy_object.find_mm_nn(*, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True, fix_wnn_weights=None)
+```
+
+Multi-modality nearest neighbours to landmarks; see `find_mm_nn`.
+
+Delegates to `sctidy.stats.sample_density.find_mm_nn`.
+
+**Example:**
+
+```python
+neighbors = obj.find_mm_nn(reductions=['pca', 'pls'], landmarks=landmark_sketch, k_nn=20, fix_wnn_weights=[0.5, 0.5])
+```
+
+##### `sctidy_object.prepare_sample_object`
+
+```python
+sctidy_object.prepare_sample_object(*, source=None, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None)
+```
+
+Prepare a sample object for density estimation; see `prepare_sample_object`.
+
+Delegates to `sctidy.stats.sample_density.prepare_sample_object`.
+
+**Example:**
+
+```python
+prep = obj.prepare_sample_object(source='layer:lognorm', response='condition', variable_features=hvg_list, groupby_sketch='sample')
+neighbors = prep['neighbors']
+```
+
+##### `sctidy_object.run_sample_differential_abundance`
+
+```python
+sctidy_object.run_sample_differential_abundance(*, sample_column, groupby=None, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False)
+```
+
+Sample-level differential abundance; see `run_sample_differential_abundance`.
+
+Delegates to `sctidy.stats.sample_differential_abundance.run_sample_differential_abundance`.
+
+**Example:**
+
+```python
+da_table = obj.run_sample_differential_abundance(sample_column='sample', groupby='celltype', samples=sample_table, condition='condition', biological_unit='donor', reference='control', contrast='treated')
+```
+
+##### `sctidy_object.run_trajectory_de`
+
+```python
+sctidy_object.run_trajectory_de(*, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False)
+```
+
+Trajectory differential expression (TrajDETest); see `run_trajectory_de`.
+
+Delegates to `sctidy.trajectory.differential_expression.run_trajectory_de`.
+
+**Example:**
+
+```python
+trajectory_de = obj.run_trajectory_de(trajectory_column='Pseudotime', counts_source='layer:counts', data_source='layer:lognorm')
+```
+
+##### `sctidy_object.run_monocle2_trajectory`
+
+```python
+sctidy_object.run_monocle2_trajectory(*, source=None, cell_type_column=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, rng='numpy', min_cells_expressed=20, min_mean_counts=0.1, ordering_genes=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudocount=1.0, scaling=True, dimensions=2, n_principal_points=None, max_iter=20, sigma=0.001, lambda_value=None, gamma=10.0, tol=0.001, random_seed=42, root_cell=None, root_state=None, reverse=False, max_memory_bytes=1024 ** 3, mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, max_variable_genes_for_de_test=2000, adjusted_p_value_cutoff=0.05, normalization_method='log', residual_formula=None, asympt_disp=None, extra_pois=None)
+```
+
+Monocle 2 trajectory; see `run_monocle2_trajectory`.
+
+Delegates to `sctidy.trajectory.monocle2_trajectory.run_monocle2_trajectory`.
+
+**Example:**
+
+```python
+trajectory = obj.run_monocle2_trajectory(source='layer:counts', cell_type_column='celltype', root_state=1)
+```
+
+##### `sctidy_object.find_monocle3_gene_modules`
+
+```python
+sctidy_object.find_monocle3_gene_modules(*, preprocessing_key='monocle3_preprocessing', k=20, umap_n_neighbors=15, umap_metric='cosine', umap_min_dist=0.1, resolution=None, leiden_iter=1, partition_adjusted_p_value_cutoff=0.05, random_seed=2016, inplace=False, result_key='monocle3_gene_modules')
+```
+
+Monocle 3 gene modules; see `find_monocle3_gene_modules`.
+
+Delegates to `sctidy.trajectory.monocle3_gene_modules.find_monocle3_gene_modules`.
+
+**Example:**
+
+```python
+modules = obj.find_monocle3_gene_modules(resolution=0.01)
+```
+
+##### `sctidy_object.aggregate_monocle3_gene_expression`
+
+```python
+sctidy_object.aggregate_monocle3_gene_expression(gene_groups, cell_groups, *, source=None, size_factor_column='monocle3_size_factor', normalization_method='log', pseudocount=1.0, gene_agg_fun='sum', cell_agg_fun='mean', scale_agg_values=True, min_agg_value=-3.0, max_agg_value=3.0, max_dense_bytes=256 * 1024 ** 2)
+```
+
+Aggregate expression over gene and cell groups; see `aggregate_monocle3_gene_expression`.
+
+Delegates to `sctidy.trajectory.monocle3_gene_modules.aggregate_monocle3_gene_expression`.
+
+**Example:**
+
+```python
+module_scores = obj.aggregate_monocle3_gene_expression(gene_modules, cell_groups, source='layer:counts')
+```
+
+##### `sctidy_object.compute_monocle3_graph_weights`
+
+```python
+sctidy_object.compute_monocle3_graph_weights(*, reduction, neighbor_graph='knn', k=25)
+```
+
+Graph weights for the Monocle 3 graph test; see `compute_monocle3_graph_weights`.
+
+Delegates to `sctidy.trajectory.monocle3_graph_test.compute_monocle3_graph_weights`.
+
+**Example:**
+
+```python
+graph_weights = obj.compute_monocle3_graph_weights(reduction='monocle3_umap', k=25)
+```
+
+##### `sctidy_object.run_monocle3_graph_test`
+
+```python
+sctidy_object.run_monocle3_graph_test(*, source=None, reduction, neighbor_graph='knn', k=25, method='Moran_I', alternative='greater', size_factor_column='monocle3_size_factor', expression_transform='log10')
+```
+
+Monocle 3 graph autocorrelation test; see `run_monocle3_graph_test`.
+
+Delegates to `sctidy.trajectory.monocle3_graph_test.run_monocle3_graph_test`.
+
+**Example:**
+
+```python
+graph_test = obj.run_monocle3_graph_test(source='layer:counts', reduction='monocle3_umap', neighbor_graph='principal_graph')
+```
+
+##### `sctidy_object.fit_monocle3_models`
+
+```python
+sctidy_object.fit_monocle3_models(model_formula_str, *, source, expression_family='quasipoisson', size_factor_column='monocle3_size_factor', use_size_factors=None, offset=None, nb_size=None, inflation_formula_str='~ 1', max_iter=300, tol=1e-08)
+```
+
+Fit per-gene Monocle 3 regression models; see `fit_monocle3_models`.
+
+Delegates to `sctidy.trajectory.monocle3_models.fit_monocle3_models`.
+
+**Example:**
+
+```python
+full_fit = obj.fit_monocle3_models('~ Pseudotime + C(sample)', source='layer:counts', expression_family='quasipoisson')
+```
+
+##### `sctidy_object.trajectory_sample_statistics`
+
+```python
+sctidy_object.trajectory_sample_statistics(metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864)
+```
+
+Sample-level trajectory statistics; see `trajectory_sample_statistics`.
+
+Delegates to `sctidy.trajectory.sample_statistics.trajectory_sample_statistics`.
+
+**Example:**
+
+```python
+sample_stats = obj.trajectory_sample_statistics(source='layer:lognorm', response_scale='continuous_expression', pseudotime_column='Pseudotime', donor_column='donor', sample_column='sample', features=['GATA1', 'MPO'])
+```
+
+##### `sctidy_object.remove_ambient_rna`
+
+```python
+sctidy_object.remove_ambient_rna(raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_top_genes=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=None, estimate_arguments=None, decontx_arguments=None, overwrite=False)
+```
+
+Ambient RNA removal (SoupX / DecontX); see `remove_ambient_rna`.
+
+Delegates to `sctidy.workflows.ambient_workflow.remove_ambient_rna`.
+
+**Example:**
+
+```python
+from sctidy.io.object_io import find_sample_paths, load_samples
+raw_paths = find_sample_paths('data', platform='10x_chromium', matrix='raw')
+raw = load_samples(raw_paths, platform='10x_chromium', matrix='raw')
+corrected = obj.remove_ambient_rna(raw)
+```
+
+##### `sctidy_object.run_samples_integration`
+
+```python
+sctidy_object.run_samples_integration(*, source=None, route=None, batch_column='sample_id', n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False, inplace=False, **removed)
+```
+
+Multi-sample integration workflow; see `run_samples_integration`.
+
+Delegates to `sctidy.workflows.samples_workflow.run_samples_integration`.
+
+**Example:**
+
+```python
+integrated = obj.run_samples_integration(source='layer:counts')
 ```
 
 ### `sctidy.core.tidy_dict`
