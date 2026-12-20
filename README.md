@@ -396,6 +396,27 @@ Each row links to the scTidy guide and to the paper describing the original meth
 | FASTQ processing plans | [FASTQ_WORKFLOW](docs/FASTQ_WORKFLOW.md) | Cell Ranger / Space Ranger and other vendor tools (run externally) |
 | Resource management | [RESOURCES](docs/RESOURCES.md) | Unified cache, bundled files and license-gated resource handling |
 
+### External resources
+
+External files (gene aliases, the GO annotation snapshot, the NicheNet prior, CellChatDB,
+CellPhoneDB, cisTarget rankings and CellTypist models) are managed by `sctidy.resources` and a
+declarative manifest:
+
+| Function | Purpose |
+| --- | --- |
+| `list_resources()` | List every resource with its kind (`bundled`, `download`, `license_gated`, `user_supplied`), version and license status. |
+| `resource_status()` | Report which files are cached, bundled or missing. |
+| `verify_resource(id)` | Check local files against the manifest checksums. |
+| `resolve_resource(id)` | Find a file offline (explicit `path=`, environment override, versioned cache, bundled data); `allow_download=True` fetches when missing. |
+| `fetch_resource(id, species=...)` | Download a resource with progress and checksum verification; license-gated resources are refused. |
+| `prune_cache(keep=2, dry_run=False)` | Remove old cached versions. |
+
+The cache root is `$SCTIDY_CACHE_DIR` (default `$XDG_CACHE_HOME/sctidy`, i.e. `~/.cache/sctidy`),
+never the working directory; `SCTIDY_OFFLINE=1` forbids network access. The same operations are
+available from the terminal with `python -m sctidy.resources list|status|verify|fetch|prune`. The
+bundled GO 3.24 snapshot is verified offline and used automatically by GO enrichment. Details:
+[docs/RESOURCES.md](docs/RESOURCES.md).
+
 ### Plotting
 
 Plots are plotnine (ggplot-style) objects that follow the layout of the R
@@ -414,6 +435,7 @@ The plotting functions are imported from their modules:
 | Any embedding, one feature, expression summaries, composition | `plot_embedding`, `plot_feature`, `plot_expression_summary`, `plot_composition` | `sctidy.plotting.visualization` |
 | Dot plot (Seurat `DotPlot`) | `prepare_dotplot` → `plot_dotplot` | `sctidy.plotting.dotplot` |
 | Violin plots | `plot_expression_violin`, `plot_sc_violin`, `plot_bulk_violin` | `sctidy.plotting.expression_violin` |
+| Colour palettes and preview | `sctidy_palette`, `hue_pal`, `palettes`, `preview_palette` | `sctidy.plotting.palettes` |
 | Annotated expression heatmap | `plot_annotated_heatmap` | `sctidy.annotation.annotated_heatmap` |
 | Cell-type percentages per sample | `prepare_cell_type_percentage` → `plot_cell_type_percentage` | `sctidy.stats.composition_plotting` |
 | Clustering across resolutions (clustree) | `plot_clustree`, `plot_clustree_overlay` | `sctidy.clustering.clustree_plotting` |
