@@ -937,36 +937,6 @@ class sctidy_object:
         # Analysis history alone is not a registration.
         return {'cells':self._adata.n_obs,'features':self._adata.n_vars,'registered':any(k not in ('history', _native.BASELINE) for k in r)}
 
-    def expression(self, source=None, obs_ids=None, feature_ids=None, copy=True):
-        """Expression matrix from a registered source (see ``get_expression``); sparse storage is
-        kept.
-
-        Parameters
-        ----------
-        source : default None
-            ``'X'``, ``'raw'`` or ``'layer:<name>'``; ``None`` uses the registered default source
-            (an error if none is registered).
-        obs_ids : default None
-            Cell IDs to select, in the requested order; ``None`` keeps all cells.
-        feature_ids : default None
-            Feature IDs to select, in the requested order; ``None`` keeps all features.
-        copy : default True
-            Bool; ``False`` skips the extra copy of the selection (the selected matrix is already
-            new; ``True`` guarantees it shares no buffer with the stored matrix).
-
-        Returns
-        -------
-        the selected expression matrix with its axes (as ``get_expression``).
-
-        Examples
-        --------
-        >>> mat = obj.expression(source='layer:counts', feature_ids=['CD3E', 'MS4A1'])
-        """
-        if source is None: source=_mapping(_record(self._adata),'defaults').get('source')
-        if source is None: raise ValueError('no default source registered; provide source explicitly')
-        return get_expression(self._adata,source=source,obs_ids=obs_ids,feature_ids=feature_ids,
-                              order='request',copy=copy)
-
     def _embedding_key(self,name=None):
         r=_record(self._adata); reds=_mapping(r,'reductions')
         if name is None: name=_mapping(r,'defaults').get('reduction')
@@ -979,28 +949,10 @@ class sctidy_object:
         if physical is None: raise ValueError(f'embedding {name!r} (key {key!r}) is absent')
         return physical
 
-    def embedding(self,name=None):
-        """A registered reduction or ``obsm`` key as a table aligned to cell IDs (see
-        ``get_embedding``).
-
-        Parameters
-        ----------
-        name : default None
-            Registered reduction name (e.g. ``'umap'``) or an ``obsm`` key starting with ``X_``;
-            ``None`` uses the registered default reduction.
-
-        Returns
-        -------
-        DataFrame of embedding coordinates indexed by cell.
-
-        Examples
-        --------
-        >>> umap = obj.embedding('umap')
-        """
-        return get_embedding(self._adata,self._embedding_key(name))
-
     def get_embedding(self,name=None):
         """Embedding coordinates with an ``obs_id`` column (see ``get_embedding``).
+
+        Method form of ``sctidy.core.single_cell.get_embedding`` applied to this object.
 
         Parameters
         ----------
@@ -1016,7 +968,9 @@ class sctidy_object:
         --------
         >>> table = obj.get_embedding('umap')
         """
+        from sctidy.core.single_cell import get_embedding
         return get_embedding(self._adata,self._embedding_key(name))
+
 
     @single_threaded
     def preprocess_monocle3_cds(self, *, source=None, method='PCA', n_dims=50, normalization_method='log',

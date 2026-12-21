@@ -170,7 +170,7 @@ def test_strict_validation_accepts_recorded_default():
     obj = sctidy_object(_pca())
     obj.adata.uns['sctidy']['schema_version'] = '1.0'
     obj.validate(strict=True)
-    pd.testing.assert_frame_equal(obj.embedding(), obj.embedding('pca'))
+    pd.testing.assert_frame_equal(obj.get_embedding(), obj.get_embedding('pca'))
 
 
 # ------------------------------------------------------------- neighbor graph

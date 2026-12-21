@@ -1637,41 +1637,6 @@ Checks the AnnData and the `uns['sctidy']` registry.
 report = obj.validate(strict=True)
 ```
 
-##### `sctidy_object.expression`
-
-Expression matrix from a registered source (see `get_expression`); sparse storage is kept.
-
-| Parameter | Default | Description |
-| --- | --- | --- |
-| `source` | `None` | `'X'`, `'raw'` or `'layer:<name>'`; `None` uses the registered default source (an error if none is registered). |
-| `obs_ids` | `None` | Cell IDs to select, in the requested order; `None` keeps all cells. |
-| `feature_ids` | `None` | Feature IDs to select, in the requested order; `None` keeps all features. |
-| `copy` | `True` | Bool; `False` skips the extra copy of the selection (the selected matrix is already new; `True` guarantees it shares no buffer with the stored matrix). |
-
-**Returns:** the selected expression matrix with its axes (as `get_expression`).
-
-**Example:**
-
-```python
-mat = obj.expression(source='layer:counts', feature_ids=['CD3E', 'MS4A1'])
-```
-
-##### `sctidy_object.embedding`
-
-A registered reduction or `obsm` key as a table aligned to cell IDs (see `get_embedding`).
-
-| Parameter | Default | Description |
-| --- | --- | --- |
-| `name` | `None` | Registered reduction name (e.g. `'umap'`) or an `obsm` key starting with `X_`; `None` uses the registered default reduction. |
-
-**Returns:** DataFrame of embedding coordinates indexed by cell.
-
-**Example:**
-
-```python
-umap = obj.embedding('umap')
-```
-
 ##### `sctidy_object.preprocess_monocle3_cds`
 
 ```python
@@ -4929,7 +4894,13 @@ nichenet = obj.run_nichenet(source='layer:lognorm', groupby='celltype', receiver
 
 ##### `sctidy_object.get_embedding`
 
+```python
+sctidy_object.get_embedding(name=None)
+```
+
 Embedding coordinates with an `obs_id` column (see `get_embedding`).
+
+Method form of `sctidy.core.single_cell.get_embedding` applied to this object.
 
 | Parameter | Default | Description |
 | --- | --- | --- |

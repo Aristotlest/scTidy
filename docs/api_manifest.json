@@ -3956,8 +3956,6 @@
           "write_h5ad": "self, filename, **kwargs",
           "update_h5ad": "self, filename, *, check_matrices=True",
           "validate": "self, strict=False",
-          "expression": "self, source=None, obs_ids=None, feature_ids=None, copy=True",
-          "embedding": "self, name=None",
           "get_embedding": "self, name=None",
           "preprocess_monocle3_cds": "self, *, source=None, method='PCA', n_dims=50, normalization_method='log', use_genes=None, scaling=True, random_seed=2016, output_key=None, size_factor_column='monocle3_size_factor', result_key='monocle3_preprocessing', inplace=False",
           "align_monocle3_cds": "self, *, reduction, alignment_group=None, alignment_k=20, residual_model_formula_str=None, batch_order=None, output_key='X_monocle3_aligned', result_key='monocle3_alignment', inplace=False",

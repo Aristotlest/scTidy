@@ -87,17 +87,17 @@ class TestSctidyObject(unittest.TestCase):
         a=fixture(); obj=sctidy_object(a).set_default_source('X')
         self.assertEqual(obj.adata.uns['sctidy']['schema_version'],'1.0')
         obj.adata.obsm['X_pca']=np.ones((3,2)); obj.adata.uns['sctidy']['reductions']={'pca':'X_pca'}
-        self.assertEqual(obj.embedding('pca').shape,(3,3))
+        self.assertEqual(obj.get_embedding('pca').shape,(3,3))
         obj.adata.uns['sctidy']['sources']['layer:gone']={'kind':'counts'}
         with self.assertRaisesRegex(ValueError,'physical'): obj.validate(strict=True)
 
     def test_reduction_entries_and_identity_edges(self):
         a=fixture(); a.obsm['X_umap']=np.ones((3,2)); a.uns['sctidy']={'schema_version':'1.0','sources':{'X':{'kind':'unknown'}},'reductions':{'umap':{'key':'X_umap','source':'unknown','method':'unknown','n_dims':2}},'defaults':{}}
-        obj=sctidy_object(a); self.assertEqual(obj.embedding('umap').shape,(3,3))
+        obj=sctidy_object(a); self.assertEqual(obj.get_embedding('umap').shape,(3,3))
         obj.validate(strict=True)
         with self.assertRaises(TypeError): obj.set_idents('label',levels='xy')
         a.obsm['X_X']=np.ones((3,2)); a.obsm['X']=np.ones((3,2)); a.uns['sctidy']['reductions']={'X':'X_X'}
-        self.assertEqual(sctidy_object(a).embedding('X').shape,(3,3))
+        self.assertEqual(sctidy_object(a).get_embedding('X').shape,(3,3))
 
     def test_defaults_kinds_and_identity_validation(self):
         a=fixture(); a.uns['sctidy']={'schema_version':'1.0','sources':{'X':{'kind':'log1p_normalized'}}}
@@ -113,11 +113,12 @@ class TestSctidyObject(unittest.TestCase):
         self.assertEqual(sctidy_object(a).set_idents('number').idents.cat.categories.tolist(),[2,1,3])
         b=obj.adata; b.obsm['X_umap']=np.ones((3,2)); b.obsm['X_X_umap']=np.zeros((3,2))
         b.uns['sctidy']['reductions']={'umap':{'key':'X_umap','source':'unknown','method':'unknown','n_dims':2},'X_umap':'X_X_umap'}
-        self.assertEqual(obj.embedding('X_umap').iloc[0,1],1)
+        self.assertEqual(obj.get_embedding('X_umap').iloc[0,1],1)
         for value in (1,[],{}):
-            with self.assertRaises(TypeError): obj.embedding(value)
+            with self.assertRaises(TypeError): obj.get_embedding(value)
         b.uns['sctidy']['reductions']['umap']['n_dims']=3
         with self.assertRaises(ValueError): obj.validate(strict=True)
+
         b.uns['sctidy']['reductions']['umap']['n_dims']=2
         b.uns['sctidy']['reductions']['umap']['source']='layer:missing'
         with self.assertRaises(ValueError): obj.validate(strict=True)

@@ -130,3 +130,29 @@ def test_missing_optional_dependency_skips_the_module(monkeypatch, capsys):
 def test_namespace_must_be_a_dict():
     with pytest.raises(TypeError, match='namespace must be a dict'):
         public_functions.load_all_functions(['not', 'a', 'dict'])
+
+
+def test_old_accessor_methods_removed():
+    """Verify that embedding and expression methods have been removed."""
+    from sctidy.core.tidy_object import sctidy_object
+    import anndata as ad
+    import numpy as np
+
+    # Create minimal test object
+    adata = ad.AnnData(X=np.array([[1, 2], [3, 4]]))
+    adata.obsm['X_pca'] = np.array([[0.1, 0.2], [0.3, 0.4]])
+    adata.uns = {'sctidy': {
+        'schema_version': '1.0',
+        'sources': {'X': {'kind': 'counts'}},
+        'reductions': {'pca': 'X_pca'},
+        'defaults': {'source': 'X'}
+    }}
+    obj = sctidy_object(adata)
+
+    # Verify old methods don't exist
+    assert not hasattr(obj, 'embedding') or not callable(getattr(obj, 'embedding', None))
+    assert not hasattr(obj, 'expression') or not callable(getattr(obj, 'expression', None))
+
+    # Verify new methods do exist
+    assert hasattr(obj, 'get_embedding') and callable(obj.get_embedding)
+    assert hasattr(obj, 'get_expression') and callable(obj.get_expression)
