@@ -4,7 +4,7 @@ from copy import deepcopy
 import anndata as ad
 import numpy as np
 import pandas as pd
-from sctidy.core.single_cell import _shared_copy, _validate, get_embedding, get_expression
+from sctidy.core.single_cell import _shared_copy, _validate
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core._threads import single_threaded
 from sctidy.core import _native

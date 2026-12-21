@@ -387,3 +387,32 @@ def test_existing_error_semantics_kept(saved):
         f['a'] = 1
     with pytest.raises(ValueError, match='not an AnnData h5ad file'):
         update_metadata(st.read_sc_object(saved).adata, plain)
+
+
+def test_obsm_write_to_file_without_obsm_group(tmp_path):
+    """When the h5ad file has no obsm group initially, new obsm keys must be written."""
+    path = tmp_path / 'no_obsm.h5ad'
+    # Create a minimal AnnData without obsm
+    a = ad.AnnData(sp.random(50, 30, density=0.3, format='csr', random_state=0),
+                   obs=pd.DataFrame({'sample': ['s1'] * 50}, index=[f'c{i}' for i in range(50)]),
+                   var=pd.DataFrame(index=[f'g{i}' for i in range(30)]))
+    a.write_h5ad(path)
+    # Remove obsm group if it exists but is empty
+    with h5py.File(path, 'r+') as f:
+        if 'obsm' in f and len(f['obsm']) == 0:
+            del f['obsm']
+    with h5py.File(path, 'r') as f:
+        assert 'obsm' not in f
+    # Load, add obsm, and update
+    obj = st.read_sc_object(path)
+    obj.adata.obsm['X_umap'] = np.random.random((50, 2))
+    obj.adata.obsm['X_pca'] = np.random.random((50, 10))
+    obj.update_h5ad(path)
+    # Verify obsm keys were written
+    back = st.read_sc_object(path)
+    assert set(back.obsm.keys()) == {'X_umap', 'X_pca'}
+    assert back.obsm['X_umap'].shape == (50, 2)
+    assert back.obsm['X_pca'].shape == (50, 10)
+    with h5py.File(path) as f:
+        assert 'obsm' in f
+        assert set(f['obsm']) == {'X_umap', 'X_pca'}

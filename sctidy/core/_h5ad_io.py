@@ -688,7 +688,7 @@ def _update_in_place(dest, out, options, obsm_write, obsm_delete):
                     name = f'__sctidy_new_{token}_obsm_{i}'
                     temp[(_OBSM, key)] = name
                     write_elem(group, name, out.obsm[key], dataset_kwargs=options_key)
-            backup = f.create_group(backup_name)
+            f.create_group(backup_name)
             for key in _METADATA:
                 if key in f:
                     f.move(f'/{key}', f'/{backup_name}/{key}')
@@ -722,11 +722,15 @@ def _update_in_place(dest, out, options, obsm_write, obsm_delete):
                 if created_obsm and _OBSM in f and not len(f[_OBSM]):
                     del f[_OBSM]
                 f.flush()
-            except Exception:
+            except Exception as rollback_exc:
                 rolled_back = False
+                warnings.warn(f'in-place update failed and rollback also failed: {rollback_exc}; '
+                              f'file may be in an inconsistent state', UserWarning, stacklevel=4)
             if rolled_back:
                 raise _InPlaceFailed(str(exc)) from exc
-            raise
+            # Rollback failed; original file may be corrupted
+            raise RuntimeError(f'in-place update failed and rollback also failed; file may be corrupted. '
+                               f'Original error: {exc}') from exc
         else:
             del f[backup_name]
             f.flush()
@@ -764,6 +768,13 @@ def _rewrite_file(dest, out, options, obsm_write=(), obsm_delete=()):
                             write_elem(group, sub, out.obsm[sub], dataset_kwargs=options_sub)
                         continue
                     f.copy(f[key], g, name=key)
+                # If the file had no obsm group but we have new keys to write, create it now
+                if changed_obsm and _OBSM not in f and obsm_write:
+                    group = g.create_group(_OBSM)
+                    group.attrs['encoding-type'] = 'dict'
+                    group.attrs['encoding-version'] = '0.1.0'
+                    for sub in obsm_write:
+                        write_elem(group, sub, out.obsm[sub], dataset_kwargs=dict(options))
                 for key in _METADATA:
                     write_elem(g, key, values[key], dataset_kwargs=options)
         shutil.copymode(dest, tmp)
