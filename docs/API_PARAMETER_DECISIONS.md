@@ -2764,3 +2764,9 @@ dplyr/Seurat-style metadata verbs (added 2026-11-24, see [TIDY_VERBS.md](TIDY_VE
 | `visualization.plot_feature` | `adata` [K], `*`, `reduction` [R], `source` [B], `feature` [K], `components` [K], `cmap` [K], `na_color` [K], `point_size` [K], `point_alpha` [K], `ax` [K], `feature_label` [K] |
 | `visualization.plot_expression_summary` | `summary` [K], `*`, `feature` [K], `groupby` [U] |
 | `visualization.plot_composition` | `summary` [K], `*`, `sample_order` [K], `group_order` [K], `color_values` [K], `title` [K], `legend_position` [K] |
+
+## `sctidy_object.update_h5ad` updates `obsm` automatically (2026-12-21, user request)
+
+- Rule: `update_h5ad(filename, *, check_matrices=True)` keeps the same signature and now detects `obs`, `var`, `uns` and `obsm` differences automatically and updates all of them. `X`, layers, `varm`, `obsp`, `varp` and `raw` still must equal the file (checksums with `check_matrices=True`, keys and shapes with `False`); a difference raises `ValueError` before anything is written. With `check_matrices=False`, same-shape value changes in `obsm` are neither detected nor written.
+- Implementation: when only `obs`, `var` and `uns` changed, the atomic whole-file rewrite is unchanged. When `obsm` changed, the new metadata and the added/modified `obsm` keys are written under temporary names, old elements are moved into a backup group, and the temporary elements are moved into place; any failure rolls the file back and falls back to the atomic rewrite. Replaced datasets keep their compression and attributes; `X`, layers and `obsp` are never rewritten.
+- Reason: previous `update_h5ad` rejected any `obsm` difference, although embedding updates are metadata-sized compared with `X`; copying the whole file for one changed embedding was slow for large compressed h5ad files.

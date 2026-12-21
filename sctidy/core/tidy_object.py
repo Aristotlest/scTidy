@@ -860,17 +860,26 @@ class sctidy_object:
             write_atomic(adata, filename, plan, **kwargs)
 
     def update_h5ad(self, filename, *, check_matrices=True):
-        """Rewrites only ``obs``, ``var`` and ``uns`` of an existing ``.h5ad`` file, after checking that
-        everything else in it equals this object; explicit save only.
+        """Rewrites ``obs``, ``var``, ``uns`` and ``obsm`` of an existing ``.h5ad`` file, after checking
+        that everything else in it equals this object; explicit save only.
+
+        Differences in ``obs``, ``var``, ``uns`` and ``obsm`` (keys added, removed or changed) are
+        detected automatically, so no ``obsm`` keys need to be named. Matrices such as ``X``, layers,
+        ``varm``, ``obsp``, ``varp`` and ``raw`` must equal the file; a difference raises ``ValueError``
+        before anything is written. When only ``obs``, ``var`` and ``uns`` changed, the other elements
+        are copied with HDF5 object copy into a new file that replaces the old one; when ``obsm`` also
+        changed, the new metadata and changed ``obsm`` keys are written in place under temporary names
+        and swapped in with a backup group, rolling back and falling back to the atomic whole-file
+        rewrite on failure.
 
         Parameters
         ----------
         filename : required
             Existing ``.h5ad`` file holding this object's data.
         check_matrices : default True
-            Bool; ``True`` compares checksums of ``X``, layers, ``obsm``, ``varm``, ``obsp``,
-            ``varp`` and ``raw`` with the file; ``False`` compares only their keys and shapes
-            (faster; a same-shape change of values goes unnoticed and is not written).
+            Bool; ``True`` compares checksums of ``X``, layers, ``varm``, ``obsp``, ``varp``,
+            ``raw`` and of existing ``obsm`` keys with the file; ``False`` compares only keys and
+            shapes (faster; a same-shape change of values goes unnoticed and is not written).
 
         Returns
         -------

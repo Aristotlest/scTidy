@@ -1602,14 +1602,18 @@ obj.write_h5ad('cleaned.h5ad')
 sctidy_object.update_h5ad(filename, *, check_matrices=True)
 ```
 
-Rewrites only `obs`, `var` and `uns` of an existing `.h5ad` file, after checking that everything else in it equals this object; explicit save only.
+Rewrites `obs`, `var`, `uns` and `obsm` of an existing `.h5ad` file, after checking that everything else in it equals this object; explicit save only.
 
-Use it after changing metadata only (labels, `obs`/`var` columns, records in `uns`) of an object read from `filename`: the expression matrices are not written again, which saves most of the time of `write_h5ad` for a large compressed file. The file must hold the same cells and features in the same order, the same `X`, layers, `obsm`, `varm`, `obsp`, `varp` and `raw`; otherwise a `ValueError` lists the differences and nothing is written (use `write_h5ad` after filtering cells, normalising or computing new embeddings). `obs`, `var` and `uns` are checked and converted as in `write_h5ad`. A new file is then written next to the old one and replaces it: the other elements are copied with HDF5 object copy, which moves the stored (compressed) chunks without decompressing them, and `obs`, `var` and `uns` are written with the file's compression. The file therefore does not grow with repeated updates, an error leaves it as it was, and the call needs free disk space for one more copy of the file. Works for any AnnData h5ad, also one not written by scTidy.
+Use it after changing metadata (`obs`/`var` columns, records in `uns`) or embeddings/observations in `obsm` of an object read from `filename`: the expression matrices are not written again, which saves most of the time of `write_h5ad` for a large compressed file. Differences in `obs`, `var`, `uns` and `obsm` (keys added, removed or changed) are detected automatically, so no `obsm` keys need to be named. The file must hold the same cells and features in the same order, the same `X`, layers, `varm`, `obsp`, `varp` and `raw`; otherwise a `ValueError` lists the differences and nothing is written (use `write_h5ad` after filtering cells, normalising or changing other matrices). `obs`, `var` and `uns` are checked and converted as in `write_h5ad`.
+
+When only `obs`, `var` and `uns` changed, a new file is written next to the old one and replaces it: the other elements are copied with HDF5 object copy, which moves the stored (compressed) chunks without decompressing them, and the metadata is written with the file's compression; the file therefore does not grow with repeated updates and needs free disk space for one more copy. When `obsm` also changed, the new metadata and the added or modified `obsm` keys are written in place under temporary names and swapped in with a backup group, keeping each replaced dataset's compression and attributes; a failure rolls the file back and falls back to the atomic whole-file rewrite above, so the file is not left damaged and `X` and the other matrices are not rewritten. Works for any AnnData h5ad, also one not written by scTidy.
+
+With `check_matrices=False`, keys and shapes are compared only: same-shape value changes in `X`, layers, `varm`, `obsp`, `varp`, `raw` or `obsm` go unnoticed (and are not written); use the default `check_matrices=True` for checked `obsm` value updates.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `filename` | — | Existing `.h5ad` file holding this object's data. |
-| `check_matrices` | `True` | Bool; `True` compares checksums of `X`, layers, `obsm`, `varm`, `obsp`, `varp` and `raw` with the file; `False` compares only their keys and shapes (faster; a same-shape change of values goes unnoticed and is not written). |
+| `check_matrices` | `True` | Bool; `True` compares checksums of `X`, layers, `varm`, `obsp`, `varp`, `raw` and of existing `obsm` keys with the file; `False` compares only keys and shapes (faster; a same-shape change of values goes unnoticed and is not written). |
 
 **Returns:** `None`.
 

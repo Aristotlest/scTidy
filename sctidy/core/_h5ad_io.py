@@ -424,20 +424,31 @@ def write_atomic(adata, filename, plan, **kwargs):
 
 
 # ---------------------------------------------------------------------------
-# Rewrite only obs, var and uns of an existing h5ad file (private)
+# Update obs, var, uns and obsm of an existing h5ad file (private)
 # ---------------------------------------------------------------------------
 #
 # ``update_metadata`` first checks that everything it does not write (cell and
-# feature names, X, layers, obsm, varm, obsp, varp and raw) equals the object,
-# so the file never pairs new metadata with old matrices. It then writes a new
-# file next to it: every other element is copied with HDF5 object copy (stored
-# chunks are copied without decompressing), obs, var and uns are written fresh,
-# and the new file replaces the old one. The file does not grow with repeated
-# updates, and a failed write leaves it as it was.
+# feature names, X, layers, varm, obsp, varp and raw) equals the object, so the
+# file never pairs new metadata with old matrices. Differences in obs, var, uns
+# and obsm are detected automatically.
+#
+# When only obs/var/uns changed, a new file is written next to the old one:
+# every other element is copied with HDF5 object copy (stored chunks are copied
+# without decompressing), obs, var and uns are written fresh, and the new file
+# replaces the old one. The file does not grow with repeated updates, and a
+# failed write leaves it as it was.
+#
+# When obsm also changed, the changes are applied in place: the new metadata
+# and the changed obsm keys are first written under temporary names, the old
+# elements are moved into a backup group, and the temporary elements are moved
+# into place. Any failure rolls the file back to the backup; if the in-place
+# update cannot be completed safely, the atomic whole-file rewrite above is
+# used instead. Matrices such as X, layers and obsp are never rewritten.
 
 _CHUNK_BYTES = 1 << 26
 _METADATA = ('obs', 'var', 'uns')
-_SLOT_NAMES = ('layers', 'obsm', 'varm', 'obsp', 'varp')
+_SLOT_NAMES = ('layers', 'varm', 'obsp', 'varp')
+_OBSM = 'obsm'
 
 
 def _stream_sum(array, index=False):
@@ -534,7 +545,7 @@ def _file_names(group):
 
 
 def _unchanged_problems(f, adata, check_matrices):
-    """What in file ``f`` differs from ``adata`` outside obs, var and uns (empty if nothing)."""
+    """What in file ``f`` differs from ``adata`` outside obs, var, uns and obsm (empty if nothing)."""
     import numpy as np
     problems = []
     for axis, names in (('obs', adata.obs_names), ('var', adata.var_names)):
@@ -588,15 +599,185 @@ def _unchanged_problems(f, adata, check_matrices):
     return problems
 
 
-def update_metadata(adata, filename, *, check_matrices=True):
-    """Rewrite obs, var and uns of the h5ad ``filename``; everything else must equal ``adata``."""
-    from copy import copy
+def _obsm_differences(f, adata, check_matrices):
+    """``(write, delete)``: sorted obsm keys to write from ``adata`` and keys to delete from the file.
+
+    With ``check_matrices=False`` common keys are compared by shape only, so a same-shape change
+    of values is not detected.
+    """
+    group = f[_OBSM] if _OBSM in f else None
+    stored = set(group) if group is not None else set()
+    held = set(adata.obsm)
+    write = sorted(held - stored)
+    delete = sorted(stored - held)
+    for key in sorted(stored & held):
+        element = group[key]
+        label = f'{_OBSM}[{key!r}]'
+        if check_matrices:
+            if _file_summary(element, label) != _memory_summary(adata.obsm[key], label):
+                write.append(key)
+        elif _file_shape(element) != _memory_shape(adata.obsm[key]):
+            write.append(key)
+    return sorted(write), delete
+
+
+def _metadata_options(f):
+    """Compression of the file's cell names, reused for new metadata."""
+    names = f['obs'][f['obs'].attrs['_index']]
+    return ({'compression': names.compression, 'compression_opts': names.compression_opts}
+            if names.compression else {})
+
+
+def _element_options(element, value, default):
+    """Dataset options for replacing ``element`` with ``value``: keeps its compression and flags."""
+    import h5py
+    import numpy as np
+    if (isinstance(element, h5py.Dataset) and isinstance(value, np.ndarray) and element.compression
+            and value.ndim > 0):
+        options = {'compression': element.compression, 'compression_opts': element.compression_opts}
+        for name in ('shuffle', 'fletcher32', 'scaleoffset'):
+            flag = getattr(element, name)
+            if flag:
+                options[name] = flag
+        chunks = element.chunks
+        if chunks is not None and len(chunks) == value.ndim and all(
+                c <= s for c, s in zip(chunks, value.shape)):
+            options['chunks'] = chunks
+        return options
+    return dict(default)
+
+
+class _InPlaceFailed(Exception):
+    """The in-place update failed and was rolled back; the file can be rewritten whole."""
+
+
+def _update_in_place(dest, out, options, obsm_write, obsm_delete):
+    """Update obs, var, uns and obsm of ``dest`` in place; roll back on any failure.
+
+    Phase one writes every new element under a temporary name (no visible change). Phase two moves
+    the replaced or deleted elements into a backup group and moves the temporary elements into
+    place. On an error the moves are undone, temporary elements and the backup group are removed,
+    and ``_InPlaceFailed`` is raised; the caller then falls back to the atomic whole-file rewrite.
+    """
+    import secrets
+    import h5py
+    from anndata.io import write_elem
+    token = secrets.token_hex(6)
+    values = {'obs': out.obs, 'var': out.var, 'uns': dict(out.uns)}
+    with h5py.File(dest, 'r+') as f:
+        temp = {}           # (kind, key) -> temporary name
+        placed = []         # (kind, key) moved from a temporary name into place
+        backed_up = []      # (kind, key, backup name)
+        backup_name = f'__sctidy_backup_{token}'
+        created_obsm = False
+        try:
+            for key in _METADATA:
+                name = f'__sctidy_new_{token}_{key}'
+                temp[('root', key)] = name
+                write_elem(f, name, values[key], dataset_kwargs=options)
+            group = f[_OBSM] if _OBSM in f else None
+            if obsm_write:
+                if group is None:
+                    group = f.create_group(_OBSM)
+                    group.attrs['encoding-type'] = 'dict'
+                    group.attrs['encoding-version'] = '0.1.0'
+                    created_obsm = True
+                for i, key in enumerate(obsm_write):
+                    options_key = (_element_options(group[key], out.obsm[key], options)
+                                   if key in group else dict(options))
+                    name = f'__sctidy_new_{token}_obsm_{i}'
+                    temp[(_OBSM, key)] = name
+                    write_elem(group, name, out.obsm[key], dataset_kwargs=options_key)
+            backup = f.create_group(backup_name)
+            for key in _METADATA:
+                if key in f:
+                    f.move(f'/{key}', f'/{backup_name}/{key}')
+                    backed_up.append(('root', key, key))
+            for i, key in enumerate(sorted((set(obsm_write) | set(obsm_delete)) & set(group or ()))):
+                bname = f'obsm_{i}'
+                f.move(f'/{_OBSM}/{key}', f'/{backup_name}/{bname}')
+                backed_up.append((_OBSM, key, bname))
+            for key in _METADATA:
+                f.move(f'/{temp[("root", key)]}', f'/{key}')
+                placed.append(('root', key))
+            for key in obsm_write:
+                f.move(f'/{_OBSM}/{temp[(_OBSM, key)]}', f'/{_OBSM}/{key}')
+                placed.append((_OBSM, key))
+        except Exception as exc:
+            rolled_back = True
+            try:
+                for kind, key in reversed(placed):
+                    path = f'/{key}' if kind == 'root' else f'/{_OBSM}/{key}'
+                    if path in f:
+                        del f[path]
+                for kind, key, bname in reversed(backed_up):
+                    target = f'/{key}' if kind == 'root' else f'/{_OBSM}/{key}'
+                    f.move(f'/{backup_name}/{bname}', target)
+                if backup_name in f:
+                    del f[backup_name]
+                for (kind, _), name in temp.items():
+                    holder = f if kind == 'root' else (f[_OBSM] if _OBSM in f else None)
+                    if holder is not None and name in holder:
+                        del holder[name]
+                if created_obsm and _OBSM in f and not len(f[_OBSM]):
+                    del f[_OBSM]
+                f.flush()
+            except Exception:
+                rolled_back = False
+            if rolled_back:
+                raise _InPlaceFailed(str(exc)) from exc
+            raise
+        else:
+            del f[backup_name]
+            f.flush()
+
+
+def _rewrite_file(dest, out, options, obsm_write=(), obsm_delete=()):
+    """Write a new h5ad next to ``dest`` and replace ``dest`` atomically."""
     import os
     import secrets
     import shutil
-    from pathlib import Path
     import h5py
     from anndata.io import write_elem
+    tmp = dest.with_name(f'.{dest.name}.{secrets.token_hex(6)}.tmp.h5ad')
+    values = {'obs': out.obs, 'var': out.var, 'uns': dict(out.uns)}
+    try:
+        with h5py.File(dest, 'r') as f:
+            with h5py.File(tmp, 'w') as g:
+                for name, value in f.attrs.items():
+                    g.attrs[name] = value
+                changed_obsm = bool(obsm_write or obsm_delete)
+                for key in f:
+                    if key in _METADATA:
+                        continue
+                    if key == _OBSM and changed_obsm:
+                        group = g.create_group(_OBSM)
+                        for attr, value in f[_OBSM].attrs.items():
+                            group.attrs[attr] = value
+                        for sub in f[_OBSM]:
+                            if sub in obsm_write or sub in obsm_delete:
+                                continue
+                            f[_OBSM].copy(f[_OBSM][sub], group, name=sub)
+                        for sub in obsm_write:
+                            options_sub = (_element_options(f[_OBSM][sub], out.obsm[sub], options)
+                                           if sub in f[_OBSM] else dict(options))
+                            write_elem(group, sub, out.obsm[sub], dataset_kwargs=options_sub)
+                        continue
+                    f.copy(f[key], g, name=key)
+                for key in _METADATA:
+                    write_elem(g, key, values[key], dataset_kwargs=options)
+        shutil.copymode(dest, tmp)
+        os.replace(tmp, dest)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+def update_metadata(adata, filename, *, check_matrices=True):
+    """Update obs, var, uns and obsm of the h5ad ``filename``; everything else must equal ``adata``."""
+    from copy import copy
+    from pathlib import Path
+    import h5py
     from sctidy.core import _native
     if type(check_matrices) is not bool:
         raise TypeError('check_matrices must be True or False')
@@ -619,37 +800,27 @@ def update_metadata(adata, filename, *, check_matrices=True):
             if plan.swaps:                # the file's baseline must describe the converted metadata
                 out._uns = dict(adata.uns)
                 _native.refresh(out)
-            tmp = dest.with_name(f'.{dest.name}.{secrets.token_hex(6)}.tmp.h5ad')
-            try:
-                with h5py.File(dest, 'r') as f:
-                    if f.attrs.get('encoding-type') != 'anndata':
-                        raise ValueError(f'{path} is not an AnnData h5ad file')
-                    problems = _unchanged_problems(f, out, check_matrices)
-                    if problems:
-                        raise ValueError(
-                            f'{path} does not hold the data of this object outside obs, var and uns: '
-                            + '; '.join(problems[:_MAX_LISTED])
-                            + (f'; and {len(problems) - _MAX_LISTED} more'
-                               if len(problems) > _MAX_LISTED else '')
-                            + '. Nothing was written. Use write_h5ad to write the whole object.')
-                    # Keep the file's compression (that of its cell names) for the new metadata.
-                    names = f['obs'][f['obs'].attrs['_index']]
-                    options = ({'compression': names.compression, 'compression_opts': names.compression_opts}
-                               if names.compression else {})
-                    values = {'obs': out.obs, 'var': out.var, 'uns': dict(out.uns)}
-                    with h5py.File(tmp, 'w') as g:
-                        for name, value in f.attrs.items():
-                            g.attrs[name] = value
-                        for key in f:
-                            if key not in _METADATA:
-                                f.copy(f[key], g, name=key)
-                        for key in _METADATA:
-                            write_elem(g, key, values[key], dataset_kwargs=options)
-                shutil.copymode(dest, tmp)
-                os.replace(tmp, dest)
-            finally:
-                if tmp.exists():
-                    tmp.unlink()
+            with h5py.File(dest, 'r') as f:
+                if f.attrs.get('encoding-type') != 'anndata':
+                    raise ValueError(f'{path} is not an AnnData h5ad file')
+                problems = _unchanged_problems(f, out, check_matrices)
+                if problems:
+                    raise ValueError(
+                        f'{path} does not hold the data of this object outside obs, var, uns and '
+                        'obsm: '
+                        + '; '.join(problems[:_MAX_LISTED])
+                        + (f'; and {len(problems) - _MAX_LISTED} more'
+                           if len(problems) > _MAX_LISTED else '')
+                        + '. Nothing was written. Use write_h5ad to write the whole object.')
+                obsm_write, obsm_delete = _obsm_differences(f, out, check_matrices)
+                options = _metadata_options(f)
+            if obsm_write or obsm_delete:
+                try:
+                    _update_in_place(dest, out, options, obsm_write, obsm_delete)
+                except _InPlaceFailed:
+                    _rewrite_file(dest, out, options, obsm_write, obsm_delete)
+            else:
+                _rewrite_file(dest, out, options)
 
 
 # ---------------------------------------------------------------------------

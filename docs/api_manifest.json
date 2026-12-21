@@ -2801,6 +2801,12 @@
       "_memory_shape",
       "_file_names",
       "_unchanged_problems",
+      "_obsm_differences",
+      "_metadata_options",
+      "_element_options",
+      "_InPlaceFailed",
+      "_update_in_place",
+      "_rewrite_file",
       "_file_stem"
     ],
     "internal_from_imports": {
