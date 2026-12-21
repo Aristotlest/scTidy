@@ -16587,7 +16587,7 @@ One-time download, MD5 verification and conversion of the NicheNet v2 prior mode
 download_nichenet_prior(*, species, cache_dir=None, source_dir=None, overwrite=False)
 ```
 
-Fetches the three published `.rds` files of one species from Zenodo (or takes them from `source_dir`), checks each against the published MD5 (mismatch raises and nothing is converted), converts them to `nichenet_v2_<species>.h5` and writes a JSON manifest next to it. Writes to the cache directory; temporary downloads are removed and `source_dir` files are not modified.
+Fetches the three published `.rds` files of one species and converts them to `nichenet_v2_<species>.h5` with a JSON manifest written next to it. When `source_dir=None`, the files are downloaded and verified through `sctidy.resources.fetch_resource('nichenet_prior', species=...)`; `source_dir` instead takes the files from a local directory. Each file is checked against the record's published `MD5SUMS`; a mismatch raises `ValueError` and nothing is converted. Downloaded files are cached by the resource layer and `source_dir` files are never modified. Converted output (`nichenet_v2_<species>.h5` and `.json`) goes to the directory resolved by explicit `cache_dir`, else `$SCTIDY_NICHENET_DIR`, else `~/.cache/sctidy/nichenet`; original `.rds` files are cached under `<cache_dir>/nichenet_prior/7074291/` when an explicit `cache_dir` or `$SCTIDY_NICHENET_DIR` is given, otherwise under the resource layer's default cache root (`~/.cache/sctidy`).
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -16596,13 +16596,13 @@ Fetches the three published `.rds` files of one species from Zenodo (or takes th
 | `source_dir` | `None` | Optional local directory containing the published `.rds` files; when given, nothing is downloaded. |
 | `overwrite` | `False` | Strict bool; `False` returns the existing manifest if a conversion already exists, `True` reconverts. |
 
-**Returns:** `dict` manifest with keys `format`, `format_version`, `species`, `doi`, `zenodo_record`, `license`, `source`, `source_files`, `converted_file`, `converted_sha256`, `converted_at`, `sctidy_version`, `shapes`, `citation`.
+**Returns:** `dict` manifest with keys `format`, `format_version`, `species`, `doi`, `zenodo_record`, `license`, `source`, `source_files`, `converted_file`, `converted_sha256`, `converted_at`, `sctidy_version`, `shapes`, `citation`, and resource-layer provenance (`resource_id`, `resource_version`, `source_paths`).
 
 **Example:**
 
 ```python
 from sctidy.communication.nichenet_prior import download_nichenet_prior
-manifest = download_nichenet_prior(species='human', cache_dir='nichenet_cache')
+manifest = download_nichenet_prior(species='human', cache_dir='nichenet_cache')  # same as sctidy.resources.fetch_resource('nichenet_prior', species='human', cache_dir='nichenet_cache')
 ```
 
 #### `load_nichenet_prior`

@@ -257,16 +257,13 @@ def download_nichenet_prior(*, species, cache_dir=None, source_dir=None, overwri
     -------
     ``dict`` manifest with keys ``format``, ``format_version``, ``species``, ``doi``,
     ``zenodo_record``, ``license``, ``source``, ``source_files``, ``converted_file``,
-    ``converted_sha256``, ``converted_at``, ``sctidy_version``, ``shapes``, ``citation``,
-    and resource-layer provenance (``resource_id``, ``resource_version``, ``source_paths``).
+    ``converted_sha256``, ``converted_at``, ``sctidy_version``, ``shapes``, ``citation``, and
+    resource-layer provenance (``resource_id``, ``resource_version``, ``source_paths``).
 
     Examples
     --------
     >>> from sctidy.communication.nichenet_prior import download_nichenet_prior
-    >>> manifest = download_nichenet_prior(species='human', cache_dir='nichenet_cache')
-    >>> # Equivalent resource-layer call:
-    >>> # from sctidy.resources import fetch_resource
-    >>> # fetch_resource('nichenet_prior', species='human', cache_dir='nichenet_cache')
+    >>> manifest = download_nichenet_prior(species='human', cache_dir='nichenet_cache')  # same as sctidy.resources.fetch_resource('nichenet_prior', species='human', cache_dir='nichenet_cache')
     """
     species = check_species(species)
     if type(overwrite) is not bool:
