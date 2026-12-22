@@ -4,7 +4,9 @@ No pipeline activation is needed. Scientific dependencies are local to this
 module, not imported by the standard-library pipeline compiler.
 """
 from collections.abc import Mapping
+import csv
 import os
+from pathlib import Path
 from sctidy._utils.paths import PACKAGE_DIR
 from typing import NamedTuple, Any
 import warnings
@@ -16,6 +18,7 @@ from scipy import sparse
 
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy._utils.tidy_table import _metadata_columns as _columns
+from sctidy.core._api_utils import is_name_sequence
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._idents import resolve_groupby
@@ -723,6 +726,197 @@ def transfer_annotations(parent, child, *, columns, overwrite=False, inplace=Fal
     table = get_metadata(child, columns=names)
     return set_metadata(parent, table, columns=names, overwrite=overwrite,
                         allow_partial=True, inplace=not (copy))
+
+
+def _read_embedding_csv(path):
+    """Read literal text fields once, without inferring an index or renaming headers."""
+    try:
+        with Path(path).open(encoding='utf-8-sig', newline='') as handle:
+            reader = csv.reader(handle, strict=True)
+            header = next(reader, None)
+            if not header or (len(header) == 1 and not header[0].strip()):
+                raise ValueError('embedding CSV must not be empty or start with a blank line')
+            rows = []
+            for row in reader:
+                if len(row) != len(header):
+                    raise ValueError(f'embedding CSV line {reader.line_num} has {len(row)} fields; '
+                                     f'expected {len(header)}')
+                rows.append(row)
+    except (OSError, UnicodeError, csv.Error) as exc:
+        raise ValueError(f'cannot read embedding CSV {str(path)!r}: {exc}') from exc
+    return pd.DataFrame(rows, columns=header)
+
+
+def _validate_embedding_positions(positions, n_columns):
+    """Reject missing labels (-1) before iloc can interpret them as the last column."""
+    if len(positions) != 2 or any(i < 0 or i >= n_columns for i in positions):
+        raise ValueError('embedding must have exactly two coordinate columns')
+
+
+def _embedding_frame(frame, obs_names, columns, *, from_csv=False):
+    if not frame.shape[0]:
+        raise ValueError('embedding input must not be empty')
+    if not frame.columns.is_unique:
+        raise ValueError('embedding column names must be unique')
+    if columns is not None:
+        id_col, x_col, y_col = columns
+        for col in columns:
+            if col not in frame.columns:
+                raise ValueError(f'embedding column {col!r} is absent')
+        ids = _ids(frame[id_col], 'embedding cell IDs')
+        positions = frame.columns.get_indexer([x_col, y_col])
+    else:
+        id_cols = [c for c in ('cell_id', 'obs_id') if c in frame.columns]
+        if not id_cols and not all(isinstance(x, str) for x in frame.index):
+            raise ValueError('embedding requires a string index; provide columns=(id_col, x_col, y_col), '
+                             'a cell_id column, or a positional ndarray')
+        ids = _ids(frame[id_cols[0]] if id_cols else frame.index, 'embedding cell IDs')
+        if len(id_cols) == 2 and not ids.equals(_ids(frame['obs_id'], 'embedding obs_id')):
+            raise ValueError("'cell_id' and 'obs_id' columns must agree")
+        if {'UMAP_1', 'UMAP_2'}.issubset(frame.columns):
+            positions = frame.columns.get_indexer(['UMAP_1', 'UMAP_2'])
+        else:
+            # Rebuilding an index from mixed labels (e.g. None and 1) can change their types.
+            excluded = set(id_cols)
+            positions = [i for i, label in enumerate(frame.columns) if label not in excluded]
+    _validate_embedding_positions(positions, frame.shape[1])
+    missing = obs_names.difference(ids).tolist()
+    extra = ids.difference(obs_names).tolist()
+    if missing or extra:
+        raise ValueError(f'embedding IDs must exactly match obs_names; missing={missing[:5]}, extra={extra[:5]}')
+    # Select by position so pandas does not treat boolean column labels as a mask.
+    selected = frame.iloc[:, positions]
+    if not from_csv and any(dtype.kind not in 'iuf' for dtype in selected.dtypes):
+        raise ValueError('embedding coordinates must be numeric real values')
+    try:
+        coords = selected.to_numpy(dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise ValueError('embedding coordinates must be numeric') from exc
+    return coords[ids.get_indexer(obs_names)]
+
+
+def _check_embedding_destination(adata, key, overwrite):
+    """Check the UMAP alias and warn about retained references before replacement."""
+    from sctidy.core._adata_utils import _warn_downstream
+
+    record = adata.uns.get('sctidy', {})
+    reductions = record.get('reductions', {}) if isinstance(record, Mapping) else {}
+    if not isinstance(reductions, Mapping):
+        reductions = {}
+
+    def physical(entry):
+        name = entry.get('key') if isinstance(entry, Mapping) else entry
+        if not isinstance(name, str):
+            return None
+        return name if name in adata.obsm or name.startswith('X_') else f'X_{name}'
+
+    if key == 'X_umap' and 'umap' in reductions:
+        registered = physical(reductions['umap'])
+        if registered is not None and registered != key:
+            raise ValueError(f"registered 'umap' reduction uses {registered!r}, not target key {key!r}")
+    if key not in adata.obsm:
+        return
+    if not overwrite:
+        raise ValueError(f'obsm key {key!r} already exists; pass overwrite=True to replace it')
+
+    defaults = record.get('defaults', {}) if isinstance(record, Mapping) else {}
+    default = defaults.get('reduction') if isinstance(defaults, Mapping) else None
+    if isinstance(default, str):
+        default = reductions.get(default, default)
+    if key == physical(default) or any(key == physical(entry) for entry in reductions.values()):
+        warnings.warn(f'overwriting registered embedding {key!r}; downstream results or registration '
+                      'information may be invalid', UserWarning, skip_file_prefixes=(_PACKAGE_PREFIX,))
+    _warn_downstream(adata, change='representation', key=key)
+
+
+@sctidy_io(wrap='input')
+@single_threaded
+def set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False):
+    """Import finite two-dimensional coordinates into ``obsm`` without recomputing them.
+
+    DataFrames and CSV files use unique, exact, case-sensitive column names.
+    The default CSV header is ``cell_id,UMAP_1,UMAP_2``. Each record must match
+    the header width. CSV IDs are literal text, including ``001`` and ``True``.
+    Use ``cell_id`` or ``obs_id`` (both must agree row by row regardless of dtype),
+    otherwise the unique index. A RangeIndex is not an ID: provide a ``cell_id``
+    column, specify ``columns`` or pass a positional ndarray. IDs must be unique,
+    nonblank strings covering ``obs_names`` exactly, without numeric coercion or
+    whitespace trimming. Rows are reordered to ``obs_names``. Without the pair
+    ``UMAP_1``, ``UMAP_2``, exactly two non-ID columns are required. Explicit
+    ``columns=(id_col, x_col, y_col)`` overrides all automatic selection.
+    Positional arrays are copied before checking finiteness and warning about
+    replacement. Masked coordinates are rejected.
+
+    Only ``X_umap`` conflicts with a registered ``umap`` pointing elsewhere.
+    Registrations are unchanged. Replacing a key referenced by a reduction or the
+    default reduction warns, as do detected downstream dependencies.
+
+    Parameters
+    ----------
+    data : required
+        AnnData or ``sctidy_object`` to update.
+    embedding : required
+        DataFrame, CSV path, or ``(n_obs, 2)`` numeric ndarray.
+    key : default 'X_umap'
+        Destination ``obsm`` key; must start with ``X_``.
+    columns : default None
+        For DataFrame and CSV inputs only: ``(id_col, x_col, y_col)`` overrides automatic
+        selection. A non-``None`` value raises ``ValueError`` for ndarray inputs.
+    overwrite : default False
+        Replace an existing destination key; registered-key replacement warns.
+    inplace : default False
+        Modify and return the input; views are rejected.
+
+    Returns
+    -------
+    Object of the input type with the imported embedding (copy unless ``inplace=True``).
+
+    Examples
+    --------
+    >>> from sctidy.core.single_cell import set_embedding
+    >>> adata = set_embedding(adata, embedding_table)
+    """
+    if not isinstance(key, str):
+        raise TypeError('key must be a string')
+    if not key or not key.startswith('X_'):
+        raise ValueError("key must be a nonempty string starting with 'X_'")
+    if not isinstance(overwrite, (bool, np.bool_)):
+        raise TypeError('overwrite must be bool')
+    if not isinstance(inplace, (bool, np.bool_)):
+        raise TypeError('inplace must be bool')
+    overwrite, inplace = bool(overwrite), bool(inplace)
+    if columns is not None:
+        if isinstance(embedding, np.ndarray):
+            raise ValueError('columns is only supported for DataFrame and CSV inputs, not ndarray inputs')
+        if not is_name_sequence(columns) or len(columns) != 3:
+            raise ValueError('columns must be a three-item (id_col, x_col, y_col) sequence')
+        if any(not isinstance(c, str) or not c.strip() for c in columns) or len(set(columns)) != 3:
+            raise ValueError('columns must contain three distinct nonempty strings')
+    a, wrapped = _writable_object(data, inplace)
+    if isinstance(embedding, (str, Path)):
+        coords = _embedding_frame(_read_embedding_csv(embedding), a.obs_names, columns, from_csv=True)
+    elif isinstance(embedding, pd.DataFrame):
+        coords = _embedding_frame(embedding, a.obs_names, columns)
+    elif isinstance(embedding, np.ndarray):
+        if embedding.ndim != 2 or embedding.shape[1:] != (2,) or embedding.shape[0] == 0:
+            raise ValueError('embedding array must be nonempty with shape (n_obs, 2)')
+        if embedding.dtype.kind not in 'iuf':
+            raise ValueError('embedding array must contain real numeric values')
+        if embedding.shape[0] != a.n_obs:
+            raise ValueError(f'embedding has {embedding.shape[0]} rows; expected {a.n_obs}')
+        if np.ma.is_masked(embedding):
+            raise ValueError('embedding array must not contain masked coordinates')
+        coords = np.array(embedding, dtype=np.float64, copy=True)
+    else:
+        raise TypeError('embedding must be a DataFrame, CSV path, or numpy.ndarray')
+    if not np.isfinite(coords).all():
+        raise ValueError('embedding coordinates must all be finite')
+    _check_embedding_destination(a, key, overwrite)
+
+    def write(target):
+        target.obsm[key] = coords
+
+    return _finish_write(data, a, wrapped, inplace, write)
 
 
 def _writable_object(data, inplace):

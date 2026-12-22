@@ -1641,6 +1641,30 @@ Checks the AnnData and the `uns['sctidy']` registry.
 report = obj.validate(strict=True)
 ```
 
+##### `sctidy_object.set_embedding`
+
+```python
+sctidy_object.set_embedding(embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False)
+```
+
+Delegates to `sctidy.core.single_cell.set_embedding`. The same ID alignment, column selection and overwrite rules apply.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `embedding` | — | DataFrame, CSV path, or positional `(n_obs, 2)` ndarray. |
+| `key` | `'X_umap'` | Destination `obsm` key starting with `X_`. |
+| `columns` | `None` | For DataFrame and CSV inputs only: `(id_col, x_col, y_col)` overrides automatic selection. A non-`None` value raises `ValueError` for ndarray inputs. |
+| `overwrite` | `False` | Replace the existing key; warn on registered or downstream references. |
+| `inplace` | `False` | Modify this object in place. |
+
+**Returns:** `sctidy_object` copy, or this object when `inplace=True`.
+
+**Example:**
+
+```python
+obj = obj.set_embedding(embedding_table)
+```
+
 ##### `sctidy_object.preprocess_monocle3_cds`
 
 ```python
@@ -2090,6 +2114,13 @@ Delegates to `sctidy.clustering.clustree_plotting.prepare_clustree_overlay`.
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `**plot_options` | — | Forwarded to `plot_clustree_overlay`. |
+| `title` | `'Clustering resolution overlay'` | Optional main title. Feature titles remain on multi-panel plots. |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay hidden. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** the clustree overlay plot (as `plot_clustree_overlay`).
 
@@ -2097,12 +2128,13 @@ Delegates to `sctidy.clustering.clustree_plotting.prepare_clustree_overlay`.
 
 ```python
 plot = obj.plot_clustree_overlay(prefix='seurat_leiden_igraph_res_', reduction='umap', label_nodes=False)
+plot = obj.plot_clustree_overlay(prefix='seurat_leiden_igraph_res_', reduction='umap', label_nodes=False, show=False, save='figure.png')
 ```
 
 ##### `sctidy_object.plot_clustree`
 
 ```python
-sctidy_object.plot_clustree(*, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11)
+sctidy_object.plot_clustree(*, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Clustree tree of this object's clusterings in one call (`clustree::clustree`): `prepare_clustree` then `plot_clustree`; returns the figure, with the `prepare_clustree` result attached as `.prepared`.
@@ -2124,6 +2156,12 @@ Delegates to `sctidy.clustering.clustree_plotting.prepare_clustree`.
 | `show_axis` | `False` | Bool; show the resolutions on the y axis, titled with the prefix. |
 | `title` | `None` | Optional plot title. |
 | `base_size` | `11` | Positive base font size of `theme_graph`. |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay hidden. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot`, with the `prepare_clustree` result attached as `.prepared`.
 
@@ -2131,6 +2169,7 @@ Delegates to `sctidy.clustering.clustree_plotting.prepare_clustree`.
 
 ```python
 fig = obj.plot_clustree(prefix='seurat_louvain_res_', resolutions=[0.2, 0.4, 0.8])
+fig = obj.plot_clustree(prefix='seurat_louvain_res_', resolutions=[0.2, 0.4, 0.8], show=False, save='figure.png')
 ```
 
 ##### `sctidy_object.prepare_umap`
@@ -2259,10 +2298,35 @@ Delegates to `sctidy.stats.composition_plotting.prepare_cell_type_percentage`.
 fig = obj.prepare_cell_type_percentage('sample_id', 'seurat_louvain_res_0_5').plot_cell_type_percentage()
 ```
 
+##### `sctidy_object.get_colors`
+
+```python
+sctidy_object.get_colors(column, *, palette='hue', rev=False, levels=None)
+```
+
+Map the categories of this object's `obs` `column` to `sctidy_palette` colours, as `get_colors(obj.adata, column, ...)`; returns a `{label: '#RRGGBB'}` dict for `color_values=`.
+
+Delegates to `sctidy.plotting.palettes.get_colors`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `column` | — | Name of a discrete `obs` column (string, categorical or boolean). |
+| `palette` | `'hue'` | Palette name passed to `sctidy_palette` (`'hue'` has no size limit; fixed-size palettes raise above their maximum). |
+| `rev` | `False` | Bool; reverse the palette before assigning colours. |
+| `levels` | `None` | Optional complete ordered label sequence (unique, non-missing, non-empty). Colours follow this order and the full set is returned even when the data holds only a subset; every observed non-missing label must appear in it, otherwise `ValueError`. |
+
+**Returns:** `dict` mapping each label to an uppercase `#RRGGBB` string, in assignment order.
+
+**Example:**
+
+```python
+colors = obj.get_colors('celltype', palette='Set1')
+```
+
 ##### `sctidy_object.plot_umap`
 
 ```python
-sctidy_object.plot_umap(*, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None)
+sctidy_object.plot_umap(*, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None, title=None, figsize=None, show=True, save=None, dpi=300)
 ```
 
 UMAP (or another two-dimensional reduction) of this object in one call: `prepare_umap` then `plot_umap`; returns the figure. The figure carries the data it was drawn from as `figure.prepared` (the `prepare_umap` result as plot data, so `figure.prepared.plot_umap(...)` redraws it).
@@ -2284,6 +2348,11 @@ Delegates to `sctidy.plotting.embedding_plotting.prepare_umap`.
 | `facet_n_columns` | `None` | Positive integer columns for split panels (default `min(4, n_panels)`). |
 | `legend_position` | `'top'` | `'top'`, `'bottom'`, `'left'`, `'right'` or `'none'`. |
 | `plot_n_columns` | `None` | Positive integer panels per row for multi-feature input (default `min(4, n_features)`). |
+| `title` | `None` | Optional main title. Feature titles remain on multi-panel plots. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot`, or a plotnine composition of titled panels for multi-feature input, with the `prepare_umap` result attached as `.prepared`; the attribute is kept by `+` (e.g. `fig + theme_bw()`).
 
@@ -2291,12 +2360,13 @@ Delegates to `sctidy.plotting.embedding_plotting.prepare_umap`.
 
 ```python
 fig = obj.plot_umap(cell_type_column='seurat_leiden_igraph_res_0_5', point_size=1)
+fig = obj.plot_umap(cell_type_column='seurat_leiden_igraph_res_0_5', point_size=1, show=False, save='figure.png')
 ```
 
 ##### `sctidy_object.plot_dotplot`
 
 ```python
-sctidy_object.plot_dotplot(*, source=None, cell_type_column=None, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'))
+sctidy_object.plot_dotplot(*, source=None, cell_type_column=None, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'), axis_labels=True, figsize=None, show=True, save=None, dpi=300)
 ```
 
 Seurat-style dot plot of this object in one call: `prepare_dotplot` then `plot_dotplot`; returns the figure. The figure carries the data it was drawn from as `figure.prepared` (the `prepare_dotplot` result as plot data, so `figure.prepared.plot_dotplot(...)` redraws it).
@@ -2313,6 +2383,11 @@ Delegates to `sctidy.plotting.dotplot.prepare_dotplot`.
 | `strip_text_size` | `11.7` | Positive font size (points) of the facet strip labels: the feature-group strips on top and, with `facet_column`, the row strips. |
 | `title` | `None` | Optional plot title string. |
 | `color_values` | `('#D3D3D3', '#0000FF')` | At least two valid colours for the gradient (low to high). |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot`, with the `prepare_dotplot` result attached as `.prepared`; the attribute is kept by `+` (e.g. `fig + theme_bw()`).
 
@@ -2320,12 +2395,13 @@ Delegates to `sctidy.plotting.dotplot.prepare_dotplot`.
 
 ```python
 fig = obj.plot_dotplot(source='layer:lognorm', cell_type_column='seurat_leiden_igraph_res_0_5', features=['CD3E', 'MS4A1'])
+fig = obj.plot_dotplot(source='layer:lognorm', cell_type_column='seurat_leiden_igraph_res_0_5', features=['CD3E', 'MS4A1'], show=False, save='figure.png')
 ```
 
 ##### `sctidy_object.plot_sc_violin`
 
 ```python
-sctidy_object.plot_sc_violin(*, source=None, features, groupby=None, group_order=None, facet_column=None, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None)
+sctidy_object.plot_sc_violin(*, source=None, features, groupby=None, group_order=None, facet_column=None, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Violin plots of this object in one call: `prepare_sc_violin` then `plot_sc_violin`; returns the figure. The figure carries the data it was drawn from as `figure.prepared` (the `prepare_sc_violin` result as plot data, so `figure.prepared.plot_sc_violin(...)` redraws it).
@@ -2341,6 +2417,13 @@ Delegates to `sctidy.plotting.expression_violin.prepare_sc_violin`.
 | `random_seed` | `42` | Non-negative 32-bit integer seed for the jitter. |
 | `color_values` | `None` | Mapping group -> colour or a colour sequence, resolved against the first feature's groups; `None` uses the ggplot hue palette (faceted: `hcl.colors(n, "Dark 3")`). |
 | `facet_n_columns` | `None` | Positive integer facet panels per row for faceted tables. |
+| `title` | `None` | Optional single-panel title. Feature titles remain on multi-panel plots. |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay hidden. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine plot or composition of per-feature plots, with the `prepare_sc_violin` result attached as `.prepared`; the attribute is kept by `+` (e.g. `fig + theme_bw()`).
 
@@ -2348,12 +2431,13 @@ Delegates to `sctidy.plotting.expression_violin.prepare_sc_violin`.
 
 ```python
 fig = obj.plot_sc_violin(source='layer:lognorm', features=['CD3E'], groupby='seurat_leiden_igraph_res_0_5')
+fig = obj.plot_sc_violin(source='layer:lognorm', features=['CD3E'], groupby='seurat_leiden_igraph_res_0_5', show=False, save='figure.png')
 ```
 
 ##### `sctidy_object.plot_spatial`
 
 ```python
-sctidy_object.plot_spatial(*, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None)
+sctidy_object.plot_spatial(*, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Spatial plot of this object in one call: `prepare_spatial` then `plot_spatial`; returns the figure. The figure carries the data it was drawn from as `figure.prepared` (the `prepare_spatial` result as plot data, so `figure.prepared.plot_spatial(...)` redraws it).
@@ -2372,6 +2456,12 @@ Delegates to `sctidy.spatial.spatial_plots.prepare_spatial`.
 | `title` | `None` | String title for a single plot; rejected with several features (each is titled by its feature). |
 | `image` | `None` | One caller-registered RGB/RGBA array drawn under every panel on the fallback path (Python extension). |
 | `image_extent` | `None` | `(xmin, xmax, ymin, ymax)` extent of `image`. |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay hidden. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot` for a single plot, or a plotnine composition wrapping several plots, with the `prepare_spatial` result attached as `.prepared`; the attribute is kept by `+` (e.g. `fig + theme_bw()`).
 
@@ -2379,12 +2469,13 @@ Delegates to `sctidy.spatial.spatial_plots.prepare_spatial`.
 
 ```python
 fig = obj.plot_spatial(coordinate_key='spatial', cell_type_column='seurat_leiden_igraph_res_0_5', y_direction='down')
+fig = obj.plot_spatial(coordinate_key='spatial', cell_type_column='seurat_leiden_igraph_res_0_5', y_direction='down', show=False, save='figure.png')
 ```
 
 ##### `sctidy_object.plot_cell_type_percentage`
 
 ```python
-sctidy_object.plot_cell_type_percentage(groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3)
+sctidy_object.plot_cell_type_percentage(groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3, axis_labels=True, figsize=None, show=True, save=None, dpi=300)
 ```
 
 Stacked cell-type percentage bars from this object's `obs` in one call: `prepare_cell_type_percentage` then `plot_cell_type_percentage`; returns the figure. The figure carries the data it was drawn from as `figure.prepared` (the `prepare_cell_type_percentage` result as plot data, so `figure.prepared.plot_cell_type_percentage(...)` redraws it).
@@ -2404,6 +2495,11 @@ Delegates to `sctidy.stats.composition_plotting.prepare_cell_type_percentage`.
 | `x_axis_text_size` | `12` | Positive font size (points) of the x-axis group labels. |
 | `x_axis_text_angle` | `30` | Finite rotation of the x-axis group labels in degrees (0: horizontal, centred). |
 | `value_size` | `3` | Positive text size of the percentage and count labels on the bars (ggplot2 mm units, as `geom_text(size=)`; 3 is about 8.5 pt). |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot`, with the `prepare_cell_type_percentage` result attached as `.prepared`; the attribute is kept by `+` (e.g. `fig + theme_bw()`).
 
@@ -2411,12 +2507,13 @@ Delegates to `sctidy.stats.composition_plotting.prepare_cell_type_percentage`.
 
 ```python
 fig = obj.plot_cell_type_percentage('sample_id', 'seurat_leiden_igraph_res_0_5', show_value=False)
+fig = obj.plot_cell_type_percentage('sample_id', 'seurat_leiden_igraph_res_0_5', show_value=False, show=False, save='figure.png')
 ```
 
 ##### `sctidy_object.plot_annotated_heatmap`
 
 ```python
-sctidy_object.plot_annotated_heatmap(*, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12)
+sctidy_object.plot_annotated_heatmap(*, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Annotated heatmap of this object (cells ordered by `sort_by`, annotation bars), as `plot_annotated_heatmap(obj.adata, ...)`.
@@ -2429,12 +2526,13 @@ Delegates to `sctidy.annotation.annotated_heatmap.plot_annotated_heatmap`.
 
 ```python
 fig = obj.plot_annotated_heatmap(features=['CD3E', 'LYZ'], sort_by='seurat_louvain_res_0_5', source='layer:scaled')
+result = obj.plot_annotated_heatmap(features=['CD3E'], source='X', sort_by='celltype', show=False, save='plot_annotated_heatmap.png')
 ```
 
 ##### `sctidy_object.plot_embedding`
 
 ```python
-sctidy_object.plot_embedding(*, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
+sctidy_object.plot_embedding(*, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, color_values=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Embedding scatter plot of this object, optionally coloured by an `obs` column.
@@ -2447,6 +2545,7 @@ Delegates to `sctidy.plotting.visualization.plot_embedding`.
 
 ```python
 ax = obj.plot_embedding(reduction='umap', color='seurat_louvain_res_0_5')
+result = obj.plot_embedding(color='celltype', show=False, save='plot_embedding.png')
 ```
 
 ##### `sctidy_object.plot_expression_violin`
@@ -2470,7 +2569,7 @@ fig = obj.plot_expression_violin(['CD3E'], groupby='seurat_louvain_res_0_5', sou
 ##### `sctidy_object.plot_feature`
 
 ```python
-sctidy_object.plot_feature(*, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
+sctidy_object.plot_feature(*, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Embedding of this object coloured by one feature from an explicit source.
@@ -2483,17 +2582,27 @@ Delegates to `sctidy.plotting.visualization.plot_feature`.
 
 ```python
 ax = obj.plot_feature(reduction='umap', source='layer:lognorm', feature='CD3E')
+result = obj.plot_feature(source='X', feature='CD3E', show=False, save='plot_feature.png')
 ```
 
 ##### `sctidy_object.plot_qc_overview`
 
 ```python
-sctidy_object.plot_qc_overview(*, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5)
+sctidy_object.plot_qc_overview(*, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 QC overview panels of this object (metric distributions and a scatter).
 
 Delegates to `sctidy.qc.plotting.plot_qc_overview`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Only the final batch guide is moved. Other panel guides remain hidden. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine figure (as `plot_qc_overview`).
 
@@ -2501,6 +2610,7 @@ Delegates to `sctidy.qc.plotting.plot_qc_overview`.
 
 ```python
 fig = obj.plot_qc_overview()
+fig = obj.plot_qc_overview(show=False, save='figure.png')
 ```
 
 ##### `sctidy_object.run_samples_clustering`
@@ -3055,7 +3165,7 @@ obj = obj.run_velocity(counts_source='layer:counts', n_top_genes=2000)
 ##### `sctidy_object.plot_rna_velocity`
 
 ```python
-sctidy_object.plot_rna_velocity(*, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0)
+sctidy_object.plot_rna_velocity(*, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0, point_size=None, point_alpha=None, color_values=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Read-only scVelo plot(s) on a detached copy; see velocity_analysis.
@@ -3069,6 +3179,18 @@ Delegates to `sctidy.trajectory.velocity_analysis.plot_rna_velocity`.
 | `reduction` | `'umap'` | Reduction name of the embedding (`obsm['X_<reduction>']`). |
 | `smooth` | `0.8` | Nonnegative smoothing passed to scVelo stream/grid plots. |
 | `min_mass` | `1.0` | Nonnegative minimum mass passed to scVelo stream/grid plots. |
+| `point_size` | `None` | Nonnegative point size, or backend default. |
+| `point_alpha` | `None` | Point opacity in (0, 1], or backend default. |
+| `color_values` | `None` | Category mapping or ordered colors. Missing labels use get_colors. |
+| `expression_colors` | `None` | Continuous colormap name, object or sequence of at least two colors. |
+| `expression_range` | `None` | Increasing finite limits for continuous colors. |
+| `title` | `None` | Single title or mapping keyed by color. |
+| `axis_labels` | `True` | Keep axis labels and ticks. |
+| `legend_position` | `'right'` | Legend location (right, left, top, bottom or none). None as a string hides colorbars too. |
+| `figsize` | `None` | Positive (width, height) in inches, default (8, 8). |
+| `show` | `True` | Display once after all figures have been created and saved. |
+| `save` | `None` | Image path for one column name or directory for a sequence (one PNG per column). |
+| `dpi` | `300` | Positive resolution used only when saving. |
 
 **Returns:** Matplotlib Axes for a single colour name, or dict colour -> Axes for a list/tuple.
 
@@ -3081,7 +3203,7 @@ ax = obj.plot_rna_velocity(color='celltype', plot='stream')
 ##### `sctidy_object.plot_velocity_result`
 
 ```python
-sctidy_object.plot_velocity_result(*, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm')
+sctidy_object.plot_velocity_result(*, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm', point_size=None, point_alpha=None, title=None, axis_labels=True, legend_position='right', show=True, save=None, dpi=300)
 ```
 
 Read-only method-specific velocity panels; see velocity_analysis.
@@ -3095,6 +3217,14 @@ Delegates to `sctidy.trajectory.velocity_analysis.plot_velocity_result`.
 | `smooth` | `0.8` | Nonnegative smoothing passed to the stream plot. |
 | `min_mass` | `1.0` | Nonnegative minimum mass passed to the stream plot. |
 | `time_cmap` | `'coolwarm'` | Matplotlib colormap name or `Colormap` for the continuous panels. |
+| `point_size` | `None` | Nonnegative point size, or backend default. |
+| `point_alpha` | `None` | Point opacity in (0, 1], or backend default. |
+| `title` | `None` | Shared title or mapping keyed by embedding and stream. |
+| `axis_labels` | `True` | Keep axis labels and ticks. |
+| `legend_position` | `'right'` | Legend location (right, left, top, bottom or none). None as a string hides colorbars too. |
+| `show` | `True` | Display once after all figures have been created and saved. |
+| `save` | `None` | Directory for embedding.png and stream.png. File paths are rejected. |
+| `dpi` | `300` | Positive resolution used only when saving. |
 
 **Returns:** dict with `embedding` (Matplotlib Figure, 10 x 8 inches) and `stream` (Axes, 8 x 8 inches).
 
@@ -3164,7 +3294,7 @@ obj = obj.run_cellrank_fate(terminal_states={'Plasma': plasma_cells})
 ##### `sctidy_object.plot_cellrank_result`
 
 ```python
-sctidy_object.plot_cellrank_result()
+sctidy_object.plot_cellrank_result(*, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Read-only terminal-state and fate-probability figures; see cellrank_analysis.
@@ -3177,6 +3307,7 @@ Delegates to `sctidy.trajectory.cellrank_analysis.plot_cellrank_result`.
 
 ```python
 figs = obj.plot_cellrank_result()
+result = obj.plot_cellrank_result(show=False, save='fate')
 ```
 
 ##### `sctidy_object.annotate_sc_features`
@@ -5817,7 +5948,7 @@ Dict type for functions that return several named results; imports only the stan
 sctidy_dict(*args, **kwargs)
 ```
 
-A `dict` subclass (same constructor, operations, `json`/`pickle` behaviour and `isinstance(x, dict)`) with the read-only property `names` (the keys as a list, R `names(obj.list)`; also `keys().list()`) and extra methods: `pick_sub_dict` and, for a `{sample_id: object}` dict, `write_h5ad`, `remove_doublets_scdblfinder`, `remove_ambient_rna`, `run_seurat_umap` and `rerun_umap`. scTidy functions that return several results return a `sctidy_dict`; inside it, AnnData values are `sctidy_object` and nested dicts are `sctidy_dict` as well. `results.type` is the class name `'sctidy_dict'` (read only). Also available as `sctidy.sctidy_dict`.
+A `dict` subclass (same constructor, operations, `json`/`pickle` behaviour and `isinstance(x, dict)`) with the read-only property `names` (the keys as a list, R `names(obj.list)`; also `keys().list()`) and extra methods: `pick_sub_dict`, `drop_sub_dict` and, for a `{sample_id: object}` dict, `write_h5ad`, `remove_doublets_scdblfinder`, `remove_ambient_rna`, `run_seurat_umap` and `rerun_umap`. scTidy functions that return several results return a `sctidy_dict`; inside it, AnnData values are `sctidy_object` and nested dicts are `sctidy_dict` as well. `results.type` is the class name `'sctidy_dict'` (read only). Also available as `sctidy.sctidy_dict`.
 
 **Example:**
 
@@ -5840,6 +5971,26 @@ results = sctidy_dict(plots=plots, thresholds=thresholds)
 ```python
 from sctidy.core.tidy_dict import sctidy_dict
 plots = sctidy_dict(scatter=1, violin=2, density=3).pick_sub_dict(['violin', 'scatter'])
+```
+
+##### `sctidy_dict.drop_sub_dict`
+
+Exclude the given keys without changing the original dictionary.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `keys` | — | One string or bytes key or a list/tuple of keys. Repeated keys count once. |
+| `missing` | `'error'` | `'error'` lists all missing and available keys in a `KeyError`. `'ignore'` skips missing keys. |
+
+**Returns:** `sctidy_dict` — A new dictionary in original insertion order with the same value objects.
+
+**Example:**
+
+```python
+from sctidy.core.tidy_dict import sctidy_dict
+plots = sctidy_dict(scatter=1, violin=2, density=3)
+selected = plots.pick_sub_dict('violin')
+remaining = plots.drop_sub_dict('violin')
 ```
 
 ##### `sctidy_dict.keys`
@@ -8518,7 +8669,7 @@ fig = plot_qc_metrics(qc_plot_table, batch_column='sample', plot_type='violin')
 #### `plot_qc_overview`
 
 ```python
-plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5)
+plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Port of R `plot_qc_overview`, drawn as one row of panels. Draw it before QC (optionally with candidate fixed thresholds) and compare with `run_qc_report(...)['plots']['after'][sample_id]`. One panel per QC metric on the raw scale, titled `<metric> (raw scale)`, with a histogram and density curve (one density curve per batch with `batch_column`), dashed cutoff lines and a subtitle with the cutoffs and the number of valid cells outside them, so cutoffs read in raw units for a manual selection such as `obj.subset(cells="nFeature_RNA > 200")`. When a metric has a long tail (values beyond Q3 + 3 IQR plus 5%, as nCount and nFeature often have), and always for `sqrt_columns` (default `pct_mt`), the x axis ends at max(Q3 + 3 IQR, cutoffs) plus 5%, so a few high values do not squeeze the bulk of cells against zero; the histogram bins cover that range, the density uses all cells, and the x label gives the cut and the number of cells beyond it. Then two grey scatters: `scatter_x` vs `scatter_y`, titled with `title` and the cell count, and `scatter_x` vs `color_column` with a least-squares line on the drawn axes and its Pearson r and Spearman ρ in the subtitle; scatter axes use log10(x + 1) for `log_columns` and a square-root axis labelled in raw units for `sqrt_columns`. With the defaults that is five panels: nFeature_RNA, nCount_RNA and pct_mt (raw scale), the QC scatter and the linear-fit scatter. Cutoff lines are red, or coloured per batch exactly as the density curves when the thresholds are per batch, in every panel. Cutoffs are always given on the raw scale; transformed axes and the cut x range are display only (R draws the distributions on the log scale and colours the first scatter by `color_column`). Read-only.
@@ -8540,6 +8691,12 @@ Port of R `plot_qc_overview`, drawn as one row of panels. Draw it before QC (opt
 | `bins` | `50` | Positive number of histogram bins. |
 | `point_size` | `0.3` | Scatter point size (>= 0). |
 | `point_alpha` | `0.5` | Scatter point transparency in (0, 1]. |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Only the final batch guide is moved. Other panel guides remain hidden. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine composition (`Beside`, one row: the metric panels then the scatters), sized `(4.4 * n_panels (+ 1 with batch_column), 4.6)` inches; change it with `fig & plotnine.theme(figure_size=(w, h))` or `fig.save(path, width=w, height=h)` (no 25-inch limit).
 
@@ -8548,6 +8705,7 @@ Port of R `plot_qc_overview`, drawn as one row of panels. Draw it before QC (opt
 ```python
 from sctidy.qc.plotting import plot_qc_overview
 fig = plot_qc_overview(adata, thresholds={'pct_mt': (None, 20)}, title='before QC')
+fig = plot_qc_overview(adata, thresholds={'pct_mt': (None, 20)}, title='before QC', show=False, save='figure.png')
 ```
 
 ### `sctidy.qc.cell_calling`
@@ -10325,6 +10483,40 @@ from sctidy.core.single_cell import transfer_annotations
 adata = transfer_annotations(adata, t_cells, columns=['subcluster_scanpy_leiden_res_0_5'])
 ```
 
+#### `set_embedding`
+
+```python
+set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False)
+```
+
+Import finite real coordinates into `obsm` without recomputing UMAP or changing the cell axis. A nonempty `(n_obs, 2)` ndarray is positional.
+
+DataFrames and CSV files use unique, case-sensitive column names. The default CSV header is `cell_id,UMAP_1,UMAP_2`. Every record must have the same number of fields as the header. CSV IDs are read as text: `001`, `1`, `True` and `NA` retain their spelling. Numeric and boolean values in a DataFrame ID column are not strings and are rejected.
+
+Use `cell_id` or `obs_id` (if both are present, their strings must match row by row, regardless of dtype), otherwise the unique DataFrame index. IDs must be nonblank strings covering `obs_names` exactly once, without whitespace trimming. Rows are reordered to `obs_names`. A default `RangeIndex` is invalid: supply a `cell_id` column, specify `columns` or pass a positional ndarray. Without the `UMAP_1`/`UMAP_2` pair, exactly two non-ID columns are required, in table order. For DataFrame and CSV inputs, explicit `columns=(id_col, x_col, y_col)` overrides this selection and ignores other ID columns. Passing non-`None` `columns` with an ndarray raises `ValueError`.
+
+Each cell needs two finite real coordinates. Positional arrays are copied before validation and replacement warnings; masked coordinates are rejected.
+
+Only writes to `X_umap` are blocked when the registered `umap` reduction points to another physical key. Registrations and defaults are not changed. Existing keys require `overwrite=True`. Replacement emits a `UserWarning` if a registered reduction or the default reduction references the key, and warns about detected downstream dependencies. Retained results are not recomputed.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `data` | — | AnnData or `sctidy_object` to update. |
+| `embedding` | — | DataFrame, CSV path, or `(n_obs, 2)` numeric ndarray. |
+| `key` | `'X_umap'` | Destination `obsm` key; must start with `X_`. |
+| `columns` | `None` | For DataFrame and CSV inputs only: `(id_col, x_col, y_col)` overrides automatic selection. A non-`None` value raises `ValueError` for ndarray inputs. |
+| `overwrite` | `False` | Replace an existing destination key; registered-key replacement warns. |
+| `inplace` | `False` | Modify and return the input; views are rejected. |
+
+**Returns:** Object of the input type with the imported embedding (copy unless `inplace=True`).
+
+**Example:**
+
+```python
+from sctidy.core.single_cell import set_embedding
+adata = set_embedding(adata, embedding_table)
+```
+
 ### `sctidy.pp.features`
 
 Feature annotation of the main var axis from the internal species SQLite gene database only.
@@ -11732,7 +11924,7 @@ table = prepare_dotplot(adata, source='layer:lognorm', cell_type_column='celltyp
 #### `plot_dotplot`
 
 ```python
-plot_dotplot(table, *, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'))
+plot_dotplot(table, *, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'), axis_labels=True, figsize=None, show=True, save=None, dpi=300)
 ```
 
 Plots a prepared table with Seurat `DotPlot` scales: dot radius from `pct_exp` over its observed range, colour gradient over `avg_exp_scaled` (NA in grey50), legends "Percent Expressed" / "Average Expression". Facets by `plot_facet` and/or `feature_panel` when present. No aggregation occurs.
@@ -11748,6 +11940,11 @@ Plots a prepared table with Seurat `DotPlot` scales: dot radius from `pct_exp` o
 | `strip_text_size` | `11.7` | Positive font size (points) of the facet strip labels: the feature-group strips on top and, with `facet_column`, the row strips. |
 | `title` | `None` | Optional plot title string. |
 | `color_values` | `('#D3D3D3', '#0000FF')` | At least two valid colours for the gradient (low to high). |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot`.
 
@@ -11757,6 +11954,7 @@ Plots a prepared table with Seurat `DotPlot` scales: dot radius from `pct_exp` o
 from sctidy.plotting.dotplot import prepare_dotplot, plot_dotplot
 table = prepare_dotplot(adata, source='layer:lognorm', cell_type_column='celltype', features=['CD3E', 'MS4A1', 'LYZ'])
 fig = plot_dotplot(table, point_size=8)
+fig = plot_dotplot(table, point_size=8, show=False, save='figure.png')
 ```
 
 ### `sctidy.plotting.embedding_plotting`
@@ -11796,7 +11994,7 @@ prepared = prepare_umap(adata, cell_type_column='celltype', split_by='condition'
 #### `plot_umap`
 
 ```python
-plot_umap(prepared, *, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None)
+plot_umap(prepared, *, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None, title=None, figsize=None, show=True, save=None, dpi=300)
 ```
 
 Plots prepared coordinates with the R wrapper's layers and scales: ggplot hue palette or custom colours, median labels and count/percent annotations for categorical values; viridis or a custom gradient for continuous values. Warns when cells were removed as invalid.
@@ -11817,6 +12015,11 @@ Plots prepared coordinates with the R wrapper's layers and scales: ggplot hue pa
 | `facet_n_columns` | `None` | Positive integer columns for split panels (default `min(4, n_panels)`). |
 | `legend_position` | `'top'` | `'top'`, `'bottom'`, `'left'`, `'right'` or `'none'`. |
 | `plot_n_columns` | `None` | Positive integer panels per row for multi-feature input (default `min(4, n_features)`). |
+| `title` | `None` | Optional main title. Feature titles remain on multi-panel plots. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot`, or a plotnine composition of titled panels for multi-feature input.
 
@@ -11826,6 +12029,7 @@ Plots prepared coordinates with the R wrapper's layers and scales: ggplot hue pa
 from sctidy.plotting.embedding_plotting import prepare_umap, plot_umap
 prepared = prepare_umap(adata, features='CD3E', source='layer:lognorm')
 fig = plot_umap(prepared, point_size=0.3)
+fig = plot_umap(prepared, point_size=0.3, show=False, save='figure.png')
 ```
 
 ### `sctidy.plotting.expression_violin`
@@ -11945,7 +12149,7 @@ stats = compare_sc_violin_groups(table, comparisons=[('T cells', 'B cells')])
 #### `plot_sc_violin`
 
 ```python
-plot_sc_violin(table, *, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None)
+plot_sc_violin(table, *, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Plots one violin per feature as R `seurat_violin_impl` (width-scaled violin for groups with at least 2 values, grey jitter, narrow boxplot, white median points, optional brackets with `p_fdr` labels), composed in rows. Statistics are taken from `stats`, not recomputed.
@@ -11960,6 +12164,13 @@ Plots one violin per feature as R `seurat_violin_impl` (width-scaled violin for 
 | `random_seed` | `42` | Non-negative 32-bit integer seed for the jitter. |
 | `color_values` | `None` | Mapping group -> colour or a colour sequence, resolved against the first feature's groups; `None` uses the ggplot hue palette (faceted: `hcl.colors(n, "Dark 3")`). |
 | `facet_n_columns` | `None` | Positive integer facet panels per row for faceted tables. |
+| `title` | `None` | Optional single-panel title. Feature titles remain on multi-panel plots. |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay hidden. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine plot or composition of per-feature plots.
 
@@ -11969,6 +12180,7 @@ Plots one violin per feature as R `seurat_violin_impl` (width-scaled violin for 
 from sctidy.plotting.expression_violin import prepare_sc_violin, plot_sc_violin
 table = prepare_sc_violin(adata, source='layer:lognorm', features=['CD3E', 'MS4A1'], groupby='celltype')
 fig = plot_sc_violin(table, plot_n_columns=2)
+fig = plot_sc_violin(table, plot_n_columns=2, show=False, save='figure.png')
 ```
 
 #### `plot_expression_violin`
@@ -12165,7 +12377,7 @@ prepared = prepare_clustree_overlay(adata, prefix='seurat_leiden_igraph_res_', r
 #### `plot_clustree_overlay`
 
 ```python
-plot_clustree_overlay(prepared, *, point_alpha=0.5, point_size=1, prop_filter=0.05, label_nodes=True, label_size=3, node_size_range=(3, 9), edge_width=0.5, title='Clustering resolution overlay', base_size=12, stretch=True)
+plot_clustree_overlay(prepared, *, point_alpha=0.5, point_size=1, prop_filter=0.05, label_nodes=True, label_size=3, node_size_range=(3, 9), edge_width=0.5, title='Clustering resolution overlay', base_size=12, stretch=True, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Draws grey background cells, then per resolution (highest first) the nodes (fill = resolution, size = cell count) and incoming edges (colour = source resolution, alpha = incoming proportion), and optional node-name labels. Edges are transitions, not significance tests or pseudotime.
@@ -12183,6 +12395,12 @@ Draws grey background cells, then per resolution (highest first) the nodes (fill
 | `title` | `'Clustering resolution overlay'` | Non-empty plot title. |
 | `base_size` | `12` | Positive base font size of `theme_classic`. |
 | `stretch` | `True` | Bool; `True` uses free aspect (`coord_cartesian`), `False` equal aspect (`coord_equal`); node coordinates are unchanged. |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay hidden. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot`.
 
@@ -12192,6 +12410,7 @@ Draws grey background cells, then per resolution (highest first) the nodes (fill
 from sctidy.clustering.clustree_plotting import prepare_clustree_overlay, plot_clustree_overlay
 prepared = prepare_clustree_overlay(adata, prefix='seurat_leiden_igraph_res_')
 fig = plot_clustree_overlay(prepared, prop_filter=0.1)
+fig = plot_clustree_overlay(prepared, prop_filter=0.1, show=False, save='figure.png')
 ```
 
 #### `prepare_clustree`
@@ -12222,7 +12441,7 @@ prepared = prepare_clustree(adata, prefix='seurat_louvain_res_')
 #### `plot_clustree`
 
 ```python
-plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11)
+plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Draws the `clustree::clustree` default plot: edges (colour = overlap `n` on viridis, alpha = incoming proportion in [0, 1], arrows capped before the nodes as ggraph `end_cap`), nodes (fill = resolution with the ggplot2 hue palette, size = cell count, at ggplot2 point diameters) and the cluster label in each node, on ggraph's `theme_graph`. Node colour by metadata (`node_colour`/`node_label` aggregates) and the `'sugiyama'` layout are not ported.
@@ -12239,6 +12458,12 @@ Draws the `clustree::clustree` default plot: edges (colour = overlap `n` on viri
 | `show_axis` | `False` | Bool; show the resolutions on the y axis, titled with the prefix. |
 | `title` | `None` | Optional plot title. |
 | `base_size` | `11` | Positive base font size of `theme_graph`. |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay hidden. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot`.
 
@@ -12247,6 +12472,7 @@ Draws the `clustree::clustree` default plot: edges (colour = overlap `n` on viri
 ```python
 from sctidy.clustering.clustree_plotting import prepare_clustree, plot_clustree
 fig = plot_clustree(prepare_clustree(adata, prefix='seurat_louvain_res_'))
+fig = plot_clustree(prepare_clustree(adata, prefix='seurat_louvain_res_'), show=False, save='figure.png')
 ```
 
 ### `sctidy.annotation.annotated_heatmap`
@@ -12256,7 +12482,7 @@ Native matplotlib port of Seurat 6.0.1 `PlotAnnotatedHeatmap`: a features x cell
 #### `plot_annotated_heatmap`
 
 ```python
-plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12)
+plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Orders cells by `sort_by` (R `order`), colours the body with a LAB `colorRamp2(limits, colors)` ramp (out-of-range values saturate) and draws annotation bars and legends. Colours and order follow ComplexHeatmap; the exact grid layout does not, and R's `...` passthrough is not supported. `adata` is never modified.
@@ -12275,6 +12501,13 @@ Orders cells by `sort_by` (R `order`), colours the body with a LAB `colorRamp2(l
 | `cluster_columns` | `False` | Cluster cells the same way (overrides `sort_by`) and draw the dendrogram; requires no missing values. |
 | `show_column_names` | `False` | Bool; draw cell names under the body. |
 | `row_font_size` | `12` | Positive finite font size of the feature names. |
+| `title` | `None` | String heading. None preserves the default. |
+| `axis_labels` | `True` | Set False to hide axis labels, tick marks and tick text. |
+| `legend_position` | `'right'` | One of right, left, top, bottom or none. |
+| `figsize` | `None` | Positive finite (width, height) tuple in inches. None keeps the default. |
+| `show` | `True` | Display once after optional export. |
+| `save` | `None` | Matplotlib image path (PNG, PDF, SVG). None skips export. |
+| `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
 **Returns:** matplotlib `Figure` (body on the axes labelled `'heatmap_body'`, annotation bars on `'annotation:<column>'`).
 
@@ -12283,11 +12516,13 @@ Orders cells by `sort_by` (R `order`), colours the body with a LAB `colorRamp2(l
 ```python
 from sctidy.annotation.annotated_heatmap import plot_annotated_heatmap
 fig = plot_annotated_heatmap(adata, features=['CD3E', 'MS4A1', 'LYZ', 'NKG7'], sort_by='celltype', source='layer:lognorm', annotation_columns=['celltype', 'condition'], limits=(0, 1.5, 3))
+result = plot_annotated_heatmap(adata, features=['CD3E'], source='X', sort_by='celltype', show=False, save='plot_annotated_heatmap.png')
+result = obj.plot_annotated_heatmap(features=['CD3E'], source='X', sort_by='celltype')
 ```
 
 ### `sctidy.stats.composition_plotting`
 
-Cell-composition percentage plot from explicit cell metadata, a Python port of `r_scripts/plot_cell_type_percentage.R` (`plot_cell_type_percentage`); nothing is saved.
+Cell-composition percentage plot from explicit cell metadata, a Python port of `r_scripts/plot_cell_type_percentage.R`. It displays by default and saves only on request.
 
 #### `prepare_cell_type_percentage`
 
@@ -12318,7 +12553,7 @@ prepared = prepare_cell_type_percentage(adata.obs, groupby='sample', cell_type_c
 #### `plot_cell_type_percentage`
 
 ```python
-plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3)
+plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3, axis_labels=True, figsize=None, show=True, save=None, dpi=300)
 ```
 
 Draws stacked percentage bars with black outlines, optional boundary segments joining adjacent bars and optional `'%.1f% (n=…)'` labels for non-zero segments; the y axis is 0-100% with 25% breaks and the legend is titled `'Cell Type'`. Unlike R, a stack whose cumulative sum ends slightly above 100 is squished to 100 rather than censored.
@@ -12337,6 +12572,11 @@ Draws stacked percentage bars with black outlines, optional boundary segments jo
 | `x_axis_text_size` | `12` | Positive font size (points) of the x-axis group labels. |
 | `x_axis_text_angle` | `30` | Finite rotation of the x-axis group labels in degrees (0: horizontal, centred). |
 | `value_size` | `3` | Positive text size of the percentage and count labels on the bars (ggplot2 mm units, as `geom_text(size=)`; 3 is about 8.5 pt). |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot`.
 
@@ -12346,6 +12586,7 @@ Draws stacked percentage bars with black outlines, optional boundary segments jo
 from sctidy.stats.composition_plotting import prepare_cell_type_percentage, plot_cell_type_percentage
 prepared = prepare_cell_type_percentage(adata.obs, groupby='sample', cell_type_column='celltype')
 fig = plot_cell_type_percentage(prepared, show_value=False)
+fig = plot_cell_type_percentage(prepared, show_value=False, show=False, save='figure.png')
 ```
 
 ### `sctidy.plotting.palettes`
@@ -12447,6 +12688,31 @@ print(preview_palette(10, 'viridis'))
 preview_palette(hue_pal(8))
 ```
 
+#### `get_colors`
+
+```python
+get_colors(data, column, *, palette='hue', rev=False, levels=None)
+```
+
+Build a `{label: '#RRGGBB'}` dict for an `obs` column, ready to pass to a plotting function's `color_values=`. Labels are resolved in the same order the plotting functions use: an ordered categorical keeps its `categories` order (observed labels only), every other discrete column (string, unordered categorical, boolean) follows the `stringr::str_sort(numeric=TRUE)` order of `plot_umap`. Missing values are skipped and continuous numeric columns are rejected. Colours come from `sctidy_palette`, so a fixed-size palette (e.g. `'Set1'`) raises `ValueError` when the labels outnumber it. `levels` pins a full ordered label set so colours stay fixed across data subsets.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | AnnData or `sctidy_object` holding the column in `obs`. |
+| `column` | — | Name of a discrete `obs` column (string, categorical or boolean). |
+| `palette` | `'hue'` | Palette name passed to `sctidy_palette` (`'hue'` has no size limit; fixed-size palettes raise above their maximum). |
+| `rev` | `False` | Bool; reverse the palette before assigning colours. |
+| `levels` | `None` | Optional complete ordered label sequence (unique, non-missing, non-empty). Colours follow this order and the full set is returned even when the data holds only a subset; every observed non-missing label must appear in it, otherwise `ValueError`. |
+
+**Returns:** `dict` mapping each label to an uppercase `#RRGGBB` string, in assignment order.
+
+**Example:**
+
+```python
+from sctidy.plotting.palettes import get_colors
+colors = get_colors(adata, 'celltype', palette='Set1')
+```
+
 ### `sctidy.plotting.visualization`
 
 Read-only expression summaries and native plots from explicitly selected sources, with no symbol, species or cell-type inference, normalisation, statistical testing, file output or global plotting configuration. Backed AnnData must be loaded with `to_memory()` first.
@@ -12487,7 +12753,7 @@ umi = summarize_expression(adata, source='layer:counts', features=['CD3E', 'MS4A
 #### `plot_embedding`
 
 ```python
-plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
+plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, color_values=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Scatter-plots two explicit embedding components, optionally coloured by an `obs` column (never a gene). Numeric columns use a viridis colour bar; bool and string/categorical columns are discrete, with a legend of observed levels in declared order plus a missing-value entry.
@@ -12503,6 +12769,14 @@ Scatter-plots two explicit embedding components, optionally coloured by an `obs`
 | `point_size` | `8.0` | Positive finite marker size. |
 | `point_alpha` | `0.8` | Point alpha in [0, 1]. |
 | `ax` | `None` | Optional Matplotlib `Axes` to draw on; otherwise a new figure is created. |
+| `color_values` | `None` | Partial observed-label mapping (tab20 fills gaps) or one color per observed category in order. Excludes palette and continuous data. |
+| `title` | `None` | String heading. None preserves the default. |
+| `axis_labels` | `True` | Set False to hide axis labels, tick marks and tick text. |
+| `legend_position` | `'right'` | One of right, left, top, bottom or none. |
+| `figsize` | `None` | Positive finite (width, height) tuple in inches. None keeps the default. |
+| `show` | `True` | Display once after optional export. |
+| `save` | `None` | Matplotlib image path (PNG, PDF, SVG). None skips export. |
+| `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
 **Returns:** Matplotlib `Axes`.
 
@@ -12511,12 +12785,14 @@ Scatter-plots two explicit embedding components, optionally coloured by an `obs`
 ```python
 from sctidy.plotting.visualization import plot_embedding
 ax = plot_embedding(adata, reduction='umap', color='celltype')
+result = plot_embedding(adata, color='celltype', show=False, save='plot_embedding.png')
+result = obj.plot_embedding(color='celltype')
 ```
 
 #### `plot_feature`
 
 ```python
-plot_feature(adata, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
+plot_feature(adata, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Colours embedding points by one exact feature from an explicit source, with values unchanged (no sorting, subsampling, log, scaling or clipping) and NaN drawn in `na_color`. All-NaN features omit the colour bar.
@@ -12534,6 +12810,15 @@ Colours embedding points by one exact feature from an explicit source, with valu
 | `point_alpha` | `0.8` | Point alpha in [0, 1]. |
 | `ax` | `None` | Optional Matplotlib `Axes` to draw on. |
 | `feature_label` | `None` | Optional column on the source feature axis used for display text only; missing or blank values fall back to the ID. |
+| `expression_colors` | `None` | Colormap name, object or at least two colors. Overrides cmap. |
+| `expression_range` | `None` | Finite increasing (low, high) tuple for display clipping only. |
+| `title` | `None` | String heading. None preserves the default. |
+| `axis_labels` | `True` | Set False to hide axis labels, tick marks and tick text. |
+| `legend_position` | `'right'` | One of right, left, top, bottom or none. |
+| `figsize` | `None` | Positive finite (width, height) tuple in inches. None keeps the default. |
+| `show` | `True` | Display once after optional export. |
+| `save` | `None` | Matplotlib image path (PNG, PDF, SVG). None skips export. |
+| `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
 **Returns:** Matplotlib `Axes`.
 
@@ -12542,6 +12827,8 @@ Colours embedding points by one exact feature from an explicit source, with valu
 ```python
 from sctidy.plotting.visualization import plot_feature
 ax = plot_feature(adata, reduction='umap', source='layer:lognorm', feature='CD3E')
+result = plot_feature(adata, source='X', feature='CD3E', show=False, save='plot_feature.png')
+result = obj.plot_feature(source='X', feature='CD3E')
 ```
 
 #### `plot_expression_summary`
@@ -12571,7 +12858,7 @@ fig = plot_expression_summary(summary, feature='CD3E', groupby='celltype')
 #### `plot_composition`
 
 ```python
-plot_composition(summary, *, sample_order=None, group_order=None, color_values=None, title=None, legend_position='right')
+plot_composition(summary, *, sample_order=None, group_order=None, color_values=None, title=None, legend_position='right', axis_labels=True, figsize=None, show=True, save=None, dpi=300)
 ```
 
 Plots an existing `summarize_composition` table as stacked proportions per sample without recounting or renormalising; empty samples stay on the x axis with no bar, so a selected subset may sum to less than one.
@@ -12584,6 +12871,11 @@ Plots an existing `summarize_composition` table as stacked proportions per sampl
 | `color_values` | `None` | Optional dict of valid colours keyed by exactly all group labels. |
 | `title` | `None` | Optional plot title. |
 | `legend_position` | `'right'` | One of `'right'`, `'left'`, `'top'`, `'bottom'`, `'none'`. |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot`.
 
@@ -12592,6 +12884,7 @@ Plots an existing `summarize_composition` table as stacked proportions per sampl
 ```python
 from sctidy.plotting.visualization import plot_composition
 fig = plot_composition(composition, title='Cell-type composition')
+fig = plot_composition(composition, title='Cell-type composition', show=False, save='figure.png')
 ```
 
 ## Monocle 2 trajectories
@@ -15478,10 +15771,10 @@ velocity_input = prepare_velocity_input(adata, loom_adata, source='layer:counts'
 #### `plot_rna_velocity`
 
 ```python
-plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0)
+plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0, point_size=None, point_alpha=None, color_values=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Draws scVelo velocity plots on a detached copy (8 x 8 inch figures); never shows, saves or mutates the input. Requires `layers['velocity']`, a cell-aligned `velocity_graph` (in `uns` or `obsp`) and a finite embedding.
+Draws scVelo velocity plots on a detached copy (8 x 8 inch figures); displays by default and preserves the input. Requires `layers['velocity']`, a cell-aligned `velocity_graph` (in `uns` or `obsp`) and a finite embedding.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -15491,6 +15784,18 @@ Draws scVelo velocity plots on a detached copy (8 x 8 inch figures); never shows
 | `reduction` | `'umap'` | Reduction name of the embedding (`obsm['X_<reduction>']`). |
 | `smooth` | `0.8` | Nonnegative smoothing passed to scVelo stream/grid plots. |
 | `min_mass` | `1.0` | Nonnegative minimum mass passed to scVelo stream/grid plots. |
+| `point_size` | `None` | Nonnegative point size, or backend default. |
+| `point_alpha` | `None` | Point opacity in (0, 1], or backend default. |
+| `color_values` | `None` | Category mapping or ordered colors. Missing labels use get_colors. |
+| `expression_colors` | `None` | Continuous colormap name, object or sequence of at least two colors. |
+| `expression_range` | `None` | Increasing finite limits for continuous colors. |
+| `title` | `None` | Single title or mapping keyed by color. |
+| `axis_labels` | `True` | Keep axis labels and ticks. |
+| `legend_position` | `'right'` | Legend location (right, left, top, bottom or none). None as a string hides colorbars too. |
+| `figsize` | `None` | Positive (width, height) in inches, default (8, 8). |
+| `show` | `True` | Display once after all figures have been created and saved. |
+| `save` | `None` | Image path for one column name or directory for a sequence (one PNG per column). |
+| `dpi` | `300` | Positive resolution used only when saving. |
 
 **Returns:** Matplotlib Axes for a single colour name, or dict colour -> Axes for a list/tuple.
 
@@ -15499,12 +15804,14 @@ Draws scVelo velocity plots on a detached copy (8 x 8 inch figures); never shows
 ```python
 from sctidy.trajectory.velocity_analysis import plot_rna_velocity
 figures = plot_rna_velocity(velocity_adata, color='celltype', plot='stream')
+ax = velocity_obj.plot_rna_velocity(color='celltype', show=False, save='cells.pdf')
+ax = clustered.run_velocity(counts_source='layer:counts', overwrite=True).plot_rna_velocity(color='celltype')
 ```
 
 #### `plot_velocity_result`
 
 ```python
-plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm')
+plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm', point_size=None, point_alpha=None, title=None, axis_labels=True, legend_position='right', show=True, save=None, dpi=300)
 ```
 
 Draws method-specific UMAP panels plus an annotation stream plot for an in-memory result. Metrics are displayed, never computed: scVelo needs `obs['velocity_pseudotime']` and `obs['velocity_confidence']`; VeloVI needs `obs['latent_time']` (its velocity layer is densified and `velocity_umap` recomputed on the copy). Requires `obsm['X_umap']`.
@@ -15517,6 +15824,14 @@ Draws method-specific UMAP panels plus an annotation stream plot for an in-memor
 | `smooth` | `0.8` | Nonnegative smoothing passed to the stream plot. |
 | `min_mass` | `1.0` | Nonnegative minimum mass passed to the stream plot. |
 | `time_cmap` | `'coolwarm'` | Matplotlib colormap name or `Colormap` for the continuous panels. |
+| `point_size` | `None` | Nonnegative point size, or backend default. |
+| `point_alpha` | `None` | Point opacity in (0, 1], or backend default. |
+| `title` | `None` | Shared title or mapping keyed by embedding and stream. |
+| `axis_labels` | `True` | Keep axis labels and ticks. |
+| `legend_position` | `'right'` | Legend location (right, left, top, bottom or none). None as a string hides colorbars too. |
+| `show` | `True` | Display once after all figures have been created and saved. |
+| `save` | `None` | Directory for embedding.png and stream.png. File paths are rejected. |
+| `dpi` | `300` | Positive resolution used only when saving. |
 
 **Returns:** dict with `embedding` (Matplotlib Figure, 10 x 8 inches) and `stream` (Axes, 8 x 8 inches).
 
@@ -15525,6 +15840,7 @@ Draws method-specific UMAP panels plus an annotation stream plot for an in-memor
 ```python
 from sctidy.trajectory.velocity_analysis import plot_velocity_result
 figures = plot_velocity_result(velocity_adata, method='scvelo', annotation_column='celltype')
+plots = velocity_obj.plot_velocity_result(method='scvelo', annotation_column='celltype', show=False, save='velocity')
 ```
 
 #### `run_velocity_batch`
@@ -15679,14 +15995,21 @@ fate_adata = run_cellrank_fate(transition_adata, terminal_states={'Erythroid': e
 #### `plot_cellrank_result`
 
 ```python
-plot_cellrank_result(data)
+plot_cellrank_result(data, *, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Plots terminal-state memberships (1 for supplied terminal barcodes, 0 elsewhere) and fate probabilities on `obsm['X_umap']`, one viridis panel per terminal state (up to three columns), as 10 x 8 inch figures. Never shows, saves or mutates the input.
+Plots terminal-state memberships (1 for supplied terminal barcodes, 0 elsewhere) and fate probabilities on `obsm['X_umap']`, one viridis panel per terminal state (up to three columns), as 10 x 8 inch figures. Displays by default and preserves the input.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object` with `run_cellrank_fate` output and a finite two-column `obsm['X_umap']`. |
+| `title` | `None` | String heading or mapping from terminal_states or fate_probabilities to text. |
+| `axis_labels` | `True` | Set False to hide axis labels, tick marks and tick text. |
+| `legend_position` | `'right'` | One of right, left, top, bottom or none. |
+| `figsize` | `None` | Positive finite (width, height) tuple in inches. None keeps the default. |
+| `show` | `True` | Display once after optional export. |
+| `save` | `None` | Directory for terminal_states.png and fate_probabilities.png. None skips export. |
+| `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
 **Returns:** dict with `terminal_states` and `fate_probabilities` (Matplotlib Figures).
 
@@ -15695,6 +16018,8 @@ Plots terminal-state memberships (1 for supplied terminal barcodes, 0 elsewhere)
 ```python
 from sctidy.trajectory.cellrank_analysis import plot_cellrank_result
 fig = plot_cellrank_result(fate_adata)
+result = plot_cellrank_result(fate_adata, show=False, save='fate')
+result = obj.plot_cellrank_result()
 ```
 
 ## Gene regulatory networks and cell-cell communication
@@ -17109,16 +17434,23 @@ interactions = tidy_cellphonedb_interactions(cpdb_res['significant_means'])
 #### `plot_cellphonedb_interactions`
 
 ```python
-plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None)
+plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Port of the py_scripts helper `plot_cpdb_interactions`. It draws horizontal bars for the `top_n` interacting pairs, ranked by their maximum significant mean across cell-type pairs, with the largest at the top. The bar length is a descriptive mean expression, not a test statistic. The figure is never shown or saved.
+Port of the py_scripts helper `plot_cpdb_interactions`. It draws horizontal bars for the `top_n` interacting pairs, ranked by their maximum significant mean across cell-type pairs, with the largest at the top. The bar length is a descriptive mean expression, not a test statistic. The figure displays by default.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `interactions` | — | Long table from `tidy_cellphonedb_interactions`, with `interacting_pair`, `cell_pair` and `means` columns. It must contain at least one numeric mean. |
 | `top_n` | `20` | Positive integer number of interacting pairs to show. |
 | `ax` | `None` | Existing `matplotlib.axes.Axes` to draw on. With `None`, a new figure is created. |
+| `title` | `None` | String heading. None preserves the default. |
+| `axis_labels` | `True` | Set False to hide axis labels, tick marks and tick text. |
+| `legend_position` | `'right'` | One of right, left, top, bottom or none. This bar chart has no legend. |
+| `figsize` | `None` | Positive finite (width, height) tuple in inches. None keeps the default. |
+| `show` | `True` | Display once after optional export. |
+| `save` | `None` | Matplotlib image path (PNG, PDF, SVG). None skips export. |
+| `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
 **Returns:** `matplotlib.axes.Axes` containing the bar chart.
 
@@ -17127,6 +17459,7 @@ Port of the py_scripts helper `plot_cpdb_interactions`. It draws horizontal bars
 ```python
 from sctidy.communication.cellphonedb import plot_cellphonedb_interactions
 ax = plot_cellphonedb_interactions(interactions, top_n=20)
+result = plot_cellphonedb_interactions(interactions, show=False, save='plot_cellphonedb_interactions.png')
 ```
 
 ## Spatial analysis, sample-level statistics, differential expression and gene sets
@@ -17506,7 +17839,7 @@ prepared = prepare_spatial(spatial, coordinate_key='spatial', features=['IFIT1',
 #### `plot_spatial`
 
 ```python
-plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None)
+plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Draws a prepared result as a plotnine plot following R `plot_spatial` (points with `coord_fixed` and `theme_void`, `scales::hue_pal` categorical colours or viridis continuous colours, one plot per feature wrapped in a grid). Never saves.
@@ -17524,6 +17857,12 @@ Draws a prepared result as a plotnine plot following R `plot_spatial` (points wi
 | `title` | `None` | String title for a single plot; rejected with several features (each is titled by its feature). |
 | `image` | `None` | One caller-registered RGB/RGBA array drawn under every panel on the fallback path (Python extension). |
 | `image_extent` | `None` | `(xmin, xmax, ymin, ymax)` extent of `image`. |
+| `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
+| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay hidden. |
+| `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
+| `show` | `True` | Display once after any save. False returns the plot without display. |
+| `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
+| `dpi` | `300` | Positive finite resolution for saving only. |
 
 **Returns:** plotnine `ggplot` for a single plot, or a plotnine composition wrapping several plots.
 
@@ -17532,6 +17871,7 @@ Draws a prepared result as a plotnine plot following R `plot_spatial` (points wi
 ```python
 from sctidy.spatial.spatial_plots import plot_spatial
 fig = plot_spatial(prepared, y_direction='down', point_size=1)
+fig = plot_spatial(prepared, y_direction='down', point_size=1, show=False, save='figure.png')
 ```
 
 ### `sctidy.stats.sample_analysis`

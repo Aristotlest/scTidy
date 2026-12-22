@@ -1,5 +1,12 @@
 # Python API parameter decisions
 
+`plot_umap`, `plot_dotplot`, `plot_sc_violin`, `plot_spatial`, `plot_clustree_overlay`, `plot_clustree`, `plot_composition`, `plot_cell_type_percentage` and `plot_qc_overview` display once by default. Use `show=False` to suppress display and `save='figure.png'` to export one file before display. The original plotnine object remains editable. `figsize=(width, height)` sets the whole figure in inches, including QC panels. `dpi=300` applies only to export. Without an override QC uses 4.4 inches per panel plus one inch for a batch legend and a height of 4.6 inches.
+
+`axis_labels=False` hides axis titles, tick text and tick marks. The clustree resolution axis still requires `show_axis=True`. `legend_position` accepts right, left, top, bottom or none and moves only visible guides, including the last QC batch guide. UMAP retains its top legend default. `title` preserves feature headings in multi-panel UMAP and applies to single-panel violins only. See [FUNCTIONS.md](FUNCTIONS.md) for individual signatures and other plotting modules.
+
+
+`plot_embedding`, `plot_feature`, `plot_cellrank_result`, `plot_annotated_heatmap` and `plot_cellphonedb_interactions` display once after optional export. Use `show=False` to suppress display. `save` takes an image path except for CellRank, which writes `terminal_states.png` and `fate_probabilities.png` in a directory. `dpi` defaults to 300 for export. `figsize` overrides the default in inches. `axis_labels=False` hides axis text and ticks. `legend_position` accepts right, left, top, bottom or none where a legend or colorbar exists. `title` accepts text or, for CellRank, titles keyed by figure name. Embedding `color_values` supports partial categorical mappings or ordered colors. Feature `expression_colors` overrides `cmap` and `expression_range` clips only the display.
+
 ## Scope and status
 
 This is a dated decision log. Its first audit (2026-11-24) read the `*.py` files in the `sctidy/` package with Python AST (excluding `__init__.py`): 154 modules and 467 top-level non-underscore functions at that time, one row per function with its parameter names and the status of each parameter; the counts and rows are not regenerated. Current signatures are in [FUNCTIONS.md](FUNCTIONS.md) and `docs/api_manifest.json`. Only `FunctionDef` / `AsyncFunctionDef` inside `module.body` are checked; class methods, nested functions, imported symbols and repeated aliases are not expanded. Private modules are still listed, but their non-underscore functions do not become stable public API because of this. Modules with no matching function are also listed explicitly. No scientific module was imported or executed, so signatures created by dynamic decorators are not proven.
@@ -356,13 +363,13 @@ Before this, only three Matplotlib plot functions had size parameters. All three
 
 | Function (and sctidy_object facade) | Old parameters | New parameters | Branch | Default creation size (inches) |
 | --- | --- | --- | --- | --- |
-| `velocity_analysis.plot_rna_velocity` (`plot_rna_velocity`) | `figure_width=8.0`, `figure_height=8.0` | none; `ax.figure.set_size_inches(w, h)` | (a) | 8×8 |
+| `velocity_analysis.plot_rna_velocity` (`plot_rna_velocity`) | `figure_width=8.0`, `figure_height=8.0` | `figsize=None` (optional override) | (a) | 8×8 |
 | `velocity_analysis.plot_velocity_result` (`plot_velocity_result`) | `umap_figure_width=10.0`, `umap_figure_height=8.0`, `figure_width=8.0`, `figure_height=8.0` | none; `result['embedding'].set_size_inches(w, h)`, `result['stream'].figure.set_size_inches(w, h)` | (a) | embedding 10×8; stream 8×8 |
-| `cellrank_analysis.plot_cellrank_result` (`plot_cellrank_result`) | `figure_width=10.0`, `figure_height=8.0`, `fate_figure_width=10.0`, `fate_figure_height=8.0` | none; `fig.set_size_inches(w, h)` (layout changed to constrained layout) | (a) | both figures 10×8 |
+| `cellrank_analysis.plot_cellrank_result` (`plot_cellrank_result`) | `figure_width=10.0`, `figure_height=8.0`, `fate_figure_width=10.0`, `fate_figure_height=8.0` | `figsize=None` (constrained layout) | (a) | both figures 10×8 |
 
 Evidence (synthetic test fixtures, Agg, 80 dpi; each figure was drawn directly at 6×4 and 12×9 with the old size parameters, then drawn at the default size and resized to the same size with `set_size_inches`; the saved PNGs were compared and inspected visually):
 
-- The stream / grid / embedding (arrows) / umap modes of `plot_rna_velocity`, and the embedding panel figure and stream figure of `plot_velocity_result`: both ways give PNGs of the same size that are identical pixel for pixel (the `bbox_inches='tight'` output is also identical). scVelo computes stream density and arrow scale in data coordinates, and legends and colorbars are positioned at draw time, so they are not fixed by the creation size. The original `plot_velocity_result` implementation already called `set_size_inches` on the embedding figure after creation.
+- Both velocity functions display once by default after optional saving. Use `show=False` for editable figures. `plot_rna_velocity` accepts a file for a single name and a directory for a sequence (`<column>.png`). `plot_velocity_result` requires a directory (`embedding.png`, `stream.png`). The default dimensions remain unchanged.
 - The two figures of `plot_cellrank_result`: the original implementation called `tight_layout` at creation. When shrunk to 6×4 afterwards, panel titles and x-axis labels were cut off the canvas, and colorbar ticks overlapped the y-axis labels of the neighboring panel (about 12% of pixels differed; about 5% at 12×9). After switching to `layout='constrained'` at creation (recomputed at every draw/save) and removing `tight_layout`, both figures at 6×4 and 12×9 resized afterwards with `set_size_inches` give PNGs identical pixel for pixel to figures created directly at that size (also with `bbox_inches='tight'`). Titles, axis labels and ticks are all inside the canvas, and no text overlaps across panels. The 10×8 default figures differ from the old `tight_layout` version in about 4.6–4.7% of pixels: panel width 0.192->0.203 and height 0.880->0.908 (figure fraction), smaller outer margins, and the right colorbar slightly further right. Scatter coordinates and color values are unchanged.
 
 When `tests/trajectory/test_velocity_plotting_batch.py` compares with the py_scripts oracle, scTidy figures are drawn at the default size, resized to the oracle size with `set_size_inches`, and then coordinates, line segments, arrows and figure size are compared. `tests/trajectory/test_cellrank_plotting.py` likewise draws at the default size first, then uses `set_size_inches(6, 3)` / `(7, 4)` to match the oracle's four width/height parameters, and checks that with constrained layout and after resizing no text leaves the canvas. Old parameter names are all rejected with TypeError. `docs/PYTHON_R_API_INVENTORY.md` and `docs/api_manifest.json` were regenerated by `scripts/source_inventory.py`.
@@ -954,6 +961,7 @@ No old function-name aliases are kept. The `_methods_registry` method keys (`mon
 
 - Rule (target convention, rolled out module by module): public functions take and return scTidy types at the call boundary and compute on native objects inside. The `sctidy.core._boundary.sctidy_io` decorator replaces every `sctidy_object` argument (also inside dict/list/tuple arguments) by its AnnData, then converts the result: AnnData -> `sctidy_object` (no copy; the same wrapper when the function edited the caller's object in place), `dict` -> `sctidy_dict`, recursively through dict values and list/tuple items. DataFrames, figures and other values are unchanged. A call from inside the `sctidy` package that passes no `sctidy_object` is not converted, so internal code keeps working on AnnData and plain dicts.
 - Rule: `sctidy_dict` (`sctidy.sctidy_dict`, module `sctidy.core.tidy_dict`) is a plain `dict` subclass with `pick_sub_dict(keys, *, missing='error')`: one key or a list of keys, result in the order given as a `sctidy_dict`; missing keys raise `KeyError` listing them, `missing='ignore'` skips them.
+- `drop_sub_dict(keys, *, missing='error')` uses the same key validation and missing-key policy as `pick_sub_dict`. It excludes each requested key once and returns a new `sctidy_dict` in original insertion order, sharing retained values with the unchanged input.
 - Rule: DataFrames stay native pandas (no DataFrame subclass). Besides `df.peek()`, sctidy attaches the table verbs of `sctidy.core.verbs` to `pandas.DataFrame` as methods (`df.mutate(...)` is `verbs.mutate(df, ...)`). Only the four verbs whose names pandas already uses carry an `f_` prefix: `f_filter`, `f_count`, `f_rename`, `f_join` (user decision 2026-12-07, replacing first a `df.tidy` namespace and then an `f_` prefix on every verb); the list is fixed so method names do not depend on the pandas version. Each returns a new DataFrame, so calls chain (`df.f_filter(...).arrange(...)`). `@name` resolves in the caller's scope as with the function form: the forwarding and boundary wrapper frames are skipped. An existing pandas attribute of the same name is never replaced (a `UserWarning` names it).
 - Rule: `sctidy_object(obj)` with a `sctidy_object` shares its AnnData (no copy unless `copy=True`).
 - Pilot (2026-12-07): `run_scrublet`, `run_scdblfinder`, `remove_doublets`, `remove_doublets_scdblfinder` and `run_qc_report` carry `sctidy_io`, so they return `sctidy_object` (and `sctidy_dict` for dict results) for AnnData input too; `inplace=True` on an AnnData edits that AnnData and returns a wrapper of it (`result.adata is adata`). `load_10x_samples` returns a `sctidy_dict`. `sctidy_object` gains `copy()` and `write_h5ad(filename, **kwargs)` so AnnData-style code on the results keeps working. Other modules follow in later batches.
@@ -1841,7 +1849,7 @@ No top-level public (non-underscore) functions.
 | `expression_violin.plot_bulk_violin` | `prepared` [K] |
 | `expression_violin.prepare_sc_violin` | `data` [R], `*`, `source` [B], `features` [U], `groupby` [R], `group_order` [K], `facet_column` [K] |
 | `expression_violin.compare_sc_violin_groups` | `table` [K], `*`, `comparisons` [K] |
-| `expression_violin.plot_sc_violin` | `table` [K], `*`, `stats` [K], `point_size` [K], `plot_n_columns` [K], `p_value_label_offset` [K], `random_seed` [U], `color_values` [K], `facet_n_columns` [K] |
+| `expression_violin.plot_sc_violin` | `table` [K], `*`, `stats` [K], `point_size` [K], `plot_n_columns` [K], `p_value_label_offset` [K], `random_seed` [U], `color_values` [K], `facet_n_columns` [K], `title` [K], `axis_labels` [K], `legend_position` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
 | `expression_violin.plot_expression_violin` | `data` [R], `features` [U], `groupby` [R], `comparisons` [K], `*`, `sample_metadata` [U], `source` [B], `group_order` [K], `plot_n_columns` [K], `point_size` [K], `p_value_label_offset` [K], `random_seed` [U], `color_values` [K], `gene_column` [K], `sample_column` [K], `log_transform` [K], `feature_aliases` [K], `row_names` [K], `sample_names` [K], `facet_column` [K], `facet_n_columns` [K] |
 
 ### `fastq/resources.py`
@@ -2277,23 +2285,23 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `sc_clustree_plotting.prepare_clustree_overlay` | `data` [K], `*`, `prefix` [K], `reduction` [K], `components` [K], `library_column` [U], `resolutions` [K] |
-| `sc_clustree_plotting.plot_clustree_overlay` | `prepared` [K], `*`, `point_alpha` [K], `point_size` [K], `prop_filter` [K], `label_nodes` [K], `label_size` [K], `node_size_range` [K], `edge_width` [K], `title` [K], `base_size` [K], `stretch` [K] |
+| `sc_clustree_plotting.plot_clustree_overlay` | `prepared` [K], `*`, `point_alpha` [K], `point_size` [K], `prop_filter` [K], `label_nodes` [K], `label_size` [K], `node_size_range` [K], `edge_width` [K], `title` [K], `base_size` [K], `stretch` [K], `axis_labels` [K], `legend_position` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
 | `sc_clustree_plotting.prepare_clustree` | `data` [K], `*`, `prefix` [K], `resolutions` [K], `prop_filter` [K], `count_filter` [K] |
-| `sc_clustree_plotting.plot_clustree` | `prepared` [K], `*`, `node_size_range` [K], `node_text_size` [K], `edge_width` [K], `edge_arrow` [K], `edge_arrow_ends` [K], `highlight_core` [K], `show_axis` [K], `title` [K], `base_size` [K] |
+| `sc_clustree_plotting.plot_clustree` | `prepared` [K], `*`, `node_size_range` [K], `node_text_size` [K], `edge_width` [K], `edge_arrow` [K], `edge_arrow_ends` [K], `highlight_core` [K], `show_axis` [K], `title` [K], `base_size` [K], `axis_labels` [K], `legend_position` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
 
 ### `stats/composition_plotting.py`
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `sc_composition_plotting.prepare_cell_type_percentage` | `metadata` [K], `groupby` [R], `cell_type_column` [K], `*`, `group_order` [K], `cell_type_order` [K], `facet_column` [K] |
-| `sc_composition_plotting.plot_cell_type_percentage` | `prepared` [K], `*`, `color_values` [K], `show_value` [K], `show_line` [K], `bar_width` [K], `legend_position` [K], `title` [K], `y_axis_title_size` [K], `y_axis_text_size` [K], `x_axis_text_size` [K], `x_axis_text_angle` [K], `value_size` [K] |
+| `sc_composition_plotting.plot_cell_type_percentage` | `prepared` [K], `*`, `color_values` [K], `show_value` [K], `show_line` [K], `bar_width` [K], `legend_position` [K], `title` [K], `y_axis_title_size` [K], `y_axis_text_size` [K], `x_axis_text_size` [K], `x_axis_text_angle` [K], `value_size` [K], `axis_labels` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
 
 ### `plotting/dotplot.py`
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `sc_dotplot.prepare_dotplot` | `data` [R], `*`, `source` [B], `cell_type_column` [K], `features` [U], `additional_features` [K], `group_order` [K], `input_scale` [B], `scale` [K], `scale_min` [K], `scale_max` [K], `sort_by_percent` [K], `facet_column` [K], `feature_label` [K] |
-| `sc_dotplot.plot_dotplot` | `table` [K], `*`, `point_size` [K], `legend_position` [K], `x_axis_text_angle` [K], `x_axis_text_size` [K], `y_axis_text_size` [K], `strip_text_size` [K], `title` [K], `color_values` [K] |
+| `sc_dotplot.plot_dotplot` | `table` [K], `*`, `point_size` [K], `legend_position` [K], `x_axis_text_angle` [K], `x_axis_text_size` [K], `y_axis_text_size` [K], `strip_text_size` [K], `title` [K], `color_values` [K], `axis_labels` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
 
 ### `qc/doublets.py`
 
@@ -2308,7 +2316,7 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `sc_embedding_plotting.prepare_umap` | `adata` [K], `*`, `reduction` [R], `cell_type_column` [K], `features` [U], `source` [B], `split_by` [K], `split_levels` [K], `filter_unassigned` [K], `order` [K], `facet_column` [K] |
-| `sc_embedding_plotting.plot_umap` | `prepared` [K], `*`, `point_size` [K], `point_alpha` [K], `color_values` [K], `expression_range` [K], `expression_colors` [K], `label_repel` [K], `show_counts` [K], `count_position` [K], `count_size` [K], `axis_labels` [K], `facet_n_columns` [K], `legend_position` [K], `plot_n_columns` [K] |
+| `sc_embedding_plotting.plot_umap` | `prepared` [K], `*`, `point_size` [K], `point_alpha` [K], `color_values` [K], `expression_range` [K], `expression_colors` [K], `label_repel` [K], `show_counts` [K], `count_position` [K], `count_size` [K], `axis_labels` [K], `facet_n_columns` [K], `legend_position` [K], `plot_n_columns` [K], `title` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
 
 ### `stats/expression_comparison.py`
 
@@ -2549,7 +2557,7 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `sc_spatial_plotting.prepare_spatial` | `data` [R], `*`, `coordinate_key` [K], `coordinate_columns` [K], `cell_type_column` [K], `features` [U], `source` [B], `split_by` [K], `max_cell_count` [K], `random_seed` [R], `order` [K], `library_column` [U], `image_mapping` [K], `facet_column` [K], `visium` [K] |
-| `sc_spatial_plotting.plot_spatial` | `prepared` [K], `*`, `y_direction` [K], `point_size` [K], `point_alpha` [K], `color_values` [K], `expression_range` [K], `expression_colors` [K], `plot_n_columns` [K], `title` [K], `image` [K], `image_extent` [K] |
+| `sc_spatial_plotting.plot_spatial` | `prepared` [K], `*`, `y_direction` [K], `point_size` [K], `point_alpha` [K], `color_values` [K], `expression_range` [K], `expression_colors` [K], `plot_n_columns` [K], `title` [K], `image` [K], `image_extent` [K], `axis_labels` [K], `legend_position` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
 
 ### `clustering/subcluster.py`
 
@@ -2599,6 +2607,7 @@ No top-level public (non-underscore) functions.
 | `single_cell.set_metadata` | `adata` [K], `table` [K], `*`, `columns` [K], `id_column` [K], `overwrite` [B], `allow_partial` [K], `inplace` [B] |
 | `single_cell.map_annotations` | `adata` [K], `*`, `groupby` [U], `mapping` [K], `column` [K], `overwrite` [B], `unmapped` [K], `inplace` [B] |
 | `single_cell.transfer_annotations` | `parent` [K], `child` [K], `*`, `columns` [K], `overwrite` [B], `inplace` [B] |
+| `single_cell.set_embedding` | `data` [K], `embedding` [K], `*`, `key` [K], `columns` [K], `overwrite` [B], `inplace` [B] (added 2026-12-21) |
 
 ### `spatial/analysis.py`
 
@@ -2705,8 +2714,8 @@ No top-level public (non-underscore) functions (since 2026-12-01; the former fou
 | --- | --- |
 | `velocity_analysis.run_velocity` | `data` [K], `*`, `method` [K], `n_jobs` [U], `random_seed` [U], `min_shared_counts` [K], `n_top_genes` [K], `n_pcs` [K], `n_neighbors` [K], `dynamical` [K], `counts_source` [B], `velocity_data` [K], `spliced_source` [K], `unspliced_source` [K], `barcode_map` [K], `cell_policy` [K], `gene_policy` [K], `add_metrics` [K], `overwrite` [B], `inplace` [B] |
 | `velocity_analysis.prepare_velocity_input` | `data` [K], `velocity_data` [K], `*`, `source` [B], `spliced_source` [K], `unspliced_source` [K], `obs_ids` [K], `feature_ids` [U], `barcode_map` [K], `cell_policy` [K], `gene_policy` [K], `overwrite` [B], `inplace` [B] |
-| `velocity_analysis.plot_rna_velocity` | `data` [K], `*`, `color` [K], `plot` [K], `reduction` [R], `smooth` [K], `min_mass` [K] |
-| `velocity_analysis.plot_velocity_result` | `data` [K], `*`, `method` [K], `annotation_column` [K], `smooth` [K], `min_mass` [K], `time_cmap` [K] |
+| `velocity_analysis.plot_rna_velocity` | `data` [K], `*`, `color` [K], `plot` [K], `reduction` [R], `smooth` [K], `min_mass` [K], `point_size` [K], `point_alpha` [K], `color_values` [K], `expression_colors` [K], `expression_range` [K], `title` [K], `axis_labels` [K], `legend_position` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
+| `velocity_analysis.plot_velocity_result` | `data` [K], `*`, `method` [K], `annotation_column` [K], `smooth` [K], `min_mass` [K], `time_cmap` [K], `point_size` [K], `point_alpha` [K], `title` [K], `axis_labels` [K], `legend_position` [K], `show` [K], `save` [K], `dpi` [K] |
 | `velocity_analysis.run_velocity_batch` | `datasets` [K], `*`, `method` [K], `annotation_column` [K], `n_jobs` [U], `random_seed` [U], `min_shared_counts` [K], `n_top_genes` [K], `n_pcs` [K], `n_neighbors` [K], `dynamical` [K], `counts_source` [B], `add_metrics` [K], `overwrite` [B], `output_h5ad` [K] |
 
 ### `trajectory/velocity_loom.py`
@@ -2763,10 +2772,26 @@ dplyr/Seurat-style metadata verbs (added 2026-11-24, see [TIDY_VERBS.md](TIDY_VE
 | `visualization.plot_embedding` | `adata` [K], `*`, `reduction` [R], `color` [K], `components` [K], `palette` [K], `na_color` [K], `point_size` [K], `point_alpha` [K], `ax` [K] |
 | `visualization.plot_feature` | `adata` [K], `*`, `reduction` [R], `source` [B], `feature` [K], `components` [K], `cmap` [K], `na_color` [K], `point_size` [K], `point_alpha` [K], `ax` [K], `feature_label` [K] |
 | `visualization.plot_expression_summary` | `summary` [K], `*`, `feature` [K], `groupby` [U] |
-| `visualization.plot_composition` | `summary` [K], `*`, `sample_order` [K], `group_order` [K], `color_values` [K], `title` [K], `legend_position` [K] |
+| `visualization.plot_composition` | `summary` [K], `*`, `sample_order` [K], `group_order` [K], `color_values` [K], `title` [K], `legend_position` [K], `axis_labels` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
 
 ## `sctidy_object.update_h5ad` updates `obsm` automatically (2026-12-21, user request)
 
 - Rule: `update_h5ad(filename, *, check_matrices=True)` keeps the same signature and now detects `obs`, `var`, `uns` and `obsm` differences automatically and updates all of them. `X`, layers, `varm`, `obsp`, `varp` and `raw` still must equal the file (checksums with `check_matrices=True`, keys and shapes with `False`); a difference raises `ValueError` before anything is written. With `check_matrices=False`, same-shape value changes in `obsm` are neither detected nor written.
 - Implementation: when only `obs`, `var` and `uns` changed, the atomic whole-file rewrite is unchanged. When `obsm` changed, the new metadata and the added/modified `obsm` keys are written under temporary names, old elements are moved into a backup group, and the temporary elements are moved into place; any failure rolls the file back and falls back to the atomic rewrite. Replaced datasets keep their compression and attributes; `X`, layers and `obsp` are never rewritten.
 - Reason: previous `update_h5ad` rejected any `obsm` difference, although embedding updates are metadata-sized compared with `X`; copying the whole file for one changed embedding was slow for large compressed h5ad files.
+
+## `single_cell.set_embedding` imports external coordinates (2026-12-21, user request)
+
+- Rule: `set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False)` and the corresponding `sctidy_object` method import two finite coordinates per cell without recalculation. `data` accepts AnnData or a wrapper; `key` is the exact `X_`-prefixed `obsm` destination, not a reduction name or a `key_added` suffix.
+- Alignment: DataFrame and CSV IDs must cover the cell axis exactly; `columns` explicitly names the ID and both coordinates. Arrays follow observation order. The default CSV header is `cell_id,UMAP_1,UMAP_2`.
+- Reason: `overwrite` permits replacement, whereas `inplace` controls object identity. Only a conflicting `umap` registration blocks `X_umap`; overwriting a referenced key warns rather than changing registrations or recomputing results.
+
+## `single_cell.set_embedding` preserves CSV identifiers (2026-12-22, review)
+
+- Rule: read all CSV IDs as literal text, including explicitly mapped IDs. Require unique column names and the header's field count on every record. Only the selected coordinates are converted to numbers. DataFrame IDs must already be strings; compare `cell_id` and `obs_id` by value, not dtype.
+- Reason: type inference can erase leading zeros, and implicit index inference or renamed duplicate headers can silently associate coordinates with the wrong cells. Reject masked coordinates and validate a private array copy so an overwrite warning cannot change the values written.
+
+## `single_cell.set_embedding` column selection (2026-12-22, r11 review)
+
+- Rule: `columns` applies only to DataFrame and CSV inputs. A positional ndarray now raises `ValueError` if `columns` is not `None`, rather than silently ignoring it.
+- Selection: when neither `columns` nor the `UMAP_1`, `UMAP_2` pair specifies the coordinates, select the two non-ID columns by their original positions in table order. Reconstructing mixed labels such as `None` and `1` can change their types and silently select the wrong column.

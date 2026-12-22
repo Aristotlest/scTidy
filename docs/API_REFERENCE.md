@@ -1,5 +1,12 @@
 # API semantics notes
 
+`plot_umap`, `plot_dotplot`, `plot_sc_violin`, `plot_spatial`, `plot_clustree_overlay`, `plot_clustree`, `plot_composition`, `plot_cell_type_percentage` and `plot_qc_overview` display once by default. Use `show=False` to suppress display and `save='figure.png'` to export one file before display. The original plotnine object remains editable. `figsize=(width, height)` sets the whole figure in inches, including QC panels. `dpi=300` applies only to export. Without an override QC uses 4.4 inches per panel plus one inch for a batch legend and a height of 4.6 inches.
+
+`axis_labels=False` hides axis titles, tick text and tick marks. The clustree resolution axis still requires `show_axis=True`. `legend_position` accepts right, left, top, bottom or none and moves only visible guides, including the last QC batch guide. UMAP retains its top legend default. `title` preserves feature headings in multi-panel UMAP and applies to single-panel violins only. See [FUNCTIONS.md](FUNCTIONS.md) for individual signatures and other plotting modules.
+
+
+`plot_embedding`, `plot_feature`, `plot_cellrank_result`, `plot_annotated_heatmap` and `plot_cellphonedb_interactions` display once after optional export. Use `show=False` to suppress display. `save` takes an image path except for CellRank, which writes `terminal_states.png` and `fate_probabilities.png` in a directory. `dpi` defaults to 300 for export. `figsize` overrides the default in inches. `axis_labels=False` hides axis text and ticks. `legend_position` accepts right, left, top, bottom or none where a legend or colorbar exists. `title` accepts text or, for CellRank, titles keyed by figure name. Embedding `color_values` supports partial categorical mappings or ordered colors. Feature `expression_colors` overrides `cmap` and `expression_range` clips only the display.
+
 Cross-cutting behaviour of selected interfaces (defaults, inplace/overwrite, verbs, routes). Public
 signatures are defined by the AST-generated [manifest](api_manifest.json); every public function is
 documented in [FUNCTIONS.md](FUNCTIONS.md).
@@ -175,7 +182,7 @@ When CPDB 5.0.1 has no active TF, the two empty CellSign results can be the `pd.
 `max_memory_bytes` is in bytes. It is a lower bound for a single matrix, checked before scanning; it is not a hard RSS limit.
 The native uncorrected p-values are not FDR; permuting cell labels is not inference over biological replicates. The categorical shuffle matches the upstream RNG sequence,
 and upstream warnings are kept. This does not claim that the full permutation distribution or any biological conclusion has been validated.
-`tidy_cellphonedb_interactions(significant_means, *, separator='|')` turns the native wide significant_means table into a long DataFrame of significant interactions (NaN/0 dropped); `plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None)` returns a bar-chart Axes of the top_n interactions with the largest mean. Both are ports of py_scripts `tidy_significant_interactions` / `plot_cpdb_interactions`; they do not save and do not modify their input.
+`tidy_cellphonedb_interactions(significant_means, *, separator='|')` turns the native wide significant_means table into a long DataFrame of significant interactions (NaN/0 dropped); `plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)` returns a bar-chart Axes of the top_n interactions with the largest mean. Both are ports of py_scripts `tidy_significant_interactions` / `plot_cpdb_interactions`; both preserve their input.
 See [CELLPHONEDB.md](CELLPHONEDB.md).
 
 ## Feature CV (read-only descriptive statistics)
@@ -554,7 +561,7 @@ When `read_sc_object` reads a Seurat object it takes the strict Seurat path (Non
 
 `velocity_analysis.run_velocity_batch(datasets, *, method='scvelo', annotation_column=None, n_jobs=1, random_seed=42, min_shared_counts=20, n_top_genes=2000, n_pcs=30, n_neighbors=30, dynamical=False, counts_source='layer:counts', add_metrics=True, overwrite=False, output_h5ad=None)` calls `run_velocity` serially on an explicit dataset_id→object dict and returns `{dataset_id: result}` in the same order. All inputs are validated before running. By default no files are written; only an explicit `output_h5ad` dict writes new h5ad files (existing files are never overwritten).
 
-`velocity_analysis.plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0)` calls scVelo/Scanpy plotting on a copy. A single color returns a Matplotlib Axes, and a list returns `{color: Axes}` (8×8 inches; adjust with `ax.figure.set_size_inches`). `plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm')` shows the existing metric panels for scvelo/velovi (the UniTVelo backend was removed; `method='unitvelo'` raises ValueError) plus an annotated stream plot, and returns `{'embedding': Figure, 'stream': Axes}` (10×8 and 8×8 inches; adjust afterwards with `set_size_inches`); metrics are only shown, not computed. `cellrank_analysis.plot_cellrank_result(data)` draws the terminal-state membership and fate probabilities from run_cellrank_fate and returns `{'terminal_states': Figure, 'fate_probabilities': Figure}` (both 10×8 inches, constrained layout; adjust afterwards with `set_size_inches`). Size conventions: [COMMON_API_SEMANTICS.md](COMMON_API_SEMANTICS.md#figure-size). None of the three shows, saves or modifies the input; the sctidy_object methods `plot_rna_velocity`, `plot_velocity_result`, `plot_cellrank_result` (and snake_case) only forward. The py_scripts port mapping and items not ported are in [VELOCITY_ANALYSIS.md](VELOCITY_ANALYSIS.md) and [CELLRANK.md](CELLRANK.md).
+`velocity_analysis.plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0, point_size=None, point_alpha=None, color_values=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)` calls scVelo/Scanpy plotting on a copy. A single color returns a Matplotlib Axes, and a list returns `{color: Axes}` (8×8 inches; adjust with `ax.figure.set_size_inches`). `plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm', point_size=None, point_alpha=None, title=None, axis_labels=True, legend_position='right', show=True, save=None, dpi=300)` shows the existing metric panels for scvelo/velovi (the UniTVelo backend was removed; `method='unitvelo'` raises ValueError) plus an annotated stream plot, and returns `{'embedding': Figure, 'stream': Axes}` (10×8 and 8×8 inches; adjust afterwards with `set_size_inches`); metrics are only shown, not computed. `cellrank_analysis.plot_cellrank_result(data, *, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)` draws the terminal-state membership and fate probabilities from run_cellrank_fate and returns `{'terminal_states': Figure, 'fate_probabilities': Figure}` (both 10×8 inches, constrained layout; adjust afterwards with `set_size_inches`). Size conventions: [COMMON_API_SEMANTICS.md](COMMON_API_SEMANTICS.md#figure-size). Both velocity functions display once by default after optional saving. Use `show=False` for editable figures. `plot_rna_velocity` accepts a file for a single name and a directory for a sequence (`<column>.png`). `plot_velocity_result` requires a directory (`embedding.png`, `stream.png`). CellRank displays both figures once after optional export. All three preserve input. the sctidy_object methods `plot_rna_velocity`, `plot_velocity_result`, `plot_cellrank_result` (and snake_case) only forward. The py_scripts port mapping and items not ported are in [VELOCITY_ANALYSIS.md](VELOCITY_ANALYSIS.md) and [CELLRANK.md](CELLRANK.md).
 
 scVelo/CellRank are optional dependencies. In the test environment scVelo 0.3.4 and CellRank 2.3.3 can be imported; UniTVelo/VeloVI cannot (the plotting entry points only read their result fields and do not need these two packages). Synthetic numeric validation with real backends used scVelo 0.3.4/CellRank 2.0.7 in a separate virtual environment; that dependency path is not injected into the public API. This is not publication-level validation of biological results.
 
@@ -566,7 +573,7 @@ Native Python ports of four Seurat 6.0.1 functions; R is a test oracle only (no 
 sc_sample_density.normalize_chi_squared(counts)
 dimensionality.run_diffusion_map(data, *, source, mask_var=None, n_comps=20, metric='cosine', distance_matrix=None, weight_by_var=True, key_added='diffmap', random_seed=101, overwrite=False, inplace=False)
 trajectory_differential_expression.run_trajectory_de(adata, *, trajectory_column, counts_source, data_source, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1/3, 2/3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False)
-sc_annotated_heatmap.plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12)
+sc_annotated_heatmap.plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 - `normalize_chi_squared` (R `NormalizeChiSquared`): landmark × sample raw counts → Pearson residuals; DataFrame in → DataFrame out, otherwise dense ndarray; 0/0 → 0; input never modified.
@@ -805,6 +812,20 @@ transfer_annotations(parent, child, *, columns, overwrite=False, inplace=False)
 
 Native AnnData; an independent copy by default; inplace=True returns the same object, modified in place. Write/overwrite families: see below.
 
+```python
+set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False)
+```
+
+Import finite real coordinates into `obsm[key]` without changing the cell axis. `key` must be a nonempty string starting with `X_`. A nonempty `(n_obs, 2)` ndarray is positional. Returns a copy of the input type (AnnData or `sctidy_object`) by default; `inplace=True` returns the original object and rejects views.
+
+DataFrames and CSV files use unique, case-sensitive column names. The default CSV header is `cell_id,UMAP_1,UMAP_2`. Every record must have the same number of fields as the header. CSV IDs are read as text: `001`, `1`, `True` and `NA` retain their spelling. Numeric and boolean values in a DataFrame ID column are not strings and are rejected.
+
+Use `cell_id` or `obs_id` (if both are present, their strings must match row by row, regardless of dtype), otherwise the unique DataFrame index. IDs must be nonblank strings covering `obs_names` exactly once, without whitespace trimming. Rows are reordered to `obs_names`. A default `RangeIndex` is invalid: supply a `cell_id` column, specify `columns` or pass a positional ndarray. Without the `UMAP_1`/`UMAP_2` pair, exactly two non-ID columns are required, in table order. For DataFrame and CSV inputs, explicit `columns=(id_col, x_col, y_col)` overrides this selection and ignores other ID columns. Passing non-`None` `columns` with an ndarray raises `ValueError`.
+
+Each cell needs two finite real coordinates. Positional arrays are copied before validation and replacement warnings; masked coordinates are rejected.
+
+Only writes to `X_umap` are blocked when the registered `umap` reduction points to another physical key. Registrations and defaults are not changed. Existing keys require `overwrite=True`. Replacement emits a `UserWarning` if a registered reduction or the default reduction references the key, and warns about detected downstream dependencies. Retained results are not recomputed.
+
 ### `visualization`
 
 ```python
@@ -814,16 +835,16 @@ summarize_expression(adata, *, source, features, groupby=None, groups=None, expr
 pandas.DataFrame; support counts plus statistics columns in the requested order; read-only. The default is still the seven columns of support/mean/threshold fraction. `statistics` can add `median`, `sd`, `min`, `max`, `q25`, `q75`, `sum`; `sample_column` switches to subgroup × sample × gene (one unit per sample, instead of pooling cells of the same group); `nonzero_only=True` computes the numeric statistics only in cells that express the gene (`pct_expressing` is still computed over all valid cells). Zeros are part of the true distribution and are counted by default. If `source='layer:counts'` contains negative or non-integer values, a warning says that the data may already be normalized/log-transformed.
 
 ```python
-plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
+plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, color_values=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Native matplotlib.axes.Axes; returns the caller's ax (same identity) or the Axes of a new figure; does not write AnnData, does not show/save.
+Native matplotlib.axes.Axes; returns the caller's ax (same identity) or the Axes of a new figure; preserves AnnData and displays once after optional saving.
 
 ```python
-plot_feature(adata, *, reduction='umap', source, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
+plot_feature(adata, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Native matplotlib.axes.Axes; returns the caller's ax (same identity) or the Axes of a new figure; does not write AnnData, does not show/save.
+Native matplotlib.axes.Axes; returns the caller's ax (same identity) or the Axes of a new figure; preserves AnnData and displays once after optional saving.
 
 ## pp/dimensionality.py: outputs, validation and write contract
 
@@ -929,6 +950,7 @@ Only `_metadata_columns` (column-name validation) and `_copy_metadata` (deep cop
 | `set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)` | Aligned by ID, commits obs in one step; columns=None writes all non-ID input columns. By default all IDs must be covered and existing columns may not be overwritten; partial writes need allow_partial; unselected cells are untouched, and new columns are NA at unselected positions; NA is really written; all columns are validated before commit |
 | `map_annotations(adata, *, groupby, mapping, column, overwrite=False, unmapped='error', inplace=False)` | Explicit cluster → annotation; missing/unmapped is an error by default, `'na'` writes NA, `'keep'` keeps the group value (missing stays NA); it does not keep an old target annotation. A missing mapping key is rejected |
 | `transfer_annotations(parent, child, *, columns, overwrite=False, inplace=False)` | Partial backfill from child.obs by ID; unselected parent cells are untouched, and NA in child is also backfilled; internally uses the same safe setter; no clustering |
+| `set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False)` | Imports finite external 2D coordinates without recomputing or changing the cell axis; DataFrame/CSV IDs exactly cover and align to obs_names; `columns` is only supported for DataFrame/CSV inputs; does not register or alter reductions. |
 
 ### Example of meaningful embedding fields
 
