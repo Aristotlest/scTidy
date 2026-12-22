@@ -128,7 +128,7 @@ def panel_axes(figure):
 def test_plot_rna_velocity_matches_oracle_without_mutation(result, plot, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     snap = snapshot(result)
-    ours = plot_rna_velocity(result, color='cell_type', plot=plot)
+    ours = plot_rna_velocity(result, color='cell_type', plot=plot, show=False)
     assert isinstance(ours, Axes)
     assert tuple(ours.figure.get_size_inches()) == (8.0, 8.0)
     ours.figure.set_size_inches(5, 4)  # size is set by the caller, not a parameter
@@ -226,7 +226,7 @@ def test_plot_velocity_result_matches_oracle(result, tmp_path, monkeypatch, meth
     snap = snapshot(a)
     monkeypatch.chdir(tmp_path)
     ours = plot_velocity_result(a, method=method.lower(), annotation_column='cell_type',
-                                time_cmap='viridis')
+                                time_cmap='viridis', show=False)
     assert set(ours) == {'embedding', 'stream'}
     assert isinstance(ours['embedding'], Figure) and isinstance(ours['stream'], Axes)
     assert tuple(ours['embedding'].get_size_inches()) == (10.0, 8.0)
@@ -265,6 +265,7 @@ def test_plot_velocity_result_metric_requirements_and_wrapper(result):
 
 
 @pytest.mark.parametrize('kwargs,error', [
+    ({'save': 'file.png'}, ValueError), ({'title': {'bad': 'x'}}, ValueError),
     ({'method': 'dynamo'}, ValueError), ({'method': None}, ValueError),
     ({'annotation_column': 'missing'}, ValueError), ({'annotation_column': ''}, ValueError),
     ({'time_cmap': 3}, TypeError), ({'time_cmap': 'not_a_cmap'}, ValueError),
@@ -278,6 +279,98 @@ def test_plot_velocity_result_validation(result, kwargs, error):
     with pytest.raises(error):
         plot_velocity_result(result, **options)
     assert set(plt.get_fignums()) == before
+
+
+def test_velocity_display_save(result, tmp_path, monkeypatch):
+    from PIL import Image
+    from sctidy.plotting.palettes import get_colors
+    shown = []
+    monkeypatch.setattr(plt, 'show', lambda: shown.append(sorted(tmp_path.glob('*.png'))))
+    before = dict(plt.rcParams)
+    snap = snapshot(result)
+    path = tmp_path / 'cells.png'
+    custom = {'A': '#ff0000'}
+    ax = sctidy_object(result).plot_rna_velocity(
+        color='cell_type', plot='umap', point_size=12, point_alpha=.6, title='Cells',
+        axis_labels=False, legend_position='top', figsize=(5, 4), color_values=custom,
+        save=path, dpi=100)
+    assert shown == [[path]]
+    with Image.open(path) as image:
+        assert image.info['dpi'][0] == pytest.approx(100, abs=.1)
+        image.verify()
+    assert tuple(ax.figure.get_size_inches()) == (5, 4)
+    assert ax.get_title() == 'Cells' and not ax.get_xlabel() and not ax.get_xticklabels()
+    assert not ax.get_legend().get_frame_on()
+    points = ax.collections[0]
+    assert points.get_alpha() == .6 and points.get_sizes()[0] == 12
+    expected = get_colors(result, 'cell_type') | custom
+    assert custom == {'A': '#ff0000'}
+    assert [matplotlib.colors.to_hex(x) for x in points.get_facecolors()] == [
+        expected[k].lower() for k in result.obs.cell_type]
+    keys = ['velocity_pseudotime', 'cell_type']
+    out = plot_rna_velocity(result, color=keys, plot='umap', show=False, save=tmp_path / 'plots',
+                            title={'cell_type': 'Types'}, legend_position='none', dpi=60)
+    assert list(out) == keys and len(shown) == 1
+    assert all((tmp_path / 'plots' / f'{k}.png').is_file() for k in keys)
+    assert len(out[keys[0]].figure.axes) == 1 and out[keys[1]].get_legend() is None
+    assert_unchanged(result, snap)
+    assert dict(plt.rcParams) == before
+
+
+@pytest.mark.parametrize('plot', ['stream', 'grid', 'embedding', 'umap'])
+def test_velocity_continuous(result, plot):
+    ax = plot_rna_velocity(result, color='velocity_pseudotime', plot=plot, show=False,
+                           expression_colors=['red', 'blue'], expression_range=(.2, .8))
+    points = next(c for c in ax.collections if isinstance(c, PathCollection))
+    assert points.get_clim() == (.2, .8)
+    assert matplotlib.colors.to_hex(points.cmap(0.)) == '#ff0000'
+    assert len(ax.figure.axes) > 1 or ax.child_axes
+
+
+@pytest.mark.parametrize('kwargs', [
+    dict(point_size=True), dict(point_alpha=0), dict(point_alpha=1.5), dict(axis_labels=1),
+    dict(title={'bad': 'x'}), dict(legend_position='bad'), dict(figsize=(0, 1)),
+    dict(save='x.invalid'), dict(save=''), dict(save='x.png', dpi=True),
+    dict(expression_range=(0, 1)), dict(expression_colors='plasma'),
+    dict(color='velocity_confidence', color_values={}),
+    dict(color='velocity_confidence', expression_range=(2, 1)),
+    dict(color='velocity_confidence', expression_colors=['red']),
+])
+def test_velocity_style_errors(result, kwargs):
+    before = plt.get_fignums()
+    with pytest.raises(ValueError):
+        plot_rna_velocity(result, **({'color': 'cell_type'} | kwargs))
+    assert plt.get_fignums() == before
+
+
+def test_velocity_boolean_palette_and_cleanup(result, tmp_path):
+    from sctidy.plotting.palettes import get_colors
+    a = result.copy()
+    a.obs['flag'] = a.obs.cell_type == 'A'
+    palette = get_colors(a, 'flag')
+    for values in (None, palette, list(palette.values())):
+        ax = plot_rna_velocity(a, color='flag', plot='umap', show=False, color_values=values)
+        assert [t.get_text() for t in ax.legend_.texts] == list(palette)
+        assert [matplotlib.colors.to_hex(v) for v in ax.collections[0].get_facecolors()] == [
+            palette[str(k)].lower() for k in a.obs.flag]
+    before = plt.get_fignums()
+    with pytest.raises(ValueError):
+        plot_rna_velocity(a, color=['flag', 'velocity_confidence'], plot='umap', color_values=palette)
+    assert plt.get_fignums() == before
+
+
+def test_velocity_chain(tmp_path, monkeypatch):
+    a = small(3)
+    a.obsm['X_umap'] = np.random.default_rng(4).normal(size=(a.n_obs, 2))
+    shown = []
+    monkeypatch.setattr(plt, 'show', lambda: shown.append(len(list(tmp_path.glob('*.png')))))
+    out = sctidy_object(a).run_velocity(**BATCH).plot_velocity_result(
+        method='scvelo', annotation_column='cell_type', save=tmp_path, dpi=60,
+        title={'stream': 'Flow', 'embedding': 'Metrics'}, legend_position='none')
+    assert shown == [2] and out['stream'].get_title() == 'Flow'
+    assert out['embedding'].get_suptitle() == 'Metrics'
+    assert {p.name for p in tmp_path.iterdir()} == {'embedding.png', 'stream.png'}
+    assert 'velocity' not in a.layers
 
 
 def small(seed):

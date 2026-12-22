@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Mapping
+from numbers import Real
+from pathlib import Path
 from contextlib import contextmanager
 import random
 from importlib.metadata import version
@@ -638,7 +641,7 @@ def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
 
 _VELOCITY_METHODS = {'scvelo': 'scVelo', 'velovi': 'VeloVI'}
 _VELOCITY_PLOTS = ('stream', 'grid', 'embedding', 'umap')
-# Fixed creation sizes (inches); callers resize the returned figures afterwards.
+# Default creation sizes (inches).
 _VELOCITY_FIGSIZE = (8.0, 8.0)
 _VELOCITY_RESULT_FIGSIZE = (10.0, 8.0)
 
@@ -711,35 +714,200 @@ def _plot_colors(a, color):
     return colors
 
 
-def _plot_velocity_one(work, color, plot, basis_name, figsize, smooth, min_mass):
-    import scvelo as scv
-    if plot == 'stream':
-        return scv.pl.velocity_embedding_stream(work, basis=basis_name, color=color, figsize=figsize,
-                                                smooth=smooth, min_mass=min_mass, show=False)
-    if plot == 'grid':
-        return scv.pl.velocity_embedding_grid(work, basis=basis_name, color=color, figsize=figsize,
-                                              smooth=smooth, min_mass=min_mass, show=False)
-    if plot == 'embedding':
-        return scv.pl.velocity_embedding(work, basis=basis_name, color=color, figsize=figsize, show=False)
-    import scanpy as sc
+def _velocity_style_options(point_size, point_alpha, axis_labels, legend_position, show):
+    options = {}
+    if point_size is not None:
+        options['size'] = _plot_real(point_size, 'point_size', positive=False)
+    if point_alpha is not None:
+        options['alpha'] = _plot_real(point_alpha, 'point_alpha', positive=True)
+        if options['alpha'] > 1:
+            raise ValueError('point_alpha must be at most 1')
+    if not isinstance(axis_labels, bool) or not isinstance(show, bool):
+        raise ValueError('axis_labels and show must be boolean')
+    if not isinstance(legend_position, str) or legend_position not in (
+            'left', 'right', 'top', 'bottom', 'none'):
+        raise ValueError('invalid legend_position')
+    return options
+
+
+def _velocity_titles(title, names, *, result=False):
+    if title is None:
+        return {}
+    if isinstance(title, str) and (result or len(names) == 1):
+        return dict.fromkeys(names, title)
+    if (isinstance(title, Mapping) and not set(title).difference(names)
+            and all(isinstance(v, str) for v in title.values())):
+        return dict(title)
+    raise ValueError('title must provide strings for requested plots only')
+
+
+def _velocity_color_options(work, column, values=None, cmap=None, limits=None):
+    from matplotlib import colormaps
+    from matplotlib.colors import LinearSegmentedColormap, to_hex
+    from sctidy.plotting.palettes import get_colors
+    from sctidy.plotting.visualization import _labels
+
+    series = work.obs[column]
+    if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
+        if values is not None:
+            raise ValueError('color_values requires categorical color')
+        options = {}
+        if cmap is not None:
+            if isinstance(cmap, (list, tuple, np.ndarray)):
+                if len(cmap) < 2:
+                    raise ValueError('expression_colors requires at least two colors')
+                cmap = LinearSegmentedColormap.from_list('expression', list(cmap))
+            try:
+                options['color_map'] = colormaps.get_cmap(cmap)
+            except TypeError as exc:
+                raise ValueError('invalid expression_colors') from exc
+        if limits is not None:
+            if (not isinstance(limits, (tuple, list, np.ndarray)) or len(limits) != 2
+                    or any(isinstance(v, (bool, np.bool_)) or not isinstance(v, Real)
+                           or not np.isfinite(v) for v in limits)
+                    or limits[0] >= limits[1]):
+                raise ValueError('expression_range must be a finite increasing pair')
+            options.update(vmin=limits[0], vmax=limits[1])
+        return options
+
+    if cmap is not None or limits is not None:
+        raise ValueError('expression_colors and expression_range require continuous color')
+    palette = get_colors(work, column)
+    if isinstance(values, Mapping):
+        palette.update({k: values[k] for k in palette if k in values})
+    elif values is not None:
+        if not isinstance(values, (tuple, list, np.ndarray, pd.Index)) or len(values) != len(palette):
+            raise ValueError('color_values must match the category count')
+        palette = dict(zip(palette, values))
+    labels, _ = _labels(series, allow_bool=True)
+    work.obs[column] = pd.Categorical(labels, categories=list(palette), ordered=True)
+    colors = [to_hex(v) for v in palette.values()]
+    work.uns[f'{column}_colors'] = colors
+    return {'palette': colors}
+
+
+def _style_velocity_axis(ax, title, axis_labels, position):
+    ax.set_aspect('equal', adjustable='box')
+    ax.spines[['top', 'right']].set_visible(False)
+    ax.set_title(ax.get_title() if title is None else title, weight='semibold', fontsize=13)
+    if not axis_labels:
+        ax.set(xlabel='', ylabel='')
+        ax.tick_params(which='both', bottom=False, left=False, labelbottom=False, labelleft=False)
+    legend = ax.get_legend()
+    if legend is not None:
+        if position == 'none':
+            legend.remove()
+        else:
+            loc, anchor = {
+                'right': ('center left', (1.02, .5)), 'left': ('center right', (-.14, .5)),
+                'top': ('lower center', (.5, 1.1)), 'bottom': ('upper center', (.5, -.14)),
+            }[position]
+            legend.set_loc(loc)
+            legend.set_bbox_to_anchor(anchor)
+            legend.set_frame_on(False)
+            for text in legend.get_texts():
+                text.set_fontsize(10)
+
+
+@contextmanager
+def _velocity_figures(show, save, dpi, names, *, directory):
+    """Save all completed figures before display, cleaning up partial plots on failure."""
     from matplotlib import pyplot as plt
-    with plt.rc_context({'figure.figsize': figsize}):
-        return sc.pl.embedding(work, basis=basis_name, color=color, show=False)
+    from matplotlib.backend_bases import FigureCanvasBase
+    targets = {}
+    if save is not None:
+        dpi = _plot_real(dpi, 'dpi', positive=True)
+        if not isinstance(save, (str, Path)) or not str(save).strip() or '\x00' in str(save):
+            raise ValueError('save requires a nonblank path')
+        path = Path(save)
+        formats = FigureCanvasBase.get_supported_filetypes()
+        if directory:
+            if (not path.is_dir() and (path.exists() or path.suffix)) or any(
+                    Path(k).name != k or '\\' in k or '\x00' in k for k in names):
+                raise ValueError('save requires a directory and valid plot names')
+            targets = {k: path / f'{k}.png' for k in names}
+        else:
+            if path.suffix[1:].lower() not in formats or path.is_dir():
+                raise ValueError('save requires a supported image file extension')
+            targets[names[0]] = path
+    before = set(plt.get_fignums())
+    figures = {}
+    with plt.rc_context():
+        try:
+            yield figures
+            for key, target in targets.items():
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    figures[key].savefig(target, dpi=dpi, bbox_inches='tight')
+                except OSError as exc:
+                    raise ValueError(f'invalid save path: {target}') from exc
+            if show:
+                plt.show()
+        except Exception:
+            for number in set(plt.get_fignums()) - before:
+                plt.close(number)
+            raise
+
+
+def _plot_velocity_one(work, color, plot, basis_name, figsize, smooth, min_mass, options, position):
+    import scvelo as scv
+    from matplotlib import pyplot as plt
+    _, ax = plt.subplots(figsize=figsize, layout='constrained')
+    kwargs = dict(options, basis=basis_name, color=color, ax=ax, show=False)
+    if plot == 'umap':
+        import scanpy as sc
+        if position == 'none':
+            kwargs['colorbar_loc'] = None
+        return sc.pl.embedding(work, **kwargs)
+    if position == 'none':
+        kwargs['colorbar'] = False
+    if plot == 'stream':
+        return scv.pl.velocity_embedding_stream(work, smooth=smooth, min_mass=min_mass, **kwargs)
+    if plot == 'grid':
+        return scv.pl.velocity_embedding_grid(work, smooth=smooth, min_mass=min_mass, **kwargs)
+    return scv.pl.velocity_embedding(work, **kwargs)
 
 
 @sctidy_io
 @single_threaded
-def plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0):
-    """Draw scVelo velocity plots on a detached copy; never show, save or mutate input.
+def plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0,
+                      point_size=None, point_alpha=None, color_values=None, expression_colors=None, expression_range=None,
+                      title=None, axis_labels=True, legend_position='right', figsize=None, show=True,
+                      save=None, dpi=300):
+    """Draw scVelo velocity plots on a detached copy; display by default without mutating input.
 
     ``plot`` is stream, grid, embedding (scVelo arrows) or umap (plain Scanpy
     embedding of ``reduction``). Requires layers['velocity'], an aligned
     velocity_graph (uns or obsp) and finite obsm['X_<reduction>']; ``color`` must be
     obs columns. scVelo computes ``velocity_<reduction>`` on the copy when absent.
+    point_size : default None
+        Nonnegative point size, or backend default.
+    point_alpha : default None
+        Point opacity in (0, 1], or backend default.
+    color_values : default None
+        Category mapping or ordered colors. Missing labels use get_colors.
+    expression_colors : default None
+        Continuous colormap name, object or sequence of at least two colors.
+    expression_range : default None
+        Increasing finite limits for continuous colors.
+    title : default None
+        Single title or mapping keyed by color.
+    axis_labels : default True
+        Keep axis labels and ticks.
+    legend_position : default 'right'
+        Legend location (right, left, top, bottom or none). None as a string hides colorbars too.
+    figsize : default None
+        Positive (width, height) in inches, default (8, 8).
+    show : default True
+        Display once after all figures have been created and saved.
+    save : default None
+        Image path for one column name or directory for a sequence (one PNG per column).
+    dpi : default 300
+        Positive resolution used only when saving.
+
     Returns one Matplotlib Axes for a single color name, or a dict color->Axes
     for a list/tuple of colors (one figure each). Callers manage/close figures.
-    Each figure is drawn at 8 x 8 inches; resize it before display or saving
-    with ``ax.figure.set_size_inches(w, h)`` (no size parameter).
+    Figures default to 8 x 8 inches.
 
     Parameters
     ----------
@@ -756,6 +924,30 @@ def plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.
         Nonnegative smoothing passed to scVelo stream/grid plots.
     min_mass : default 1.0
         Nonnegative minimum mass passed to scVelo stream/grid plots.
+    point_size : default None
+        Nonnegative point size, or backend default.
+    point_alpha : default None
+        Point opacity in (0, 1], or backend default.
+    color_values : default None
+        Category mapping or ordered colors. Missing labels use get_colors.
+    expression_colors : default None
+        Continuous colormap name, object or sequence of at least two colors.
+    expression_range : default None
+        Increasing finite limits for continuous colors.
+    title : default None
+        Single title or mapping keyed by color.
+    axis_labels : default True
+        Keep axis labels and ticks.
+    legend_position : default 'right'
+        Legend location (right, left, top, bottom or none). None as a string hides colorbars too.
+    figsize : default None
+        Positive (width, height) in inches, default (8, 8).
+    show : default True
+        Display once after all figures have been created and saved.
+    save : default None
+        Image path for one column name or directory for a sequence (one PNG per column).
+    dpi : default 300
+        Positive resolution used only when saving.
 
     Returns
     -------
@@ -765,6 +957,8 @@ def plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.
     --------
     >>> from sctidy.trajectory.velocity_analysis import plot_rna_velocity
     >>> figures = plot_rna_velocity(velocity_adata, color='celltype', plot='stream')
+    >>> ax = velocity_obj.plot_rna_velocity(color='celltype', show=False, save='cells.pdf')
+    >>> ax = clustered.run_velocity(counts_source='layer:counts', overwrite=True).plot_rna_velocity(color='celltype')
     """
     a = _plot_adata(data)
     if not isinstance(plot, str) or plot not in _VELOCITY_PLOTS:
@@ -779,15 +973,32 @@ def plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.
     except ImportError as exc:
         raise RuntimeError('scvelo optional backend is required; see docs/DEPENDENCIES.md') from exc
     work = _plot_work_copy(a)
-    axes = {c: _plot_velocity_one(work, c, plot, basis_name, _VELOCITY_FIGSIZE, smooth, min_mass)
-            for c in colors}
-    return axes[color] if isinstance(color, str) else axes
+    options = _velocity_style_options(point_size, point_alpha, axis_labels, legend_position, show)
+    titles = _velocity_titles(title, colors)
+    if figsize is None:
+        figsize = _VELOCITY_FIGSIZE
+    if not isinstance(figsize, tuple) or len(figsize) != 2:
+        raise ValueError('figsize must be a positive pair')
+    figsize = tuple(_plot_real(v, 'figsize', positive=True) for v in figsize)
+    axes = {}
+    single = isinstance(color, str)
+    with _velocity_figures(show, save, dpi, colors, directory=not single) as figures:
+        for column in colors:
+            style = _velocity_color_options(work, column, color_values, expression_colors, expression_range)
+            ax = _plot_velocity_one(work, column, plot, basis_name, figsize, smooth, min_mass,
+                                    {**options, **style}, legend_position)
+            _style_velocity_axis(ax, titles.get(column), axis_labels, legend_position)
+            axes[column] = ax
+            figures[column] = ax.figure
+    return axes[color] if single else axes
 
 
 @sctidy_io
 @single_threaded
 def plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mass=1.0,
-                         time_cmap='coolwarm'):
+                         time_cmap='coolwarm',
+                         point_size=None, point_alpha=None, title=None, axis_labels=True, legend_position='right', show=True,
+                         save=None, dpi=300):
     """Method-specific UMAP metric panels plus an annotation stream plot.
 
     Ported from py_scripts ``plot_velocity_result`` for an in-memory result
@@ -817,6 +1028,22 @@ def plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mas
         Nonnegative minimum mass passed to the stream plot.
     time_cmap : default 'coolwarm'
         Matplotlib colormap name or ``Colormap`` for the continuous panels.
+    point_size : default None
+        Nonnegative point size, or backend default.
+    point_alpha : default None
+        Point opacity in (0, 1], or backend default.
+    title : default None
+        Shared title or mapping keyed by embedding and stream.
+    axis_labels : default True
+        Keep axis labels and ticks.
+    legend_position : default 'right'
+        Legend location (right, left, top, bottom or none). None as a string hides colorbars too.
+    show : default True
+        Display once after all figures have been created and saved.
+    save : default None
+        Directory for embedding.png and stream.png. File paths are rejected.
+    dpi : default 300
+        Positive resolution used only when saving.
 
     Returns
     -------
@@ -826,6 +1053,7 @@ def plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mas
     --------
     >>> from sctidy.trajectory.velocity_analysis import plot_velocity_result
     >>> figures = plot_velocity_result(velocity_adata, method='scvelo', annotation_column='celltype')
+    >>> plots = velocity_obj.plot_velocity_result(method='scvelo', annotation_column='celltype', show=False, save='velocity')
     """
     from matplotlib import colormaps
     from matplotlib.colors import Colormap
@@ -871,12 +1099,26 @@ def plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mas
         if projected.shape != (work.n_obs, 2) or not np.isfinite(projected).all():
             raise ValueError('velocity projection onto X_umap is invalid; check for a degenerate layout')
     colors = [annotation_column, *metrics]
-    panels = sc.pl.umap(work, color=colors, ncols=len(colors), title=titles,
-                        color_map=cmap, show=False)
-    figure = (panels[0] if isinstance(panels, list) else panels).figure
-    figure.set_size_inches(*_VELOCITY_RESULT_FIGSIZE)
-    stream = _plot_velocity_one(work, annotation_column, 'stream', 'umap',
-                                _VELOCITY_FIGSIZE, smooth, min_mass)
+    options = _velocity_style_options(point_size, point_alpha, axis_labels, legend_position, show)
+    names = ['embedding', 'stream']
+    custom = _velocity_titles(title, names, result=True)
+    with _velocity_figures(show, save, dpi, names, directory=True) as figures:
+        style = _velocity_color_options(work, annotation_column)
+        panels = sc.pl.umap(work, color=colors, ncols=len(colors), title=titles,
+                            color_map=cmap, show=False, colorbar_loc=None if legend_position == 'none'
+                            else 'right', **options, **style)
+        figure = panels[0].figure
+        figure.set_size_inches(*_VELOCITY_RESULT_FIGSIZE)
+        for panel in panels:
+            _style_velocity_axis(panel, None, axis_labels, legend_position)
+        if 'embedding' in custom:
+            figure.suptitle(custom['embedding'])
+        figure.subplots_adjust(wspace=.85)
+        stream = _plot_velocity_one(work, annotation_column, 'stream', 'umap',
+                                    _VELOCITY_FIGSIZE, smooth, min_mass, {**options, **style},
+                                    legend_position)
+        _style_velocity_axis(stream, custom.get('stream'), axis_labels, legend_position)
+        figures.update(embedding=figure, stream=stream.figure)
     return {'embedding': figure, 'stream': stream}
 
 
