@@ -446,7 +446,9 @@ def _annotated_heatmap_data(adata, *, features, sort_by, source, annotation_colu
 def plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_columns=None,
                            annotation_colors=None, limits=(-2, 0, 2),
                            colors=('#4575b4', 'white', '#d73027'), cluster_rows=False,
-                           cluster_columns=False, show_column_names=False, row_font_size=12):
+                           cluster_columns=False, show_column_names=False, row_font_size=12,
+                           title=None, axis_labels=True, legend_position='right', figsize=None,
+                           show=True, save=None, dpi=300):
     """Annotated features x cells expression heatmap (Seurat 6 ``PlotAnnotatedHeatmap``).
 
     Parameters
@@ -485,6 +487,20 @@ def plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_colum
         Draw cell names under the body.
     row_font_size : float
         Font size of the feature names (drawn left of the body).
+    title : default None
+        String heading. None preserves the default.
+    axis_labels : default True
+        Set False to hide axis labels, tick marks and tick text.
+    legend_position : default 'right'
+        One of right, left, top, bottom or none.
+    figsize : default None
+        Positive finite (width, height) tuple in inches. None keeps the default.
+    show : default True
+        Display once after optional export.
+    save : default None
+        Matplotlib image path (PNG, PDF, SVG). None skips export.
+    dpi : default 300
+        Positive finite export resolution in dots per inch.
 
     Returns
     -------
@@ -503,6 +519,8 @@ def plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_colum
     --------
     >>> from sctidy.annotation.annotated_heatmap import plot_annotated_heatmap
     >>> fig = plot_annotated_heatmap(adata, features=['CD3E', 'MS4A1', 'LYZ', 'NKG7'], sort_by='celltype', source='layer:lognorm', annotation_columns=['celltype', 'condition'], limits=(0, 1.5, 3))
+    >>> result = plot_annotated_heatmap(adata, features=['CD3E'], source='X', sort_by='celltype', show=False, save='heat.png')
+    >>> result = obj.plot_annotated_heatmap(features=['CD3E'], source='X', sort_by='celltype')
     """
     import matplotlib.pyplot as plt
     from matplotlib.collections import LineCollection
@@ -522,64 +540,80 @@ def plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_colum
     widths = ([0.8] if data['row_segments'] else []) + [6.0, 1.6]
     left = 1.0 + 0.012 * row_font_size * max(len(str(r)) for r in data['row_names'])
     bottom = 0.4 + (1.0 if show_column_names else 0.0)
-    fig = plt.figure(figsize=(left + sum(widths), bottom + sum(heights) + 0.3))
-    grid = fig.add_gridspec(len(heights), len(widths), height_ratios=heights, width_ratios=widths,
-                            left=left / (left + sum(widths)), right=0.98,
-                            bottom=bottom / (bottom + sum(heights) + 0.3), top=0.97,
-                            hspace=0.08, wspace=0.03)
-    body_col = 1 if data['row_segments'] else 0
-    row0 = 1 if data['column_segments'] else 0
-    body_row = row0 + n_anno
-    body = fig.add_subplot(grid[body_row, body_col], label='heatmap_body')
-    body.imshow(data['body_rgba'], aspect='auto', interpolation='nearest', resample=False)
-    body.set_yticks(range(n_rows), data['row_names'], fontsize=row_font_size)
-    body.tick_params(axis='y', length=0)
-    if show_column_names:
-        body.set_xticks(range(n_cols), data['column_names'], rotation=90, fontsize=8)
-    else:
-        body.set_xticks([])
-    for name, ann in data['annotations'].items():
-        k = list(data['annotations']).index(name)
-        ax = fig.add_subplot(grid[row0 + k, body_col], sharex=body, label=f'annotation:{name}')
-        ax.imshow(ann['rgba'][None, :, :], aspect='auto', interpolation='nearest', resample=False)
-        ax.set_yticks([0], [name], fontsize=9)
-        ax.yaxis.tick_right()
-        ax.tick_params(axis='both', length=0, labelbottom=False)
-    if data['column_segments']:
-        ax = fig.add_subplot(grid[0, body_col], sharex=body, label='column_dendrogram')
-        ax.add_collection(LineCollection(data['column_segments'], colors='black', linewidths=0.6))
-        ax.set_ylim(0, max(p[1] for s in data['column_segments'] for p in s) * 1.02)
-        ax.axis('off')
-    if data['row_segments']:
-        ax = fig.add_subplot(grid[body_row, 0], sharey=body, label='row_dendrogram')
-        segs = [[(-h, x) for x, h in s] for s in data['row_segments']]
-        ax.add_collection(LineCollection(segs, colors='black', linewidths=0.6))
-        ax.set_xlim(-max(p[1] for s in data['row_segments'] for p in s) * 1.02, 0)
-        ax.axis('off')
-    body.set_xlim(-0.5, n_cols - 0.5)
-    body.set_ylim(n_rows - 0.5, -0.5)
-    # Legends: body colour bar ("Expression") and one legend per annotation.
-    legend_ax = fig.add_subplot(grid[:, -1], label='legends')
-    legend_ax.axis('off')
-    lo, hi = data['ramp'].breaks[0], data['ramp'].breaks[-1]
-    grad = _hex_to_rgba(data['ramp'](np.linspace(hi, lo, 101)))[:, None, :]
-    cax = legend_ax.inset_axes([0.05, 0.55, 0.12, 0.4])
-    cax.imshow(grad, aspect='auto', extent=(0, 1, lo, hi))
-    cax.set_xticks([])
-    cax.yaxis.tick_right()
-    cax.set_yticks(data['limits'])
-    cax.set_title('Expression', fontsize=9, loc='left')
-    handles = []
-    for name, ann in data['annotations'].items():
-        legend = ann['legend']
-        handles.append(Patch(color='none', label=name))
-        if legend['kind'] == 'discrete':
-            handles += [Patch(facecolor=c, edgecolor='black', label=lv) for lv, c in legend['colors'].items()]
+    from sctidy.plotting._plot_common import _plot_output
+    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
+        fig = plt.figure(figsize=figsize or (left + sum(widths), bottom + sum(heights) + 0.3))
+        horizontal = legend_position in ('top', 'bottom')
+        if legend_position != 'right':
+            widths.pop()
+        grid = fig.add_gridspec(len(heights), len(widths), height_ratios=heights, width_ratios=widths,
+                                left=left / (left + sum(widths)) + (.18 if legend_position == 'left' else 0),
+                                right=0.98,
+                                bottom=bottom / (bottom + sum(heights) + 0.3) + (.24 if legend_position == 'bottom' else 0),
+                                top=(.68 if legend_position == 'top' else .97) - (.11 if title else 0),
+                                hspace=0.08, wspace=0.03)
+        body_col = 1 if data['row_segments'] else 0
+        row0 = 1 if data['column_segments'] else 0
+        body_row = row0 + n_anno
+        body = fig.add_subplot(grid[body_row, body_col], label='heatmap_body')
+        body.imshow(data['body_rgba'], aspect='auto', interpolation='nearest', resample=False)
+        body.set_yticks(range(n_rows), data['row_names'], fontsize=row_font_size)
+        body.tick_params(axis='y', length=0)
+        if show_column_names:
+            body.set_xticks(range(n_cols), data['column_names'], rotation=90, fontsize=8)
         else:
-            vals = legend['breaks']
-            handles += [Patch(facecolor=legend['ramp']([v])[0], edgecolor='black', label=f'{v:.3g}')
-                        for v in vals]
-    if handles:
-        legend_ax.legend(handles=handles, loc='lower left', fontsize=8, frameon=False,
-                         bbox_to_anchor=(0.0, 0.0, 1.0, 0.5))
-    return fig
+            body.set_xticks([])
+        for name, ann in data['annotations'].items():
+            k = list(data['annotations']).index(name)
+            ax = fig.add_subplot(grid[row0 + k, body_col], sharex=body, label=f'annotation:{name}')
+            ax.imshow(ann['rgba'][None, :, :], aspect='auto', interpolation='nearest', resample=False)
+            ax.set_yticks([0], [name], fontsize=9)
+            ax.yaxis.tick_right()
+            ax.tick_params(axis='both', length=0, labelbottom=False)
+        if data['column_segments']:
+            ax = fig.add_subplot(grid[0, body_col], sharex=body, label='column_dendrogram')
+            ax.add_collection(LineCollection(data['column_segments'], colors='black', linewidths=0.6))
+            ax.set_ylim(0, max(p[1] for s in data['column_segments'] for p in s) * 1.02)
+            ax.axis('off')
+        if data['row_segments']:
+            ax = fig.add_subplot(grid[body_row, 0], sharey=body, label='row_dendrogram')
+            segs = [[(-h, x) for x, h in s] for s in data['row_segments']]
+            ax.add_collection(LineCollection(segs, colors='black', linewidths=0.6))
+            ax.set_xlim(-max(p[1] for s in data['row_segments'] for p in s) * 1.02, 0)
+            ax.axis('off')
+        body.set_xlim(-0.5, n_cols - 0.5)
+        body.set_ylim(n_rows - 0.5, -0.5)
+        # Legends: body colour bar ("Expression") and one legend per annotation.
+        if legend_position == 'none':
+            return finish(fig)
+        if legend_position == 'right':
+            legend_ax = fig.add_subplot(grid[:, -1], label='legends')
+        elif horizontal:
+            y = (.64 if title else .75) if legend_position == 'top' else .01
+            legend_ax = fig.add_axes([.05, y, .9, .23], label='legends')
+        else:
+            legend_ax = fig.add_axes([.01, .04, .16, .86], label='legends')
+        legend_ax.axis('off')
+        lo, hi = data['ramp'].breaks[0], data['ramp'].breaks[-1]
+        grad = _hex_to_rgba(data['ramp'](np.linspace(hi, lo, 101)))[:, None, :]
+        cax = legend_ax.inset_axes([.02, .2, .025, .6] if horizontal else [.05, .55, .12, .4])
+        cax.imshow(grad, aspect='auto', extent=(0, 1, lo, hi))
+        cax.set_xticks([])
+        cax.yaxis.tick_right()
+        cax.set_yticks(data['limits'])
+        cax.set_title('Expression', fontsize=9, loc='left')
+        handles = []
+        for name, ann in data['annotations'].items():
+            legend = ann['legend']
+            handles.append(Patch(color='none', label=name))
+            if legend['kind'] == 'discrete':
+                handles += [Patch(facecolor=c, edgecolor='black', label=lv) for lv, c in legend['colors'].items()]
+            else:
+                vals = legend['breaks']
+                handles += [Patch(facecolor=legend['ramp']([v])[0], edgecolor='black', label=f'{v:.3g}')
+                            for v in vals]
+        if handles:
+            legend_ax.legend(handles=handles, loc='lower left', fontsize=8, frameon=False,
+                             ncols=max(1, (len(handles) + 1) // 2) if horizontal else 1,
+                             bbox_to_anchor=(.18, 0) if horizontal else (0, 0))
+        return finish(fig)

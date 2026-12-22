@@ -389,7 +389,7 @@ def _axes_labels(ax, reduction, components):
     ax.set_ylabel(f'{reduction}_{components[1] + 1}')
 
 
-def _continuous(ax, coords, values, *, cmap, na_color, size, alpha, label):
+def _continuous(ax, coords, values, *, cmap, na_color, size, alpha, label, position, norm=None):
     valid = ~np.isnan(values)
     if valid.any():
         cm = cmap.copy()
@@ -397,8 +397,9 @@ def _continuous(ax, coords, values, *, cmap, na_color, size, alpha, label):
         # plotnonfinite keeps every offset, in original obs order. Masked colors
         # use na_color but do not enter the finite colorbar normalization.
         artist = ax.scatter(coords[:, 0], coords[:, 1], c=np.ma.masked_invalid(values),
-                            cmap=cm, s=size, alpha=alpha, plotnonfinite=True)
-        ax.figure.colorbar(artist, ax=ax, label=label)
+                            cmap=cm, norm=norm, s=size, alpha=alpha, plotnonfinite=True)
+        if position != 'none':
+            ax.figure.colorbar(artist, ax=ax, label=label, location=position)
     else:
         ax.scatter(coords[:, 0], coords[:, 1], color=na_color, s=size, alpha=alpha)
 
@@ -406,7 +407,9 @@ def _continuous(ax, coords, values, *, cmap, na_color, size, alpha, label):
 @sctidy_io(wrap='input')
 @single_threaded
 def plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None,
-                   na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None):
+                   na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None,
+                   color_values=None, title=None, axis_labels=True, legend_position='right',
+                   figsize=None, show=True, save=None, dpi=300):
     """Plot selected explicit coordinates; color is only an obs column, never a gene.
 
     Bool columns are discrete 'True'/'False'; categorical levels must be strings.
@@ -435,6 +438,23 @@ def plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), pa
         Point alpha in [0, 1].
     ax : default None
         Optional Matplotlib ``Axes`` to draw on; otherwise a new figure is created.
+    color_values : default None
+        Partial observed-label mapping (tab20 fills gaps) or one color per observed category in
+        order. Excludes palette and continuous data.
+    title : default None
+        String heading. None preserves the default.
+    axis_labels : default True
+        Set False to hide axis labels, tick marks and tick text.
+    legend_position : default 'right'
+        One of right, left, top, bottom or none.
+    figsize : default None
+        Positive finite (width, height) tuple in inches. None keeps the default.
+    show : default True
+        Display once after optional export.
+    save : default None
+        Matplotlib image path (PNG, PDF, SVG). None skips export.
+    dpi : default 300
+        Positive finite export resolution in dots per inch.
 
     Returns
     -------
@@ -444,6 +464,8 @@ def plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), pa
     --------
     >>> from sctidy.plotting.visualization import plot_embedding
     >>> ax = plot_embedding(adata, reduction='umap', color='celltype')
+    >>> result = plot_embedding(adata, color='celltype', show=False, save='plot_embedding.png')
+    >>> result = obj.plot_embedding(color='celltype')
     """
     _start(adata)
     coords = _coordinates(adata, reduction, components)
@@ -474,40 +496,55 @@ def plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), pa
             colors = {v: cm(i % cm.N) for i, v in enumerate(levels)}
     if (continuous or series is None) and palette is not None:
         raise ValueError('palette is only supported for discrete obs color')
+    from sctidy.plotting._plot_common import _plot_output, _discrete_colors
     # All input/data/style validation precedes creation of a new figure.
-    ax = _new_axes(ax)
-    if continuous:
-        _continuous(ax, coords, values, cmap=cmap, na_color=na_color,
-                    size=size, alpha=alpha, label=color)
-    elif series is None:
-        ax.scatter(coords[:, 0], coords[:, 1], color='#1f77b4', s=size, alpha=alpha)
-    else:
-        from matplotlib.lines import Line2D
-        rgba = [mpl.colors.to_rgba(na_color if missing else colors[v])
-                for v, missing in zip(labels, labels.isna())]
-        ax.scatter(coords[:, 0], coords[:, 1], c=np.asarray(rgba).reshape(-1, 4),
-                   s=size, alpha=alpha)
-        handles = [Line2D([], [], marker='o', linestyle='', color=colors[v], label=v)
-                   for v in levels]
-        if labels.isna().any():
-            missing_label = 'Missing'
-            if missing_label in levels:
-                missing_label = '<NA>'
-            while missing_label in levels:
-                missing_label = f'{missing_label} (NA)'
-            handles.append(Line2D([], [], marker='o', linestyle='', color=na_color,
-                                  label=missing_label))
-        if handles:
-            ax.legend(handles=handles, title=color)
-    _axes_labels(ax, reduction, components)
-    return ax
+    if color_values is not None:
+        if palette is not None or colors is None:
+            raise ValueError('color_values requires discrete color and excludes palette')
+        _discrete_colors(colors, color_values)
+    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
+        ax = _new_axes(ax)
+        if continuous:
+            _continuous(ax, coords, values, cmap=cmap, na_color=na_color,
+                        size=size, alpha=alpha, label=color, position=legend_position)
+        elif series is None:
+            ax.scatter(coords[:, 0], coords[:, 1], color='#1f77b4', s=size, alpha=alpha)
+        else:
+            from matplotlib.lines import Line2D
+            rgba = [mpl.colors.to_rgba(na_color if missing else colors[v])
+                    for v, missing in zip(labels, labels.isna())]
+            ax.scatter(coords[:, 0], coords[:, 1], c=np.asarray(rgba).reshape(-1, 4),
+                       s=size, alpha=alpha)
+            handles = [Line2D([], [], marker='o', linestyle='', color=colors[v], label=v)
+                       for v in levels]
+            if labels.isna().any():
+                missing_label = 'Missing'
+                if missing_label in levels:
+                    missing_label = '<NA>'
+                while missing_label in levels:
+                    missing_label = f'{missing_label} (NA)'
+                handles.append(Line2D([], [], marker='o', linestyle='', color=na_color,
+                                      label=missing_label))
+            if handles and legend_position != 'none':
+                loc, anchor = {
+                    'right': ('center left', (1.02, .5)),
+                    'left': ('center right', (-.15, .5)),
+                    'top': ('lower center', (.5, 1.1)),
+                    'bottom': ('upper center', (.5, -.15)),
+                }[legend_position]
+                ax.legend(handles=handles, title=color, frameon=False,
+                          loc=loc, bbox_to_anchor=anchor)
+        _axes_labels(ax, reduction, components)
+        return finish(ax)
 
 
 @sctidy_io(wrap='input')
 @single_threaded
 def plot_feature(adata, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis',
                  na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None,
-                 feature_label=None):
+                 feature_label=None,
+                 expression_colors=None, expression_range=None, title=None, axis_labels=True,
+                 legend_position='right', figsize=None, show=True, save=None, dpi=300):
     """One exact feature, unchanged values including negatives/zero and gray NaN.
 
     No sorting/subsampling/log/scale/clipping. All-NaN plots omit the colorbar.
@@ -543,6 +580,24 @@ def plot_feature(adata, *, reduction='umap', source=None, feature, components=(0
     feature_label : default None
         Optional column on the source feature axis used for display text only; missing or blank
         values fall back to the ID.
+    expression_colors : default None
+        Colormap name, object or at least two colors. Overrides cmap.
+    expression_range : default None
+        Finite increasing (low, high) tuple for display clipping only.
+    title : default None
+        String heading. None preserves the default.
+    axis_labels : default True
+        Set False to hide axis labels, tick marks and tick text.
+    legend_position : default 'right'
+        One of right, left, top, bottom or none.
+    figsize : default None
+        Positive finite (width, height) tuple in inches. None keeps the default.
+    show : default True
+        Display once after optional export.
+    save : default None
+        Matplotlib image path (PNG, PDF, SVG). None skips export.
+    dpi : default 300
+        Positive finite export resolution in dots per inch.
 
     Returns
     -------
@@ -552,6 +607,8 @@ def plot_feature(adata, *, reduction='umap', source=None, feature, components=(0
     --------
     >>> from sctidy.plotting.visualization import plot_feature
     >>> ax = plot_feature(adata, reduction='umap', source='layer:lognorm', feature='CD3E')
+    >>> result = plot_feature(adata, source='X', feature='CD3E', show=False, save='plot_feature.png')
+    >>> result = obj.plot_feature(source='X', feature='CD3E')
     """
     _start(adata)
     if not isinstance(feature, str) or not feature.strip():
@@ -563,15 +620,20 @@ def plot_feature(adata, *, reduction='umap', source=None, feature, components=(0
     values = _column(matrix, 0)
     coords = _coordinates(adata, reduction, components)
     size, alpha = _point_style(point_size, point_alpha)
+    from sctidy.plotting._plot_common import _expression_style
+    cmap, norm = _expression_style(cmap, expression_colors, expression_range)
     _, color_map = _mpl(ax, cmap=cmap, na_color=na_color)
     if color_map is None:
         raise ValueError('cmap must name a colormap or be a Colormap')
-    ax = _new_axes(ax)
-    _continuous(ax, coords, values, cmap=color_map, na_color=na_color,
-                size=size, alpha=alpha, label=f'{display} ({source})')
-    _axes_labels(ax, reduction, components)
-    ax.set_title(display)
-    return ax
+    from sctidy.plotting._plot_common import _plot_output
+    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
+        ax = _new_axes(ax)
+        _continuous(ax, coords, values, cmap=color_map, na_color=na_color,
+                    size=size, alpha=alpha, label=f'{display} ({source})',
+                    position=legend_position, norm=norm)
+        _axes_labels(ax, reduction, components)
+        ax.set_title(display)
+        return finish(ax)
 
 
 @single_threaded
@@ -626,7 +688,8 @@ def plot_expression_summary(summary, *, feature, groupby=None):
 
 @single_threaded
 def plot_composition(summary, *, sample_order=None, group_order=None,
-                     color_values=None, title=None, legend_position='right'):
+                     color_values=None, title=None, legend_position='right',
+        axis_labels=True, figsize=None, show=True, save=None, dpi=300):
     """Plot an existing ``summarize_composition`` table as stacked proportions.
 
     This function consumes the table as-is: it does not access AnnData, recount
@@ -650,6 +713,16 @@ def plot_composition(summary, *, sample_order=None, group_order=None,
         Optional plot title.
     legend_position : default 'right'
         One of ``'right'``, ``'left'``, ``'top'``, ``'bottom'``, ``'none'``.
+    axis_labels : default True
+        Set to False to hide axis titles, ticks and tick labels without changing limits.
+    figsize : default None
+        Optional positive finite (width, height) tuple in inches for the entire figure.
+    show : default True
+        Display once after any save. False returns the plot without display.
+    save : default None
+        Optional single image path in an existing directory, e.g. PNG, PDF or SVG.
+    dpi : default 300
+        Positive finite resolution for saving only.
 
     Returns
     -------
@@ -659,7 +732,11 @@ def plot_composition(summary, *, sample_order=None, group_order=None,
     --------
     >>> from sctidy.plotting.visualization import plot_composition
     >>> fig = plot_composition(composition, title='Cell-type composition')
+    >>> fig = plot_composition(composition, title='Cell-type composition', show=False, save='figure.png')
     """
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=False)
     required = {'sample_id', 'group', 'proportion'}
     if not isinstance(summary, pd.DataFrame) or not required.issubset(summary.columns):
         raise ValueError(f'summary must contain columns {sorted(required)}')
@@ -730,7 +807,7 @@ def plot_composition(summary, *, sample_order=None, group_order=None,
             + theme(legend_position=legend_position))
     if palette is not None:
         plot = plot + scale_fill_manual(values=palette, drop=False)
-    return plot
+    return finish(plot)
 
 
 

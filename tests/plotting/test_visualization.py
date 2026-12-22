@@ -607,7 +607,7 @@ class PlotTests(unittest.TestCase):
         palette = {'a': 'red', 'b': 'blue'}; p = pickle.dumps(palette)
         with patch.object(plt, 'show', side_effect=AssertionError('show')), \
              patch.object(matplotlib.figure.Figure, 'savefig', side_effect=AssertionError('save')):
-            self.embedding(color='cluster', palette=palette); self.feature()
+            self.embedding(color='cluster', palette=palette, show=False); self.feature(show=False)
         self.assertEqual(snapshot(self.a), before); self.assertEqual(pickle.dumps(palette), p)
         self.assertEqual(dict(matplotlib.rcParams), rc)
 
@@ -667,7 +667,7 @@ class PlotTests(unittest.TestCase):
         self.assertEqual(set(plt.get_fignums()), before)
 
     def test_real_agg_png_svg_rendering(self):
-        # Explicit test artifacts only; public plotting API never saves.
+        # Explicit test artifacts only; no automatic saving.
         for name, ax in [('embedding', self.embedding(color='cluster')),
                          ('feature', self.feature())]:
             ax.figure.tight_layout()

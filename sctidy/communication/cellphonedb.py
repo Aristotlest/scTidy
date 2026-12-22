@@ -293,14 +293,15 @@ def tidy_cellphonedb_interactions(significant_means, *, separator='|'):
 
 
 @single_threaded
-def plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None):
+def plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None,
+                                  title=None, axis_labels=True, legend_position='right', figsize=None,
+                                  show=True, save=None, dpi=300):
     """Horizontal bars of the top ``top_n`` interacting pairs by maximum mean.
 
     Port of py_scripts ``plot_cpdb_interactions`` for the long table from
     ``tidy_cellphonedb_interactions``. Each interacting pair is ranked by its
     maximum significant mean across cell-type pairs (pandas ``nlargest``);
-    the largest is drawn on top. Draws on ``ax`` or a new figure; never shows
-    or saves. Returns the Matplotlib Axes. The bar length is a descriptive mean
+    the largest is drawn on top. Draws on ``ax`` or a new figure; displays by default. Returns the Matplotlib Axes. The bar length is a descriptive mean
     expression, not a test statistic.
 
     Parameters
@@ -312,6 +313,20 @@ def plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None):
         Positive integer number of interacting pairs to show.
     ax : default None
         Existing ``matplotlib.axes.Axes`` to draw on. With ``None``, a new figure is created.
+    title : default None
+        String heading. None preserves the default.
+    axis_labels : default True
+        Set False to hide axis labels, tick marks and tick text.
+    legend_position : default 'right'
+        One of right, left, top, bottom or none. This bar chart has no legend.
+    figsize : default None
+        Positive finite (width, height) tuple in inches. None keeps the default.
+    show : default True
+        Display once after optional export.
+    save : default None
+        Matplotlib image path (PNG, PDF, SVG). None skips export.
+    dpi : default 300
+        Positive finite export resolution in dots per inch.
 
     Returns
     -------
@@ -321,6 +336,7 @@ def plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None):
     --------
     >>> from sctidy.communication.cellphonedb import plot_cellphonedb_interactions
     >>> ax = plot_cellphonedb_interactions(interactions, top_n=20)
+    >>> result = plot_cellphonedb_interactions(interactions, show=False, save='plot_cellphonedb_interactions.png')
     """
     if not isinstance(interactions, pd.DataFrame):
         raise TypeError('interactions must be a pandas DataFrame')
@@ -340,12 +356,14 @@ def plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None):
     if data.empty:
         raise ValueError('no significant interactions are available to plot')
     grouped = data.groupby('interacting_pair', sort=False)['means'].max().nlargest(int(top_n))
-    if ax is None:
-        from matplotlib import pyplot as plt
-        _, ax = plt.subplots(figsize=(9, max(3, 0.35 * len(grouped))))
-    ax.barh(grouped.index.astype(str)[::-1], grouped.to_numpy()[::-1])
-    ax.set_xlabel('Maximum significant mean across cell-type pairs')
-    ax.set_ylabel('Ligand-receptor pair')
-    ax.set_title('Top significant CellPhoneDB interactions')
-    ax.figure.tight_layout()
-    return ax
+    from sctidy.plotting._plot_common import _plot_output
+    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
+        if ax is None:
+            from matplotlib import pyplot as plt
+            _, ax = plt.subplots(figsize=figsize or (9, max(3, 0.35 * len(grouped))))
+        ax.barh(grouped.index.astype(str)[::-1], grouped.to_numpy()[::-1])
+        ax.set_xlabel('Maximum significant mean across cell-type pairs')
+        ax.set_ylabel('Ligand-receptor pair')
+        ax.set_title('Top significant CellPhoneDB interactions')
+        ax.figure.tight_layout()
+        return finish(ax)

@@ -255,7 +255,7 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_t
     return _model_return(data, b)
 
 
-def _scatter_grid(embedding, values, titles, figsize):
+def _scatter_grid(embedding, values, titles, figsize, position):
     """py_scripts plot_cellrank_result panel layout: up to three columns, viridis.
 
     Constrained layout is recomputed at every draw/save, so the figure can be
@@ -276,7 +276,8 @@ def _scatter_grid(embedding, values, titles, figsize):
         axis.set_title(titles[index])
         axis.set_xlabel('umap_1')
         axis.set_ylabel('umap_2')
-        figure.colorbar(scatter, ax=axis, fraction=0.046, pad=0.04)
+        if position != 'none':
+            figure.colorbar(scatter, ax=axis, fraction=0.046, pad=0.04, location=position)
     return figure
 
 
@@ -286,23 +287,39 @@ _CELLRANK_FIGSIZE = (10.0, 8.0)
 
 @sctidy_io
 @single_threaded
-def plot_cellrank_result(data):
+def plot_cellrank_result(data, *,
+                         title=None, axis_labels=True, legend_position='right', figsize=None, show=True,
+                         save=None, dpi=300):
     """Plot run_cellrank_fate terminal-state memberships and fate probabilities on X_umap.
 
     Reads obsm['cellrank_fate_probabilities'] and the terminal barcode sets in
     uns['sctidy']['analyses']['cellrank_fate']; memberships are 1 for supplied
     terminal barcodes and 0 elsewhere (no macrostate fitting or inference).
-    Never shows, saves or mutates the input. Returns
+    Preserves the input. Returns
     {'terminal_states': Figure, 'fate_probabilities': Figure}, one panel per
-    terminal state in fate-column order. Both figures are 10 x 8 inches with
+    terminal state in fate-column order. By default both figures are 10 x 8 inches with
     constrained layout; resize with ``fig.set_size_inches(w, h)`` before display
-    or saving (no size parameters).
+    or saving.
 
     Parameters
     ----------
     data : required
         AnnData or ``sctidy_object`` with ``run_cellrank_fate`` output and a finite two-column
         ``obsm['X_umap']``.
+    title : default None
+        String heading or mapping from terminal_states or fate_probabilities to text.
+    axis_labels : default True
+        Set False to hide axis labels, tick marks and tick text.
+    legend_position : default 'right'
+        One of right, left, top, bottom or none.
+    figsize : default None
+        Positive finite (width, height) tuple in inches. None keeps the default.
+    show : default True
+        Display once after optional export.
+    save : default None
+        Directory for terminal_states.png and fate_probabilities.png. None skips export.
+    dpi : default 300
+        Positive finite export resolution in dots per inch.
 
     Returns
     -------
@@ -312,6 +329,8 @@ def plot_cellrank_result(data):
     --------
     >>> from sctidy.trajectory.cellrank_analysis import plot_cellrank_result
     >>> fig = plot_cellrank_result(fate_adata)
+    >>> result = plot_cellrank_result(fate_adata, show=False, save='fate')
+    >>> result = obj.plot_cellrank_result()
     """
     from sctidy.trajectory.velocity_analysis import _plot_adata
     a = _plot_adata(data)
@@ -342,9 +361,14 @@ def plot_cellrank_result(data):
         raise ValueError('terminal-state table contains unknown barcodes')
     memberships = np.zeros(probabilities.shape)
     memberships[rows, [states.index(str(s)) for s in terminal['terminal_state']]] = 1.0
-    return {
-        'terminal_states': _scatter_grid(embedding, memberships,
-                                         [f'terminal state: {s}' for s in states], _CELLRANK_FIGSIZE),
-        'fate_probabilities': _scatter_grid(embedding, probabilities,
-                                            [f'fate probability: {s}' for s in states], _CELLRANK_FIGSIZE),
-    }
+    from sctidy.plotting._plot_common import _plot_output
+    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi,
+                      panels=('terminal_states', 'fate_probabilities')) as finish:
+        return finish({
+            'terminal_states': _scatter_grid(embedding, memberships,
+                                             [f'terminal state: {s}' for s in states], figsize or _CELLRANK_FIGSIZE,
+                                             legend_position),
+            'fate_probabilities': _scatter_grid(embedding, probabilities,
+                                                [f'fate probability: {s}' for s in states], figsize or _CELLRANK_FIGSIZE,
+                                             legend_position),
+        })
