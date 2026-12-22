@@ -39,6 +39,37 @@ def test_pick_sub_dict_missing_keys():
         d.pick_sub_dict({'a': 1})
 
 
+def test_drop_sub_dict_order_and_identity():
+    d = sctidy_dict(z=[], b=[], a=[], c=[])
+    before = list(d.items())
+    assert list(d.drop_sub_dict('b')) == ['z', 'a', 'c']
+    out = d.drop_sub_dict(['c', 'b', 'c'])
+    assert type(out) is sctidy_dict and out is not d
+    assert list(out) == ['z', 'a']
+    assert all(out[k] is d[k] for k in out)
+    assert list(d.items()) == before
+    empty = d.drop_sub_dict(tuple(d))
+    assert type(empty) is sctidy_dict and not empty
+    assert sctidy_dict({b'ab': 1}).drop_sub_dict(b'ab') == {}
+
+
+def test_drop_sub_dict_missing_keys():
+    d = sctidy_dict(a=1, b=2)
+    with pytest.raises(KeyError) as exc:
+        d.drop_sub_dict(['x', 'a', 'y', 'x'])
+    assert exc.value.args[0] == "keys not present: ['x', 'y']; available: ['a', 'b']"
+    assert d.drop_sub_dict(['x', 'a'], missing='ignore') == {'b': 2}
+    assert d == {'a': 1, 'b': 2}
+    with pytest.raises(ValueError, match='missing'):
+        d.drop_sub_dict('a', missing='skip')
+
+
+@pytest.mark.parametrize('keys', [{'a': 1}, {'a'}, frozenset('a'), 42, None])
+def test_drop_sub_dict_invalid_keys(keys):
+    with pytest.raises(TypeError, match='keys must be'):
+        sctidy_dict(a=1).drop_sub_dict(keys)
+
+
 def test_keys_list_and_dict_keys_behaviour():
     from collections.abc import KeysView
     d = sctidy_dict(S2=2, S1=1)

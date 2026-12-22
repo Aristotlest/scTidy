@@ -1,7 +1,8 @@
 """``sctidy_dict``: the dict type returned by scTidy functions with several results.
 
 A plain ``dict`` subclass, so every dict operation, ``json``/``pickle`` and
-``isinstance(x, dict)`` keep working. It adds :meth:`sctidy_dict.pick_sub_dict`, ``keys().list()`` and, for a
+``isinstance(x, dict)`` keep working. It adds :meth:`sctidy_dict.pick_sub_dict`,
+:meth:`sctidy_dict.drop_sub_dict`, ``keys().list()`` and, for a
 ``{sample_id: path}`` dict, :meth:`sctidy_dict.load_samples`, and for a ``{sample_id: object}``
 dict, :meth:`sctidy_dict.write_h5ad` and
 :meth:`sctidy_dict.remove_doublets_scdblfinder`, :meth:`sctidy_dict.remove_ambient_rna`,
@@ -14,6 +15,16 @@ This module imports nothing heavy (no pandas, AnnData or SciPy).
 __all__ = ['sctidy_dict']
 
 _MISSING = ('error', 'ignore')
+
+
+def _selection_keys(keys, missing):
+    if missing not in _MISSING:
+        raise ValueError(f"missing must be 'error' or 'ignore', not {missing!r}")
+    if isinstance(keys, (str, bytes)):
+        keys = [keys]
+    elif isinstance(keys, (dict, set, frozenset)) or not hasattr(keys, '__iter__'):
+        raise TypeError('keys must be one key (str) or a list/tuple of keys')
+    return list(keys)
 
 
 def _keys_view_class():
@@ -60,7 +71,7 @@ def _keys_view(mapping):
 
 
 class sctidy_dict(dict):
-    """Dict of named results (``dict`` subclass) with ``pick_sub_dict``.
+    """Dict of named results (``dict`` subclass) with ``pick_sub_dict`` and ``drop_sub_dict``.
 
     scTidy functions that return several results return a ``sctidy_dict``; AnnData values inside it
     are ``sctidy_object`` and nested dicts are ``sctidy_dict`` too. It is otherwise a normal dict;
@@ -119,17 +130,40 @@ class sctidy_dict(dict):
         >>> from sctidy.core.tidy_dict import sctidy_dict
         >>> plots = sctidy_dict(scatter=1, violin=2, density=3).pick_sub_dict(['violin', 'scatter'])
         """
-        if missing not in _MISSING:
-            raise ValueError(f"missing must be 'error' or 'ignore', not {missing!r}")
-        if isinstance(keys, (str, bytes)):
-            keys = [keys]
-        elif isinstance(keys, (dict, set, frozenset)) or not hasattr(keys, '__iter__'):
-            raise TypeError('keys must be one key (str) or a list/tuple of keys')
-        keys = list(keys)
+        keys = _selection_keys(keys, missing)
         absent = [k for k in keys if k not in self]
         if absent and missing == 'error':
             raise KeyError(f'keys not present: {absent!r}; available: {list(self)!r}')
         return sctidy_dict((k, self[k]) for k in dict.fromkeys(keys) if k in self)
+
+    def drop_sub_dict(self, keys, *, missing='error'):
+        """Exclude the given keys without changing the original dictionary.
+
+        Parameters
+        ----------
+        keys : required
+            One string or bytes key or a list/tuple of keys. Repeated keys count once.
+        missing : default 'error'
+            ``'error'`` lists all missing and available keys in a ``KeyError``. ``'ignore'`` skips
+            missing keys.
+
+        Returns
+        -------
+        ``sctidy_dict`` — A new dictionary in original insertion order with the same value objects.
+
+        Examples
+        --------
+        >>> from sctidy.core.tidy_dict import sctidy_dict
+        >>> plots = sctidy_dict(scatter=1, violin=2, density=3)
+        >>> selected = plots.pick_sub_dict('violin')
+        >>> remaining = plots.drop_sub_dict('violin')
+        """
+        excluded = dict.fromkeys(_selection_keys(keys, missing))
+        if missing == 'error':
+            absent = [k for k in excluded if k not in self]
+            if absent:
+                raise KeyError(f'keys not present: {absent!r}; available: {list(self)!r}')
+        return sctidy_dict((k, v) for k, v in self.items() if k not in excluded)
 
     def map(self, function, /, *args, **kwargs):
         """``function(value, *args, **kwargs)`` for every value, in order: a new ``sctidy_dict`` with
