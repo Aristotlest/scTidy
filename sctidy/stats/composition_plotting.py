@@ -223,7 +223,8 @@ def _boundaries(frame, faceted, groups, bar_width):
 def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, show_line=True,
                                      bar_width=.6, legend_position='right', title=None,
                                      y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12,
-                                     x_axis_text_angle=30, value_size=3):
+                                     x_axis_text_angle=30, value_size=3,
+        axis_labels=True, figsize=None, show=True, save=None, dpi=300):
     """Stacked percentage bars (R plot_cell_type_percentage plot part).
 
     Layers follow R: geom_col (black outline, position_stack(reverse=True)),
@@ -232,7 +233,7 @@ def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, s
     ``(n=``) for percentage > 0 at the stack centre, size 3 mm. Fill is
     scale_fill_manual over all cell-type levels (R colour resolution, default
     scales::hue_pal), legend 'Cell Type' reversed; y is 0-100 with 25% breaks,
-    '%' labels and no expansion. Returns a plotnine ggplot; nothing is saved.
+    '%' labels and no expansion. Displays the ggplot by default and saves only on request.
 
     Unlike R, a stack whose long-double cumulative sum ends a hair above 100
     is squished to 100 instead of being censored (R drops that bar segment).
@@ -267,6 +268,16 @@ def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, s
     value_size : default 3
         Positive text size of the percentage and count labels on the bars (ggplot2 mm units, as
         ``geom_text(size=)``; 3 is about 8.5 pt).
+    axis_labels : default True
+        Set to False to hide axis titles, ticks and tick labels without changing limits.
+    figsize : default None
+        Optional positive finite (width, height) tuple in inches for the entire figure.
+    show : default True
+        Display once after any save. False returns the plot without display.
+    save : default None
+        Optional single image path in an existing directory, e.g. PNG, PDF or SVG.
+    dpi : default 300
+        Positive finite resolution for saving only.
 
     Returns
     -------
@@ -277,7 +288,11 @@ def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, s
     >>> from sctidy.stats.composition_plotting import prepare_cell_type_percentage, plot_cell_type_percentage
     >>> prepared = prepare_cell_type_percentage(adata.obs, groupby='sample', cell_type_column='celltype')
     >>> fig = plot_cell_type_percentage(prepared, show_value=False)
+    >>> fig = plot_cell_type_percentage(prepared, show_value=False, show=False, save='figure.png')
     """
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=False)
     if not isinstance(prepared, dict) or not {'table', 'group_levels', 'cell_type_levels'} <= set(prepared):
         raise ValueError('invalid prepared percentage result')
     for name, value in (('show_value', show_value), ('show_line', show_line)):
@@ -331,4 +346,4 @@ def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, s
                  axis_title_x=element_blank()))     # R labs(x = NULL): no x title
     if faceted:
         p = p + facet_wrap('plot_facet')
-    return p
+    return finish(p)

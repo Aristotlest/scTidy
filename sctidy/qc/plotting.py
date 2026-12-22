@@ -465,7 +465,8 @@ def _fmt(v):
 def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'),
         log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None,
         batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt',
-        title=None, metric_limits=None, raw_limits=None, bins=50, point_size=.3, point_alpha=.5):
+        title=None, metric_limits=None, raw_limits=None, bins=50, point_size=.3, point_alpha=.5,
+        axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300):
     """R plot_qc_overview: QC distributions with cutoffs plus scatters in one row.
 
     One panel per QC metric on the raw scale (``<metric> (raw scale)``) with a
@@ -532,6 +533,19 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
         Scatter point size (>= 0).
     point_alpha : default 0.5
         Scatter point transparency in (0, 1].
+    axis_labels : default True
+        Set to False to hide axis titles, ticks and tick labels without changing limits.
+    legend_position : default 'right'
+        Position of visible legends (right, left, top, bottom or none). Only the final batch guide
+        is moved. Other panel guides remain hidden.
+    figsize : default None
+        Optional positive finite (width, height) tuple in inches for the entire figure.
+    show : default True
+        Display once after any save. False returns the plot without display.
+    save : default None
+        Optional single image path in an existing directory, e.g. PNG, PDF or SVG.
+    dpi : default 300
+        Positive finite resolution for saving only.
 
     Returns
     -------
@@ -544,7 +558,11 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
     --------
     >>> from sctidy.qc.plotting import plot_qc_overview
     >>> fig = plot_qc_overview(adata, thresholds={'pct_mt': (None, 20)}, title='before QC')
+    >>> fig = plot_qc_overview(adata, thresholds={'pct_mt': (None, 20)}, title='before QC', show=False, save='figure.png')
     """
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=False)
     from functools import reduce
     from sctidy.qc.filtering import _r_native
     from scipy import stats
@@ -736,4 +754,4 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
     panels = metrics + scatters
     fig = reduce(lambda l, r: l | r, panels)
     # One row; override the size with ``fig & theme(figure_size=...)``.
-    return fig & theme(figure_size=(4.4 * len(panels) + (1. if batch is not None else 0.), 4.6))
+    return finish(fig & theme(figure_size=(4.4 * len(panels) + (1. if batch is not None else 0.), 4.6)))

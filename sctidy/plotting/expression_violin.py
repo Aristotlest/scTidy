@@ -1150,7 +1150,8 @@ def _plot_seurat_faceted(table, stats, *, point_size, offset, plot_n_columns, ra
 
 @single_threaded
 def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
-        p_value_label_offset=.03, random_seed=42, color_values=None, facet_n_columns=None):
+        p_value_label_offset=.03, random_seed=42, color_values=None, facet_n_columns=None,
+        title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300):
     """R seurat_violin_impl plots from precomputed optional stats only.
 
     One ggplot per feature (title = feature when several), composed in rows of
@@ -1187,6 +1188,21 @@ def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
         ``None`` uses the ggplot hue palette (faceted: ``hcl.colors(n, "Dark 3")``).
     facet_n_columns : default None
         Positive integer facet panels per row for faceted tables.
+    title : default None
+        Optional single-panel title. Feature titles remain on multi-panel plots.
+    axis_labels : default True
+        Set to False to hide axis titles, ticks and tick labels without changing limits.
+    legend_position : default 'right'
+        Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay
+        hidden.
+    figsize : default None
+        Optional positive finite (width, height) tuple in inches for the entire figure.
+    show : default True
+        Display once after any save. False returns the plot without display.
+    save : default None
+        Optional single image path in an existing directory, e.g. PNG, PDF or SVG.
+    dpi : default 300
+        Positive finite resolution for saving only.
 
     Returns
     -------
@@ -1197,7 +1213,11 @@ def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
     >>> from sctidy.plotting.expression_violin import prepare_sc_violin, plot_sc_violin
     >>> table = prepare_sc_violin(adata, source='layer:lognorm', features=['CD3E', 'MS4A1'], groupby='celltype')
     >>> fig = plot_sc_violin(table, plot_n_columns=2)
+    >>> fig = plot_sc_violin(table, plot_n_columns=2, show=False, save='figure.png')
     """
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=True)
     _table_input(table, 'plot_sc_violin')
     point_size=_real(point_size,'point_size')
     offset=_real(p_value_label_offset,'p_value_label_offset')
@@ -1206,9 +1226,9 @@ def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
     _style(point_size, offset, plot_n_columns, random_seed)
     _facet_n(facet_n_columns)
     if table.attrs.get('facet_column') is not None:
-        return _plot_seurat_faceted(table, stats, point_size=point_size, offset=offset,
+        return finish(_plot_seurat_faceted(table, stats, point_size=point_size, offset=offset,
             plot_n_columns=plot_n_columns, random_seed=random_seed,
-            color_values=color_values, facet_n_columns=facet_n_columns)
+            color_values=color_values, facet_n_columns=facet_n_columns))
     if not table.selected.any():
         raise ValueError('no selected observations')
     features = list(table.feature.cat.categories)
@@ -1230,7 +1250,7 @@ def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
         plots.append(_plot_seurat_feature(table, feature, ann, point_size=point_size, offset=offset,
                                           random_seed=random_seed, palette=palette,
                                           title=feature if len(features) > 1 else None))
-    return _compose(plots, plot_n_columns if plot_n_columns is not None else min(len(plots), 3))
+    return finish(_compose(plots, plot_n_columns if plot_n_columns is not None else min(len(plots), 3)))
 
 
 def _plot_seurat_feature(table, feature, ann, *, point_size, offset, random_seed, palette, title):
@@ -1458,7 +1478,7 @@ def plot_expression_violin(data, features, groupby=None, comparisons=None, *,
                         groupby=groupby, group_order=group_order)
             stats = (compare_sc_violin_groups(table, comparisons=comparisons)
                      if comparisons is not None else pd.DataFrame(columns=['feature', 'group1', 'group2', 'p_value', 'fdr', 'label']))
-            plot = plot_sc_violin(table, stats=stats, point_size=size,
+            plot = plot_sc_violin(table, show=False, stats=stats, point_size=size,
                         p_value_label_offset=offset, plot_n_columns=plot_n_columns,
                         random_seed=random_seed, color_values=color_values)
             return {'plot': plot, 'stats': stats, 'df': table}
@@ -1471,7 +1491,7 @@ def plot_expression_violin(data, features, groupby=None, comparisons=None, *,
             stats = _facet_columns(stats)
         else:
             stats = _facet_columns(pd.DataFrame(columns=_FACET_R_COLUMNS).drop(columns=['gene_id', 'facet']))
-        plot = plot_sc_violin(table, stats=stats, point_size=size,
+        plot = plot_sc_violin(table, show=False, stats=stats, point_size=size,
                     p_value_label_offset=offset, plot_n_columns=plot_n_columns,
                     random_seed=random_seed, color_values=color_values,
                     facet_n_columns=facet_n_columns)

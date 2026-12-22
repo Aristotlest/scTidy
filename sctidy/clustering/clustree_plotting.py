@@ -291,7 +291,8 @@ _PREPARED_KEYS = ('cells', 'nodes', 'edges', 'resolutions', 'reduction', 'compon
 @single_threaded
 def plot_clustree_overlay(prepared, *, point_alpha=.5, point_size=1,
         prop_filter=.05, label_nodes=True, label_size=3, node_size_range=(3, 9),
-        edge_width=.5, title='Clustering resolution overlay', base_size=12, stretch=True):
+        edge_width=.5, title='Clustering resolution overlay', base_size=12, stretch=True,
+        axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300):
     """Return the plotnine overlay for :func:`prepare_clustree_overlay` output.
 
     ``prepared`` is the dict returned by ``prepare_clustree_overlay(data, ...)``
@@ -330,6 +331,19 @@ def plot_clustree_overlay(prepared, *, point_alpha=.5, point_size=1,
     stretch : default True
         Bool; ``True`` uses free aspect (``coord_cartesian``), ``False`` equal aspect
         (``coord_equal``); node coordinates are unchanged.
+    axis_labels : default True
+        Set to False to hide axis titles, ticks and tick labels without changing limits.
+    legend_position : default 'right'
+        Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay
+        hidden.
+    figsize : default None
+        Optional positive finite (width, height) tuple in inches for the entire figure.
+    show : default True
+        Display once after any save. False returns the plot without display.
+    save : default None
+        Optional single image path in an existing directory, e.g. PNG, PDF or SVG.
+    dpi : default 300
+        Positive finite resolution for saving only.
 
     Returns
     -------
@@ -340,7 +354,11 @@ def plot_clustree_overlay(prepared, *, point_alpha=.5, point_size=1,
     >>> from sctidy.clustering.clustree_plotting import prepare_clustree_overlay, plot_clustree_overlay
     >>> prepared = prepare_clustree_overlay(adata, prefix='seurat_leiden_igraph_res_')
     >>> fig = plot_clustree_overlay(prepared, prop_filter=0.1)
+    >>> fig = plot_clustree_overlay(prepared, prop_filter=0.1, show=False, save='figure.png')
     """
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=False)
     for name, value in [('label_nodes', label_nodes), ('stretch', stretch)]:
         if not isinstance(value, (bool, np.bool_)):
             raise ValueError(f'{name} must be boolean')
@@ -404,7 +422,7 @@ def plot_clustree_overlay(prepared, *, point_alpha=.5, point_size=1,
                axis_line=element_line(color=_GREY70, size=0.35 * _PT),
                axis_ticks=element_line(color=_GREY70, size=0.3 * _PT),
                legend_position='right', plot_title=element_text(weight='normal'))
-    return p
+    return finish(p)
 
 
 @plot_data
@@ -612,7 +630,8 @@ def _capped_segment():
 @single_threaded
 def plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_width=1.5,
                   edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False,
-                  title=None, base_size=11):
+                  title=None, base_size=11,
+        axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300):
     """Return the plotnine clustree tree for :func:`prepare_clustree` output.
 
     Layers follow ``clustree::clustree`` defaults: edges (colour = overlap ``n``
@@ -645,6 +664,19 @@ def plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_w
         Optional plot title.
     base_size : default 11
         Positive base font size of ``theme_graph``.
+    axis_labels : default True
+        Set to False to hide axis titles, ticks and tick labels without changing limits.
+    legend_position : default 'right'
+        Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay
+        hidden.
+    figsize : default None
+        Optional positive finite (width, height) tuple in inches for the entire figure.
+    show : default True
+        Display once after any save. False returns the plot without display.
+    save : default None
+        Optional single image path in an existing directory, e.g. PNG, PDF or SVG.
+    dpi : default 300
+        Positive finite resolution for saving only.
 
     Returns
     -------
@@ -654,7 +686,11 @@ def plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_w
     --------
     >>> from sctidy.clustering.clustree_plotting import prepare_clustree, plot_clustree
     >>> fig = plot_clustree(prepare_clustree(adata, prefix='seurat_louvain_res_'))
+    >>> fig = plot_clustree(prepare_clustree(adata, prefix='seurat_louvain_res_'), show=False, save='figure.png')
     """
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=False)
     for name, value in [('edge_arrow', edge_arrow), ('highlight_core', highlight_core),
                         ('show_axis', show_axis)]:
         if not isinstance(value, (bool, np.bool_)):
@@ -726,5 +762,5 @@ def plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_w
         p += labs(y=prefix)
         p += theme(axis_text_y=element_text(), axis_title_y=element_text(),
                    panel_grid_major_y=element_line(color='#EBEBEB'))
-    return p
+    return finish(p)
 

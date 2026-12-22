@@ -256,7 +256,8 @@ def prepare_dotplot(data, *, source=None, cell_type_column=None, features=None,
 @single_threaded
 def plot_dotplot(table, *, point_size=10, legend_position='right',
         x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7,
-        title=None, color_values=('#D3D3D3','#0000FF')):
+        title=None, color_values=('#D3D3D3','#0000FF'),
+        axis_labels=True, figsize=None, show=True, save=None, dpi=300):
     """Plot a prepared table with Seurat DotPlot's scales (R plot_dotplot).
 
     No aggregation or scientific inference occurs here. The x axis shows the
@@ -288,6 +289,16 @@ def plot_dotplot(table, *, point_size=10, legend_position='right',
         Optional plot title string.
     color_values : default ('#D3D3D3', '#0000FF')
         At least two valid colours for the gradient (low to high).
+    axis_labels : default True
+        Set to False to hide axis titles, ticks and tick labels without changing limits.
+    figsize : default None
+        Optional positive finite (width, height) tuple in inches for the entire figure.
+    show : default True
+        Display once after any save. False returns the plot without display.
+    save : default None
+        Optional single image path in an existing directory, e.g. PNG, PDF or SVG.
+    dpi : default 300
+        Positive finite resolution for saving only.
 
     Returns
     -------
@@ -298,7 +309,11 @@ def plot_dotplot(table, *, point_size=10, legend_position='right',
     >>> from sctidy.plotting.dotplot import prepare_dotplot, plot_dotplot
     >>> table = prepare_dotplot(adata, source='layer:lognorm', cell_type_column='celltype', features=['CD3E', 'MS4A1', 'LYZ'])
     >>> fig = plot_dotplot(table, point_size=8)
+    >>> fig = plot_dotplot(table, point_size=8, show=False, save='figure.png')
     """
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=False)
     required = {'group','feature','avg_exp_scaled','pct_exp'}
     if not isinstance(table,pd.DataFrame) or not required <= set(table) or table.empty:
         raise ValueError('table must be a nonempty prepared dotplot table')
@@ -343,7 +358,7 @@ def plot_dotplot(table, *, point_size=10, legend_position='right',
     elif 'feature_panel' in frame:
         from sctidy.plotting._plotnine_compat import free_facet_grid
         plot=plot+free_facet_grid('. ~ feature_panel',scales='free_x',space='free_x')
-    return plot
+    return finish(plot)
 
 
 def _r_sum(x):

@@ -1303,10 +1303,10 @@ def _qc_pooled_plots(a, after, plot_table, thresholds, sample_name, setup, look)
                                    raw_limits=lim['raw_limits']),
     }
     plots['before'] = {'all': plot_qc_overview(
-        a, title=f'{sample_name}: before QC', thresholds=thresholds, batch_column=batch_column,
+        a, show=False, title=f'{sample_name}: before QC', thresholds=thresholds, batch_column=batch_column,
         **lim, **setup['shared'])}
     plots['after'] = {'all': plot_qc_overview(
-        after, title=f'{sample_name}: after QC', thresholds=thresholds, batch_column=batch_column,
+        after, show=False, title=f'{sample_name}: after QC', thresholds=thresholds, batch_column=batch_column,
         **lim, **setup['shared'])}
     return plots
 
@@ -1323,10 +1323,10 @@ def _qc_group_overviews(plots, a, after, thresholds, groups, setup):
         sample_before = a[in_before]
         lim = _qc_limits(sample_before.obs, own, setup)
         plots['before'][sid] = plot_qc_overview(
-            sample_before, title=f'{sid}: before QC', thresholds=own, batch_column=None, **lim,
+            sample_before, show=False, title=f'{sid}: before QC', thresholds=own, batch_column=None, **lim,
             **setup['shared'])
         plots['after'][sid] = (plot_qc_overview(
-            after[in_after], title=f'{sid}: after QC', thresholds=own, batch_column=None, **lim,
+            after[in_after], show=False, title=f'{sid}: after QC', thresholds=own, batch_column=None, **lim,
             **setup['shared']) if in_after.any() else None)
 
 
