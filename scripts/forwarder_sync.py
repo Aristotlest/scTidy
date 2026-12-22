@@ -7,9 +7,17 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 # The graph method requires a reduction. The history method excludes session mode.
-MANUAL = {'learn_monocle3_graph', 'methods_text'}
+MANUAL = {
+    'learn_monocle3_graph', 'methods_text',
+    # Best-effort wrappers: **kwargs forwards to another function; **removed rejects
+    # former doublet arguments, so the method signatures cannot be generated from the
+    # module function alone.
+    'infer_cellchat_native', 'run_samples_integration',
+}
 # Module-specific spellings already used by the wrappers.
-LOCAL_DEFAULTS = {'np.inf': "float('inf')", '1024 ** 3': '1073741824'}
+LOCAL_DEFAULTS = {
+    'np.inf': "float('inf')", '-np.inf': "float('-inf')", '1024 ** 3': '1073741824',
+}
 
 
 def _options(function, tree):

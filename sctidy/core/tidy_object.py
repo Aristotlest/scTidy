@@ -5179,7 +5179,7 @@ class sctidy_object:
 
     # ---- object-function methods (forward to the module functions) ----
     @single_threaded
-    def find_conserved_markers(self, *, source=None, groupby=None, group, grouping_column, reference=None, test='wilcox', features=None, logfc_threshold=0.1, min_pct=0.01, min_diff_pct=-np.inf, only_pos=False, max_cells_per_ident=None, random_seed=1, min_cells_group=3, pseudocount=1.0, base=2.0, gene_symbol_column=None):
+    def find_conserved_markers(self, *, source=None, groupby=None, group, grouping_column, reference=None, test='wilcox', features=None, logfc_threshold=0.1, min_pct=0.01, min_diff_pct=float('-inf'), only_pos=False, max_cells_per_ident=None, random_seed=1, min_cells_group=3, pseudocount=1.0, base=2.0, gene_symbol_column=None):
         """FindConservedMarkers port; see ``find_conserved_markers``.
 
         Method form of ``sctidy.annotation.markers.find_conserved_markers`` applied to this object.
@@ -7535,7 +7535,7 @@ class sctidy_object:
         return run_trajectory_de(self._adata, trajectory_column=trajectory_column, counts_source=counts_source, data_source=data_source, latent_columns=latent_columns, cells=cells, features=features, log2_fc_cutoff=log2_fc_cutoff, quantile_breaks=quantile_breaks, min_pct=min_pct, min_count=min_count, pseudocount=pseudocount, complete_results=complete_results)
 
     @single_threaded
-    def run_monocle2_trajectory(self, *, source=None, cell_type_column=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, rng='numpy', min_cells_expressed=20, min_mean_counts=0.1, ordering_genes=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudocount=1.0, scaling=True, dimensions=2, n_principal_points=None, max_iter=20, sigma=0.001, lambda_value=None, gamma=10.0, tol=0.001, random_seed=42, root_cell=None, root_state=None, reverse=False, max_memory_bytes=1024 ** 3, mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, max_variable_genes_for_de_test=2000, adjusted_p_value_cutoff=0.05, normalization_method='log', residual_formula=None, asympt_disp=None, extra_pois=None):
+    def run_monocle2_trajectory(self, *, source=None, cell_type_column=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, rng='numpy', min_cells_expressed=20, min_mean_counts=0.1, ordering_genes=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudocount=1.0, scaling=True, dimensions=2, n_principal_points=None, max_iter=20, sigma=0.001, lambda_value=None, gamma=10.0, tol=0.001, random_seed=42, root_cell=None, root_state=None, reverse=False, max_memory_bytes=1073741824, mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, max_variable_genes_for_de_test=2000, adjusted_p_value_cutoff=0.05, normalization_method='log', residual_formula=None, asympt_disp=None, extra_pois=None):
         """Monocle 2 trajectory; see ``run_monocle2_trajectory``.
 
         Method form of ``sctidy.trajectory.monocle2_trajectory.run_monocle2_trajectory`` applied to this object.
