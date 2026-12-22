@@ -512,6 +512,54 @@ def visium(data):
     return data
 
 
+def test_spatial_legend_defaults_and_object_forwarding(visium):
+    options = dict(features='g1', source='X')
+    fallback = prep(visium, **options)
+    assert plot(fallback, y_direction='up', show=False).theme.getp('legend_position') == 'right'
+    options['visium'] = {'library_id': 'lib'}
+    obj = sctidy_object(visium)
+    default = obj.plot_spatial(**options, show=False)
+    assert default.theme.getp('legend_position') == 'top'
+    assert plot(default.prepared, legend_position=None, show=False).theme.getp('legend_position') == 'top'
+    override = obj.plot_spatial(**options, legend_position='right', show=False)
+    assert override.theme.getp('legend_position') == 'right'
+    for bad in ('middle', '', 1, ['top']):
+        with pytest.raises(ValueError, match="legend_position.*'none'.*hide.*None.*default"):
+            plot(default.prepared, legend_position=bad, show=False)
+
+
+@pytest.mark.parametrize('position', ['right', 'left', 'top', 'bottom', 'none'])
+def test_visium_legend_override_on_every_panel(visium, position):
+    prepared = prep(visium, features='g1', source='X', split_by='split', visium={'library_id': 'lib'})
+    result = plot(prepared, legend_position=position, show=False)
+    assert [p.theme.getp('legend_position') for p in result.panel_plots] == [position, position]
+    assert [p.theme.getp('legend_position') for row in result for p in row] == [position, position]
+
+
+@pytest.mark.parametrize('position', [None, 'right', 'left', 'top', 'bottom', 'none'])
+def test_visium_mixed_visible_and_hidden_panels_keep_hidden_guides(visium, monkeypatch, position):
+    from plotnine import theme
+    from sctidy.spatial import spatial_plots
+
+    prepared = prep(visium, features=['g1', 'g2'], source='X', visium={'library_id': 'lib'})
+    original = spatial_plots._plot_visium
+
+    # Visium normally shows both guides. Hide one before wrapping the real
+    # panels so that plot_spatial applies its output options to a mixed grid.
+    def make_one_hidden(prepared, panel, *args, **kwargs):
+        result = original(prepared, panel, *args, **kwargs)
+        if panel['color_name'] == 'g2':
+            result += theme(legend_position='none')
+        return result
+
+    monkeypatch.setattr(spatial_plots, '_plot_visium', make_one_hidden)
+    options = {} if position is None else {'legend_position': position}
+    result = plot(prepared, show=False, **options)
+    expected = [position or 'top', 'none']
+    assert [p.theme.getp('legend_position') for p in result.panel_plots] == expected
+    assert [p.theme.getp('legend_position') for row in result for p in row] == expected
+
+
 def test_visium_coordinates_spots_image_and_render(visium, tmp_path):
     before = visium.copy()
     image_before = visium.uns['spatial']['lib']['images']['lowres'].copy()

@@ -2278,7 +2278,7 @@ class sctidy_object:
             Positive integer panels per row for multi-feature input (default ``min(4,
             n_features)``).
         title : default None
-            Optional main title. Feature titles remain on multi-panel plots.
+            Optional whole-figure title above the feature titles on multi-panel UMAP plots.
         figsize : default None
             Optional positive finite (width, height) tuple in inches for the entire figure.
         show : default True
@@ -2512,7 +2512,7 @@ class sctidy_object:
                            point_alpha=0.8, color_values=None, expression_range=None,
                            expression_colors=None, plot_n_columns=None, title=None, image=None,
                            image_extent=None,
-            axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300):
+            axis_labels=True, legend_position=None, figsize=None, show=True, save=None, dpi=300):
         """Spatial plot of this object in one call: ``prepare_spatial`` then ``plot_spatial``;
         returns the figure.
 
@@ -2594,9 +2594,10 @@ class sctidy_object:
             ``(xmin, xmax, ymin, ymax)`` extent of ``image``.
         axis_labels : default True
             Set to False to hide axis titles, ticks and tick labels without changing limits.
-        legend_position : default 'right'
-            Position of visible legends (right, left, top, bottom or none). Hidden panel guides
-            stay hidden.
+        legend_position : default None
+            Preserve panel defaults (continuous Visium features: top; categorical and fallback
+            plots: right). An explicit right, left, top, bottom or none applies to visible legends;
+            hidden guides stay hidden.
         figsize : default None
             Optional positive finite (width, height) tuple in inches for the entire figure.
         show : default True

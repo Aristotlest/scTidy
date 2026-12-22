@@ -4017,7 +4017,7 @@
           "plot_umap": "self, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None, title=None, figsize=None, show=True, save=None, dpi=300",
           "plot_dotplot": "self, *, source=None, cell_type_column=None, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'), axis_labels=True, figsize=None, show=True, save=None, dpi=300",
           "plot_sc_violin": "self, *, source=None, features, groupby=None, group_order=None, facet_column=None, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
-          "plot_spatial": "self, *, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
+          "plot_spatial": "self, *, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position=None, figsize=None, show=True, save=None, dpi=300",
           "plot_cell_type_percentage": "self, groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3, axis_labels=True, figsize=None, show=True, save=None, dpi=300",
           "transfer_cell_labels": "self, source, *, columns, overwrite=True, unmatched='keep', source_only='error', missing_labels='error', inplace=False, output_column=None, fallback_column=None",
           "predict_cell_labels": "self, reference, *, label_column, reference_source, query_source, same_scale, scale_description, features=None, n_components=30, n_neighbors=15, min_support=None, min_score_margin=None, max_dense_bytes=268435456, random_seed=42",
@@ -5690,6 +5690,7 @@
       "theme_sctidy": "base_size=11, *, frame=True, grid=False"
     },
     "private": [
+      "_titled_stack_class",
       "_preserved_facet",
       "_plot_output_options"
     ],
@@ -5863,6 +5864,7 @@
       ],
       "plotting._plotnine_compat": [
         "_plot_output_options",
+        "_titled_stack_class",
         "theme_sctidy"
       ],
       "plotting._rplot_scales": [
@@ -8541,7 +8543,7 @@
   "spatial.spatial_plots": {
     "public": {
       "prepare_spatial": "data, *, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None",
-      "plot_spatial": "prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300"
+      "plot_spatial": "prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position=None, figsize=None, show=True, save=None, dpi=300"
     },
     "private": [
       "_spatial_colors_100",
@@ -8620,7 +8622,7 @@
     },
     "top_level_functions": {
       "prepare_spatial": "prepare_spatial(data, *, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None)",
-      "plot_spatial": "plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)"
+      "plot_spatial": "plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position=None, figsize=None, show=True, save=None, dpi=300)"
     }
   },
   "spatial.variable_features": {

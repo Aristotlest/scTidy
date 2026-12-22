@@ -528,7 +528,7 @@ def _plot_images(prepared, *, y_direction, image, image_extent, **kwargs):
             single = dict(prepared, panels={name: part}, _shared_levels=shared_levels)
             single.pop('image_mapping')
             options['title'] = f"{kwargs['title'] if kwargs['title'] is not None else name} | {image_id} [{spec['coordinate_unit']}]"
-            p = plot_spatial(single, y_direction=spec['y_direction'],
+            p = plot_spatial(single, show=False, y_direction=spec['y_direction'],
                                     image=spec['image'], image_extent=spec['image_extent'], **options)
             if shared_limits is not None:
                 p.scales.get_scales('color').limits = shared_limits
@@ -647,7 +647,9 @@ def _wrap(plots, ncol=None):
         row += [plot_spacer() for _ in range(ncol - len(row))]     # patchwork leaves the cells empty
         rows.append(Beside(row))
     composition = _spatial_composition(rows)
-    composition.panel_plots = list(plots)       # R patchwork order, for inspection
+    # Beside copies its ggplots. Expose the actual panels in patchwork order,
+    # without trailing spacers, so inspection reflects output theme overrides.
+    composition.panel_plots = [panel for row in composition for panel in row][:len(plots)]
     composition.dims = (nrow, ncol)
     return composition
 
@@ -712,8 +714,9 @@ def _spot_geom(image, spot_npc, crop=True):
 @single_threaded
 def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
         color_values=None, expression_range=None, expression_colors=None,
-        plot_n_columns=None, title=None, image=None, image_extent=None):
-    """Draw prepared panels as R ``plot_spatial`` would; never save.
+        plot_n_columns=None, title=None, image=None, image_extent=None,
+        axis_labels=True, legend_position=None, figsize=None, show=True, save=None, dpi=300):
+    """Draw prepared panels as R ``plot_spatial`` would, optionally saving one image.
 
     Metadata-coordinate fallback (R branch without a Seurat image): points in
     R's sampled order (``order = TRUE`` then stably sorts features), missing/
@@ -730,7 +733,10 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
     (xmin, xmax, ymin, ymax) may be drawn under every panel (Python extension).
     Several features: one plot per feature titled by the feature, wrapped with
     ``plot_n_columns`` or ``min(4, n)`` columns (``title`` is rejected; R
-    ignores it).
+    ignores it). By default, each panel keeps its R-matched legend position
+    (continuous Visium features at top; categorical/fallback at right); an
+    explicit ``legend_position`` moves each visible legend, while hidden guides
+    remain hidden. ``show=True`` displays once; ``save`` optionally exports.
 
     Native image path (``prepare_spatial(..., visium=...)``): Seurat
     ``SpatialDimPlot``/``SpatialFeaturePlot`` (crop = TRUE). Spot centres are
@@ -787,6 +793,20 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
         extension).
     image_extent : default None
         ``(xmin, xmax, ymin, ymax)`` extent of ``image``.
+    axis_labels : default True
+        Set to False to hide axis titles, ticks and tick labels without changing limits.
+    legend_position : default None
+        Preserve panel defaults (continuous Visium features: top; categorical and fallback plots:
+        right). An explicit right, left, top, bottom or none applies to visible legends; hidden
+        guides stay hidden.
+    figsize : default None
+        Optional positive finite (width, height) tuple in inches for the entire figure.
+    show : default True
+        Display once after any save. False returns the plot without display.
+    save : default None
+        Optional single image path in an existing directory, e.g. PNG, PDF or SVG.
+    dpi : default 300
+        Positive finite resolution for saving only.
 
     Returns
     -------
@@ -796,13 +816,17 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
     --------
     >>> from sctidy.spatial.spatial_plots import plot_spatial
     >>> fig = plot_spatial(prepared, y_direction='down', point_size=1)
+    >>> fig = plot_spatial(prepared, y_direction='down', point_size=1, show=False, save='figure.png')
     """
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=False, allow_default_legend=True)
     if 'image_mapping' in prepared:
-        return _plot_images(prepared, y_direction=y_direction, image=image,
+        return finish(_plot_images(prepared, y_direction=y_direction, image=image,
                             image_extent=image_extent, point_size=point_size,
                             point_alpha=point_alpha, color_values=color_values,
                             expression_range=expression_range, expression_colors=expression_colors,
-                            plot_n_columns=plot_n_columns, title=title)
+                            plot_n_columns=plot_n_columns, title=title))
     size = _real(point_size, 'point_size', positive=True)
     alpha = _real(point_alpha, 'point_alpha', positive=True)
     if alpha > 1:
@@ -850,7 +874,7 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
         plots = [_plot_visium(prepared, panel, color_values, title if len(panels) == 1 else panel['color_name'],
                               facet=facet, limits=limits, gradient=gradient)
                  for panel in panels]
-        return _wrap(plots, ncol or min(4, len(plots)))
+        return finish(_wrap(plots, ncol or min(4, len(plots))))
     if y_direction not in ('up', 'down'):
         raise ValueError("y_direction must be 'up' or 'down'")
     image, extent = _registered_image(image, image_extent)
@@ -858,7 +882,7 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
                             limits=limits, gradient=gradient, y_direction=y_direction, image=image,
                             extent=extent, title=title if len(panels) == 1 else panel['color_name'])
              for panel in panels]
-    return _wrap(plots, ncol or min(4, len(plots)))
+    return finish(_wrap(plots, ncol or min(4, len(plots))))
 
 
 def _plot_fallback(prepared, panel, *, size, alpha, color_values, limits, gradient, y_direction,

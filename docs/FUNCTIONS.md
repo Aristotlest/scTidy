@@ -2348,7 +2348,7 @@ Delegates to `sctidy.plotting.embedding_plotting.prepare_umap`.
 | `facet_n_columns` | `None` | Positive integer columns for split panels (default `min(4, n_panels)`). |
 | `legend_position` | `'top'` | `'top'`, `'bottom'`, `'left'`, `'right'` or `'none'`. |
 | `plot_n_columns` | `None` | Positive integer panels per row for multi-feature input (default `min(4, n_features)`). |
-| `title` | `None` | Optional main title. Feature titles remain on multi-panel plots. |
+| `title` | `None` | Optional whole-figure title above the feature titles on multi-panel UMAP plots. |
 | `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
 | `show` | `True` | Display once after any save. False returns the plot without display. |
 | `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
@@ -2437,7 +2437,7 @@ fig = obj.plot_sc_violin(source='layer:lognorm', features=['CD3E'], groupby='seu
 ##### `sctidy_object.plot_spatial`
 
 ```python
-sctidy_object.plot_spatial(*, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
+sctidy_object.plot_spatial(*, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position=None, figsize=None, show=True, save=None, dpi=300)
 ```
 
 Spatial plot of this object in one call: `prepare_spatial` then `plot_spatial`; returns the figure. The figure carries the data it was drawn from as `figure.prepared` (the `prepare_spatial` result as plot data, so `figure.prepared.plot_spatial(...)` redraws it).
@@ -2457,7 +2457,7 @@ Delegates to `sctidy.spatial.spatial_plots.prepare_spatial`.
 | `image` | `None` | One caller-registered RGB/RGBA array drawn under every panel on the fallback path (Python extension). |
 | `image_extent` | `None` | `(xmin, xmax, ymin, ymax)` extent of `image`. |
 | `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
-| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay hidden. |
+| `legend_position` | `None` | Preserve panel defaults (continuous Visium features: top; categorical and fallback plots: right). An explicit right, left, top, bottom or none applies to visible legends; hidden guides stay hidden. |
 | `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
 | `show` | `True` | Display once after any save. False returns the plot without display. |
 | `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
@@ -12015,7 +12015,7 @@ Plots prepared coordinates with the R wrapper's layers and scales: ggplot hue pa
 | `facet_n_columns` | `None` | Positive integer columns for split panels (default `min(4, n_panels)`). |
 | `legend_position` | `'top'` | `'top'`, `'bottom'`, `'left'`, `'right'` or `'none'`. |
 | `plot_n_columns` | `None` | Positive integer panels per row for multi-feature input (default `min(4, n_features)`). |
-| `title` | `None` | Optional main title. Feature titles remain on multi-panel plots. |
+| `title` | `None` | Optional whole-figure title above the feature titles on multi-panel UMAP plots. |
 | `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
 | `show` | `True` | Display once after any save. False returns the plot without display. |
 | `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |
@@ -17839,10 +17839,10 @@ prepared = prepare_spatial(spatial, coordinate_key='spatial', features=['IFIT1',
 #### `plot_spatial`
 
 ```python
-plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
+plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position=None, figsize=None, show=True, save=None, dpi=300)
 ```
 
-Draws a prepared result as a plotnine plot following R `plot_spatial` (points with `coord_fixed` and `theme_void`, `scales::hue_pal` categorical colours or viridis continuous colours, one plot per feature wrapped in a grid). Never saves.
+Draws a prepared result as a plotnine plot following R `plot_spatial` (points with `coord_fixed` and `theme_void`, `scales::hue_pal` categorical colours or viridis continuous colours, one plot per feature wrapped in a grid). Displays once by default; `save` optionally exports one image before display. Use `show=False` to suppress display.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -17858,7 +17858,7 @@ Draws a prepared result as a plotnine plot following R `plot_spatial` (points wi
 | `image` | `None` | One caller-registered RGB/RGBA array drawn under every panel on the fallback path (Python extension). |
 | `image_extent` | `None` | `(xmin, xmax, ymin, ymax)` extent of `image`. |
 | `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
-| `legend_position` | `'right'` | Position of visible legends (right, left, top, bottom or none). Hidden panel guides stay hidden. |
+| `legend_position` | `None` | Preserve panel defaults (continuous Visium features: top; categorical and fallback plots: right). An explicit right, left, top, bottom or none applies to visible legends; hidden guides stay hidden. |
 | `figsize` | `None` | Optional positive finite (width, height) tuple in inches for the entire figure. |
 | `show` | `True` | Display once after any save. False returns the plot without display. |
 | `save` | `None` | Optional single image path in an existing directory, e.g. PNG, PDF or SVG. |

@@ -246,7 +246,8 @@ def _embedding_xy(adata, reduction):
 def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
         color_values=None, expression_range=None, expression_colors=None,
         label_repel=True, show_counts=True, count_position=25, count_size=3.2,
-        axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None):
+        axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None,
+        title=None, figsize=None, show=True, save=None, dpi=300):
     """Plot prepared coordinates with R plot_umap's layers and scales.
 
     Categorical: default ggplot hue palette, or color_values (named: partial,
@@ -259,6 +260,7 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
     x = max(<reduction>_1) - count_position, y = max(<reduction>_2) (whole plot,
     as in R), with one line per category in category order.
     Multiple features: one titled panel per feature, plot_n_columns per row.
+    ``title`` is a whole-figure heading above those feature titles.
 
     Parameters
     ----------
@@ -293,6 +295,16 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
         ``'top'``, ``'bottom'``, ``'left'``, ``'right'`` or ``'none'``.
     plot_n_columns : default None
         Positive integer panels per row for multi-feature input (default ``min(4, n_features)``).
+    title : default None
+        Optional whole-figure title above the feature titles on multi-panel UMAP plots.
+    figsize : default None
+        Optional positive finite (width, height) tuple in inches for the entire figure.
+    show : default True
+        Display once after any save. False returns the plot without display.
+    save : default None
+        Optional single image path in an existing directory, e.g. PNG, PDF or SVG.
+    dpi : default 300
+        Positive finite resolution for saving only.
 
     Returns
     -------
@@ -303,20 +315,28 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
     >>> from sctidy.plotting.embedding_plotting import prepare_umap, plot_umap
     >>> prepared = prepare_umap(adata, features='CD3E', source='layer:lognorm')
     >>> fig = plot_umap(prepared, point_size=0.3)
+    >>> fig = plot_umap(prepared, point_size=0.3, show=False, save='figure.png')
     """
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title='feature_panels' not in prepared)
     if plot_n_columns is not None:
         from sctidy._utils.checks import _positive_integral as _positive_int
         _positive_int(plot_n_columns, 'plot_n_columns')
     if 'feature_panels' in prepared:
         from plotnine import ggtitle
-        panels=[plot_umap(panel,point_size=point_size,point_alpha=point_alpha,
+        panels=[plot_umap(panel,show=False,point_size=point_size,point_alpha=point_alpha,
             color_values=color_values,expression_range=expression_range,expression_colors=expression_colors,
             label_repel=label_repel,show_counts=show_counts,count_position=count_position,count_size=count_size,
             axis_labels=axis_labels,facet_n_columns=facet_n_columns,legend_position=legend_position)
             +ggtitle(name) for name,panel in prepared['feature_panels'].items()]
         from plotnine.composition import Beside, Stack
+        from sctidy.plotting._plotnine_compat import _titled_stack_class
         columns = plot_n_columns or min(4, len(panels))
-        return Stack([Beside(panels[i:i + columns]) for i in range(0, len(panels), columns)])
+        rows = [Beside(panels[i:i + columns]) for i in range(0, len(panels), columns)]
+        if not title or not title.strip():
+            return finish(Stack(rows))
+        return finish(_titled_stack_class()(rows, title))
     for value in (label_repel,show_counts,axis_labels):
         if not isinstance(value,(bool,np.bool_)):raise ValueError('display flags must be boolean')
     size=_real(point_size,'point_size');alpha=_real(point_alpha,'point_alpha')
@@ -411,9 +431,9 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
     p=p+theme_sctidy(base_size=12)+theme(legend_position=legend_position,aspect_ratio=1,
         legend_key_size=14)
     if axis_labels:
-        return p+labs(color=prepared['color_name'],x=dim_names[0],y=dim_names[1])
+        return finish(p+labs(color=prepared['color_name'],x=dim_names[0],y=dim_names[1]))
     # R labs(x = NULL, y = NULL): no axis titles (plotnine keeps mapping names for None).
-    return p+labs(color=prepared['color_name'])+theme(axis_title=element_blank())
+    return finish(p+labs(color=prepared['color_name'])+theme(axis_title=element_blank()))
 
 
 _PT = 72.27 / 25.4   # ggplot2 .pt: text size in mm -> points
