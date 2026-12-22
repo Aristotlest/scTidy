@@ -435,7 +435,7 @@ The plotting functions are imported from their modules:
 | Any embedding, one feature, expression summaries, composition | `plot_embedding`, `plot_feature`, `plot_expression_summary`, `plot_composition` | `sctidy.plotting.visualization` |
 | Dot plot (Seurat `DotPlot`) | `prepare_dotplot` → `plot_dotplot` | `sctidy.plotting.dotplot` |
 | Violin plots | `plot_expression_violin`, `plot_sc_violin`, `plot_bulk_violin` | `sctidy.plotting.expression_violin` |
-| Colour palettes and preview | `sctidy_palette`, `hue_pal`, `palettes`, `preview_palette` | `sctidy.plotting.palettes` |
+| Colour palettes and preview | `sctidy_palette`, `hue_pal`, `palettes`, `preview_palette`, `get_colors` | `sctidy.plotting.palettes` |
 | Annotated expression heatmap | `plot_annotated_heatmap` | `sctidy.annotation.annotated_heatmap` |
 | Cell-type percentages per sample | `prepare_cell_type_percentage` → `plot_cell_type_percentage` | `sctidy.stats.composition_plotting` |
 | Clustering across resolutions (clustree) | `plot_clustree`, `plot_clustree_overlay` | `sctidy.clustering.clustree_plotting` |

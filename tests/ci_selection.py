@@ -78,6 +78,7 @@ CI_TEST_FILES = [
     'tests/fastq/test_fastq_workflow.py',
     'tests/plotting/test_feature_label_integration.py',
     'tests/pp/test_feature_statistics.py',
+    'tests/plotting/test_get_colors.py',
     'tests/io/test_find_10x_sample_paths.py',
     'tests/annotation/test_find_all_cluster_markers_r_oracle.py',
     'tests/test_former_module_paths.py',

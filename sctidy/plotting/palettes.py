@@ -58,7 +58,7 @@ from sctidy.plotting._rplot_scales import (
     r_hcl_pal_colors,
 )
 
-__all__ = ['hue_pal', 'sctidy_palette', 'palettes', 'preview_palette']
+__all__ = ['hue_pal', 'sctidy_palette', 'palettes', 'preview_palette', 'get_colors']
 
 _HUE_ALIASES = ('hue', 'ggplot', 'ggplot2', 'scales')
 _VIRIDIS_OPTIONS = ('viridis', 'plasma', 'magma', 'inferno', 'cividis', 'rocket', 'mako', 'turbo')
@@ -482,3 +482,92 @@ def preview_palette(n, palette=None, *, rev=False, **kwargs):
     if rev:
         colors.reverse()
     return _PalettePreview(colors)
+
+
+def _category_levels(data, column):
+    """Observed non-missing labels of ``column`` in the same order plot functions use.
+
+    Reuses the shared ``_labels`` resolver: an ordered categorical keeps its
+    ``categories`` order (observed labels only); every other discrete column
+    (plain string, unordered categorical, boolean) is ordered by
+    ``icu_numeric_sort``, the ``stringr::str_sort(numeric=TRUE)`` equivalent that
+    ``plot_umap`` uses. Continuous numeric columns are rejected and missing
+    values are skipped.
+    """
+    import anndata as ad
+    import pandas as pd
+    from sctidy.plotting.visualization import _labels, _obs_column
+    from sctidy.plotting._rplot_scales import icu_numeric_sort
+    from sctidy.core.tidy_object import sctidy_object
+    adata = data.adata if isinstance(data, sctidy_object) else data
+    if not isinstance(adata, ad.AnnData):
+        raise TypeError('data must be an AnnData or sctidy_object')
+    series = _obs_column(adata, column)
+    try:
+        labels, levels = _labels(series, allow_bool=True)
+    except ValueError as exc:
+        raise TypeError(f'{column!r} must be a discrete (string/categorical/boolean) column, not '
+                        'continuous; colour a continuous variable with '
+                        'plot_umap(features=...) or expression_colors') from exc
+    present = labels.notna()
+    if isinstance(series.dtype, pd.CategoricalDtype) and series.cat.ordered:
+        observed = set(labels[present])
+        return [v for v in levels if v in observed]
+    return icu_numeric_sort(dict.fromkeys(labels[present]))
+
+
+def get_colors(data, column, *, palette='hue', rev=False, levels=None):
+    """Map the categories of an ``obs`` column to ``sctidy_palette`` colours.
+
+    Resolves the labels of ``column`` in the same order the plotting functions
+    use (ordered categoricals keep their ``categories``; plain string columns use
+    the ``stringr::str_sort(numeric=TRUE)`` order of ``plot_umap``), skips missing
+    values, and assigns ``sctidy_palette(len(labels), palette, rev=rev)`` colours
+    in that order. The ``dict`` keeps insertion order and can be passed straight to
+    a plotting function's ``color_values=``. Continuous numeric columns are
+    rejected (colour them with ``plot_umap(features=...)`` or ``expression_colors``);
+    a finite palette (e.g. ``'Set1'``) raises the usual ``ValueError`` when the
+    labels outnumber it. ``levels`` pins a full ordered label set so the colours
+    stay fixed across data subsets.
+
+    Parameters
+    ----------
+    data : required
+        AnnData or ``sctidy_object`` holding the column in ``obs``.
+    column : required
+        Name of a discrete ``obs`` column (string, categorical or boolean).
+    palette : default 'hue'
+        Palette name passed to ``sctidy_palette`` (``'hue'`` has no size limit; fixed-size palettes
+        raise above their maximum).
+    rev : default False
+        Bool; reverse the palette before assigning colours.
+    levels : default None
+        Optional complete ordered label sequence (unique, non-missing, non-empty). Colours follow
+        this order and the full set is returned even when the data holds only a subset; every
+        observed non-missing label must appear in it, otherwise ``ValueError``.
+
+    Returns
+    -------
+    ``dict`` mapping each label to an uppercase ``#RRGGBB`` string, in assignment order.
+
+    Examples
+    --------
+    >>> from sctidy.plotting.palettes import get_colors
+    >>> colors = get_colors(adata, 'celltype', palette='Set1')
+    """
+    if levels is not None:
+        if isinstance(levels, str):
+            levels = [levels]
+        levels = list(levels)
+        if (not levels or not all(isinstance(v, str) for v in levels) or any(v == '' for v in levels)
+                or len(set(levels)) != len(levels)):
+            raise ValueError('levels must be a non-empty sequence of unique, non-missing, non-empty strings')
+        observed = _category_levels(data, column)
+        unknown = [v for v in observed if v not in set(levels)]
+        if unknown:
+            raise ValueError('observed labels missing from levels: ' + ', '.join(map(repr, unknown)))
+        keys = levels
+    else:
+        keys = _category_levels(data, column)
+    colors = sctidy_palette(len(keys), palette, rev=rev)
+    return dict(zip(keys, colors))
