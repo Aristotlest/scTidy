@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from sctidy.core.single_cell import get_expression
+from sctidy.core.single_cell import _select, _validate_invert, get_expression
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._idents import resolve_groupby
@@ -102,7 +102,7 @@ def _mean(matrix, rows):
 
 def _summarize(a, *, source, masks, labels, cell_type_column, state_column,
                sample_column, expression_scale, normalization, size_factor_column,
-               pseudocount, feature_ids, max_values):
+               pseudocount, feature_ids, max_values, invert):
     if expression_scale != 'linear_nonnegative':
         raise ValueError("expression_scale must be 'linear_nonnegative'")
     if normalization not in ('none', 'size_factor'):
@@ -142,7 +142,10 @@ def _summarize(a, *, source, masks, labels, cell_type_column, state_column,
     # selected matrix so sparse duplicates cannot conceal invalid stored values.
     selected = masks[0] | masks[1]
     axis = get_expression(a, source=source, copy=False)
-    if feature_ids is None:
+    _validate_invert(invert, feature_ids)
+    if invert:
+        feature_index = _select(axis.feature_ids, feature_ids, 'feature_ids', invert=True)
+    elif feature_ids is None:
         feature_index = np.arange(len(axis.feature_ids))
     else:
         if isinstance(feature_ids, (str, bytes)):
@@ -244,7 +247,7 @@ def _summarize(a, *, source, masks, labels, cell_type_column, state_column,
 @single_threaded
 def summarize_celltype_state_expression(data, *, source, group_1, group_2,
         cell_type_column=None, state_column, sample_column, expression_scale,
-        normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000):
+        normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False):
     """Compare two explicit (cell type, State) intersections descriptively.
 
     Parameters
@@ -282,6 +285,10 @@ def summarize_celltype_state_expression(data, *, source, group_1, group_2,
     max_values : default 1000000
         Positive integer cap on output table values (5 per feature, plus 5 per feature per
         sample-group); exceeding it raises.
+    invert : default False
+        Keep the complement of each supplied selection in original order: ``feature_ids`` on the
+        source feature axis. Empty lists and all-false masks keep all; repeated exclusions count
+        once. Selecting an entire axis or supplying no selection raises ``ValueError``.
 
     Returns
     -------
@@ -306,14 +313,14 @@ def summarize_celltype_state_expression(data, *, source, group_1, group_2,
     return _summarize(a, source=source, masks=masks, labels=groups,
         cell_type_column=cell_type_column, state_column=state_column, sample_column=sample_column,
         expression_scale=expression_scale, normalization=normalization_method, size_factor_column=size_factor_column,
-        pseudocount=pseudocount, feature_ids=feature_ids, max_values=max_values)
+        pseudocount=pseudocount, feature_ids=feature_ids, max_values=max_values, invert=invert)
 
 
 @sctidy_io
 @single_threaded
 def summarize_state_expression(data, *, source, state_values, state_column,
         sample_column, expression_scale, normalization_method, size_factor_column,
-        pseudocount, feature_ids=None, max_values=1000000):
+        pseudocount, feature_ids=None, max_values=1000000, invert=False):
     """Compare all cells in two distinct typed States; return five tables only.
 
     Parameters/scale, weighting, resource bound and zero semantics are identical
@@ -344,6 +351,10 @@ def summarize_state_expression(data, *, source, state_values, state_column,
         Unique feature IDs to include; ``None`` uses all source features.
     max_values : default 1000000
         Positive integer cap on output table values.
+    invert : default False
+        Keep the complement of each supplied selection in original order: ``feature_ids`` on the
+        source feature axis. Empty lists and all-false masks keep all; repeated exclusions count
+        once. Selecting an entire axis or supplying no selection raises ``ValueError``.
 
     Returns
     -------
@@ -366,4 +377,4 @@ def summarize_state_expression(data, *, source, state_values, state_column,
     return _summarize(a, source=source, masks=masks, labels=[(None, s) for s in states],
         cell_type_column=None, state_column=state_column, sample_column=sample_column,
         expression_scale=expression_scale, normalization=normalization_method, size_factor_column=size_factor_column,
-        pseudocount=pseudocount, feature_ids=feature_ids, max_values=max_values)
+        pseudocount=pseudocount, feature_ids=feature_ids, max_values=max_values, invert=invert)

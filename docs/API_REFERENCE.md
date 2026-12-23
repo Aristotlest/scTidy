@@ -188,7 +188,7 @@ See [CELLPHONEDB.md](CELLPHONEDB.md).
 ## Feature CV (read-only descriptive statistics)
 
 ```python
-feature_cv(data, *, source, feature_ids=None, max_values=1000000)
+feature_cv(data, *, source, feature_ids=None, max_values=1000000, invert=False)
 ```
 
 Defined in `feature_statistics`; in-memory AnnData/sctidy_object only; explicit X/layer/raw (raw has its own feature axis). Returns a single table `feature_id/n_observations/n_valid/mean/sd/cv/status`. SciPy variation uses ddof=1 and ignores NA; valid zeros are counted. CV is NaN for zero mean or fewer than two valid values; a negative mean keeps the signed CV and is flagged negative_mean. The budget is checked before any matrix scan/copy; CSR/CSC are densified only one feature at a time within bounds. The object is not modified, and nothing is saved or plotted automatically. Cell-level results only describe heterogeneity; they are not inference over biological replicates. See [FEATURE_STATISTICS.md](FEATURE_STATISTICS.md).
@@ -553,7 +553,7 @@ When `read_sc_object` reads a Seurat object it takes the strict Seurat path (Non
 
 `velocity_loom.add_velocity_layers_from_loom(data, loom_files, *, sample_column='sample_id', gene_attribute='Gene', var_column=None, layers=('spliced', 'unspliced', 'ambiguous'), min_cell_fraction=0.9, overwrite=False)` adds `spliced`/`unspliced` (and `ambiguous`) integer sparse layers from existing velocyto loom files to an object processed elsewhere, matching cells per sample by bare barcode and genes by symbol or Ensembl accession; X, embeddings and graphs are unchanged. `sctidy_object.add_velocity_layers_from_loom` forwards to it. Details: [VELOCITY_ANALYSIS.md](VELOCITY_ANALYSIS.md).
 
-`velocity_analysis.prepare_velocity_input(data, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False)` only does explicit ID alignment and count-layer preparation, and returns a copy of the type of the first input. It does not run a model and does not save. `sctidy_object.prepare_velocity_input` / `prepare_velocity_input` are the matching forwards.
+`velocity_analysis.prepare_velocity_input(data, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False, invert=False)` only does explicit ID alignment and count-layer preparation, and returns a copy of the type of the first input. It does not run a model and does not save. `sctidy_object.prepare_velocity_input` / `prepare_velocity_input` are the matching forwards.
 
 `velocity_analysis.run_velocity(data, *, method='scvelo', n_jobs=1, random_seed=42, min_shared_counts=20, n_top_genes=2000, n_pcs=30, n_neighbors=30, dynamical=False, counts_source='layer:counts', velocity_data=None, spliced_source=None, unspliced_source=None, barcode_map=None, cell_policy='exact', gene_policy='exact', add_metrics=True, overwrite=False, inplace=False)` is a separate CPU stochastic inference entry point. It runs Seurat HVG on a temporary log X of normalized counts, filters genes, outputs log1p X and then runs fresh PCA/neighbors/moments/velocity/velocity graph and, with `add_metrics=True` (default), `velocity_confidence` and `velocity_pseudotime`, so the result goes straight to `plot_velocity_result` once a UMAP exists; n_top_genes=None selects no HVG. With `velocity_data` it first attaches the splice counts with `prepare_velocity_input` (preparation and analysis in one call). It returns only a copy and does not support inplace or dynamical training. Conflicts and exact source semantics: [VELOCITY_ANALYSIS.md](VELOCITY_ANALYSIS.md).
 
@@ -572,7 +572,7 @@ Native Python ports of four Seurat 6.0.1 functions; R is a test oracle only (no 
 ```python
 sc_sample_density.normalize_chi_squared(counts)
 dimensionality.run_diffusion_map(data, *, source, mask_var=None, n_comps=20, metric='cosine', distance_matrix=None, weight_by_var=True, key_added='diffmap', random_seed=101, overwrite=False, inplace=False)
-trajectory_differential_expression.run_trajectory_de(adata, *, trajectory_column, counts_source, data_source, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1/3, 2/3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False)
+trajectory_differential_expression.run_trajectory_de(adata, *, trajectory_column, counts_source, data_source, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1/3, 2/3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False, invert=False)
 sc_annotated_heatmap.plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
@@ -777,13 +777,13 @@ get_embedding(adata, key)
 Independent pandas.DataFrame with explicit IDs; read-only.
 
 ```python
-get_expression(adata, *, source, obs_ids=None, feature_ids=None, order='original', copy=True)
+get_expression(adata, *, source, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False)
 ```
 
 Expression; matrix/obs_ids/feature_ids; can stay sparse; an independent matrix copy by default; copy=False does not guarantee zero copy.
 
 ```python
-fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)
+fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, invert=False)
 ```
 
 Independent pandas.DataFrame with explicit IDs; read-only.
@@ -944,8 +944,8 @@ Only `_metadata_columns` (column-name validation) and `_copy_metadata` (deep cop
 | `get_metadata(adata, *, columns=None)` | `obs_id` + the selected obs columns; None means all |
 | `get_features(adata, *, columns=None)` | `feature_id` + var columns; symbols may repeat and are not used for matrix indexing |
 | `get_embedding(adata, key)` | Explicit obsm key; supports a 2-D ndarray or an aligned pandas DataFrame; array coordinates are named from `key:1`, a DataFrame keeps its column names |
-| `get_expression(adata, *, source, obs_ids=None, feature_ids=None, order='original', copy=True)` | Returns `Expression(matrix, obs_ids, feature_ids)`, not AnnData; source is required: `'X'` / `'layer:<key>'` / `'raw'`. raw uses its own var_names; an independent copy by default, without densifying; `copy=False` does not promise zero copy |
-| `fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)` | A combined wide table with `obs_id`, `obs:<name>`, `gene:<id>`; ndarray coordinates start at `<obsm key>:1`, DataFrames give `<obsm key>:<original field name>`; obs_columns=None extracts no metadata. Small amounts of expression need an explicit source; cells × selected genes over the budget are rejected before reading/densifying the matrix; without expression no source is needed. embeddings is a sequence of keys; e.g. `scores:T_cell` / `scores:B_cell` keep the field meaning; any collision of final names raises an error rather than overwriting |
+| `get_expression(adata, *, source, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False)` | `invert=True` excludes supplied obs and feature IDs independently in source order. Returns `Expression(matrix, obs_ids, feature_ids)`, not AnnData; source is required: `'X'` / `'layer:<key>'` / `'raw'`. raw uses its own var_names; an independent copy by default, without densifying; `copy=False` does not promise zero copy |
+| `fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, invert=False)` | `invert=True` excludes supplied feature IDs before the budget check. A combined wide table with `obs_id`, `obs:<name>`, `gene:<id>`; ndarray coordinates start at `<obsm key>:1`, DataFrames give `<obsm key>:<original field name>`; obs_columns=None extracts no metadata. Small amounts of expression need an explicit source; cells × selected genes over the budget are rejected before reading/densifying the matrix; without expression no source is needed. embeddings is a sequence of keys; e.g. `scores:T_cell` / `scores:B_cell` keep the field meaning; any collision of final names raises an error rather than overwriting |
 | `subset(adata, *, obs_ids=None, feature_ids=None)` | An independent AnnData in the original axis order; keeps full metadata/categorical levels; native layers/obsm/obsp/varm are sliced in sync; the raw gene axis is not filtered with var. Warns that inherited representations, induced graphs and old results in uns need to be re-evaluated; it does **not** delete or recompute them automatically |
 | `set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)` | Aligned by ID, commits obs in one step; columns=None writes all non-ID input columns. By default all IDs must be covered and existing columns may not be overwritten; partial writes need allow_partial; unselected cells are untouched, and new columns are NA at unselected positions; NA is really written; all columns are validated before commit |
 | `map_annotations(adata, *, groupby, mapping, column, overwrite=False, unmapped='error', inplace=False)` | Explicit cluster → annotation; missing/unmapped is an error by default, `'na'` writes NA, `'keep'` keeps the group value (missing stays NA); it does not keep an old target annotation. A missing mapping key is rejected |
@@ -1088,7 +1088,7 @@ scale_data(data, *, source, layer='scaled', zero_center=True, max_value=None,
 
 ## stats/expression_comparison.py: descriptive expression comparison
 
-Full interfaces: `summarize_celltype_state_expression(data, *, source, group_1, group_2, cell_type_column, state_column, sample_column, expression_scale, normalization, size_factor_column, pseudocount, feature_ids=None, max_values=1000000)` and `summarize_state_expression(data, *, source, state_values, state_column, sample_column, expression_scale, normalization, size_factor_column, pseudocount, feature_ids=None, max_values=1000000)`. Both accept only native AnnData/sctidy_object, read `X`, `layer:<key>` or `raw` explicitly, and align by the feature IDs of the selected source through `get_expression`; subset results keep the original feature order of that source and are not merged by symbols.
+Full interfaces: `summarize_celltype_state_expression(data, *, source, group_1, group_2, cell_type_column, state_column, sample_column, expression_scale, normalization, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False)` and `summarize_state_expression(data, *, source, state_values, state_column, sample_column, expression_scale, normalization, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False)`. Both accept only native AnnData/sctidy_object, read `X`, `layer:<key>` or `raw` explicitly, and align by the feature IDs of the selected source through `get_expression`; subset results keep the original feature order of that source and are not merged by symbols.
 
 Only the caller-declared `linear_nonnegative` scale is supported, with `normalization_method='none'` (size_factor_column must be None) or an explicit `size_factor` (the factors of all input cells must be finite positive real numbers). No log back-transformation, automatic library scaling, detection filtering or implicit standardization. Comparison labels keep the distinction between string/numeric/boolean types; missing selection labels do not match and are diagnosed. expression must be real, finite and non-negative; the input object is not modified.
 

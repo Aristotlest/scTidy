@@ -453,7 +453,7 @@ def _preparation_registry(adata):
 def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
                            unspliced_source, obs_ids=None, feature_ids=None,
                            barcode_map=None, cell_policy='exact', gene_policy='exact',
-                           overwrite=False, inplace=False):
+                           overwrite=False, inplace=False, invert=False):
     """Attach ID-aligned splice counts on a detached target copy; never fit a model.
 
     X is explicitly replaced by the selected TARGET counts, without normalization.
@@ -491,6 +491,11 @@ def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
         Bool; allow replacing existing ``spliced``/``unspliced`` layers and the preparation record.
     inplace : default False
         Must be ``False``; ``True`` raises an error.
+    invert : default False
+        Keep the complement of each supplied selection in original order: ``obs_ids`` and
+        ``feature_ids`` independently on the target axes. Empty lists and all-false masks keep all;
+        repeated exclusions count once. Selecting an entire axis or supplying no selection raises
+        ``ValueError``.
 
     Returns
     -------
@@ -503,7 +508,7 @@ def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
     >>> from sctidy.trajectory.velocity_analysis import prepare_velocity_input
     >>> velocity_input = prepare_velocity_input(adata, loom_adata, source='layer:counts', spliced_source='layer:spliced', unspliced_source='layer:unspliced')
     """
-    from sctidy.core.single_cell import _validate, _ids, _select, subset_by_ids
+    from sctidy.core.single_cell import _validate, _ids, _select, _validate_invert, subset_by_ids
     from sctidy._utils.tidy_table import _metadata_columns as _columns
     from sctidy.core.tidy_object import sctidy_object
     for label, flag in (('overwrite', overwrite), ('inplace', inplace)):
@@ -528,8 +533,9 @@ def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
     target_matrix = _preparation_source(target, source)
     splice_matrix = _preparation_source(donor, spliced_source)
     unsplice_matrix = _preparation_source(donor, unspliced_source)
-    rows = _select(target.obs_names, obs_ids, 'obs_ids')
-    cols = _select(target.var_names, feature_ids, 'feature_ids')
+    _validate_invert(invert, obs_ids, feature_ids)
+    rows = _select(target.obs_names, obs_ids, 'obs_ids', invert=invert)
+    cols = _select(target.var_names, feature_ids, 'feature_ids', invert=invert)
     requested_rows, requested_cols = rows.copy(), cols.copy()
     if barcode_map is None:
         barcode_map = {}

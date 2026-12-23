@@ -29,6 +29,31 @@ def fixture(matrix=None):
 
 
 class ExpressionComparisonTests(unittest.TestCase):
+    def test_invert_feature_selection(self):
+        a = fixture()
+        common = dict(source='X', state_column='State', sample_column='donor',
+                      expression_scale='linear_nonnegative', normalization_method='none',
+                      size_factor_column=None, pseudocount=.1)
+        for fn, groups in [(summarize_state_expression, dict(state_values=[0, 1])),
+                           (summarize_celltype_state_expression, dict(
+                               group_1=('T', 0), group_2=('T', 1), cell_type_column='celltype'))]:
+            kw = dict(**common, **groups)
+            default = fn(a, **kw)['statistics']
+            for options in (dict(invert=False), dict(feature_ids=[], invert=True)):
+                pd.testing.assert_frame_equal(fn(a, **kw, **options)['statistics'], default)
+            selection = dict(feature_ids=['g1', 'g1'], invert=True, max_values=15)
+            result = fn(a, **kw, **selection)['statistics']
+            self.assertEqual(result.feature_id.tolist(), ['g2'])
+            method = getattr(sctidy_object(a), fn.__name__)
+            pd.testing.assert_frame_equal(result, method(**kw, **selection)['statistics'])
+            with self.assertRaisesRegex(ValueError, 'max_values'):
+                fn(a, **kw, invert=True, feature_ids=[], max_values=29)
+            for ids in (None, a.var_names, ['unknown']):
+                with self.assertRaises(ValueError):
+                    fn(a, **kw, feature_ids=ids, invert=True)
+            with self.assertRaises(TypeError):
+                fn(a, **kw, invert=0, feature_ids=['g1'])
+
     def test_hand_oracle_dense_csr_csc_and_facade(self):
         for x in [np.array([[2,0],[8,4],[3,2],[9,0]], dtype=np.int64),
                   sparse.csr_matrix([[2,0],[8,4],[3,2],[9,0]]),

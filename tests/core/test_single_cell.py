@@ -46,6 +46,54 @@ def fixture():
 
 @unittest.skipUnless(AVAILABLE, 'P1 optional scientific dependencies are not installed')
 class SingleCellTests(unittest.TestCase):
+    def test_invert_expression_axes(self):
+        from sctidy.core.tidy_object import sctidy_object
+        a = self.a
+        kw = dict(source='raw', order='request')
+        for rows, cols in [(['c4', 'c2'], None), (None, ['g2']), (['c3'], ['g3', 'g1', 'g3']), ([], [])]:
+            selection = dict(obs_ids=rows, feature_ids=cols, invert=np.bool_(True))
+            expected = a.raw.to_adata()[~a.obs_names.isin(rows or []), ~a.raw.var_names.isin(cols or [])]
+            for result in (st.get_expression(a, **kw, **selection),
+                           sctidy_object(a).get_expression(**kw, **selection)):
+                self.assertIsInstance(result, st.Expression)
+                self.assertTrue(result.obs_ids.equals(expected.obs_names))
+                self.assertTrue(result.feature_ids.equals(expected.var_names))
+                self.assert_matrix(result.matrix, expected.X)
+        result = st.get_expression(a, **kw, obs_ids=np.zeros(a.n_obs, bool),
+                                   feature_ids=[False, True, False, True], invert=True)
+        self.assertTrue(result.obs_ids.equals(a.obs_names))
+        self.assertEqual(result.feature_ids.tolist(), ['g1', 'g3'])
+        for rows in (a.obs_names, ['bad']):
+            with self.assertRaises(ValueError):
+                st.get_expression(a, **kw, obs_ids=rows, invert=True)
+
+    def test_invert_fetch_and_boundaries(self):
+        from sctidy.core.tidy_object import sctidy_object
+        a = self.a
+        kw = dict(source='raw', obs_columns=['sample'], embeddings=['X_umap'])
+        excluded = ['g3', 'g1', 'g1']
+        expected = st.fetch_data(a, **kw, feature_ids=['g2', 'raw_extra'])
+        actual = st.fetch_data(a, **kw, feature_ids=excluded, invert=True, max_values=8)
+        pd.testing.assert_frame_equal(actual, expected)
+        pd.testing.assert_frame_equal(sctidy_object(a).fetch_data(
+            **kw, feature_ids=excluded, invert=True), expected)
+        with self.assertRaisesRegex(ValueError, 'max_values'):
+            st.fetch_data(a, **kw, feature_ids=['g1'], invert=True, max_values=11)
+        for fn in (st.get_expression, st.fetch_data):
+            for ids in (None, a.var_names, ['unknown']):
+                with self.assertRaises(ValueError):
+                    fn(a, source='X', feature_ids=ids, invert=True)
+            for invalid in (0, 1, 'true'):
+                with self.assertRaises(TypeError):
+                    fn(a, source='X', feature_ids=[], invert=invalid)
+            default = fn(a, source='X', feature_ids=a.var_names)
+            for result in (fn(a, source='X', feature_ids=a.var_names, invert=False),
+                           fn(a, source='X', feature_ids=[], invert=True)):
+                if fn is st.get_expression:
+                    self.assert_matrix(result.matrix, default.matrix)
+                else:
+                    pd.testing.assert_frame_equal(result, default)
+
     def setUp(self):
         self.a = fixture()
 

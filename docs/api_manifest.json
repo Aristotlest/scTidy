@@ -3798,8 +3798,8 @@
       "get_metadata": "data, *, columns=None",
       "get_features": "data, *, columns=None",
       "get_embedding": "data, key",
-      "get_expression": "data, *, source, obs_ids=None, feature_ids=None, order='original', copy=True",
-      "fetch_data": "data, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000",
+      "get_expression": "data, *, source, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False",
+      "fetch_data": "data, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, invert=False",
       "subset_by_ids": "data, *, obs_ids=None, feature_ids=None",
       "set_metadata": "data, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
       "map_annotations": "data, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False",
@@ -3810,6 +3810,9 @@
       "_ids",
       "_validate",
       "_source",
+      "_validate_invert",
+      "_exclusions",
+      "_complement_positions",
       "_select",
       "_names",
       "_detach_target_metadata",
@@ -3864,6 +3867,9 @@
       "core._threads": [
         "single_threaded"
       ],
+      "core._tidy_frame": [
+        "_as_mask"
+      ],
       "core.tidy_object": [
         "sctidy_object"
       ]
@@ -3872,8 +3878,8 @@
       "get_metadata": "get_metadata(data, *, columns=None)",
       "get_features": "get_features(data, *, columns=None)",
       "get_embedding": "get_embedding(data, key)",
-      "get_expression": "get_expression(data, *, source, obs_ids=None, feature_ids=None, order='original', copy=True)",
-      "fetch_data": "fetch_data(data, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)",
+      "get_expression": "get_expression(data, *, source, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False)",
+      "fetch_data": "fetch_data(data, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, invert=False)",
       "subset_by_ids": "subset_by_ids(data, *, obs_ids=None, feature_ids=None)",
       "set_metadata": "set_metadata(data, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)",
       "map_annotations": "map_annotations(data, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False)",
@@ -4001,8 +4007,8 @@
           "set_species": "self, species, *, inplace=False",
           "get_species": "self",
           "set_default_source": "self, source, *, inplace=False",
-          "summarize_celltype_state_expression": "self, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000",
-          "summarize_state_expression": "self, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000",
+          "summarize_celltype_state_expression": "self, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False",
+          "summarize_state_expression": "self, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False",
           "summarize_cluster_transitions": "self, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None, leave_one_out=False",
           "plot_clustree_overlay": "self, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None, title='Clustering resolution overlay', axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300, **plot_options",
           "plot_clustree": "self, *, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
@@ -4032,7 +4038,7 @@
           "run_harmony": "self, *, batch_column, reduction='pca', key_added='X_pca_harmony', random_seed=0, theta=None, lamb=None, sigma=0.1, n_clusters=None, max_iter_harmony=10, max_iter_kmeans=20, epsilon_harmony=None, epsilon_cluster=1e-05, backend='harmonypy', overwrite=False, inplace=False",
           "run_seurat_integration": "self, *, source=None, batch_column, method='cca', reduction='pca', features=None, dims=30, k_anchor=5, k_score=30, k_filter=None, max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100, sd_weight=1.0, reference=None, sample_tree=None, preserve_order=False, weight_reduction=None, normalization_method='LogNormalize', nn_method='exact', key_added=None, overwrite=False, inplace=False, max_dense_bytes=4294967296, scale_source=None",
           "run_sctransform": "self, *, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, n_top_genes=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False",
-          "prepare_velocity_input": "self, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False",
+          "prepare_velocity_input": "self, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False, invert=False",
           "add_velocity_layers_from_loom": "self, loom_files, *, sample_column='sample_id', gene_attribute='Gene', var_column=None, layers=('spliced', 'unspliced'), min_cell_fraction=0.9, overwrite=False",
           "run_velocity": "self, *, method='scvelo', n_jobs=1, random_seed=42, min_shared_counts=20, n_top_genes=2000, n_pcs=30, n_neighbors=30, dynamical=False, counts_source='layer:counts', velocity_data=None, spliced_source=None, unspliced_source=None, barcode_map=None, cell_policy='exact', gene_policy='exact', add_metrics=True, overwrite=False, inplace=False",
           "plot_rna_velocity": "self, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0, point_size=None, point_alpha=None, color_values=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
@@ -4079,10 +4085,10 @@
           "update_gene_symbols": "self, *, species=None, reference_policy='error'",
           "get_metadata": "self, *, columns=None",
           "get_features": "self, *, columns=None",
-          "get_expression": "self, *, source, obs_ids=None, feature_ids=None, order='original', copy=True",
-          "fetch_data": "self, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000",
+          "get_expression": "self, *, source, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False",
+          "fetch_data": "self, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, invert=False",
           "subset_by_ids": "self, *, obs_ids=None, feature_ids=None",
-          "feature_cv": "self, *, source, feature_ids=None, max_values=1000000",
+          "feature_cv": "self, *, source, feature_ids=None, max_values=1000000, invert=False",
           "remove_doublets_scdblfinder": "self, *, source=None, library_column, unassessed='keep', expected_doublet_rate=None, doublet_rate_sd=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, overwrite=False",
           "preview_qc_mad": "self, *, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, min_diff='auto'",
           "filter_qc_mad": "self, *, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto'",
@@ -4110,14 +4116,14 @@
           "find_mm_nn": "self, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True, fix_wnn_weights=None",
           "prepare_sample_object": "self, *, source=None, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None",
           "run_sample_differential_abundance": "self, *, sample_column, groupby=None, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False",
-          "run_trajectory_de": "self, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False",
+          "run_trajectory_de": "self, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False, invert=False",
           "run_monocle2_trajectory": "self, *, source=None, cell_type_column=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, rng='numpy', min_cells_expressed=20, min_mean_counts=0.1, ordering_genes=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudocount=1.0, scaling=True, dimensions=2, n_principal_points=None, max_iter=20, sigma=0.001, lambda_value=None, gamma=10.0, tol=0.001, random_seed=42, root_cell=None, root_state=None, reverse=False, max_memory_bytes=1073741824, mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, max_variable_genes_for_de_test=2000, adjusted_p_value_cutoff=0.05, normalization_method='log', residual_formula=None, asympt_disp=None, extra_pois=None",
           "find_monocle3_gene_modules": "self, *, preprocessing_key='monocle3_preprocessing', k=20, umap_n_neighbors=15, umap_metric='cosine', umap_min_dist=0.1, resolution=None, leiden_iter=1, partition_adjusted_p_value_cutoff=0.05, random_seed=2016, inplace=False, result_key='monocle3_gene_modules'",
           "aggregate_monocle3_gene_expression": "self, gene_groups, cell_groups, *, source=None, size_factor_column='monocle3_size_factor', normalization_method='log', pseudocount=1.0, gene_agg_fun='sum', cell_agg_fun='mean', scale_agg_values=True, min_agg_value=-3.0, max_agg_value=3.0, max_dense_bytes=256 * 1024 ** 2",
           "compute_monocle3_graph_weights": "self, *, reduction, neighbor_graph='knn', k=25",
           "run_monocle3_graph_test": "self, *, source=None, reduction, neighbor_graph='knn', k=25, method='Moran_I', alternative='greater', size_factor_column='monocle3_size_factor', expression_transform='log10'",
           "fit_monocle3_models": "self, model_formula_str, *, source, expression_family='quasipoisson', size_factor_column='monocle3_size_factor', use_size_factors=None, offset=None, nb_size=None, inflation_formula_str='~ 1', max_iter=300, tol=1e-08",
-          "trajectory_sample_statistics": "self, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864",
+          "trajectory_sample_statistics": "self, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864, invert=False",
           "remove_ambient_rna": "self, raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_top_genes=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=None, estimate_arguments=None, decontx_arguments=None, overwrite=False",
           "run_samples_integration": "self, *, source=None, route=None, batch_column='sample_id', n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False, inplace=False, **removed",
           "get_history": "self",
@@ -6362,7 +6368,7 @@
   },
   "pp.feature_statistics": {
     "public": {
-      "feature_cv": "data, *, source, feature_ids=None, max_values=1000000"
+      "feature_cv": "data, *, source, feature_ids=None, max_values=1000000, invert=False"
     },
     "private": [],
     "internal_from_imports": {
@@ -6370,14 +6376,16 @@
         "single_threaded"
       ],
       "core.single_cell": [
-        "_ids"
+        "_ids",
+        "_select",
+        "_validate_invert"
       ],
       "core.tidy_object": [
         "sctidy_object"
       ]
     },
     "top_level_functions": {
-      "feature_cv": "feature_cv(data, *, source, feature_ids=None, max_values=1000000)"
+      "feature_cv": "feature_cv(data, *, source, feature_ids=None, max_values=1000000, invert=False)"
     }
   },
   "pp.features": {
@@ -9020,8 +9028,8 @@
   },
   "stats.expression_comparison": {
     "public": {
-      "summarize_celltype_state_expression": "data, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000",
-      "summarize_state_expression": "data, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000"
+      "summarize_celltype_state_expression": "data, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False",
+      "summarize_state_expression": "data, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False"
     },
     "private": [
       "_key",
@@ -9043,6 +9051,8 @@
         "single_threaded"
       ],
       "core.single_cell": [
+        "_select",
+        "_validate_invert",
         "get_expression"
       ],
       "core.tidy_object": [
@@ -9050,8 +9060,8 @@
       ]
     },
     "top_level_functions": {
-      "summarize_celltype_state_expression": "summarize_celltype_state_expression(data, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000)",
-      "summarize_state_expression": "summarize_state_expression(data, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000)"
+      "summarize_celltype_state_expression": "summarize_celltype_state_expression(data, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False)",
+      "summarize_state_expression": "summarize_state_expression(data, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False)"
     }
   },
   "stats.fgsea_gsea": {
@@ -9996,7 +10006,7 @@
   },
   "trajectory.differential_expression": {
     "public": {
-      "run_trajectory_de": "data, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False"
+      "run_trajectory_de": "data, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False, invert=False"
     },
     "private": [
       "_r_round",
@@ -10025,11 +10035,14 @@
         "single_threaded"
       ],
       "core.single_cell": [
-        "_source"
+        "_complement_positions",
+        "_exclusions",
+        "_source",
+        "_validate_invert"
       ]
     },
     "top_level_functions": {
-      "run_trajectory_de": "run_trajectory_de(data, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False)"
+      "run_trajectory_de": "run_trajectory_de(data, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False, invert=False)"
     }
   },
   "trajectory.inputs": {
@@ -11309,7 +11322,7 @@
   },
   "trajectory.sample_statistics": {
     "public": {
-      "trajectory_sample_statistics": "data, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864"
+      "trajectory_sample_statistics": "data, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864, invert=False"
     },
     "private": [
       "_positive_int",
@@ -11328,14 +11341,16 @@
         "single_threaded"
       ],
       "core.single_cell": [
-        "_ids"
+        "_ids",
+        "_select",
+        "_validate_invert"
       ],
       "trajectory.monocle2_smooth": [
         "NaturalSplineBasis"
       ]
     },
     "top_level_functions": {
-      "trajectory_sample_statistics": "trajectory_sample_statistics(data, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864)"
+      "trajectory_sample_statistics": "trajectory_sample_statistics(data, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864, invert=False)"
     }
   },
   "trajectory.slingshot": {
@@ -11376,7 +11391,7 @@
   "trajectory.velocity_analysis": {
     "public": {
       "run_velocity": "data, *, method='scvelo', n_jobs=1, random_seed=42, min_shared_counts=20, n_top_genes=2000, n_pcs=30, n_neighbors=30, dynamical=False, counts_source='layer:counts', velocity_data=None, spliced_source=None, unspliced_source=None, barcode_map=None, cell_policy='exact', gene_policy='exact', add_metrics=True, overwrite=False, inplace=False",
-      "prepare_velocity_input": "data, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False",
+      "prepare_velocity_input": "data, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False, invert=False",
       "plot_rna_velocity": "data, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0, point_size=None, point_alpha=None, color_values=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
       "plot_velocity_result": "data, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm', point_size=None, point_alpha=None, title=None, axis_labels=True, legend_position='right', show=True, save=None, dpi=300",
       "run_velocity_batch": "datasets, *, method='scvelo', annotation_column=None, n_jobs=1, random_seed=42, min_shared_counts=20, n_top_genes=2000, n_pcs=30, n_neighbors=30, dynamical=False, counts_source='layer:counts', add_metrics=True, overwrite=False, output_h5ad=None"
@@ -11430,6 +11445,7 @@
         "_ids",
         "_select",
         "_validate",
+        "_validate_invert",
         "subset_by_ids"
       ],
       "core.tidy_object": [
@@ -11447,7 +11463,7 @@
     },
     "top_level_functions": {
       "run_velocity": "run_velocity(data, *, method='scvelo', n_jobs=1, random_seed=42, min_shared_counts=20, n_top_genes=2000, n_pcs=30, n_neighbors=30, dynamical=False, counts_source='layer:counts', velocity_data=None, spliced_source=None, unspliced_source=None, barcode_map=None, cell_policy='exact', gene_policy='exact', add_metrics=True, overwrite=False, inplace=False)",
-      "prepare_velocity_input": "prepare_velocity_input(data, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False)",
+      "prepare_velocity_input": "prepare_velocity_input(data, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False, invert=False)",
       "plot_rna_velocity": "plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0, point_size=None, point_alpha=None, color_values=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)",
       "plot_velocity_result": "plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm', point_size=None, point_alpha=None, title=None, axis_labels=True, legend_position='right', show=True, save=None, dpi=300)",
       "run_velocity_batch": "run_velocity_batch(datasets, *, method='scvelo', annotation_column=None, n_jobs=1, random_seed=42, min_shared_counts=20, n_top_genes=2000, n_pcs=30, n_neighbors=30, dynamical=False, counts_source='layer:counts', add_metrics=True, overwrite=False, output_h5ad=None)"

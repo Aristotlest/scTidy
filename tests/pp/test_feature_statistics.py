@@ -215,3 +215,21 @@ def test_empty_observations_and_features():
     assert r.status.tolist() == ['all_missing'] * 2
     assert (r.n_valid == 0).all()
     assert feature_cv(ad.AnnData(np.empty((3, 0))), source='X').empty
+
+
+def test_invert_features_budget_and_order():
+    a = fixture()
+    default = feature_cv(a, source='X')
+    for options in (dict(invert=False), dict(feature_ids=[], invert=True)):
+        pd.testing.assert_frame_equal(default, feature_cv(a, source='X', **options))
+    options = dict(source='X', feature_ids=list('fecabf'), invert=True)
+    expected = feature_cv(a, source='X', feature_ids=['d', 'g'])
+    pd.testing.assert_frame_equal(feature_cv(a, **options, max_values=8), expected)
+    pd.testing.assert_frame_equal(sctidy_object(a).feature_cv(**options), expected)
+    with pytest.raises(ValueError, match='max_values'):
+        feature_cv(a, source='X', feature_ids=['a'], invert=True, max_values=23)
+    for ids in (None, a.var_names, ['unknown']):
+        with pytest.raises(ValueError):
+            feature_cv(a, source='X', feature_ids=ids, invert=True)
+    with pytest.raises(TypeError):
+        feature_cv(a, source='X', feature_ids=[], invert=1)

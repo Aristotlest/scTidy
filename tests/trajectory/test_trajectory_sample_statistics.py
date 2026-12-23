@@ -194,3 +194,27 @@ def test_group_restriction_and_covariate_replication():
     with pytest.raises(ValueError, match='no cells'): run(y, m, group_column='celltype', group_value='missing')
     m['batch'] = np.where(m.donor == 'd0', 'rare', 'common')
     assert run(y, m)['statistics'].reason.isin(['unreplicated_covariate_level', 'unit_cell_or_cluster_leverage']).all()
+
+
+def test_invert_table_columns_and_source_features():
+    from sctidy.core.tidy_object import sctidy_object
+    y, m = fixture()
+    a = AnnData(y.to_numpy(), obs=m.copy(), var=pd.DataFrame(index=y.columns))
+    kw = dict(response_scale='continuous_score', pseudotime_column='pt',
+              donor_column='donor', sample_column='sample')
+    excluded = ['confounded', 'null', 'null']
+    for data, metadata, source in [(y, m, 'table'), (a, None, 'X')]:
+        def stats(**options):
+            return analyze(data, metadata, source=source, **kw, **options)['statistics']
+        default = stats()
+        pd.testing.assert_frame_equal(default, stats(invert=False))
+        pd.testing.assert_frame_equal(default, stats(features=[], invert=True))
+        actual = stats(features=excluded, invert=True)
+        pd.testing.assert_frame_equal(actual, stats(features=['trend', 'interaction']))
+        for ids in (None, y.columns, ['bad']):
+            with pytest.raises(ValueError):
+                stats(features=ids, invert=True)
+        with pytest.raises(TypeError):
+            stats(features=[], invert='yes')
+    wrapped = sctidy_object(a).trajectory_sample_statistics(source='X', **kw, features=excluded, invert=True)
+    pd.testing.assert_frame_equal(wrapped['statistics'], actual)

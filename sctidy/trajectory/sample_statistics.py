@@ -15,7 +15,7 @@ import statsmodels.api as sm
 from statsmodels.stats.multitest import multipletests
 
 from sctidy.trajectory.monocle2_smooth import NaturalSplineBasis
-from sctidy.core.single_cell import _ids
+from sctidy.core.single_cell import _ids, _select, _validate_invert
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._artifacts import resolve_pseudotime_column
@@ -34,7 +34,7 @@ def _labels(series, name):
         raise ValueError(f'{name} requires nonmissing nonblank string labels')
 
 
-def _input(data, metadata, source, features):
+def _input(data, metadata, source, features, *, invert):
     # Access source without copying or densifying the full matrix.
     if isinstance(data, pd.DataFrame):
         if source != 'table':
@@ -62,7 +62,11 @@ def _input(data, metadata, source, features):
         raise ValueError('metadata must be a DataFrame with unique columns')
     if set(_ids(metadata.index, 'metadata cells')) != set(cells):
         raise ValueError('metadata index must exactly match source cell IDs')
-    chosen = axis if features is None else _ids(features, 'selected features')
+    _validate_invert(invert, features)
+    if invert:
+        chosen = axis[_select(axis, features, 'selected features', invert=True)]
+    else:
+        chosen = axis if features is None else _ids(features, 'selected features')
     if not len(chosen) or not chosen.isin(axis).all():
         raise ValueError('selected features must be nonempty exact source IDs')
     if not (isinstance(matrix, (pd.DataFrame, np.ndarray)) or sparse.issparse(matrix)):
@@ -92,7 +96,7 @@ def trajectory_sample_statistics(data, metadata=None, *, source, response_scale,
         numeric_covariates=(), categorical_covariates=(), branch_column=None,
         branches=None, group_column=None, group_value=None, spline_df=3,
         min_donors=6, min_cells=20, min_cells_per_donor=5,
-        exploratory=False, max_dense_bytes=67108864):
+        exploratory=False, max_dense_bytes=67108864, invert=False):
     """Return one dict of statistics, coefficients, designs, support and covariance.
 
     Tables are cells x features. AnnData source is explicit X/layer:<key>/raw.
@@ -161,6 +165,11 @@ def trajectory_sample_statistics(data, metadata=None, *, source, response_scale,
         p/q/SE/CI NA and no covariance.
     max_dense_bytes : default 67108864
         Upper bound on the estimated dense workspace; exceeding it raises ``MemoryError``.
+    invert : default False
+        Keep the complement of each supplied selection in original order: ``features`` on the
+        source feature axis (columns for a DataFrame). Empty lists and all-false masks keep all;
+        repeated exclusions count once. Selecting an entire axis or supplying no selection raises
+        ``ValueError``.
 
     Returns
     -------
@@ -188,7 +197,7 @@ def trajectory_sample_statistics(data, metadata=None, *, source, response_scale,
                          'explicitly; None reads the column recorded on an AnnData/sctidy_object')
     pseudotime_column = resolve_pseudotime_column(data, pseudotime_column,
                                                   caller='trajectory_sample_statistics')
-    matrix, cells, positions, feature_ids, meta = _input(data, metadata, source, features)
+    matrix, cells, positions, feature_ids, meta = _input(data, metadata, source, features, invert=invert)
     numeric = _ids(numeric_covariates, 'numeric covariates').tolist()
     categorical = _ids(categorical_covariates, 'categorical covariates').tolist()
     roles = [pseudotime_column, donor_column, sample_column] + numeric + categorical

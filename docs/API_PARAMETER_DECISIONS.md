@@ -1400,6 +1400,18 @@ Public functions use `data` for the first object parameter, including functions 
 
 `adata=` is not a runtime alias. Defaults, algorithms, random streams, history keys, return types and result structures are unchanged.
 
+## Selection complements (2026-12-23, user approved)
+
+`get_expression` and `prepare_velocity_input` invert `obs_ids` and `feature_ids`;
+`run_trajectory_de` inverts `cells` and `features`. `fetch_data`, `feature_cv`,
+`summarize_state_expression` and `summarize_celltype_state_expression` invert only
+`feature_ids`; `trajectory_sample_statistics` inverts `features` (including table columns).
+All eight functions and their methods add keyword-only `invert=False`. As in `subset`,
+`True` complements each supplied axis independently in source order before budgets,
+alignment or filtering. Omitted axes stay whole; empty selections exclude nothing and
+repeated exclusions count once. Unknown IDs remain errors. No supplied selection or
+an empty complement raises `ValueError`.
+
 ## Current parameters per module (AST)
 
 Each row is one function. Parameters are listed in source order. `/` is the positional-only separator and a bare `*` is the keyword-only separator; `*args` / `**kwargs` keep their prefixes. Separators are not parameters and have no status. Functions without parameters are recorded as "no parameters". This table records full parameter names without expanding defaults or annotations, and does not change the original signatures.
@@ -1879,7 +1891,7 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `feature_statistics.feature_cv` | `data` [K], `*`, `source` [B], `feature_ids` [U], `max_values` [K] |
+| `feature_statistics.feature_cv` | `data` [K], `*`, `source` [B], `feature_ids` [U], `max_values` [K], `invert` [K] |
 
 ### `stats/fgsea_gsea.py`
 
@@ -2326,8 +2338,8 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sc_expression_comparison.summarize_celltype_state_expression` | `data` [K], `*`, `source` [B], `group_1` [K], `group_2` [K], `cell_type_column` [K], `state_column` [K], `sample_column` [K], `expression_scale` [B], `normalization_method` [R], `size_factor_column` [K], `pseudocount` [K], `feature_ids` [U], `max_values` [K] |
-| `sc_expression_comparison.summarize_state_expression` | `data` [K], `*`, `source` [B], `state_values` [K], `state_column` [K], `sample_column` [K], `expression_scale` [B], `normalization_method` [R], `size_factor_column` [K], `pseudocount` [K], `feature_ids` [U], `max_values` [K] |
+| `sc_expression_comparison.summarize_celltype_state_expression` | `data` [K], `*`, `source` [B], `group_1` [K], `group_2` [K], `cell_type_column` [K], `state_column` [K], `sample_column` [K], `expression_scale` [B], `normalization_method` [R], `size_factor_column` [K], `pseudocount` [K], `feature_ids` [U], `max_values` [K], `invert` [K] |
+| `sc_expression_comparison.summarize_state_expression` | `data` [K], `*`, `source` [B], `state_values` [K], `state_column` [K], `sample_column` [K], `expression_scale` [B], `normalization_method` [R], `size_factor_column` [K], `pseudocount` [K], `feature_ids` [U], `max_values` [K], `invert` [K] |
 
 ### `pp/features.py`
 
@@ -2605,8 +2617,8 @@ No top-level public (non-underscore) functions.
 | `single_cell.get_metadata` | `data` [R], `*`, `columns` [K] |
 | `single_cell.get_features` | `data` [R], `*`, `columns` [K] |
 | `single_cell.get_embedding` | `data` [R], `key` [K] |
-| `single_cell.get_expression` | `data` [R], `*`, `source` [B], `obs_ids` [K], `feature_ids` [U], `order` [K], `copy` [B] |
-| `single_cell.fetch_data` | `data` [R], `*`, `obs_columns` [K], `feature_ids` [U], `source` [B], `embeddings` [K], `max_values` [K] |
+| `single_cell.get_expression` | `data` [R], `*`, `source` [B], `obs_ids` [K], `feature_ids` [U], `order` [K], `copy` [B], `invert` [K] |
+| `single_cell.fetch_data` | `data` [R], `*`, `obs_columns` [K], `feature_ids` [U], `source` [B], `embeddings` [K], `max_values` [K], `invert` [K] |
 | `single_cell.subset_by_ids` | `data` [R], `*`, `obs_ids` [K], `feature_ids` [U] |
 | `single_cell.set_metadata` | `data` [R], `table` [K], `*`, `columns` [K], `id_column` [K], `overwrite` [B], `allow_partial` [K], `inplace` [B] |
 | `single_cell.map_annotations` | `data` [R], `*`, `groupby` [U], `mapping` [K], `column` [K], `overwrite` [B], `unmapped` [K], `inplace` [B] |
@@ -2697,13 +2709,13 @@ No top-level public (non-underscore) functions (since 2026-12-01; the former fou
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `trajectory_differential_expression.run_trajectory_de` | `data` [R], `*`, `trajectory_column` [K], `counts_source` [B], `data_source` [K], `latent_columns` [K], `cells` [K], `features` [U], `log2_fc_cutoff` [R], `quantile_breaks` [K], `min_pct` [K], `min_count` [K], `pseudocount` [K], `complete_results` [K] |
+| `trajectory_differential_expression.run_trajectory_de` | `data` [R], `*`, `trajectory_column` [K], `counts_source` [B], `data_source` [K], `latent_columns` [K], `cells` [K], `features` [U], `log2_fc_cutoff` [R], `quantile_breaks` [K], `min_pct` [K], `min_count` [K], `pseudocount` [K], `complete_results` [K], `invert` [K] |
 
 ### `trajectory/sample_statistics.py`
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `trajectory_sample_statistics.trajectory_sample_statistics` | `data` [K], `metadata` [K], `*`, `source` [B], `response_scale` [K], `pseudotime_column` [K], `donor_column` [K], `sample_column` [K], `features` [U], `numeric_covariates` [K], `categorical_covariates` [K], `branch_column` [K], `branches` [K], `group_column` [U], `group_value` [K], `spline_df` [K], `min_donors` [K], `min_cells` [K], `min_cells_per_donor` [K], `exploratory` [K], `max_dense_bytes` [B] |
+| `trajectory_sample_statistics.trajectory_sample_statistics` | `data` [K], `metadata` [K], `*`, `source` [B], `response_scale` [K], `pseudotime_column` [K], `donor_column` [K], `sample_column` [K], `features` [U], `numeric_covariates` [K], `categorical_covariates` [K], `branch_column` [K], `branches` [K], `group_column` [U], `group_value` [K], `spline_df` [K], `min_donors` [K], `min_cells` [K], `min_cells_per_donor` [K], `exploratory` [K], `max_dense_bytes` [B], `invert` [K] |
 
 ### `pp/ucell_scoring.py`
 
@@ -2717,7 +2729,7 @@ No top-level public (non-underscore) functions (since 2026-12-01; the former fou
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `velocity_analysis.run_velocity` | `data` [K], `*`, `method` [K], `n_jobs` [U], `random_seed` [U], `min_shared_counts` [K], `n_top_genes` [K], `n_pcs` [K], `n_neighbors` [K], `dynamical` [K], `counts_source` [B], `velocity_data` [K], `spliced_source` [K], `unspliced_source` [K], `barcode_map` [K], `cell_policy` [K], `gene_policy` [K], `add_metrics` [K], `overwrite` [B], `inplace` [B] |
-| `velocity_analysis.prepare_velocity_input` | `data` [K], `velocity_data` [K], `*`, `source` [B], `spliced_source` [K], `unspliced_source` [K], `obs_ids` [K], `feature_ids` [U], `barcode_map` [K], `cell_policy` [K], `gene_policy` [K], `overwrite` [B], `inplace` [B] |
+| `velocity_analysis.prepare_velocity_input` | `data` [K], `velocity_data` [K], `*`, `source` [B], `spliced_source` [K], `unspliced_source` [K], `obs_ids` [K], `feature_ids` [U], `barcode_map` [K], `cell_policy` [K], `gene_policy` [K], `overwrite` [B], `inplace` [B], `invert` [K] |
 | `velocity_analysis.plot_rna_velocity` | `data` [K], `*`, `color` [K], `plot` [K], `reduction` [R], `smooth` [K], `min_mass` [K], `point_size` [K], `point_alpha` [K], `color_values` [K], `expression_colors` [K], `expression_range` [K], `title` [K], `axis_labels` [K], `legend_position` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
 | `velocity_analysis.plot_velocity_result` | `data` [K], `*`, `method` [K], `annotation_column` [K], `smooth` [K], `min_mass` [K], `time_cmap` [K], `point_size` [K], `point_alpha` [K], `title` [K], `axis_labels` [K], `legend_position` [K], `show` [K], `save` [K], `dpi` [K] |
 | `velocity_analysis.run_velocity_batch` | `datasets` [K], `*`, `method` [K], `annotation_column` [K], `n_jobs` [U], `random_seed` [U], `min_shared_counts` [K], `n_top_genes` [K], `n_pcs` [K], `n_neighbors` [K], `dynamical` [K], `counts_source` [B], `add_metrics` [K], `overwrite` [B], `output_h5ad` [K] |

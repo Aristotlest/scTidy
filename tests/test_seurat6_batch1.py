@@ -336,3 +336,29 @@ def test_annotated_heatmap_missing_features_warn_and_sort_rules(hm_adata):
     pts = a.obs.loc[cols[:10], 'pt'].to_numpy()
     assert (np.diff(pts) >= 0).all()
     assert cols[-1] == 'c3'                                              # NA last within its 'y' block
+
+
+def test_run_trajectory_de_invert_raw(traj_adata):
+    from sctidy.core.tidy_object import sctidy_object
+    raw = traj_adata.copy()
+    raw.X = raw.layers['counts'].copy()
+    a = traj_adata[:, :3].copy()
+    a.raw = raw
+    kw = dict(trajectory_column='pt', counts_source='raw', data_source='raw', min_count=1, min_pct=0.)
+    default = tde.run_trajectory_de(a, **kw)
+    for options in (dict(invert=False), dict(invert=True, features=[], cells=[])):
+        pd.testing.assert_frame_equal(default, tde.run_trajectory_de(a, **kw, **options))
+    for cells, features in [(['c2', 'c0'], None), (None, ['g8']), (['c3'], ['g7', 'g7'])]:
+        expected = tde.run_trajectory_de(a, **kw, cells=a.obs_names[~a.obs_names.isin(cells or [])],
+                                        features=raw.var_names[~raw.var_names.isin(features or [])])
+        options = dict(cells=cells, features=features, invert=True)
+        pd.testing.assert_frame_equal(tde.run_trajectory_de(a, **kw, **options), expected)
+        pd.testing.assert_frame_equal(sctidy_object(a).run_trajectory_de(**kw, **options), expected)
+    for options in ({}, dict(cells=a.obs_names), dict(features=raw.var_names)):
+        with pytest.raises(ValueError):
+            tde.run_trajectory_de(a, **kw, invert=True, **options)
+    for axis in ('cells', 'features'):
+        with pytest.raises(KeyError):
+            tde.run_trajectory_de(a, **kw, invert=True, **{axis: ['missing']})
+    with pytest.raises(TypeError):
+        tde.run_trajectory_de(a, **kw, invert=0, features=[])

@@ -6,7 +6,7 @@ from sctidy.core._threads import single_threaded
 
 
 @single_threaded
-def feature_cv(data, *, source, feature_ids=None, max_values=1000000):
+def feature_cv(data, *, source, feature_ids=None, max_values=1000000, invert=False):
     """Compute signed sample CV across observations, without mutating data.
 
     source uses single_cell.get_expression's X/layer:<key>/raw semantics.
@@ -22,6 +22,10 @@ def feature_cv(data, *, source, feature_ids=None, max_values=1000000):
         Nonempty unique feature IDs of the source; ``None`` selects all.
     max_values : default 1000000
         Nonnegative integer; raises if ``n_obs * n_selected_features`` exceeds it.
+    invert : default False
+        Keep the complement of each supplied selection in original order: ``feature_ids`` on the
+        source feature axis. Empty lists and all-false masks keep all; repeated exclusions count
+        once. Selecting an entire axis or supplying no selection raises ``ValueError``.
 
     Returns
     -------
@@ -36,7 +40,7 @@ def feature_cv(data, *, source, feature_ids=None, max_values=1000000):
     """
     import anndata as ad
     from sctidy.core.tidy_object import sctidy_object
-    from sctidy.core.single_cell import _ids
+    from sctidy.core.single_cell import _ids, _select, _validate_invert
 
     a = data.adata if isinstance(data, sctidy_object) else data
     if not isinstance(a, ad.AnnData):
@@ -54,15 +58,9 @@ def feature_cv(data, *, source, feature_ids=None, max_values=1000000):
     else:
         raise ValueError("source must be 'X', an existing 'layer:<key>', or 'raw'")
     axis = _ids(axis, 'source feature IDs')
-    if feature_ids is None:
-        indices, selected_ids = np.arange(len(axis)), axis
-    else:
-        selected_ids = _ids(feature_ids, 'feature_ids')
-        if len(selected_ids) == 0:
-            raise ValueError('feature_ids cannot be empty')
-        indices = axis.get_indexer(selected_ids)
-        if (indices < 0).any():
-            raise ValueError(f'unknown feature_ids: {selected_ids[indices < 0].tolist()}')
+    _validate_invert(invert, feature_ids)
+    indices = _select(axis, feature_ids, 'feature_ids', 'request', invert=invert)
+    selected_ids = axis[indices]
     if a.n_obs * len(indices) > max_values:
         raise ValueError('selected expression exceeds max_values')
     # Defer matrix properties too: AnnData views can materialize sparse selections.

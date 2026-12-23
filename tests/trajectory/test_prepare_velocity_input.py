@@ -44,6 +44,37 @@ def values(matrix):
 
 
 class PrepareVelocityTests(unittest.TestCase):
+    def test_invert_before_alignment(self):
+        target, donor = fixture()
+        default = prepare(target, donor)
+        for options in (dict(invert=False), dict(invert=True, obs_ids=[], feature_ids=[])):
+            result = prepare(target, donor, **options)
+            self.assertEqual(values(result.layers['spliced']), values(default.layers['spliced']))
+        donor = donor[['c2'], ['gA']].copy()
+        options = dict(obs_ids=['c1', 'c1'], feature_ids=['gB'], invert=True)
+        result = prepare(target, donor, **options)
+        self.assertEqual(values(result.layers['spliced']), [[4]])
+        wrapped = sctidy_object(target).prepare_velocity_input(
+            donor, source='X', spliced_source='X', unspliced_source='layer:u', **options)
+        self.assertEqual(values(wrapped.adata.X), values(result.X))
+        alignment = result.uns['sctidy']['analyses']['prepare_velocity_input']['alignment']
+        for axis in ('cells', 'features'):
+            self.assertEqual(alignment['requested_' + axis], 1)
+            self.assertEqual(alignment['retained_' + axis], 1)
+        for selection, policy in [(dict(obs_ids=['c1']), 'gene_policy'),
+                                  (dict(feature_ids=['gB']), 'cell_policy')]:
+            with self.assertRaises(ValueError):
+                prepare(target, donor, invert=True, **selection)
+            out = prepare(target, donor, invert=True, **selection, **{policy: 'intersection'})
+            self.assertEqual(values(out.layers['spliced']), [[4]])
+        target, donor = fixture()
+        for selection in ({}, dict(obs_ids=target.obs_names), dict(feature_ids=target.var_names),
+                          dict(obs_ids=['missing']), dict(feature_ids=['missing'])):
+            with self.assertRaises(ValueError):
+                prepare(target, donor, invert=True, **selection)
+        with self.assertRaises(TypeError):
+            prepare(target, donor, invert=1, obs_ids=[])
+
     def test_oracle_formats_no_densification_and_rng(self):
         for format in ('dense', 'csr', 'csc'):
             with self.subTest(format=format):

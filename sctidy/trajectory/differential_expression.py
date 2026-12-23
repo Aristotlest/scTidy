@@ -19,7 +19,7 @@ from scipy import sparse
 
 from sctidy._kernels import glmgampoi_122 as _ggp
 from sctidy._utils._matrix import _block_rows, _dense_values
-from sctidy.core.single_cell import _source
+from sctidy.core.single_cell import _complement_positions, _exclusions, _source, _validate_invert
 from sctidy.core._species import tag_table_species
 from sctidy.core._threads import single_threaded
 
@@ -73,12 +73,12 @@ def _r_quantile7(x, probs):
     return out
 
 
-def _labels(values, name, universe, universe_name):
+def _labels(values, name, universe, universe_name, *, invert=False):
     if isinstance(values, str) or not isinstance(values, Sequence) and not isinstance(
             values, (np.ndarray, pd.Index)):
         raise TypeError(f'{name} must be a sequence of strings (not a single string)')
-    values = list(values)
-    if not values:
+    values = _exclusions(universe, values, name) if invert else list(values)
+    if not values and not invert:
         raise ValueError(f'{name} must not be empty')
     if not all(isinstance(v, str) for v in values):
         raise TypeError(f'{name} must contain only strings')
@@ -87,6 +87,8 @@ def _labels(values, name, universe, universe_name):
     missing = [v for v in values if v not in universe]
     if missing:
         raise KeyError(f'{name} not found in {universe_name}: {missing[:5]}')
+    if invert:
+        return universe[_complement_positions(universe, values, name)].tolist()
     return values
 
 
@@ -178,7 +180,7 @@ def _real(value, name, positive=False, nonneg=False):
 def run_trajectory_de(data, *, trajectory_column, counts_source=None, data_source=None,
                        latent_columns=None, cells=None, features=None,
                        log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1,
-                       min_count=10, pseudocount=1.0, complete_results=False):
+                       min_count=10, pseudocount=1.0, complete_results=False, invert=False):
     """Trajectory differential expression (Seurat 6 ``TrajDETest``).
 
     For each feature, fits the Gamma-Poisson GLM
@@ -230,6 +232,11 @@ def run_trajectory_de(data, *, trajectory_column, counts_source=None, data_sourc
         pct_1, pct_2``; True returns every ``beta_*`` column plus ``name,
         p_value, fdr, f_statistic, df1, df2, log2_fold_change, gene_id, avg_log2_fc,
         pct_1, pct_2``.
+    invert : default False
+        Keep the complement of each supplied selection in original order: ``cells`` and
+        ``features`` independently on the observation and source feature axes. Empty lists keep
+        all; repeated exclusions count once. Selecting an entire axis or supplying no selection
+        raises ``ValueError``.
 
     Returns
     -------
@@ -293,10 +300,12 @@ def run_trajectory_de(data, *, trajectory_column, counts_source=None, data_sourc
     obs_names = data.obs_names
     if not obs_names.is_unique:
         raise ValueError('obs_names must be unique')
-    cell_list = list(obs_names) if cells is None else _labels(cells, 'cells', set(obs_names), 'obs_names')
+    _validate_invert(invert, cells, features)
+    cell_list = list(obs_names) if cells is None else _labels(
+        cells, 'cells', obs_names, 'obs_names', invert=invert)
     feat_all = counts_var.index
     feature_list = list(feat_all) if features is None else _labels(
-        features, 'features', set(feat_all), 'source features')
+        features, 'features', feat_all, 'source features', invert=invert)
     cell_idx = obs_names.get_indexer(cell_list)
     feat_idx = feat_all.get_indexer(feature_list)
 

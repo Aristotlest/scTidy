@@ -2019,7 +2019,7 @@ obj = obj.set_default_source('layer:lognorm')
 ##### `sctidy_object.summarize_celltype_state_expression`
 
 ```python
-sctidy_object.summarize_celltype_state_expression(*, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000)
+sctidy_object.summarize_celltype_state_expression(*, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False)
 ```
 
 Return descriptive expression tables without changing this object.
@@ -2040,6 +2040,7 @@ Delegates to `sctidy.stats.expression_comparison.summarize_celltype_state_expres
 | `pseudocount` | — | Finite non-negative value added to means before `log2`; with 0, zero means give infinite or undefined effects flagged in `effect_status`. |
 | `feature_ids` | `None` | Unique feature IDs to include (kept in source order); `None` uses all source features. |
 | `max_values` | `1000000` | Positive integer cap on output table values (5 per feature, plus 5 per feature per sample-group); exceeding it raises. |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `feature_ids` on the source feature axis. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Returns:** `dict` with `'statistics'` (`feature_id`, `mean_group_1`, `mean_group_2`, `log2_fc`, `effect_status`), `'sample_statistics'`, `'group_info'`, `'diagnostics'` and `'parameters'` (all DataFrames).
 
@@ -2052,7 +2053,7 @@ comparison = obj.summarize_celltype_state_expression(source='layer:counts', grou
 ##### `sctidy_object.summarize_state_expression`
 
 ```python
-sctidy_object.summarize_state_expression(*, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000)
+sctidy_object.summarize_state_expression(*, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False)
 ```
 
 Return cell-weighted pooled and observed sample/group means.
@@ -2071,6 +2072,7 @@ Delegates to `sctidy.stats.expression_comparison.summarize_state_expression`.
 | `pseudocount` | — | Finite non-negative value added to means before `log2`. |
 | `feature_ids` | `None` | Unique feature IDs to include; `None` uses all source features. |
 | `max_values` | `1000000` | Positive integer cap on output table values. |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `feature_ids` on the source feature axis. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Returns:** `dict` with `'statistics'`, `'sample_statistics'`, `'group_info'`, `'diagnostics'` and `'parameters'`.
 
@@ -3095,7 +3097,7 @@ obj = obj.add_velocity_layers_from_loom({'S1': 'velocyto/S1.loom', 'S2': 'velocy
 ##### `sctidy_object.prepare_velocity_input`
 
 ```python
-sctidy_object.prepare_velocity_input(velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False)
+sctidy_object.prepare_velocity_input(velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False, invert=False)
 ```
 
 Attach aligned counts on a copy; no velocity inference or saving.
@@ -3115,6 +3117,7 @@ Delegates to `sctidy.trajectory.velocity_analysis.prepare_velocity_input`.
 | `gene_policy` | `'exact'` | `'exact'` or `'intersection'`, as for cells. |
 | `overwrite` | `False` | Bool; allow replacing existing `spliced`/`unspliced` layers and the preparation record. |
 | `inplace` | `False` | Must be `False`; `True` raises an error. |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `obs_ids` and `feature_ids` independently on the target axes. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Returns:** AnnData (or `sctidy_object` when `data` is one) with aligned cells/features, counts in X, `spliced`/`unspliced` layers, and a record (alignment counts, cell/feature support, barcode mapping, inherited-status table) in `uns['sctidy']['analyses']['prepare_velocity_input']`.
 
@@ -5277,12 +5280,16 @@ table = obj.get_features(columns=['highly_variable'])
 ##### `sctidy_object.get_expression`
 
 ```python
-sctidy_object.get_expression(*, source, obs_ids=None, feature_ids=None, order='original', copy=True)
+sctidy_object.get_expression(*, source, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False)
 ```
 
 Expression values for selected cells and features; see `get_expression`.
 
 Delegates to `sctidy.core.single_cell.get_expression`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `obs_ids` and `feature_ids` independently on the observation and source feature axes. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Example:**
 
@@ -5293,12 +5300,16 @@ expression = obj.get_expression(source='layer:lognorm', feature_ids=['CD3E', 'MS
 ##### `sctidy_object.fetch_data`
 
 ```python
-sctidy_object.fetch_data(*, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)
+sctidy_object.fetch_data(*, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, invert=False)
 ```
 
 Assemble obs columns, expression and embeddings into one table; see `fetch_data`.
 
 Delegates to `sctidy.core.single_cell.fetch_data`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `feature_ids` on the source feature axis. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Example:**
 
@@ -5325,12 +5336,16 @@ t_cells = obj.subset_by_ids(obs_ids=adata.obs_names[adata.obs['celltype'] == 'T 
 ##### `sctidy_object.feature_cv`
 
 ```python
-sctidy_object.feature_cv(*, source, feature_ids=None, max_values=1000000)
+sctidy_object.feature_cv(*, source, feature_ids=None, max_values=1000000, invert=False)
 ```
 
 Per-feature coefficient of variation; see `feature_cv`.
 
 Delegates to `sctidy.pp.feature_statistics.feature_cv`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `feature_ids` on the source feature axis. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Example:**
 
@@ -5779,12 +5794,16 @@ da_table = obj.run_sample_differential_abundance(sample_column='sample', groupby
 ##### `sctidy_object.run_trajectory_de`
 
 ```python
-sctidy_object.run_trajectory_de(*, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False)
+sctidy_object.run_trajectory_de(*, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False, invert=False)
 ```
 
 Trajectory differential expression (TrajDETest); see `run_trajectory_de`.
 
 Delegates to `sctidy.trajectory.differential_expression.run_trajectory_de`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `cells` and `features` independently on the observation and source feature axes. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Example:**
 
@@ -5891,12 +5910,16 @@ full_fit = obj.fit_monocle3_models('~ Pseudotime + C(sample)', source='layer:cou
 ##### `sctidy_object.trajectory_sample_statistics`
 
 ```python
-sctidy_object.trajectory_sample_statistics(metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864)
+sctidy_object.trajectory_sample_statistics(metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864, invert=False)
 ```
 
 Sample-level trajectory statistics; see `trajectory_sample_statistics`.
 
 Delegates to `sctidy.trajectory.sample_statistics.trajectory_sample_statistics`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `features` on the source feature axis (columns for a DataFrame). Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Example:**
 
@@ -10334,7 +10357,7 @@ table = get_embedding(adata, 'X_umap')
 #### `get_expression`
 
 ```python
-get_expression(data, *, source, obs_ids=None, feature_ids=None, order='original', copy=True)
+get_expression(data, *, source, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False)
 ```
 
 Returns a selected expression matrix with its axes; sparse storage is kept (never densified). Backed data must be loaded with `to_memory()` first.
@@ -10347,6 +10370,7 @@ Returns a selected expression matrix with its axes; sparse storage is kept (neve
 | `feature_ids` | `None` | Nonempty unique existing feature IDs of the source; `None` selects all. |
 | `order` | `'original'` | `'original'` (stored axis order) or `'request'` (order of the given IDs). |
 | `copy` | `True` | Copy the selected matrix. |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `obs_ids` and `feature_ids` independently on the observation and source feature axes. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Returns:** `Expression(matrix, obs_ids, feature_ids)` NamedTuple.
 
@@ -10360,7 +10384,7 @@ expression = get_expression(adata, source='layer:lognorm', feature_ids=['CD3E', 
 #### `fetch_data`
 
 ```python
-fetch_data(data, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)
+fetch_data(data, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, invert=False)
 ```
 
 Combines explicitly requested metadata, expression and embedding columns into one cell-level table. Nothing is included unless requested.
@@ -10372,7 +10396,8 @@ Combines explicitly requested metadata, expression and embedding columns into on
 | `feature_ids` | `None` | Nonempty unique feature IDs to include as `gene:<id>`; requires `source`. |
 | `source` | `None` | Expression source for `feature_ids` (`'X'`, `'layer:<key>'` or `'raw'`). |
 | `embeddings` | `None` | Unique obsm keys whose columns are added. |
-| `max_values` | `1000000` | Nonnegative integer; raises if `n_obs * len(feature_ids)` exceeds it, before densification. |
+| `max_values` | `1000000` | Nonnegative integer; raises if `n_obs` times the retained feature count exceeds it, before densification. |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `feature_ids` on the source feature axis. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Returns:** `pandas.DataFrame` with `obs_id` followed by the requested columns.
 
@@ -10557,7 +10582,7 @@ Bounded descriptive statistics over explicitly selected features.
 #### `feature_cv`
 
 ```python
-feature_cv(data, *, source, feature_ids=None, max_values=1000000)
+feature_cv(data, *, source, feature_ids=None, max_values=1000000, invert=False)
 ```
 
 Computes the signed sample coefficient of variation (sd with ddof=1 divided by mean) of each feature across observations without modifying the data. NaNs are omitted; implicit sparse zeros count as observations.
@@ -10568,6 +10593,7 @@ Computes the signed sample coefficient of variation (sd with ddof=1 divided by m
 | `source` | — | `'X'`, an existing `'layer:<key>'`, or `'raw'` (raw feature axis). |
 | `feature_ids` | `None` | Nonempty unique feature IDs of the source; `None` selects all. |
 | `max_values` | `1000000` | Nonnegative integer; raises if `n_obs * n_selected_features` exceeds it. |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `feature_ids` on the source feature axis. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Returns:** `pandas.DataFrame` with columns `feature_id`, `n_obs`, `n_valid`, `mean`, `sd`, `cv` and `status` (`'ok'`, `'negative_mean'`, `'zero_mean'`, `'insufficient_observations'` or `'all_missing'`).
 
@@ -12233,7 +12259,7 @@ Read-only descriptive comparisons of mean linear expression between two cell gro
 #### `summarize_celltype_state_expression`
 
 ```python
-summarize_celltype_state_expression(data, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000)
+summarize_celltype_state_expression(data, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False)
 ```
 
 Compares two explicit (cell type, state) intersections: per-feature group means (optionally after dividing by size factors), `log2_fc = log2(mean_1 + pseudocount) - log2(mean_2 + pseudocount)` and per-sample means. Groups must be non-empty and non-overlapping. Read-only.
@@ -12253,6 +12279,7 @@ Compares two explicit (cell type, state) intersections: per-feature group means 
 | `pseudocount` | — | Finite non-negative value added to means before `log2`; with 0, zero means give infinite or undefined effects flagged in `effect_status`. |
 | `feature_ids` | `None` | Unique feature IDs to include (kept in source order); `None` uses all source features. |
 | `max_values` | `1000000` | Positive integer cap on output table values (5 per feature, plus 5 per feature per sample-group); exceeding it raises. |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `feature_ids` on the source feature axis. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Returns:** `dict` with `'statistics'` (`feature_id`, `mean_group_1`, `mean_group_2`, `log2_fc`, `effect_status`), `'sample_statistics'`, `'group_info'`, `'diagnostics'` and `'parameters'` (all DataFrames).
 
@@ -12266,7 +12293,7 @@ comparison = summarize_celltype_state_expression(adata, source='layer:counts', g
 #### `summarize_state_expression`
 
 ```python
-summarize_state_expression(data, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000)
+summarize_state_expression(data, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False)
 ```
 
 Same comparison as `summarize_celltype_state_expression`, using all cells in two distinct states (no cell-type selector). Read-only.
@@ -12284,6 +12311,7 @@ Same comparison as `summarize_celltype_state_expression`, using all cells in two
 | `pseudocount` | — | Finite non-negative value added to means before `log2`. |
 | `feature_ids` | `None` | Unique feature IDs to include; `None` uses all source features. |
 | `max_values` | `1000000` | Positive integer cap on output table values. |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `feature_ids` on the source feature axis. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Returns:** `dict` with `'statistics'`, `'sample_statistics'`, `'group_info'`, `'diagnostics'` and `'parameters'`.
 
@@ -15313,7 +15341,7 @@ Native port of Seurat 6 `TrajDETest` (Seurat 6.0.1, with the glmGamPoi 1.26.0 mo
 #### `run_trajectory_de`
 
 ```python
-run_trajectory_de(data, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False)
+run_trajectory_de(data, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False, invert=False)
 ```
 
 Filters features with Seurat's internal `filterByExpr` copy, fits per feature the Gamma-Poisson GLM `counts ~ Traj + latent` (no size factors or offsets) and tests the `Traj` coefficient with the quasi-likelihood F test. Fold change and detection fractions compare cells above the upper trajectory quantile with cells at or below the lower one. Raw counts are expected in `counts_source` and log1p-normalized data in `data_source`; `data` is never modified.
@@ -15333,6 +15361,7 @@ Filters features with Seurat's internal `filterByExpr` copy, fits per feature th
 | `min_count` | `10` | Nonnegative; `filterByExpr` `min.count`. |
 | `pseudocount` | `1.0` | Nonnegative pseudocount in the fold-change mean (R `pseudocount.use`). |
 | `complete_results` | `False` | Bool; `True` returns all `beta_*` coefficients and test details. |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `cells` and `features` independently on the observation and source feature axes. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Returns:** DataFrame indexed by feature ID, sorted by `p_value` (stable, NaN last). Default columns `gene_id`, `beta_trajectory` (R `beta_Traj`), `p_value`, `fdr`, `avg_log2_fc`, `pct_1`, `pct_2`; with `complete_results=True` also every `beta_*` column, `name`, `f_statistic`, `df1`, `df2`, `log2_fold_change` (glmGamPoi `lfc`, coefficient contrast / log 2). `p_value` is R's raw `p_Traj` (QL F test) and `fdr` its Benjamini-Hochberg adjustment (R `adj_pval`); the R names stay inside the glmGamPoi port and the R-oracle comparison. When the object records a species, the table carries it in `attrs['species']`.
 
@@ -15350,7 +15379,7 @@ Donor-aware Gaussian regression of a continuous expression or score on supplied 
 #### `trajectory_sample_statistics`
 
 ```python
-trajectory_sample_statistics(data, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864)
+trajectory_sample_statistics(data, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864, invert=False)
 ```
 
 Fits per feature `Y = intercept + spline(PT) + numeric + categorical (+ branch + spline(PT):branch)` and tests joint terms with a donor-cluster Wald F on `F(r, G-1)` (G = donors); coefficients get t(G-1) tests and 95% CIs. Metadata NA/inf fails the call; response NaN is removed per feature and support is rechecked. Features failing support, rank, leverage or covariance checks keep NA with a reason. BH q-values are computed within each joint term over evaluable features. No input mutation.
@@ -15377,6 +15406,7 @@ Fits per feature `Y = intercept + spline(PT) + numeric + categorical (+ branch +
 | `min_cells_per_donor` | `5` | Minimum cells per donor (per branch) for a donor to be eligible; the effective value is `max(min_cells_per_donor, spline_df + 2)`. |
 | `exploratory` | `False` | Bool; `True` returns descriptive coefficients (including single-donor fits) with all p/q/SE/CI NA and no covariance. |
 | `max_dense_bytes` | `67108864` | Upper bound on the estimated dense workspace; exceeding it raises `MemoryError`. |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `features` on the source feature axis (columns for a DataFrame). Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Returns:** dict with `statistics` (per feature and term: status, reason, cell/donor/sample counts, ranks, df, `f_statistic`, `p_value`, leverage, `fdr` (BH within each term)), `coefficients`, `design`, `contrasts`, `donor_support`, `covariance`, `feature_cells`, `metadata`, `parameters`. Terms are `trend`, and with branches `branch_interaction` and `branch_trend:<level>`.
 
@@ -15741,7 +15771,7 @@ velocity_adata = run_velocity(adata, method='scvelo', counts_source='layer:count
 #### `prepare_velocity_input`
 
 ```python
-prepare_velocity_input(data, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False)
+prepare_velocity_input(data, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False, invert=False)
 ```
 
 Aligns spliced/unspliced counts from a donor object to the target cells and features by ID, writes the selected target counts to X without normalization, and attaches the donor layers as `spliced`/`unspliced`. Target order is authoritative; counts are validated (finite nonnegative integers within int64) and kept sparse. No model is fitted. Emits a `UserWarning` that inherited embeddings, graphs and analyses need reassessment.
@@ -15760,6 +15790,7 @@ Aligns spliced/unspliced counts from a donor object to the target cells and feat
 | `gene_policy` | `'exact'` | `'exact'` or `'intersection'`, as for cells. |
 | `overwrite` | `False` | Bool; allow replacing existing `spliced`/`unspliced` layers and the preparation record. |
 | `inplace` | `False` | Must be `False`; `True` raises an error. |
+| `invert` | `False` | Keep the complement of each supplied selection in original order: `obs_ids` and `feature_ids` independently on the target axes. Empty lists and all-false masks keep all; repeated exclusions count once. Selecting an entire axis or supplying no selection raises `ValueError`. |
 
 **Returns:** AnnData (or `sctidy_object` when `data` is one) with aligned cells/features, counts in X, `spliced`/`unspliced` layers, and a record (alignment counts, cell/feature support, barcode mapping, inherited-status table) in `uns['sctidy']['analyses']['prepare_velocity_input']`.
 

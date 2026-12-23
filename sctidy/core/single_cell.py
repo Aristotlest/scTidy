@@ -80,16 +80,48 @@ def _source(adata, source):
     return matrix, var
 
 
-def _select(index, requested, label, order='original'):
+def _validate_invert(invert, *selections):
+    if not isinstance(invert, (bool, np.bool_)):
+        raise TypeError('invert must be bool')
+    if invert and all(selection is None for selection in selections):
+        raise ValueError('no selection provided to invert')
+
+
+def _exclusions(index, requested, label):
+    """Resolve a boolean mask or repeated exclusions without changing ordinary ID checks."""
+    if isinstance(requested, (str, bytes)):
+        return requested
+    values = list(requested)
+    if values and all(isinstance(v, (bool, np.bool_)) for v in values):
+        from sctidy.core._tidy_frame import _as_mask
+        mask = requested if isinstance(requested, pd.Series) else values
+        return index[_as_mask(mask, index, f'{label} mask')].tolist()
+    if all(isinstance(v, str) for v in values):
+        return list(dict.fromkeys(values))
+    return values
+
+
+def _complement_positions(index, wanted, label):
+    positions = np.flatnonzero(~index.isin(wanted))
+    if not len(positions):
+        raise ValueError(f'{label} cannot be empty after inversion')
+    return positions
+
+
+def _select(index, requested, label, order='original', *, invert=False):
     if order not in ('original', 'request'):
         raise ValueError("order must be 'original' or 'request'")
     if requested is None:
         return np.arange(len(index))
+    if invert:
+        requested = _exclusions(index, requested, label)
     wanted = _ids(requested, label)
-    if len(wanted) == 0:
+    if not invert and len(wanted) == 0:
         raise ValueError(f'{label} cannot be empty')
     if not wanted.isin(index).all():
         raise ValueError(f'unknown {label}: {wanted[~wanted.isin(index)].tolist()}')
+    if invert:
+        return _complement_positions(index, wanted, label)
     return (np.flatnonzero(index.isin(wanted)) if order == 'original'
             else index.get_indexer(wanted))
 
@@ -316,7 +348,7 @@ def get_embedding(data, key):
 
 @sctidy_io(wrap='input')
 def get_expression(data, *, source, obs_ids=None, feature_ids=None,
-                   order='original', copy=True):
+                   order='original', copy=True, invert=False):
     """Return matrix + axes; never infer biological meaning or gene symbols.
 
     Parameters
@@ -333,6 +365,11 @@ def get_expression(data, *, source, obs_ids=None, feature_ids=None,
         ``'original'`` (stored axis order) or ``'request'`` (order of the given IDs).
     copy : default True
         Copy the selected matrix.
+    invert : default False
+        Keep the complement of each supplied selection in original order: ``obs_ids`` and
+        ``feature_ids`` independently on the observation and source feature axes. Empty lists and
+        all-false masks keep all; repeated exclusions count once. Selecting an entire axis or
+        supplying no selection raises ``ValueError``.
 
     Returns
     -------
@@ -359,8 +396,9 @@ def get_expression(data, *, source, obs_ids=None, feature_ids=None,
     if matrix is None:
         raise ValueError('selected matrix is absent')
     _ids(features, 'source feature IDs')
-    oi = _select(data.obs_names, obs_ids, 'obs_ids', order)
-    fi = _select(features, feature_ids, 'feature_ids', order)
+    _validate_invert(invert, obs_ids, feature_ids)
+    oi = _select(data.obs_names, obs_ids, 'obs_ids', order, invert=invert)
+    fi = _select(features, feature_ids, 'feature_ids', order, invert=invert)
     # Two-axis advanced indexing retains sparse storage, never calls toarray().
     selected = matrix[np.ix_(oi, fi)]
     if copy:
@@ -371,7 +409,7 @@ def get_expression(data, *, source, obs_ids=None, feature_ids=None,
 @sctidy_io(wrap='input')
 @single_threaded
 def fetch_data(data, *, obs_columns=None, feature_ids=None, source=None,
-               embeddings=None, max_values=1000000):
+               embeddings=None, max_values=1000000, invert=False):
     """Combine explicitly requested columns; obs_columns=None selects no metadata.
 
     Parameters
@@ -387,8 +425,12 @@ def fetch_data(data, *, obs_columns=None, feature_ids=None, source=None,
     embeddings : default None
         Unique obsm keys whose columns are added.
     max_values : default 1000000
-        Nonnegative integer; raises if ``n_obs * len(feature_ids)`` exceeds it, before
-        densification.
+        Nonnegative integer; raises if ``n_obs`` times the retained feature count exceeds it,
+        before densification.
+    invert : default False
+        Keep the complement of each supplied selection in original order: ``feature_ids`` on the
+        source feature axis. Empty lists and all-false masks keep all; repeated exclusions count
+        once. Selecting an entire axis or supplying no selection raises ``ValueError``.
 
     Returns
     -------
@@ -402,12 +444,17 @@ def fetch_data(data, *, obs_columns=None, feature_ids=None, source=None,
     _validate(data)
     if 'obs_id' in data.obs.columns:
         raise ValueError('metadata collides with reserved obs_id')
+    _validate_invert(invert, feature_ids)
     # Build once so hundreds of features do not fragment a DataFrame.
     result = {'obs_id': data.obs_names.to_numpy()}
     for name in _names([] if obs_columns is None else obs_columns, data.obs.columns):
         result[f'obs:{name}'] = data.obs[name].array
     if feature_ids is not None:
-        wanted = _ids(feature_ids, 'feature_ids')
+        if invert:
+            axis = data.raw.var_names if source == 'raw' and data.raw is not None else data.var_names
+            wanted = axis[_select(axis, feature_ids, 'feature_ids', invert=True)]
+        else:
+            wanted = _ids(feature_ids, 'feature_ids')
         if not len(wanted):
             raise ValueError('feature_ids cannot be empty')
         if source is None:

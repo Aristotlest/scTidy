@@ -1533,7 +1533,7 @@ class sctidy_object:
     @single_threaded
     def summarize_celltype_state_expression(self, *, source, group_1, group_2,
             cell_type_column=None, state_column, sample_column, expression_scale,
-            normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000):
+            normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False):
         """Return descriptive expression tables without changing this object.
 
         Parameters
@@ -1571,6 +1571,10 @@ class sctidy_object:
         max_values : default 1000000
             Positive integer cap on output table values (5 per feature, plus 5 per feature per
             sample-group); exceeding it raises.
+        invert : default False
+            Keep the complement of each supplied selection in original order: ``feature_ids`` on
+            the source feature axis. Empty lists and all-false masks keep all; repeated exclusions
+            count once. Selecting an entire axis or supplying no selection raises ``ValueError``.
 
         Returns
         -------
@@ -1587,12 +1591,12 @@ class sctidy_object:
             group_2=group_2, cell_type_column=cell_type_column, state_column=state_column,
             sample_column=sample_column, expression_scale=expression_scale,
             normalization_method=normalization_method, size_factor_column=size_factor_column,
-            pseudocount=pseudocount, feature_ids=feature_ids, max_values=max_values)
+            pseudocount=pseudocount, feature_ids=feature_ids, max_values=max_values, invert=invert)
 
     @single_threaded
     def summarize_state_expression(self, *, source, state_values, state_column,
             sample_column, expression_scale, normalization_method, size_factor_column,
-            pseudocount, feature_ids=None, max_values=1000000):
+            pseudocount, feature_ids=None, max_values=1000000, invert=False):
         """Return cell-weighted pooled and observed sample/group means.
 
         Parameters
@@ -1618,6 +1622,10 @@ class sctidy_object:
             Unique feature IDs to include; ``None`` uses all source features.
         max_values : default 1000000
             Positive integer cap on output table values.
+        invert : default False
+            Keep the complement of each supplied selection in original order: ``feature_ids`` on
+            the source feature axis. Empty lists and all-false masks keep all; repeated exclusions
+            count once. Selecting an entire axis or supplying no selection raises ``ValueError``.
 
         Returns
         -------
@@ -1633,7 +1641,7 @@ class sctidy_object:
             state_column=state_column, sample_column=sample_column,
             expression_scale=expression_scale, normalization_method=normalization_method,
             size_factor_column=size_factor_column, pseudocount=pseudocount,
-            feature_ids=feature_ids, max_values=max_values)
+            feature_ids=feature_ids, max_values=max_values, invert=invert)
 
     @single_threaded
     def summarize_cluster_transitions(self, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1),
@@ -3474,7 +3482,7 @@ class sctidy_object:
     def prepare_velocity_input(self, velocity_data, *, source, spliced_source,
                              unspliced_source, obs_ids=None, feature_ids=None,
                              barcode_map=None, cell_policy='exact', gene_policy='exact',
-                             overwrite=False, inplace=False) -> 'sctidy_object':
+                             overwrite=False, inplace=False, invert=False) -> 'sctidy_object':
         """Attach aligned counts on a copy; no velocity inference or saving.
 
         Parameters
@@ -3504,6 +3512,11 @@ class sctidy_object:
             record.
         inplace : default False
             Must be ``False``; ``True`` raises an error.
+        invert : default False
+            Keep the complement of each supplied selection in original order: ``obs_ids`` and
+            ``feature_ids`` independently on the target axes. Empty lists and all-false masks keep
+            all; repeated exclusions count once. Selecting an entire axis or supplying no selection
+            raises ``ValueError``.
 
         Returns
         -------
@@ -3521,7 +3534,7 @@ class sctidy_object:
             self, velocity_data, source=source, spliced_source=spliced_source,
             unspliced_source=unspliced_source, obs_ids=obs_ids, feature_ids=feature_ids,
             barcode_map=barcode_map, cell_policy=cell_policy, gene_policy=gene_policy,
-            overwrite=overwrite, inplace=inplace)
+            overwrite=overwrite, inplace=inplace, invert=invert)
 
     @single_threaded
     def add_velocity_layers_from_loom(self, loom_files, *, sample_column='sample_id',
@@ -5793,7 +5806,7 @@ class sctidy_object:
         from sctidy.core.single_cell import get_features
         return get_features(self, columns=columns)
 
-    def get_expression(self, *, source, obs_ids=None, feature_ids=None, order='original', copy=True):
+    def get_expression(self, *, source, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False):
         """Expression values for selected cells and features; see ``get_expression``.
 
         Method form of ``sctidy.core.single_cell.get_expression`` applied to this object.
@@ -5810,6 +5823,11 @@ class sctidy_object:
             ``'original'`` (stored axis order) or ``'request'`` (order of the given IDs).
         copy : default True
             Copy the selected matrix.
+        invert : default False
+            Keep the complement of each supplied selection in original order: ``obs_ids`` and
+            ``feature_ids`` independently on the observation and source feature axes. Empty lists
+            and all-false masks keep all; repeated exclusions count once. Selecting an entire axis
+            or supplying no selection raises ``ValueError``.
 
         Returns
         -------
@@ -5820,10 +5838,10 @@ class sctidy_object:
         >>> expression = obj.get_expression(source='layer:lognorm', feature_ids=['CD3E', 'MS4A1', 'LYZ'], order='request')
         """
         from sctidy.core.single_cell import get_expression
-        return get_expression(self, source=source, obs_ids=obs_ids, feature_ids=feature_ids, order=order, copy=copy)
+        return get_expression(self, source=source, obs_ids=obs_ids, feature_ids=feature_ids, order=order, copy=copy, invert=invert)
 
     @single_threaded
-    def fetch_data(self, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000):
+    def fetch_data(self, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, invert=False):
         """Assemble obs columns, expression and embeddings into one table; see ``fetch_data``.
 
         Method form of ``sctidy.core.single_cell.fetch_data`` applied to this object.
@@ -5839,8 +5857,12 @@ class sctidy_object:
         embeddings : default None
             Unique obsm keys whose columns are added.
         max_values : default 1000000
-            Nonnegative integer; raises if ``n_obs * len(feature_ids)`` exceeds it, before
-            densification.
+            Nonnegative integer; raises if ``n_obs`` times the retained feature count exceeds it,
+            before densification.
+        invert : default False
+            Keep the complement of each supplied selection in original order: ``feature_ids`` on
+            the source feature axis. Empty lists and all-false masks keep all; repeated exclusions
+            count once. Selecting an entire axis or supplying no selection raises ``ValueError``.
 
         Returns
         -------
@@ -5851,7 +5873,7 @@ class sctidy_object:
         >>> table = obj.fetch_data(obs_columns=['celltype'], feature_ids=['CD3E', 'MS4A1'], source='layer:lognorm', embeddings=['X_umap'])
         """
         from sctidy.core.single_cell import fetch_data
-        return fetch_data(self, obs_columns=obs_columns, feature_ids=feature_ids, source=source, embeddings=embeddings, max_values=max_values)
+        return fetch_data(self, obs_columns=obs_columns, feature_ids=feature_ids, source=source, embeddings=embeddings, max_values=max_values, invert=invert)
 
     @single_threaded
     def subset_by_ids(self, *, obs_ids=None, feature_ids=None):
@@ -5878,7 +5900,7 @@ class sctidy_object:
         return subset_by_ids(self, obs_ids=obs_ids, feature_ids=feature_ids)
 
     @single_threaded
-    def feature_cv(self, *, source, feature_ids=None, max_values=1000000):
+    def feature_cv(self, *, source, feature_ids=None, max_values=1000000, invert=False):
         """Per-feature coefficient of variation; see ``feature_cv``.
 
         Method form of ``sctidy.pp.feature_statistics.feature_cv`` applied to this object.
@@ -5891,6 +5913,10 @@ class sctidy_object:
             Nonempty unique feature IDs of the source; ``None`` selects all.
         max_values : default 1000000
             Nonnegative integer; raises if ``n_obs * n_selected_features`` exceeds it.
+        invert : default False
+            Keep the complement of each supplied selection in original order: ``feature_ids`` on
+            the source feature axis. Empty lists and all-false masks keep all; repeated exclusions
+            count once. Selecting an entire axis or supplying no selection raises ``ValueError``.
 
         Returns
         -------
@@ -5903,7 +5929,7 @@ class sctidy_object:
         >>> table = obj.feature_cv(source='layer:lognorm', feature_ids=['CD3E', 'MS4A1', 'LYZ'])
         """
         from sctidy.pp.feature_statistics import feature_cv
-        return feature_cv(self, source=source, feature_ids=feature_ids, max_values=max_values)
+        return feature_cv(self, source=source, feature_ids=feature_ids, max_values=max_values, invert=invert)
 
     def remove_doublets_scdblfinder(self, *, source=None, library_column, unassessed='keep', expected_doublet_rate=None, doublet_rate_sd=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, overwrite=False):
         """scDblFinder doublet removal; see ``remove_doublets_scdblfinder``.
@@ -7469,7 +7495,7 @@ class sctidy_object:
         return run_sample_differential_abundance(self, sample_column=sample_column, groupby=groupby, samples=samples, condition=condition, biological_unit=biological_unit, reference=reference, contrast=contrast, pair_column=pair_column, categorical_covariates=categorical_covariates, numeric_covariates=numeric_covariates, groups=groups, denominator=denominator, missing=missing, alpha=alpha, leave_one_out=leave_one_out)
 
     @single_threaded
-    def run_trajectory_de(self, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False):
+    def run_trajectory_de(self, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False, invert=False):
         """Trajectory differential expression (TrajDETest); see ``run_trajectory_de``.
 
         Method form of ``sctidy.trajectory.differential_expression.run_trajectory_de`` applied to this object.
@@ -7516,6 +7542,11 @@ class sctidy_object:
             Nonnegative pseudocount in the fold-change mean (R ``pseudocount.use``).
         complete_results : default False
             Bool; ``True`` returns all ``beta_*`` coefficients and test details.
+        invert : default False
+            Keep the complement of each supplied selection in original order: ``cells`` and
+            ``features`` independently on the observation and source feature axes. Empty lists and
+            all-false masks keep all; repeated exclusions count once. Selecting an entire axis or
+            supplying no selection raises ``ValueError``.
 
         Returns
         -------
@@ -7533,7 +7564,7 @@ class sctidy_object:
         >>> trajectory_de = obj.run_trajectory_de(trajectory_column='Pseudotime', counts_source='layer:counts', data_source='layer:lognorm')
         """
         from sctidy.trajectory.differential_expression import run_trajectory_de
-        return run_trajectory_de(self._adata, trajectory_column=trajectory_column, counts_source=counts_source, data_source=data_source, latent_columns=latent_columns, cells=cells, features=features, log2_fc_cutoff=log2_fc_cutoff, quantile_breaks=quantile_breaks, min_pct=min_pct, min_count=min_count, pseudocount=pseudocount, complete_results=complete_results)
+        return run_trajectory_de(self._adata, trajectory_column=trajectory_column, counts_source=counts_source, data_source=data_source, latent_columns=latent_columns, cells=cells, features=features, log2_fc_cutoff=log2_fc_cutoff, quantile_breaks=quantile_breaks, min_pct=min_pct, min_count=min_count, pseudocount=pseudocount, complete_results=complete_results, invert=invert)
 
     @single_threaded
     def run_monocle2_trajectory(self, *, source=None, cell_type_column=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, rng='numpy', min_cells_expressed=20, min_mean_counts=0.1, ordering_genes=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudocount=1.0, scaling=True, dimensions=2, n_principal_points=None, max_iter=20, sigma=0.001, lambda_value=None, gamma=10.0, tol=0.001, random_seed=42, root_cell=None, root_state=None, reverse=False, max_memory_bytes=1073741824, mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, max_variable_genes_for_de_test=2000, adjusted_p_value_cutoff=0.05, normalization_method='log', residual_formula=None, asympt_disp=None, extra_pois=None):
@@ -7881,7 +7912,7 @@ class sctidy_object:
         return fit_monocle3_models(self, model_formula_str, source=source, expression_family=expression_family, size_factor_column=size_factor_column, use_size_factors=use_size_factors, offset=offset, nb_size=nb_size, inflation_formula_str=inflation_formula_str, max_iter=max_iter, tol=tol)
 
     @single_threaded
-    def trajectory_sample_statistics(self, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864):
+    def trajectory_sample_statistics(self, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864, invert=False):
         """Sample-level trajectory statistics; see ``trajectory_sample_statistics``.
 
         Method form of ``sctidy.trajectory.sample_statistics.trajectory_sample_statistics`` applied to this object.
@@ -7943,6 +7974,11 @@ class sctidy_object:
             p/q/SE/CI NA and no covariance.
         max_dense_bytes : default 67108864
             Upper bound on the estimated dense workspace; exceeding it raises ``MemoryError``.
+        invert : default False
+            Keep the complement of each supplied selection in original order: ``features`` on the
+            source feature axis (columns for a DataFrame). Empty lists and all-false masks keep
+            all; repeated exclusions count once. Selecting an entire axis or supplying no selection
+            raises ``ValueError``.
 
         Returns
         -------
@@ -7957,7 +7993,7 @@ class sctidy_object:
         >>> sample_stats = obj.trajectory_sample_statistics(source='layer:lognorm', response_scale='continuous_expression', pseudotime_column='Pseudotime', donor_column='donor', sample_column='sample', features=['GATA1', 'MPO'])
         """
         from sctidy.trajectory.sample_statistics import trajectory_sample_statistics
-        return trajectory_sample_statistics(self, metadata, source=source, response_scale=response_scale, pseudotime_column=pseudotime_column, donor_column=donor_column, sample_column=sample_column, features=features, numeric_covariates=numeric_covariates, categorical_covariates=categorical_covariates, branch_column=branch_column, branches=branches, group_column=group_column, group_value=group_value, spline_df=spline_df, min_donors=min_donors, min_cells=min_cells, min_cells_per_donor=min_cells_per_donor, exploratory=exploratory, max_dense_bytes=max_dense_bytes)
+        return trajectory_sample_statistics(self, metadata, source=source, response_scale=response_scale, pseudotime_column=pseudotime_column, donor_column=donor_column, sample_column=sample_column, features=features, numeric_covariates=numeric_covariates, categorical_covariates=categorical_covariates, branch_column=branch_column, branches=branches, group_column=group_column, group_value=group_value, spline_df=spline_df, min_donors=min_donors, min_cells=min_cells, min_cells_per_donor=min_cells_per_donor, exploratory=exploratory, max_dense_bytes=max_dense_bytes, invert=invert)
 
     @single_threaded
     def remove_ambient_rna(self, raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_top_genes=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=None, estimate_arguments=None, decontx_arguments=None, overwrite=False):
