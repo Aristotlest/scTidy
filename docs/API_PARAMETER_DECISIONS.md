@@ -39,7 +39,7 @@ The name sets below match exact parameter names. Names not listed default to K. 
 | `overwrite`, `inplace`, `copy` | B | Overwriting a file/field, modifying the input object in place and copying the object are different side-effect switches. They are not interchangeable and are not simple negations of each other. |
 | `n_jobs`, `threads`, `cores`, `num_workers` | U | Processes, threads, backend workers and the BLAS parallel budget differ. Review nested parallelism and resource limits. |
 
-All other parameters marked K are only kept as they are. This includes object roles such as `data` / `object` / `adata`, reference/query and target/source; it does not mean they are treated as synonyms.
+All other parameters marked K are only kept as they are. This includes object roles such as reference/query and target/source; it does not mean they are treated as synonyms.
 
 ## The seven renamed parameters (R)
 
@@ -139,8 +139,8 @@ The methods of `sctidy_object` kept their R-style CamelCase names until 0.4.0 (`
 | First parameter | `object` | `data` | `add_qc_metrics`, `add_ucell_score`, `annotate_clusters`, `add_monocle2_custom_group`, `map_umap_to_monocle3`, `plot_expression_violin` (the 6 in REPORT §7) |
 | First parameter | `object` | `query` | `run_seurat_label_transfer(reference, reference_label_column, query, ...)`: the first parameter is reference, and `query` is symmetric with `reference` |
 | First parameter | `target` | `data` | `transfer_cell_labels` (accepts AnnData/sctidy_object) |
-| First parameter | `adata` | `data` | Functions that accept AnnData or sctidy_object, such as `run_pca`, `build_neighbors`, `run_scanpy_umap`, `cluster_leiden(_multiresolution)`, `run_diffusion_map`, `normalize_log1p`, `select_highly_variable`, `scale_data`, `mark_low_expression`, `calculate_scanpy_qc`, `find_all_markers`, `find_cluster_markers`, `score_markers`, `summarize_marker_consistency`, `prepare_dotplot`, `prepare_sc_violin`, `prepare_spatial` and `monocle3_*` |
-| First parameter | `pb` | `adata` | `run_pseudobulk_de`, `run_pseudobulk_design_de`: accept only pseudobulk AnnData |
+| First parameter | `adata` | `data` | Public functions use `data` even for AnnData-only inputs. Each function documents its accepted types. |
+| First parameter | `pb` | `data` | `run_pseudobulk_de`, `run_pseudobulk_design_de`: originally renamed to `adata`, now `data` for pseudobulk input. |
 | Random seed | `seed`, `random_state`, `seed_use` | `random_seed` | All public functions and methods (now 90 places); defaults unchanged per function. When wrapping scanpy/sklearn/harmonypy/scVelo, `random_state=random_seed` is still passed internally. The clean-room SoupX `correct_ambient_counts` defaults to 0, and results are value-for-value identical |
 | Sample column | `sample_key` | `sample_column` | `summarize_composition`, `aggregate_pseudobulk`, `check_sample_design`, `run_sample_differential_abundance`, `summarize_celltype_qc`, `build_pseudobulk_design`, `run_pseudobulk_de`, `run_pseudobulk_design_de` |
 | Cell-type column | `celltype_key` | `cell_type_column` | `summarize_celltype_qc` |
@@ -168,7 +168,6 @@ The methods of `sctidy_object` kept their R-style CamelCase names until 0.4.0 (`
 
 | Name | Location | Reason |
 | --- | --- | --- |
-| `adata` (first parameter) | Functions that accept only AnnData (`single_cell.*` accessors, `spatial_sct.sctransform_*`, the sketch/PLS/NN functions of `sc_sample_density`, `run_pseudobulk_de`, `run_sample_differential_abundance`, `prepare_umap`, `visualization.*` and so on) | Rule: keep `adata` when only AnnData is accepted |
 | `group_column` + `group_value` | `trajectory_sample_statistics` | A (column, value) filter pair that analyzes only one group; not a grouping variable |
 | `rng='numpy'/'r'` | `downsample_cells`, `prepare_trajectory_input` and methods | A string that selects the sampling algorithm (NumPy or the R replica), not a seed; the seed is `random_seed` |
 | `coordinate_key` | `prepare_spatial`, `build_spatial_neighbors`, `run_rctd`, `find_spatially_variable_features` | Spatial coordinates (`obsm['spatial']` and so on), not a reduction |
@@ -1372,7 +1371,6 @@ Kept different:
 - Other `alpha` parameters (significance level, elastic-net mixing, SGD regularisation, FastICA, ggplot layer arguments) and other `tolerance` uses (private kernels, vendored RCTD `fit`).
 - `annotate_clusters(unmatched_value='original')`: the value mirrors R `annotate_clusters.R` (`unmatched_value = "original"`), and any other string is a literal replacement label, so `'keep'` would collide with a user label. `get_expression(order='original')`: stored axis order, a different concept.
 - Colour arguments: `cmap` (matplotlib colormap), `palette` (category mapping), `colors` (ggplot gradient stops) and `expression_range` / `limits` (value clipping vs heatmap break limits) are different inputs; no exact synonyms.
-- First argument `data` vs `adata`: `adata` marks functions that take AnnData only (`plot_embedding`, `plot_feature`, `run_trajectory_de` rejects `sctidy_object`); renaming would hide that contract.
 - `key_added`: values follow each backend's storage convention (`X_` prefix for `obsm` embeddings, none for layers/uns); not a parameter-name synonym.
 
 ## Artifact defaults read object records (2026-12-18, user request)
@@ -1395,6 +1393,12 @@ Kept different:
 - Rule, conflicts: a name both on the resolved expression feature axis and as a numeric non-boolean real `obs` column uses the expression source and warns (categorical, boolean or complex `obs` columns do not warn); pass `source='obs'` to plot the metadata column. A duplicate `obs` column name does not prevent the gene lookup; it raises when obs is needed. When several expression sources are registered without a usable default, the ambiguity error is raised if the feature is on a candidate feature axis (the candidates the error names), so a same-named `obs` column is not chosen silently; a feature on no candidate axis may resolve to a numeric `obs` column. With no expression source registered, a feature in `var_names` or `raw.var_names` raises the missing-source error instead of falling back to a same-named `obs` column.
 - Rule, errors: `_require_numeric_obs` gives one message for an explicit `source='obs'` and an auto-detected obs column (`obs feature ... must be numeric non-boolean real (got dtype)`); a string or categorical column adds a hint to pass `cell_type_column`, a boolean or complex column does not (neither is accepted as categorical labels). Complex `obs` columns are rejected; no real/imag/abs conversion is provided. An unknown feature raises.
 - The resolved source is stored as `'source'` in the continuous prepared result; the docstrings and `docs/FUNCTIONS.md` (generated sections via `scripts/docstring_sync.py`) describe the same rule.
+
+## First object parameter (2026-12-23, user approved)
+
+Public functions use `data` for the first object parameter, including functions that accept only AnnData. See each function's documentation for accepted types. The 34 listed definitions comprise 33 public functions and the local `add` helper in `core/history.py`, which is not a public API. Private modules and other private functions are unchanged.
+
+`adata=` is not a runtime alias. Defaults, algorithms, random streams, history keys, return types and result structures are unchanged.
 
 ## Current parameters per module (AST)
 
@@ -1822,7 +1826,7 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `differential_expression.run_pseudobulk_de` | `adata` [K], `*`, `source` [B], `group` [K], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `design_mode` [K], `sample_column` [R], `groupby` [R], `categorical_covariates` [K], `numeric_covariates` [K], `min_count` [K], `min_samples` [K], `alpha` [K], `max_values` [K], `method` [K], `robust` [K], `leave_one_out` [K] |
+| `differential_expression.run_pseudobulk_de` | `data` [R], `*`, `source` [B], `group` [K], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `design_mode` [K], `sample_column` [R], `groupby` [R], `categorical_covariates` [K], `numeric_covariates` [K], `min_count` [K], `min_samples` [K], `alpha` [K], `max_values` [K], `method` [K], `robust` [K], `leave_one_out` [K] |
 
 ### `pp/dimensionality.py`
 
@@ -2153,7 +2157,7 @@ No top-level public (non-underscore) functions.
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `pseudobulk_design.build_pseudobulk_design` | `samples` [U], `*`, `condition` [K], `biological_unit` [K], `design_mode` [K], `categorical_references` [K], `numeric_terms` [K], `interactions` [K], `subject_reference` [K], `sample_column` [R], `groupby` [R] |
-| `pseudobulk_design.run_pseudobulk_design_de` | `adata` [K], `*`, `source` [B], `group` [K], `condition` [K], `biological_unit` [K], `design_mode` [K], `design` [K], `contrast` [K], `sample_column` [R], `groupby` [R], `min_count` [K], `min_samples` [K], `alpha` [K], `max_values` [K] |
+| `pseudobulk_design.run_pseudobulk_design_de` | `data` [R], `*`, `source` [B], `group` [K], `condition` [K], `biological_unit` [K], `design_mode` [K], `design` [K], `contrast` [K], `sample_column` [R], `groupby` [R], `min_count` [K], `min_samples` [K], `alpha` [K], `max_values` [K] |
 
 ### `trajectory/pseudotime_composition_plotting.py`
 
@@ -2183,8 +2187,8 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sample_analysis.summarize_composition` | `adata` [K], `*`, `sample_column` [R], `groupby` [U], `samples` [U], `groups` [K], `denominator` [K], `missing` [K] |
-| `sample_analysis.aggregate_pseudobulk` | `adata` [K], `*`, `sample_column` [R], `groupby` [U], `source` [B], `samples` [U], `groups` [K], `min_cells` [K], `missing` [K] |
+| `sample_analysis.summarize_composition` | `data` [R], `*`, `sample_column` [R], `groupby` [U], `samples` [U], `groups` [K], `denominator` [K], `missing` [K] |
+| `sample_analysis.aggregate_pseudobulk` | `data` [R], `*`, `sample_column` [R], `groupby` [U], `source` [B], `samples` [U], `groups` [K], `min_cells` [K], `missing` [K] |
 | `sample_analysis.check_sample_design` | `samples` [U], `*`, `condition` [K], `biological_unit` [K], `sample_column` [R], `categorical_covariates` [K], `numeric_covariates` [K], `pair_column` [R], `reference` [K] |
 | `sample_analysis.calibrate_unit_sensitivity` | `controls` [K], `*`, `scales` [K], `unit_columns` [K] |
 | `sample_analysis.summarize_unit_sensitivity` | `results` [K], `*`, `unit_columns` [K], `min_abs_change` [K], `reference` [K] |
@@ -2193,7 +2197,7 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sample_differential_abundance.run_sample_differential_abundance` | `adata` [K], `*`, `sample_column` [R], `groupby` [U], `samples` [U], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `pair_column` [R], `categorical_covariates` [K], `numeric_covariates` [K], `groups` [K], `denominator` [K], `missing` [K], `alpha` [K], `leave_one_out` [K] |
+| `sample_differential_abundance.run_sample_differential_abundance` | `data` [R], `*`, `sample_column` [R], `groupby` [U], `samples` [U], `condition` [K], `biological_unit` [K], `reference` [K], `contrast` [K], `pair_column` [R], `categorical_covariates` [K], `numeric_covariates` [K], `groups` [K], `denominator` [K], `missing` [K], `alpha` [K], `leave_one_out` [K] |
 
 ### `qc/ambient_rna.py`
 
@@ -2216,7 +2220,7 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sc_annotated_heatmap.plot_annotated_heatmap` | `adata` [K], `*`, `features` [U], `sort_by` [K], `source` [B], `annotation_columns` [K], `annotation_colors` [K], `limits` [K], `colors` [K], `cluster_rows` [K], `cluster_columns` [K], `show_column_names` [K], `row_font_size` [K] |
+| `sc_annotated_heatmap.plot_annotated_heatmap` | `data` [R], `*`, `features` [U], `sort_by` [K], `source` [B], `annotation_columns` [K], `annotation_colors` [K], `limits` [K], `colors` [K], `cluster_rows` [K], `cluster_columns` [K], `show_column_names` [K], `row_font_size` [K] |
 
 ### `annotation/manual_labels.py`
 
@@ -2315,7 +2319,7 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `sc_embedding_plotting.prepare_umap` | `adata` [K], `*`, `reduction` [R], `cell_type_column` [K], `features` [U], `source` [B], `split_by` [K], `split_levels` [K], `filter_unassigned` [K], `order` [K], `facet_column` [K] |
+| `sc_embedding_plotting.prepare_umap` | `data` [R], `*`, `reduction` [R], `cell_type_column` [K], `features` [U], `source` [B], `split_by` [K], `split_levels` [K], `filter_unassigned` [K], `order` [K], `facet_column` [K] |
 | `sc_embedding_plotting.plot_umap` | `prepared` [K], `*`, `point_size` [K], `point_alpha` [K], `color_values` [K], `expression_range` [K], `expression_colors` [K], `label_repel` [K], `show_counts` [K], `count_position` [K], `count_size` [K], `axis_labels` [K], `facet_n_columns` [K], `legend_position` [K], `plot_n_columns` [K], `title` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
 
 ### `stats/expression_comparison.py`
@@ -2527,15 +2531,15 @@ No top-level public (non-underscore) functions (since 2026-12-09; `run_clusterin
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
 | `sc_sample_density.normalize_chi_squared` | `counts` [K] |
-| `sc_sample_density.sketch_data` | `adata` [K], `*`, `source` [B], `n_cells` [K], `method` [K], `features` [U], `layer_column` [K], `random_seed` [R] |
-| `sc_sample_density.sketch_data_by_group` | `adata` [K], `*`, `source` [B], `groupby` [U], `n_cells` [K], `method` [K], `features` [U], `layer_column` [K], `min_cells_per_group` [K], `random_seed` [R] |
-| `sc_sample_density.quick_cor_test` | `adata` [K], `*`, `source` [B], `response` [K], `groupby` [U], `cor_cutoff` [K], `top_prop` [K], `min_pct` [K], `min_cells` [K] |
-| `sc_sample_density.run_pls` | `adata` [K], `*`, `source` [B], `response` [K], `features` [U], `n_comps` [U], `method` [K] |
+| `sc_sample_density.sketch_data` | `data` [R], `*`, `source` [B], `n_cells` [K], `method` [K], `features` [U], `layer_column` [K], `random_seed` [R] |
+| `sc_sample_density.sketch_data_by_group` | `data` [R], `*`, `source` [B], `groupby` [U], `n_cells` [K], `method` [K], `features` [U], `layer_column` [K], `min_cells_per_group` [K], `random_seed` [R] |
+| `sc_sample_density.quick_cor_test` | `data` [R], `*`, `source` [B], `response` [K], `groupby` [U], `cor_cutoff` [K], `top_prop` [K], `min_pct` [K], `min_cells` [K] |
+| `sc_sample_density.run_pls` | `data` [R], `*`, `source` [B], `response` [K], `features` [U], `n_comps` [U], `method` [K] |
 | `sc_sample_density.project_cell_embeddings` | `query` [K], `reference` [K], `*`, `query_source` [K], `reference_source` [K], `loadings` [K], `n_comps` [U] |
-| `sc_sample_density.find_sm_nn` | `adata` [K], `*`, `reduction` [R], `landmarks` [K], `dims` [K], `k_nn` [K], `l2_norm` [K] |
-| `sc_sample_density.find_mm_nn` | `adata` [K], `*`, `reductions` [K], `landmarks` [K], `dims` [K], `k_nn` [K], `knn_range` [K], `l2_norm` [K], `fix_wnn_weights` [K] |
-| `sc_sample_density.generate_sample_object` | `adata` [K], `*`, `neighbors` [K], `groupby` [U], `k_nn` [K], `normalization_method` [R], `scale_factor` [K], `rename_column` [K], `add_metadata` [K], `cells` [K] |
-| `sc_sample_density.prepare_sample_object` | `adata` [K], `*`, `source` [B], `response` [K], `variable_features` [K], `modality` [K], `reduction` [R], `n_dims` [K], `add_hvg` [K], `groupby_cor_test` [K], `sketch_training` [K], `groupby_sketch` [K], `n_cells_per_group` [K], `training_sketch_method` [K], `n_cells_landmark` [K], `landmark_sketch_method` [K], `n_comps` [U], `k_nn` [K], `knn_range` [K], `l2_norm` [K], `fix_wnn_weights` [K], `training_cells` [K], `landmark_cells` [K] |
+| `sc_sample_density.find_sm_nn` | `data` [R], `*`, `reduction` [R], `landmarks` [K], `dims` [K], `k_nn` [K], `l2_norm` [K] |
+| `sc_sample_density.find_mm_nn` | `data` [R], `*`, `reductions` [K], `landmarks` [K], `dims` [K], `k_nn` [K], `knn_range` [K], `l2_norm` [K], `fix_wnn_weights` [K] |
+| `sc_sample_density.generate_sample_object` | `data` [R], `*`, `neighbors` [K], `groupby` [U], `k_nn` [K], `normalization_method` [R], `scale_factor` [K], `rename_column` [K], `add_metadata` [K], `cells` [K] |
+| `sc_sample_density.prepare_sample_object` | `data` [R], `*`, `source` [B], `response` [K], `variable_features` [K], `modality` [K], `reduction` [R], `n_dims` [K], `add_hvg` [K], `groupby_cor_test` [K], `sketch_training` [K], `groupby_sketch` [K], `n_cells_per_group` [K], `training_sketch_method` [K], `n_cells_landmark` [K], `landmark_sketch_method` [K], `n_comps` [U], `k_nn` [K], `knn_range` [K], `l2_norm` [K], `fix_wnn_weights` [K], `training_cells` [K], `landmark_cells` [K] |
 
 ### `qc/sample_split.py`
 
@@ -2598,14 +2602,14 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `single_cell.get_metadata` | `adata` [K], `*`, `columns` [K] |
-| `single_cell.get_features` | `adata` [K], `*`, `columns` [K] |
-| `single_cell.get_embedding` | `adata` [K], `key` [K] |
-| `single_cell.get_expression` | `adata` [K], `*`, `source` [B], `obs_ids` [K], `feature_ids` [U], `order` [K], `copy` [B] |
-| `single_cell.fetch_data` | `adata` [K], `*`, `obs_columns` [K], `feature_ids` [U], `source` [B], `embeddings` [K], `max_values` [K] |
-| `single_cell.subset_by_ids` | `adata` [K], `*`, `obs_ids` [K], `feature_ids` [U] |
-| `single_cell.set_metadata` | `adata` [K], `table` [K], `*`, `columns` [K], `id_column` [K], `overwrite` [B], `allow_partial` [K], `inplace` [B] |
-| `single_cell.map_annotations` | `adata` [K], `*`, `groupby` [U], `mapping` [K], `column` [K], `overwrite` [B], `unmapped` [K], `inplace` [B] |
+| `single_cell.get_metadata` | `data` [R], `*`, `columns` [K] |
+| `single_cell.get_features` | `data` [R], `*`, `columns` [K] |
+| `single_cell.get_embedding` | `data` [R], `key` [K] |
+| `single_cell.get_expression` | `data` [R], `*`, `source` [B], `obs_ids` [K], `feature_ids` [U], `order` [K], `copy` [B] |
+| `single_cell.fetch_data` | `data` [R], `*`, `obs_columns` [K], `feature_ids` [U], `source` [B], `embeddings` [K], `max_values` [K] |
+| `single_cell.subset_by_ids` | `data` [R], `*`, `obs_ids` [K], `feature_ids` [U] |
+| `single_cell.set_metadata` | `data` [R], `table` [K], `*`, `columns` [K], `id_column` [K], `overwrite` [B], `allow_partial` [K], `inplace` [B] |
+| `single_cell.map_annotations` | `data` [R], `*`, `groupby` [U], `mapping` [K], `column` [K], `overwrite` [B], `unmapped` [K], `inplace` [B] |
 | `single_cell.transfer_annotations` | `parent` [K], `child` [K], `*`, `columns` [K], `overwrite` [B], `inplace` [B] |
 | `single_cell.set_embedding` | `data` [K], `embedding` [K], `*`, `key` [K], `columns` [K], `overwrite` [B], `inplace` [B] (added 2026-12-21) |
 
@@ -2658,12 +2662,12 @@ No top-level public (non-underscore) functions.
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `spatial_sct.sctransform_glmgampoi` | `adata` [K], `*`, `source` [B], `library_column` [R], `predictors` [K], `covariates` [K], `random_seed` [R], `min_cells` [K], `n_cells` [K], `n_genes` [K], `theta_regularization` [K], `bw_adjust` [K], `min_variance` [K], `res_clip_range` [K], `scale_factor` [K], `nonreg_predictors` [K], `do_regularize` [K], `exclude_poisson` [K], `residual_type` [K], `return_corrected_umi` [K], `as_is` [K], `do_round` [K], `do_pos` [K], `gmean_eps` [K], `use_geometric_mean` [K], `use_geometric_mean_offset` [K], `fix_intercept` [K], `fix_slope` [K], `batch_column` [K] |
-| `spatial_sct.sctransform_v2` | `adata` [K], `*`, `source` [B], `library_column` [R], `covariates` [K], `random_seed` [R], `min_cells` [K], `sctransform_version` [K], `n_cells` [K], `n_genes` [K], `theta_regularization` [K], `bw_adjust` [K], `min_variance` [K], `res_clip_range` [K], `scale_factor` [K], `nonreg_predictors` [K], `do_regularize` [K], `exclude_poisson` [K], `residual_type` [K], `return_corrected_umi` [K], `as_is` [K], `do_round` [K], `do_pos` [K], `gmean_eps` [K], `use_geometric_mean` [K], `use_geometric_mean_offset` [K], `fix_intercept` [K], `fix_slope` [K], `batch_column` [K] |
-| `spatial_sct.sctransform_glmgampoi_offset` | `adata` [K], `*`, `source` [B], `library_column` [R], `covariates` [K], `random_seed` [R], `min_cells` [K], `n_cells` [K], `n_genes` [K], `theta_regularization` [K], `bw_adjust` [K], `min_variance` [K], `res_clip_range` [K], `scale_factor` [K], `nonreg_predictors` [K], `do_regularize` [K], `exclude_poisson` [K], `residual_type` [K], `return_corrected_umi` [K], `as_is` [K], `do_round` [K], `do_pos` [K], `gmean_eps` [K], `use_geometric_mean` [K], `use_geometric_mean_offset` [K], `fix_intercept` [K], `fix_slope` [K], `batch_column` [K] |
-| `spatial_sct.sctransform_nb_offset` | `adata` [K], `*`, `source` [B], `library_column` [R], `covariates` [K], `random_seed` [R], `min_cells` [K] |
-| `spatial_sct.sctransform_nb` | `adata` [K], `*`, `source` [B], `library_column` [R], `covariates` [K], `random_seed` [R], `min_cells` [K] |
-| `spatial_sct.sctransform_nb_theta_given` | `adata` [K], `*`, `source` [B], `library_column` [R], `predictors` [K], `covariates` [K], `random_seed` [R], `theta_given` [K], `min_cells` [K], `n_cells` [K], `n_genes` [K], `theta_regularization` [K], `bw_adjust` [K], `min_variance` [K], `res_clip_range` [K], `scale_factor` [K], `nonreg_predictors` [K], `do_regularize` [K], `exclude_poisson` [K], `residual_type` [K], `return_corrected_umi` [K], `as_is` [K], `do_round` [K], `do_pos` [K], `gmean_eps` [K], `use_geometric_mean` [K], `use_geometric_mean_offset` [K], `fix_intercept` [K], `fix_slope` [K], `batch_column` [K] |
+| `spatial_sct.sctransform_glmgampoi` | `data` [R], `*`, `source` [B], `library_column` [R], `predictors` [K], `covariates` [K], `random_seed` [R], `min_cells` [K], `n_cells` [K], `n_genes` [K], `theta_regularization` [K], `bw_adjust` [K], `min_variance` [K], `res_clip_range` [K], `scale_factor` [K], `nonreg_predictors` [K], `do_regularize` [K], `exclude_poisson` [K], `residual_type` [K], `return_corrected_umi` [K], `as_is` [K], `do_round` [K], `do_pos` [K], `gmean_eps` [K], `use_geometric_mean` [K], `use_geometric_mean_offset` [K], `fix_intercept` [K], `fix_slope` [K], `batch_column` [K] |
+| `spatial_sct.sctransform_v2` | `data` [R], `*`, `source` [B], `library_column` [R], `covariates` [K], `random_seed` [R], `min_cells` [K], `sctransform_version` [K], `n_cells` [K], `n_genes` [K], `theta_regularization` [K], `bw_adjust` [K], `min_variance` [K], `res_clip_range` [K], `scale_factor` [K], `nonreg_predictors` [K], `do_regularize` [K], `exclude_poisson` [K], `residual_type` [K], `return_corrected_umi` [K], `as_is` [K], `do_round` [K], `do_pos` [K], `gmean_eps` [K], `use_geometric_mean` [K], `use_geometric_mean_offset` [K], `fix_intercept` [K], `fix_slope` [K], `batch_column` [K] |
+| `spatial_sct.sctransform_glmgampoi_offset` | `data` [R], `*`, `source` [B], `library_column` [R], `covariates` [K], `random_seed` [R], `min_cells` [K], `n_cells` [K], `n_genes` [K], `theta_regularization` [K], `bw_adjust` [K], `min_variance` [K], `res_clip_range` [K], `scale_factor` [K], `nonreg_predictors` [K], `do_regularize` [K], `exclude_poisson` [K], `residual_type` [K], `return_corrected_umi` [K], `as_is` [K], `do_round` [K], `do_pos` [K], `gmean_eps` [K], `use_geometric_mean` [K], `use_geometric_mean_offset` [K], `fix_intercept` [K], `fix_slope` [K], `batch_column` [K] |
+| `spatial_sct.sctransform_nb_offset` | `data` [R], `*`, `source` [B], `library_column` [R], `covariates` [K], `random_seed` [R], `min_cells` [K] |
+| `spatial_sct.sctransform_nb` | `data` [R], `*`, `source` [B], `library_column` [R], `covariates` [K], `random_seed` [R], `min_cells` [K] |
+| `spatial_sct.sctransform_nb_theta_given` | `data` [R], `*`, `source` [B], `library_column` [R], `predictors` [K], `covariates` [K], `random_seed` [R], `theta_given` [K], `min_cells` [K], `n_cells` [K], `n_genes` [K], `theta_regularization` [K], `bw_adjust` [K], `min_variance` [K], `res_clip_range` [K], `scale_factor` [K], `nonreg_predictors` [K], `do_regularize` [K], `exclude_poisson` [K], `residual_type` [K], `return_corrected_umi` [K], `as_is` [K], `do_round` [K], `do_pos` [K], `gmean_eps` [K], `use_geometric_mean` [K], `use_geometric_mean_offset` [K], `fix_intercept` [K], `fix_slope` [K], `batch_column` [K] |
 
 ### `spatial/variable_features.py`
 
@@ -2693,7 +2697,7 @@ No top-level public (non-underscore) functions (since 2026-12-01; the former fou
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `trajectory_differential_expression.run_trajectory_de` | `adata` [K], `*`, `trajectory_column` [K], `counts_source` [B], `data_source` [K], `latent_columns` [K], `cells` [K], `features` [U], `log2_fc_cutoff` [R], `quantile_breaks` [K], `min_pct` [K], `min_count` [K], `pseudocount` [K], `complete_results` [K] |
+| `trajectory_differential_expression.run_trajectory_de` | `data` [R], `*`, `trajectory_column` [K], `counts_source` [B], `data_source` [K], `latent_columns` [K], `cells` [K], `features` [U], `log2_fc_cutoff` [R], `quantile_breaks` [K], `min_pct` [K], `min_count` [K], `pseudocount` [K], `complete_results` [K] |
 
 ### `trajectory/sample_statistics.py`
 
@@ -2768,9 +2772,9 @@ dplyr/Seurat-style metadata verbs (added 2026-11-24, see [TIDY_VERBS.md](TIDY_VE
 
 | Top-level function | All current parameters (status per parameter) |
 | --- | --- |
-| `visualization.summarize_expression` | `adata` [K], `*`, `source` [B], `features` [U], `groupby` [U], `groups` [K], `expression_threshold` [K], `missing_groups` [K] |
-| `visualization.plot_embedding` | `adata` [K], `*`, `reduction` [R], `color` [K], `components` [K], `palette` [K], `na_color` [K], `point_size` [K], `point_alpha` [K], `ax` [K] |
-| `visualization.plot_feature` | `adata` [K], `*`, `reduction` [R], `source` [B], `feature` [K], `components` [K], `cmap` [K], `na_color` [K], `point_size` [K], `point_alpha` [K], `ax` [K], `feature_label` [K] |
+| `visualization.summarize_expression` | `data` [R], `*`, `source` [B], `features` [U], `groupby` [U], `groups` [K], `expression_threshold` [K], `missing_groups` [K] |
+| `visualization.plot_embedding` | `data` [R], `*`, `reduction` [R], `color` [K], `components` [K], `palette` [K], `na_color` [K], `point_size` [K], `point_alpha` [K], `ax` [K] |
+| `visualization.plot_feature` | `data` [R], `*`, `reduction` [R], `source` [B], `feature` [K], `components` [K], `cmap` [K], `na_color` [K], `point_size` [K], `point_alpha` [K], `ax` [K], `feature_label` [K] |
 | `visualization.plot_expression_summary` | `summary` [K], `*`, `feature` [K], `groupby` [U] |
 | `visualization.plot_composition` | `summary` [K], `*`, `sample_order` [K], `group_order` [K], `color_values` [K], `title` [K], `legend_position` [K], `axis_labels` [K], `figsize` [K], `show` [K], `save` [K], `dpi` [K] |
 

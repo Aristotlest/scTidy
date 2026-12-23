@@ -443,7 +443,7 @@ def _annotated_heatmap_data(adata, *, features, sort_by, source, annotation_colu
 
 @sctidy_io(wrap='input')
 @single_threaded
-def plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_columns=None,
+def plot_annotated_heatmap(data, *, features, sort_by, source, annotation_columns=None,
                            annotation_colors=None, limits=(-2, 0, 2),
                            colors=('#4575b4', 'white', '#d73027'), cluster_rows=False,
                            cluster_columns=False, show_column_names=False, row_font_size=12,
@@ -453,7 +453,7 @@ def plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_colum
 
     Parameters
     ----------
-    adata : AnnData
+    data : AnnData
         Never modified.
     features : str or sequence of str
         Heatmap rows, de-duplicated in order (R ``unique``).  Features absent
@@ -530,15 +530,15 @@ def plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_colum
     if (isinstance(row_font_size, (bool, np.bool_)) or not isinstance(row_font_size, numbers.Real)
             or not np.isfinite(row_font_size) or row_font_size <= 0):
         raise ValueError('row_font_size must be a positive finite number')
-    data = _annotated_heatmap_data(adata, features=features, sort_by=sort_by, source=source,
+    heatmap = _annotated_heatmap_data(data, features=features, sort_by=sort_by, source=source,
                                    annotation_columns=annotation_columns,
                                    annotation_colors=annotation_colors, limits=limits, colors=colors,
                                    cluster_rows=cluster_rows, cluster_columns=cluster_columns)
-    n_rows, n_cols = data['matrix'].shape
-    n_anno = len(data['annotations'])
-    heights = ([0.8] if data['column_segments'] else []) + [0.22] * n_anno + [max(1.5, 0.22 * n_rows)]
-    widths = ([0.8] if data['row_segments'] else []) + [6.0, 1.6]
-    left = 1.0 + 0.012 * row_font_size * max(len(str(r)) for r in data['row_names'])
+    n_rows, n_cols = heatmap['matrix'].shape
+    n_anno = len(heatmap['annotations'])
+    heights = ([0.8] if heatmap['column_segments'] else []) + [0.22] * n_anno + [max(1.5, 0.22 * n_rows)]
+    widths = ([0.8] if heatmap['row_segments'] else []) + [6.0, 1.6]
+    left = 1.0 + 0.012 * row_font_size * max(len(str(r)) for r in heatmap['row_names'])
     bottom = 0.4 + (1.0 if show_column_names else 0.0)
     from sctidy.plotting._plot_common import _plot_output
     with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
@@ -552,34 +552,34 @@ def plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_colum
                                 bottom=bottom / (bottom + sum(heights) + 0.3) + (.24 if legend_position == 'bottom' else 0),
                                 top=(.68 if legend_position == 'top' else .97) - (.11 if title else 0),
                                 hspace=0.08, wspace=0.03)
-        body_col = 1 if data['row_segments'] else 0
-        row0 = 1 if data['column_segments'] else 0
+        body_col = 1 if heatmap['row_segments'] else 0
+        row0 = 1 if heatmap['column_segments'] else 0
         body_row = row0 + n_anno
         body = fig.add_subplot(grid[body_row, body_col], label='heatmap_body')
-        body.imshow(data['body_rgba'], aspect='auto', interpolation='nearest', resample=False)
-        body.set_yticks(range(n_rows), data['row_names'], fontsize=row_font_size)
+        body.imshow(heatmap['body_rgba'], aspect='auto', interpolation='nearest', resample=False)
+        body.set_yticks(range(n_rows), heatmap['row_names'], fontsize=row_font_size)
         body.tick_params(axis='y', length=0)
         if show_column_names:
-            body.set_xticks(range(n_cols), data['column_names'], rotation=90, fontsize=8)
+            body.set_xticks(range(n_cols), heatmap['column_names'], rotation=90, fontsize=8)
         else:
             body.set_xticks([])
-        for name, ann in data['annotations'].items():
-            k = list(data['annotations']).index(name)
+        for name, ann in heatmap['annotations'].items():
+            k = list(heatmap['annotations']).index(name)
             ax = fig.add_subplot(grid[row0 + k, body_col], sharex=body, label=f'annotation:{name}')
             ax.imshow(ann['rgba'][None, :, :], aspect='auto', interpolation='nearest', resample=False)
             ax.set_yticks([0], [name], fontsize=9)
             ax.yaxis.tick_right()
             ax.tick_params(axis='both', length=0, labelbottom=False)
-        if data['column_segments']:
+        if heatmap['column_segments']:
             ax = fig.add_subplot(grid[0, body_col], sharex=body, label='column_dendrogram')
-            ax.add_collection(LineCollection(data['column_segments'], colors='black', linewidths=0.6))
-            ax.set_ylim(0, max(p[1] for s in data['column_segments'] for p in s) * 1.02)
+            ax.add_collection(LineCollection(heatmap['column_segments'], colors='black', linewidths=0.6))
+            ax.set_ylim(0, max(p[1] for s in heatmap['column_segments'] for p in s) * 1.02)
             ax.axis('off')
-        if data['row_segments']:
+        if heatmap['row_segments']:
             ax = fig.add_subplot(grid[body_row, 0], sharey=body, label='row_dendrogram')
-            segs = [[(-h, x) for x, h in s] for s in data['row_segments']]
+            segs = [[(-h, x) for x, h in s] for s in heatmap['row_segments']]
             ax.add_collection(LineCollection(segs, colors='black', linewidths=0.6))
-            ax.set_xlim(-max(p[1] for s in data['row_segments'] for p in s) * 1.02, 0)
+            ax.set_xlim(-max(p[1] for s in heatmap['row_segments'] for p in s) * 1.02, 0)
             ax.axis('off')
         body.set_xlim(-0.5, n_cols - 0.5)
         body.set_ylim(n_rows - 0.5, -0.5)
@@ -594,16 +594,16 @@ def plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_colum
         else:
             legend_ax = fig.add_axes([.01, .04, .16, .86], label='legends')
         legend_ax.axis('off')
-        lo, hi = data['ramp'].breaks[0], data['ramp'].breaks[-1]
-        grad = _hex_to_rgba(data['ramp'](np.linspace(hi, lo, 101)))[:, None, :]
+        lo, hi = heatmap['ramp'].breaks[0], heatmap['ramp'].breaks[-1]
+        grad = _hex_to_rgba(heatmap['ramp'](np.linspace(hi, lo, 101)))[:, None, :]
         cax = legend_ax.inset_axes([.02, .2, .025, .6] if horizontal else [.05, .55, .12, .4])
         cax.imshow(grad, aspect='auto', extent=(0, 1, lo, hi))
         cax.set_xticks([])
         cax.yaxis.tick_right()
-        cax.set_yticks(data['limits'])
+        cax.set_yticks(heatmap['limits'])
         cax.set_title('Expression', fontsize=9, loc='left')
         handles = []
-        for name, ann in data['annotations'].items():
+        for name, ann in heatmap['annotations'].items():
             legend = ann['legend']
             handles.append(Patch(color='none', label=name))
             if legend['kind'] == 'discrete':

@@ -15,7 +15,7 @@ from sctidy.core.plot_data import _plot_data_decorator as plot_data
 @plot_data
 @sctidy_io
 @single_threaded
-def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
+def prepare_umap(data, *, reduction='umap', cell_type_column=None,
         features=None, source=None, split_by=None, split_levels=None,
         filter_unassigned=False, order=True, facet_column=None):
     """Return named df/counts/medians plus display metadata (R plot_umap data).
@@ -56,7 +56,7 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
 
     Parameters
     ----------
-    adata : required
+    data : required
         AnnData with the reduction in ``obsm``.
     reduction : default 'umap'
         Lowercase reduction name (``'umap'`` reads ``obsm['X_umap']``); the first two dimensions
@@ -109,9 +109,9 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
     >>> from sctidy.plotting.embedding_plotting import prepare_umap
     >>> prepared = prepare_umap(adata, cell_type_column='celltype', split_by='condition')
     """
-    _start(adata)
+    _start(data)
     if facet_column is not None:
-        facet_labels,facet_levels=_facet_values(adata.obs,facet_column)
+        facet_labels,facet_levels=_facet_values(data.obs,facet_column)
         existing='sample_id' if split_by is True else split_by
         if existing is not None and existing!=facet_column:
             raise ValueError('facet_column and split_by must select the same column when both are supplied')
@@ -123,7 +123,7 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
         # facet_column) but drops facet_column, so R panels fall back to first
         # appearance. Python keeps facet_column, so every feature panel follows
         # the facet column's level order, as in the single-feature path.
-        return {'feature_panels':{name:prepare_umap(adata,reduction=reduction,
+        return {'feature_panels':{name:prepare_umap(data,reduction=reduction,
             features=name,source=source,split_by=split_by,split_levels=split_levels,
             filter_unassigned=filter_unassigned,order=order,facet_column=facet_column) for name in names}}
     if (cell_type_column is None)==(features is None):
@@ -131,9 +131,9 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
     for value in (filter_unassigned,order):
         if not isinstance(value,(bool,np.bool_)):
             raise ValueError('filter_unassigned/order must be boolean')
-    xy,dim_names=_embedding_xy(adata,reduction)
-    frame=adata.obs.copy(deep=True).add_prefix('obs:').reset_index(drop=True)
-    frame['cell_id']=adata.obs_names.to_numpy(copy=True)
+    xy,dim_names=_embedding_xy(data,reduction)
+    frame=data.obs.copy(deep=True).add_prefix('obs:').reset_index(drop=True)
+    frame['cell_id']=data.obs_names.to_numpy(copy=True)
     # Coordinate columns use the lowercase '<reduction>_<n>' convention.
     xcol,ycol=f'{reduction}_1',f'{reduction}_2'
     frame[xcol]=xy[:,0];frame[ycol]=xy[:,1]
@@ -145,20 +145,20 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
             raise NotImplementedError('this entry supports one continuous feature per plot')
         if source is None:
             from sctidy.core._sources import resolve_feature_source
-            source=resolve_feature_source(adata,features)
+            source=resolve_feature_source(data,features)
         if source=='obs':
             from sctidy.core._sources import _require_numeric_obs
-            vals=_obs_column(adata,features)
+            vals=_obs_column(data,features)
             _require_numeric_obs(vals,features)
             vals=vals.to_numpy(dtype=float,na_value=np.nan)
         else:
             from sctidy.core._sources import LOG1P, resolve_source
-            source=resolve_source(adata,source,LOG1P)
-            mat,_=_expression(adata,source,[features]);vals=_column(mat,0)
+            source=resolve_source(data,source,LOG1P)
+            mat,_=_expression(data,source,[features]);vals=_column(mat,0)
         frame['ColorValue']=vals
         valid_values=np.isfinite(vals)
     else:
-        labels,_=_labels(_obs_column(adata,cell_type_column))
+        labels,_=_labels(_obs_column(data,cell_type_column))
         labels=labels.to_numpy(copy=True)
         valid=np.array([isinstance(x,str) and len(x)>0 for x in labels])
         if filter_unassigned:
@@ -176,7 +176,7 @@ def prepare_umap(adata, *, reduction='umap', cell_type_column=None,
     if split_by is not None:
         if not isinstance(split_by,str):raise ValueError('split_by must name an obs column')
         if facet_column is not None:splits,levels=facet_labels,facet_levels
-        else:splits,levels=_labels(_obs_column(adata,split_by))
+        else:splits,levels=_labels(_obs_column(data,split_by))
         if splits[rows].isna().any() or splits[rows].eq('').any():
             raise ValueError('selected split labels must be nonmissing and nonempty')
         if split_levels is not None:

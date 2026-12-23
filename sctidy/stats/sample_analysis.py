@@ -82,7 +82,7 @@ def _support(adata, sample_key, groupby, samples, groups, missing):
 @plot_data
 @sctidy_io(wrap='input')
 @single_threaded
-def summarize_composition(adata, *, sample_column, groupby=None, samples=None, groups=None,
+def summarize_composition(data, *, sample_column, groupby=None, samples=None, groups=None,
                           denominator='all', missing='error'):
     """Complete sample × selected-group table; selection never changes denominators.
 
@@ -92,7 +92,7 @@ def summarize_composition(adata, *, sample_column, groupby=None, samples=None, g
 
     Parameters
     ----------
-    adata : required
+    data : required
         AnnData or ``sctidy_object``.
     sample_column : required
         ``obs`` column of nonempty string sample IDs (no missing values).
@@ -125,10 +125,10 @@ def summarize_composition(adata, *, sample_column, groupby=None, samples=None, g
     >>> from sctidy.stats.sample_analysis import summarize_composition
     >>> composition = summarize_composition(adata, sample_column='sample', groupby='celltype', denominator='all')
     """
-    groupby = resolve_groupby(adata, groupby, caller='summarize_composition')
+    groupby = resolve_groupby(data, groupby, caller='summarize_composition')
     if denominator not in ('all', 'labeled'):
         raise ValueError("denominator must be 'all' or 'labeled'")
-    support, _, _ = _support(adata, sample_column, groupby, samples, groups, missing)
+    support, _, _ = _support(data, sample_column, groupby, samples, groups, missing)
     support['denominator_n'] = support['n_total' if denominator == 'all' else 'n_labeled']
     support['proportion'] = support.n_cells / support.denominator_n.replace(0, np.nan)
     return _table(support)
@@ -136,7 +136,7 @@ def summarize_composition(adata, *, sample_column, groupby=None, samples=None, g
 
 @sctidy_io(wrap='input')
 @single_threaded
-def aggregate_pseudobulk(adata: Data, *, sample_column, groupby=None, source=None, samples=None,
+def aggregate_pseudobulk(data: Data, *, sample_column, groupby=None, source=None, samples=None,
                          groups=None, min_cells=1, missing='error') -> Data:
     """Sum declared counts into CSR int64 X; never average or normalize.
 
@@ -146,7 +146,7 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby=None, source=Non
 
     Parameters
     ----------
-    adata : required
+    data : required
         In-memory AnnData or ``sctidy_object``.
     sample_column : required
         ``obs`` column of nonempty string sample IDs.
@@ -184,14 +184,14 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby=None, source=Non
     >>> from sctidy.stats.sample_analysis import aggregate_pseudobulk
     >>> pseudobulk = aggregate_pseudobulk(adata, sample_column='sample', groupby='celltype', source='layer:counts', samples=sample_table, min_cells=10)
     """
-    groupby = resolve_groupby(adata, groupby, caller='aggregate_pseudobulk')
+    groupby = resolve_groupby(data, groupby, caller='aggregate_pseudobulk')
     if isinstance(min_cells, (bool, np.bool_)) or not isinstance(min_cells, (int, np.integer)) or min_cells < 1:
         raise ValueError('min_cells must be a positive non-bool integer')
     from sctidy.core._sources import COUNTS, resolve_source
-    source = resolve_source(adata, source, COUNTS)
-    support, positions, support_rows = _support(adata, sample_column, groupby, samples, groups, missing)
+    source = resolve_source(data, source, COUNTS)
+    support, positions, support_rows = _support(data, sample_column, groupby, samples, groups, missing)
     # Sparse multiplication allocates the output. Never modify the input CSR.
-    counts, var = _counts(adata, source, copy=False)
+    counts, var = _counts(data, source, copy=False)
     included = support.n_cells.to_numpy() >= min_cells
     if not included.any():
         raise ValueError('no sample-group combinations meet min_cells')
@@ -205,7 +205,7 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby=None, source=Non
     rows = mapping[support_rows]
     keep = rows >= 0
     indicator = sparse.csr_matrix((np.ones(keep.sum(), dtype=np.int64),
-                                   (rows[keep], positions[keep])), shape=(len(ids), adata.n_obs))
+                                   (rows[keep], positions[keep])), shape=(len(ids), data.n_obs))
     obs = _copy_metadata(support.loc[included].drop(columns=['included', 'pseudobulk_id']).reset_index(drop=True))
     obs.index = pd.Index(ids)
     pb = ad.AnnData(X=(indicator @ counts).tocsr(), obs=obs, var=var)
@@ -217,7 +217,7 @@ def aggregate_pseudobulk(adata: Data, *, sample_column, groupby=None, source=Non
     }}
     # The species travels with the data, so DE tables of the pseudobulk object record it.
     from sctidy.core._species import recorded_species
-    species = recorded_species(adata)
+    species = recorded_species(data)
     if species is not None:
         pb.uns['sctidy']['species'] = species
     return pb

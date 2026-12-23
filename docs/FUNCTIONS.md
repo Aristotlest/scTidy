@@ -9311,14 +9311,14 @@ Spatial SCTransform (sctransform 0.4.3-compatible) entries; each returns a copy 
 #### `sctransform_glmgampoi`
 
 ```python
-sctransform_glmgampoi(adata, *, source=None, library_column, predictors, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_glmgampoi(data, *, source=None, library_column, predictors, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
 ```
 
 sctransform 0.4.3 glmGamPoi entry with a free log10-depth slope and explicit regularized NB predictors. Defaults use all cells and up to 2000 fitting genes; no runtime R or fallback.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | Input AnnData; not modified (a copy is returned). |
+| `data` | — | Input AnnData; not modified (a copy is returned). |
 | `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `predictors` | — | Explicit list of unique obs columns used as regularized NB design (latent_var) terms. Numeric or explicit categorical (treatment contrasts); categorical predictors require `as_is=True` or `return_corrected_umi=False`. |
@@ -9360,14 +9360,14 @@ adata = sctransform_glmgampoi(adata, source='layer:counts', library_column='samp
 #### `sctransform_v2`
 
 ```python
-sctransform_v2(adata, *, source=None, library_column, covariates, random_seed, min_cells=5, sctransform_version='0.4.3', n_cells=2000, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_v2(data, *, source=None, library_column, covariates, random_seed, min_cells=5, sctransform_version='0.4.3', n_cells=2000, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
 ```
 
 Native sctransform vst v2 0.4.3 with fixed-offset CR NB fitting and fitting subsampling (local PCG64 streams, so subsets are not R-identical). Poisson exclusion is forced on; an explicit `-Inf` floor becomes `umi_median`.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | Input AnnData; not modified (a copy is returned). |
+| `data` | — | Input AnnData; not modified (a copy is returned). |
 | `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `covariates` | — | Explicit list of unique finite numeric obs columns used only in the post-clipping OLS (not NB predictors); `[]` disables the OLS. |
@@ -9409,14 +9409,14 @@ adata = sctransform_v2(adata, source='layer:counts', library_column='sample', co
 #### `sctransform_glmgampoi_offset`
 
 ```python
-sctransform_glmgampoi_offset(adata, *, source=None, library_column, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_glmgampoi_offset(data, *, source=None, library_column, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
 ```
 
 sctransform 0.4.3 glmGamPoi_offset entry: `log(mu) = intercept + log(depth)` (slope fixed at ln(10) on log10 depth) when `batch_column` is None; with `batch_column`, batch-specific free slopes. Defaults use all cells and up to 2000 fitting genes.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | Input AnnData; not modified (a copy is returned). |
+| `data` | — | Input AnnData; not modified (a copy is returned). |
 | `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `covariates` | — | Explicit list of unique finite numeric obs columns used only in the post-clipping OLS (not NB predictors); `[]` disables the OLS. |
@@ -9457,14 +9457,14 @@ adata = sctransform_glmgampoi_offset(adata, source='layer:counts', library_colum
 #### `sctransform_nb_offset`
 
 ```python
-sctransform_nb_offset(adata, *, source=None, library_column, covariates, random_seed, min_cells=5)
+sctransform_nb_offset(data, *, source=None, library_column, covariates, random_seed, min_cells=5)
 ```
 
 sctransform 0.4.3 nb_offset-compatible SCT; fits all eligible genes and cells without subsampling. Rejected genes keep NaN residuals and zero corrected counts.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | Input AnnData; not modified (a copy is returned). |
+| `data` | — | Input AnnData; not modified (a copy is returned). |
 | `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `covariates` | — | Explicit list of unique finite numeric obs columns used only in the post-clipping OLS (not NB predictors); `[]` disables the OLS. |
@@ -9483,14 +9483,14 @@ adata = sctransform_nb_offset(adata, source='layer:counts', library_column='samp
 #### `sctransform_nb`
 
 ```python
-sctransform_nb(adata, *, source=None, library_column, covariates, random_seed, min_cells=5)
+sctransform_nb(data, *, source=None, library_column, covariates, random_seed, min_cells=5)
 ```
 
 sctransform 0.4.3 `nb` method: MASS-style free log10-depth slope and theta, regularizing intercept, slope and od_factor. Failed numerical fits raise; residual floor, corrected UMI, clipping and OLS match `sctransform_nb_offset`.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | Input AnnData; not modified (a copy is returned). |
+| `data` | — | Input AnnData; not modified (a copy is returned). |
 | `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `covariates` | — | Explicit list of unique finite numeric obs columns used only in the post-clipping OLS (not NB predictors); `[]` disables the OLS. |
@@ -9509,14 +9509,14 @@ adata = sctransform_nb(adata, source='layer:counts', library_column='sample', co
 #### `sctransform_nb_theta_given`
 
 ```python
-sctransform_nb_theta_given(adata, *, source=None, library_column, predictors, covariates, random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_nb_theta_given(data, *, source=None, library_column, predictors, covariates, random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
 ```
 
 sctransform 0.4.3 `nb_theta_given`: NB mean fitting with user-supplied per-gene theta, plus optional regularized predictors. No runtime MASS/R or Poisson fallback.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | Input AnnData; not modified (a copy is returned). |
+| `data` | — | Input AnnData; not modified (a copy is returned). |
 | `source` | `None` | Integer count matrix: `'X'`, an existing `'layer:<key>'`, or `'raw'` when present. Its feature axis must equal `var_names`. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `library_column` | — | `None` fits one pooled library; otherwise an obs column of nonempty strings, and each library is fitted independently. |
 | `predictors` | — | Explicit list of unique obs columns used as regularized NB design (latent_var) terms. Numeric or explicit categorical (treatment contrasts); categorical predictors require `as_is=True` or `return_corrected_umi=False`. |
@@ -10268,14 +10268,14 @@ expression = Expression(matrix=adata.layers['lognorm'], obs_ids=adata.obs_names,
 #### `get_metadata`
 
 ```python
-get_metadata(adata, *, columns=None)
+get_metadata(data, *, columns=None)
 ```
 
 Returns cell metadata as a detached DataFrame with an `obs_id` first column and a default integer index.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | AnnData or `sctidy_object`; `obs` must not contain a column named `obs_id`. |
+| `data` | — | AnnData or `sctidy_object`; `obs` must not contain a column named `obs_id`. |
 | `columns` | `None` | Unique existing obs column names; `None` returns all. |
 
 **Returns:** `pandas.DataFrame` with `obs_id` plus the requested columns.
@@ -10290,14 +10290,14 @@ table = get_metadata(adata, columns=['sample', 'celltype'])
 #### `get_features`
 
 ```python
-get_features(adata, *, columns=None)
+get_features(data, *, columns=None)
 ```
 
 Returns feature metadata as a detached DataFrame with a `feature_id` first column and a default integer index.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | AnnData or `sctidy_object`; `var` must not contain a column named `feature_id`. |
+| `data` | — | AnnData or `sctidy_object`; `var` must not contain a column named `feature_id`. |
 | `columns` | `None` | Unique existing var column names; `None` returns all. |
 
 **Returns:** `pandas.DataFrame` with `feature_id` plus the requested columns.
@@ -10312,14 +10312,14 @@ table = get_features(adata, columns=['highly_variable'])
 #### `get_embedding`
 
 ```python
-get_embedding(adata, key)
+get_embedding(data, key)
 ```
 
 Returns an obsm embedding as a table aligned to obs IDs. ndarray columns are named `<key>:1`, `<key>:2`, ...; DataFrame embeddings keep their column names and must be indexed by obs_names.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | AnnData or `sctidy_object`. |
+| `data` | — | AnnData or `sctidy_object`. |
 | `key` | — | Exact existing obsm key (e.g. `'X_umap'`) holding a 2-D ndarray or DataFrame. |
 
 **Returns:** `pandas.DataFrame` with `obs_id` followed by the embedding columns.
@@ -10334,14 +10334,14 @@ table = get_embedding(adata, 'X_umap')
 #### `get_expression`
 
 ```python
-get_expression(adata, *, source, obs_ids=None, feature_ids=None, order='original', copy=True)
+get_expression(data, *, source, obs_ids=None, feature_ids=None, order='original', copy=True)
 ```
 
 Returns a selected expression matrix with its axes; sparse storage is kept (never densified). Backed data must be loaded with `to_memory()` first.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | AnnData or `sctidy_object`. |
+| `data` | — | AnnData or `sctidy_object`. |
 | `source` | — | `'X'`, an existing `'layer:<key>'`, or `'raw'` (uses the raw feature axis). |
 | `obs_ids` | `None` | Nonempty unique existing obs IDs; `None` selects all. |
 | `feature_ids` | `None` | Nonempty unique existing feature IDs of the source; `None` selects all. |
@@ -10360,14 +10360,14 @@ expression = get_expression(adata, source='layer:lognorm', feature_ids=['CD3E', 
 #### `fetch_data`
 
 ```python
-fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)
+fetch_data(data, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)
 ```
 
 Combines explicitly requested metadata, expression and embedding columns into one cell-level table. Nothing is included unless requested.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | AnnData or `sctidy_object`. |
+| `data` | — | AnnData or `sctidy_object`. |
 | `obs_columns` | `None` | Obs columns to include as `obs:<name>`; `None` includes no metadata. |
 | `feature_ids` | `None` | Nonempty unique feature IDs to include as `gene:<id>`; requires `source`. |
 | `source` | `None` | Expression source for `feature_ids` (`'X'`, `'layer:<key>'` or `'raw'`). |
@@ -10386,14 +10386,14 @@ table = fetch_data(adata, obs_columns=['celltype'], feature_ids=['CD3E', 'MS4A1'
 #### `subset_by_ids`
 
 ```python
-subset_by_ids(adata, *, obs_ids=None, feature_ids=None)
+subset_by_ids(data, *, obs_ids=None, feature_ids=None)
 ```
 
 Returns an independent AnnData restricted to the given IDs, keeping complete categorical levels and their colour palettes. Emits a warning that inherited representations, induced graphs and uns results are retained, not recomputed; raw keeps its own feature axis. It takes exact IDs only; the Seurat-style `subset` (`sctidy.core.verbs.subset`, `obj.subset`) takes conditions, ID lists or masks. Named `subset` up to 0.6.1; `sctidy.core.single_cell.subset` still resolves to this function with a `FutureWarning` and will be removed in a later version.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | AnnData or `sctidy_object`. |
+| `data` | — | AnnData or `sctidy_object`. |
 | `obs_ids` | `None` | Nonempty unique existing obs IDs; `None` keeps all (original order). |
 | `feature_ids` | `None` | Nonempty unique existing var IDs; `None` keeps all (original order). |
 
@@ -10409,14 +10409,14 @@ t_cells = subset_by_ids(adata, obs_ids=adata.obs_names[adata.obs['celltype'] == 
 #### `set_metadata`
 
 ```python
-set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)
+set_metadata(data, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)
 ```
 
 Joins a table into `obs` by ID after validating every column, then commits one new obs frame atomically. Categorical target columns keep their levels and ordering.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | AnnData or `sctidy_object` (backed objects rejected; views require `inplace=False`). |
+| `data` | — | AnnData or `sctidy_object` (backed objects rejected; views require `inplace=False`). |
 | `table` | — | `pandas.DataFrame` containing `id_column` with unique IDs that all exist in obs_names. |
 | `columns` | `None` | Table columns to write; `None` writes all except `id_column`. |
 | `id_column` | `'obs_id'` | Nonempty name of the ID column in `table`; must not be an obs column. |
@@ -10436,14 +10436,14 @@ adata = set_metadata(adata, annotation_table, columns=['cell_label'], id_column=
 #### `map_annotations`
 
 ```python
-map_annotations(adata, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False)
+map_annotations(data, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False)
 ```
 
 Maps group labels (e.g. cluster IDs) to annotations through a dict and writes them to a new obs column via `set_metadata`.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `adata` | — | AnnData or `sctidy_object`. |
+| `data` | — | AnnData or `sctidy_object`. |
 | `groupby` | `None` | Existing obs column whose values are looked up. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded. |
 | `mapping` | — | Mapping from group value to annotation; missing-value (NA) keys are not allowed (groups absent from the mapping follow `unmapped`). |
 | `column` | — | Nonempty output obs column name other than `obs_id`. |
@@ -11966,14 +11966,14 @@ Seurat-style embedding (UMAP) plots following the R wrapper `plot_umap`, drawn f
 #### `prepare_umap`
 
 ```python
-prepare_umap(adata, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None)
+prepare_umap(data, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None)
 ```
 
 Builds the plotting data for one categorical `obs` column or one continuous feature: coordinates, colour values, split panels, per-group counts/percentages and median label positions. Missing or empty categories become `'unassigned'`; category levels use natural numeric sort. Cells with non-finite coordinates or values are kept with `selected=False` and counted in `n_invalid`. Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | AnnData with the reduction in `obsm`. |
+| `data` | — | AnnData with the reduction in `obsm`. |
 | `reduction` | `'umap'` | Lowercase reduction name (`'umap'` reads `obsm['X_umap']`); the first two dimensions are used. |
 | `cell_type_column` | `None` | Categorical `obs` column to colour by; exactly one of this and `features` is required. |
 | `features` | `None` | One feature name (continuous colouring) or a sequence of names, which returns one prepared panel per feature. |
@@ -12484,14 +12484,14 @@ Native matplotlib port of Seurat 6.0.1 `PlotAnnotatedHeatmap`: a features x cell
 #### `plot_annotated_heatmap`
 
 ```python
-plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
+plot_annotated_heatmap(data, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Orders cells by `sort_by` (R `order`), colours the body with a LAB `colorRamp2(limits, colors)` ramp (out-of-range values saturate) and draws annotation bars and legends. Colours and order follow ComplexHeatmap; the exact grid layout does not, and R's `...` passthrough is not supported. `adata` is never modified.
+Orders cells by `sort_by` (R `order`), colours the body with a LAB `colorRamp2(limits, colors)` ramp (out-of-range values saturate) and draws annotation bars and legends. Colours and order follow ComplexHeatmap; the exact grid layout does not, and R's `...` passthrough is not supported. `data` is never modified.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | AnnData with unique `obs_names`; never modified. |
+| `data` | — | AnnData with unique `obs_names`; never modified. |
 | `features` | — | Feature name or sequence of names (heatmap rows), de-duplicated in order; absent features are dropped with a warning and none present is an error. |
 | `sort_by` | — | `obs` column or columns ordering cells (later columns break ties, missing values last, ties keep `obs` order); columns must be numeric, bool, string or categorical. |
 | `source` | — | `'X'`, `'layer:<key>'` or `'raw'`; numeric, no infinite values. Seurat defaults to `scale.data`, so pass the scaled matrix explicitly. |
@@ -12722,14 +12722,14 @@ Read-only expression summaries and native plots from explicitly selected sources
 #### `summarize_expression`
 
 ```python
-summarize_expression(adata, *, source, features, groupby=None, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False)
+summarize_expression(data, *, source, features, groupby=None, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False)
 ```
 
 Builds a group x feature table with cell counts, valid and missing value counts and the requested value statistics over valid (non-NaN) cells; the default `('mean', 'pct_expressing')` keeps the original seven columns. Implicit sparse zeros count as valid; unused categories stay with zero support and NaN statistics. `sample_column` switches to group x sample x feature rows so each sample is one unit, and `nonzero_only` restricts the value statistics to expressing cells. The percentage is a threshold fraction, not a detection rate or marker test. A `layer:counts` source with negative or non-integer values triggers a warning that it may already be normalised.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | In-memory AnnData or `sctidy_object`. |
+| `data` | — | In-memory AnnData or `sctidy_object`. |
 | `source` | — | Explicit expression source: `'X'`, `'layer:<key>'` or `'raw'`. |
 | `features` | — | Non-empty sequence of unique feature IDs, matched exactly on the source feature axis. |
 | `groupby` | `None` | Existing `obs` column of string or string-categorical labels. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded. |
@@ -12755,14 +12755,14 @@ umi = summarize_expression(adata, source='layer:counts', features=['CD3E', 'MS4A
 #### `plot_embedding`
 
 ```python
-plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, color_values=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
+plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, color_values=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Scatter-plots two explicit embedding components, optionally coloured by an `obs` column (never a gene). Numeric columns use a viridis colour bar; bool and string/categorical columns are discrete, with a legend of observed levels in declared order plus a missing-value entry.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | In-memory AnnData or `sctidy_object`. |
+| `data` | — | In-memory AnnData or `sctidy_object`. |
 | `reduction` | `'umap'` | Embedding name resolved in `obsm` (`'umap'` reads `obsm['X_umap']`; ndarray, sparse or index-aligned DataFrame). |
 | `color` | `None` | Optional existing `obs` column; `None` draws uniform points. |
 | `components` | `(0, 1)` | Two distinct zero-based integer components. |
@@ -12794,14 +12794,14 @@ result = obj.plot_embedding(color='celltype')
 #### `plot_feature`
 
 ```python
-plot_feature(adata, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
+plot_feature(data, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 Colours embedding points by one exact feature from an explicit source, with values unchanged (no sorting, subsampling, log, scaling or clipping) and NaN drawn in `na_color`. All-NaN features omit the colour bar.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | In-memory AnnData or `sctidy_object`. |
+| `data` | — | In-memory AnnData or `sctidy_object`. |
 | `reduction` | `'umap'` | Embedding name resolved in `obsm` (`'umap'` reads `obsm['X_umap']`). |
 | `source` | `None` | Explicit expression source: `'X'`, `'layer:<key>'` or `'raw'`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `feature` | — | Non-empty exact feature ID. |
@@ -15313,14 +15313,14 @@ Native port of Seurat 6 `TrajDETest` (Seurat 6.0.1, with the glmGamPoi 1.26.0 mo
 #### `run_trajectory_de`
 
 ```python
-run_trajectory_de(adata, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False)
+run_trajectory_de(data, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False)
 ```
 
-Filters features with Seurat's internal `filterByExpr` copy, fits per feature the Gamma-Poisson GLM `counts ~ Traj + latent` (no size factors or offsets) and tests the `Traj` coefficient with the quasi-likelihood F test. Fold change and detection fractions compare cells above the upper trajectory quantile with cells at or below the lower one. Raw counts are expected in `counts_source` and log1p-normalized data in `data_source`; `adata` is never modified.
+Filters features with Seurat's internal `filterByExpr` copy, fits per feature the Gamma-Poisson GLM `counts ~ Traj + latent` (no size factors or offsets) and tests the `Traj` coefficient with the quasi-likelihood F test. Fold change and detection fractions compare cells above the upper trajectory quantile with cells at or below the lower one. Raw counts are expected in `counts_source` and log1p-normalized data in `data_source`; `data` is never modified.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | AnnData (not `sctidy_object`). |
+| `data` | — | AnnData (not `sctidy_object`). |
 | `trajectory_column` | — | Numeric (non-boolean) `obs` column with the trajectory variable (R `traj.var`); finite on the selected cells. |
 | `counts_source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` holding finite nonnegative whole-number counts used for the model. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
 | `data_source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` holding log1p-normalized data, used only for `avg_log2_fc`/`pct`; must have the same feature IDs and order as `counts_source`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
@@ -17883,14 +17883,14 @@ Descriptive sample-level summaries and pseudobulk inputs: per-sample group compo
 #### `summarize_composition`
 
 ```python
-summarize_composition(adata, *, sample_column, groupby=None, samples=None, groups=None, denominator='all', missing='error')
+summarize_composition(data, *, sample_column, groupby=None, samples=None, groups=None, denominator='all', missing='error')
 ```
 
 Returns a complete sample x selected-group table of cell counts and proportions. Selecting groups never changes denominators; empty samples get NaN proportions and absent groups in measured samples get zero. Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | AnnData or `sctidy_object`. |
+| `data` | — | AnnData or `sctidy_object`. |
 | `sample_column` | — | `obs` column of nonempty string sample IDs (no missing values). |
 | `groupby` | `None` | `obs` column of nonempty string group labels (e.g. cell types). `None` uses the active identity (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded. |
 | `samples` | `None` | Optional DataFrame with a `sample_id` column covering every `obs` sample (may add samples and covariate columns, which are carried to the output; reserved output names are rejected). `None` uses the observed samples. |
@@ -17910,14 +17910,14 @@ composition = summarize_composition(adata, sample_column='sample', groupby='cell
 #### `aggregate_pseudobulk`
 
 ```python
-aggregate_pseudobulk(adata: Data, *, sample_column, groupby=None, source=None, samples=None, groups=None, min_cells=1, missing='error')
+aggregate_pseudobulk(data: Data, *, sample_column, groupby=None, source=None, samples=None, groups=None, min_cells=1, missing='error')
 ```
 
 Sums raw counts of the cells in each sample x group into a pseudobulk AnnData with CSR int64 `X`; values are never averaged or normalized. Combinations with fewer than `min_cells` cells are not created. Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | In-memory AnnData or `sctidy_object`. |
+| `data` | — | In-memory AnnData or `sctidy_object`. |
 | `sample_column` | — | `obs` column of nonempty string sample IDs. |
 | `groupby` | `None` | `obs` column of nonempty string group labels. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded. |
 | `source` | `None` | Count source: `'X'`, `'layer:<key>'` or `'raw'`; must be finite nonnegative integers representable in int64. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
@@ -18170,14 +18170,14 @@ residuals = normalize_chi_squared(landmark_counts)
 #### `sketch_data`
 
 ```python
-sketch_data(adata, *, source=None, n_cells=5000, method='LeverageScore', features=None, layer_column=None, random_seed=123)
+sketch_data(data, *, source=None, n_cells=5000, method='LeverageScore', features=None, layer_column=None, random_seed=123)
 ```
 
 Ports Seurat `SketchData`: for each layer, keeps all cells if fewer than `n_cells`, otherwise samples `n_cells` without replacement with probability proportional to the leverage score (or uniformly), reproducing R's weighted sampler after `set.seed(random_seed)`. Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | Native AnnData. |
+| `data` | — | Native AnnData. |
 | `source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` holding log-normalized expression on the main feature axis; read only for `'LeverageScore'`. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `n_cells` | `5000` | Cells per layer: one integer, a sequence in layer order, or a `{layer_label: int}` mapping. |
 | `method` | `'LeverageScore'` | `'LeverageScore'` or `'Uniform'`. |
@@ -18197,14 +18197,14 @@ sketch = sketch_data(adata, source='layer:lognorm', n_cells=2000, method='Levera
 #### `sketch_data_by_group`
 
 ```python
-sketch_data_by_group(adata, *, source=None, groupby=None, n_cells=1000, method='Uniform', features=None, layer_column=None, min_cells_per_group=10, random_seed=123)
+sketch_data_by_group(data, *, source=None, groupby=None, n_cells=1000, method='Uniform', features=None, layer_column=None, min_cells_per_group=10, random_seed=123)
 ```
 
 Ports Seurat `SketchDataByGroup`: within each group (first-appearance order) and layer, samples `min(n, cells)` cells with seed `random_seed + group_index + layer_index`; groups smaller than `min_cells_per_group` are kept whole and cells with missing group are never selected. With `groupby=None` this is `sketch_data`. Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | Native AnnData. |
+| `data` | — | Native AnnData. |
 | `source` | `None` | As in `sketch_data`; read only for `'LeverageScore'`. |
 | `groupby` | `None` | `obs` column (string, categorical or integer; not bool) defining groups. |
 | `n_cells` | `1000` | Cells per group: an integer, a sequence with one entry per group (or length 1), a `{group: n}` mapping (missing groups use its first value), or nested `{group: {layer: n}}` mappings covering every group. |
@@ -18226,14 +18226,14 @@ training = sketch_data_by_group(adata, source='layer:lognorm', groupby='sample',
 #### `quick_cor_test`
 
 ```python
-quick_cor_test(adata, *, source=None, response, groupby=None, cor_cutoff=None, top_prop=0.01, min_pct=0.1, min_cells=100)
+quick_cor_test(data, *, source=None, response, groupby=None, cor_cutoff=None, top_prop=0.01, min_pct=0.1, min_cells=100)
 ```
 
 Ports Seurat `QuickCorTest`: within each group with at least `min_cells` cells, dummy-codes the response, keeps genes detected in at least `min_pct` of cells, computes Pearson correlations and selects the most correlated genes. Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | Native AnnData. |
+| `data` | — | Native AnnData. |
 | `source` | `None` | `'X'`, `'layer:<key>'` or `'raw'` holding log-normalized expression on the main feature axis; "detected" means a stored entry for sparse input and a positive value for dense input. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `response` | — | One `obs` column name (numeric, string or categorical; no missing values). |
 | `groupby` | `None` | `obs` column of groups (present categories in category order, otherwise first-appearance order; missing labels raise). `None` uses one group `'all'`. |
@@ -18254,14 +18254,14 @@ cor_res = quick_cor_test(adata, source='layer:lognorm', response='condition', gr
 #### `run_pls`
 
 ```python
-run_pls(adata, *, source, response, features=None, n_comps=20, method='plsr')
+run_pls(data, *, source, response, features=None, n_comps=20, method='plsr')
 ```
 
 Ports Seurat `RunPLS` with `pls.function = "plsr"`: fits kernel PLS (X and Y centred, not scaled) on the cells x features scaled matrix. Requested features absent from the source and zero-variance features are dropped with a warning. Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | Native AnnData. |
+| `data` | — | Native AnnData. |
 | `source` | — | `'X'`, `'layer:<key>'` or `'raw'` holding the scaled (Seurat `scale.data`) matrix; must be dense, except the CSR layer written by `scale_data(mask_var=...)`. |
 | `response` | — | `obs` column name(s) or a DataFrame indexed by obs names (coded by `model.matrix(~ . + 0)`), or a numeric array of n_obs or n_obs x q; missing values raise. |
 | `features` | `None` | Feature IDs to use; `None` uses every source feature. |
@@ -18306,14 +18306,14 @@ embedding = project_cell_embeddings(adata, training_adata, query_source='layer:l
 #### `find_sm_nn`
 
 ```python
-find_sm_nn(adata, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)
+find_sm_nn(data, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)
 ```
 
 Ports Seurat `FindsmNN`: exact Euclidean kNN from every cell to the landmark cells in one embedding, after optional row L2 normalization (R's default approximate Annoy search is not reproduced). Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | Native AnnData. |
+| `data` | — | Native AnnData. |
 | `reduction` | — | Reduction name such as `'pca'` (reads `obsm['X_pca']`) or an `obsm` key. |
 | `landmarks` | — | Landmark obs names, or a sketch result dict with `cells`; used in `adata` order. |
 | `dims` | `None` | 0-based embedding column positions; `None` uses all. |
@@ -18332,14 +18332,14 @@ neighbors = find_sm_nn(adata, reduction='pca', landmarks=landmark_sketch, k_nn=2
 #### `find_mm_nn`
 
 ```python
-find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True, fix_wnn_weights=None)
+find_mm_nn(data, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True, fix_wnn_weights=None)
 ```
 
 Ports Seurat `FindmmNN`: computes weighted-nearest-neighbour modality weights on all cells, then multimodal neighbours from all cells to the landmarks with `k = max(20, k_nn)`. Exact kNN replaces R's Annoy search. Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | Native AnnData. |
+| `data` | — | Native AnnData. |
 | `reductions` | — | List of at least two unique reduction names, one per modality. |
 | `landmarks` | — | Landmark obs names or a sketch result dict with `cells`. |
 | `dims` | `None` | List with one entry per reduction of 0-based column positions (`None` entries use all); `None` uses all columns everywhere. |
@@ -18360,14 +18360,14 @@ neighbors = find_mm_nn(adata, reductions=['pca', 'pls'], landmarks=landmark_sket
 #### `generate_sample_object`
 
 ```python
-generate_sample_object(adata: Data, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None)
+generate_sample_object(data: Data, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None)
 ```
 
-Ports Seurat `GenerateSampleObject`: every non-landmark cell adds one count to each of its first `k_nn` landmarks, summed within its sample; the landmark x sample counts are then normalized. Landmark cells never count toward their own sample; samples without counting cells are zero-filled. `adata` is not modified.
+Ports Seurat `GenerateSampleObject`: every non-landmark cell adds one count to each of its first `k_nn` landmarks, summed within its sample; the landmark x sample counts are then normalized. Landmark cells never count toward their own sample; samples without counting cells are zero-filled. `data` is not modified.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | Native AnnData supplying `groupby`, `rename_column` and metadata. |
+| `data` | — | Native AnnData supplying `groupby`, `rename_column` and metadata. |
 | `neighbors` | — | Result dict of `find_mm_nn` or `find_sm_nn` (`indices`, `cells`, `landmarks`). |
 | `groupby` | — | `obs` column of samples; cells with missing labels are dropped; at least two levels required (categorical order, else C-locale sort). |
 | `k_nn` | `5` | Positive integer number of leading neighbours used; must not exceed the stored neighbours. |
@@ -18389,14 +18389,14 @@ sample_obj = generate_sample_object(adata, neighbors=neighbors, groupby='sample'
 #### `prepare_sample_object`
 
 ```python
-prepare_sample_object(adata, *, source=None, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None)
+prepare_sample_object(data, *, source=None, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None)
 ```
 
-Ports Seurat `PrepareSampleObject` end to end: training sketch, optional `quick_cor_test` genes added to the variable features, landmark sketch of the training cells, scaling of training cells, `run_pls`, projection onto all cells, then `find_mm_nn` (`'multi'`) or `find_sm_nn` (`'single'`). `adata` is not modified.
+Ports Seurat `PrepareSampleObject` end to end: training sketch, optional `quick_cor_test` genes added to the variable features, landmark sketch of the training cells, scaling of training cells, `run_pls`, projection onto all cells, then `find_mm_nn` (`'multi'`) or `find_sm_nn` (`'single'`). `data` is not modified.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | Native AnnData. |
+| `data` | — | Native AnnData. |
 | `source` | `None` | Log-normalized expression source (`'X'`, `'layer:<key>'` or `'raw'`) on the main feature axis. `None` picks the one source registered as natural-log1p normalized in `uns['sctidy']['sources']` (`'layer:lognorm'` after `normalize_log1p`, `'layer:data'` for a Seurat object whose `data` layer reproduces LogNormalize); among several the object default (`set_default_source`) chooses, otherwise it raises, as it does when there is none. |
 | `response` | — | `obs` column name or list of names used as PLS response; checked for missing values on all cells. A single column is required when `add_hvg=True`. |
 | `variable_features` | — | Nonempty list of variable feature IDs. |
@@ -18436,14 +18436,14 @@ Sample-level differential abundance by OLS regression of arcsin-square-root cell
 #### `run_sample_differential_abundance`
 
 ```python
-run_sample_differential_abundance(adata, *, sample_column, groupby=None, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False)
+run_sample_differential_abundance(data, *, sample_column, groupby=None, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False)
 ```
 
 Computes per-sample group proportions with `summarize_composition`, then for each group fits OLS on `arcsin(sqrt(p))` with HC3 standard errors and two-sided t inference for contrast minus reference, with Benjamini-Hochberg FDR over evaluable groups. Exactly two conditions are required; each subject has one sample, or exactly one sample per condition when `pair_column` is given. Samples with empty denominators are excluded and recorded. Read-only.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | Native AnnData of cells. |
+| `data` | — | Native AnnData of cells. |
 | `sample_column` | — | `obs` column of sample IDs. |
 | `groupby` | `None` | `obs` column of group labels (e.g. cell types). `None` uses the active identity (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded. |
 | `samples` | — | Sample-level DataFrame with a `sample_id` column and the condition, unit, pair and covariate columns; reserved output column names are rejected. |
@@ -18615,14 +18615,14 @@ design = design_res['design_matrix']
 #### `run_pseudobulk_design_de`
 
 ```python
-run_pseudobulk_design_de(adata, *, source=None, group, condition, biological_unit, design_mode, design, contrast, sample_column='sample_id', groupby='group', min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False)
+run_pseudobulk_design_de(data, *, source=None, group, condition, biological_unit, design_mode, design, contrast, sample_column='sample_id', groupby='group', min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False)
 ```
 
-Tests one named contrast of an explicit design matrix on pseudobulk counts of one group, returning all source features with unshrunken statistics. Design rows are aligned by sample ID; the contrast must remain estimable after removing any single biological unit. `adata` is not modified.
+Tests one named contrast of an explicit design matrix on pseudobulk counts of one group, returning all source features with unshrunken statistics. Design rows are aligned by sample ID; the contrast must remain estimable after removing any single biological unit. `data` is not modified.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | In-memory pseudobulk AnnData or `sctidy_object` (e.g. from `aggregate_pseudobulk`). |
+| `data` | — | In-memory pseudobulk AnnData or `sctidy_object` (e.g. from `aggregate_pseudobulk`). |
 | `source` | `None` | Count source: `'X'`, `'layer:<key>'` or `'raw'`; nonnegative integer counts. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. `aggregate_pseudobulk` registers its `X` as counts. |
 | `group` | — | Group label selecting rows where `obs[groupby] == group`. |
 | `condition` | — | `obs` condition column (at least two conditions, each with at least 2 units). |
@@ -18655,14 +18655,14 @@ Pseudobulk differential expression of one group for a two-level condition contra
 #### `run_pseudobulk_de`
 
 ```python
-run_pseudobulk_de(adata, *, source=None, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby='group', categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False, leave_one_out=False)
+run_pseudobulk_de(data, *, source=None, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby='group', categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False, leave_one_out=False)
 ```
 
-Builds the design internally (condition plus optional covariates, or subject + condition for complete pairs) and tests contrast versus reference on the pseudobulk samples of one group. With `'deseq2'`, features with at least `min_count` counts in `min_samples` samples are fitted with DESeq2 Wald defaults (poscounts size factors, parametric dispersion trend, Cook handling, independent filtering, no shrinkage). `adata` is never modified.
+Builds the design internally (condition plus optional covariates, or subject + condition for complete pairs) and tests contrast versus reference on the pseudobulk samples of one group. With `'deseq2'`, features with at least `min_count` counts in `min_samples` samples are fitted with DESeq2 Wald defaults (poscounts size factors, parametric dispersion trend, Cook handling, independent filtering, no shrinkage). `data` is never modified.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `adata` | — | In-memory pseudobulk AnnData or `sctidy_object` (e.g. from `aggregate_pseudobulk`). |
+| `data` | — | In-memory pseudobulk AnnData or `sctidy_object` (e.g. from `aggregate_pseudobulk`). |
 | `source` | `None` | Count source: `'X'`, `'layer:<key>'` or `'raw'`; nonnegative integer counts. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. `aggregate_pseudobulk` registers its `X` as counts. |
 | `group` | — | Group label selecting rows where `obs[groupby] == group`. |
 | `condition` | — | `obs` condition column; observed values must be exactly `reference` and `contrast`. |

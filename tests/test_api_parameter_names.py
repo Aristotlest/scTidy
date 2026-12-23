@@ -60,6 +60,51 @@ def test_reduced_mnn_x_keyword_executes_without_mutation():
     assert result['merges'] == []
 
 
+@pytest.mark.parametrize('module,name', [
+    ('annotation.annotated_heatmap', 'plot_annotated_heatmap'),
+    ('core.single_cell', 'get_metadata'),
+    ('core.single_cell', 'get_features'),
+    ('core.single_cell', 'get_embedding'),
+    ('core.single_cell', 'get_expression'),
+    ('core.single_cell', 'fetch_data'),
+    ('core.single_cell', 'subset_by_ids'),
+    ('core.single_cell', 'set_metadata'),
+    ('core.single_cell', 'map_annotations'),
+    ('plotting.embedding_plotting', 'prepare_umap'),
+    ('plotting.visualization', 'summarize_expression'),
+    ('plotting.visualization', 'plot_embedding'),
+    ('plotting.visualization', 'plot_feature'),
+    ('spatial.sct', 'sctransform_glmgampoi'),
+    ('spatial.sct', 'sctransform_v2'),
+    ('spatial.sct', 'sctransform_glmgampoi_offset'),
+    ('spatial.sct', 'sctransform_nb_offset'),
+    ('spatial.sct', 'sctransform_nb'),
+    ('spatial.sct', 'sctransform_nb_theta_given'),
+    ('stats.differential_expression', 'run_pseudobulk_de'),
+    ('stats.pseudobulk_design', 'run_pseudobulk_design_de'),
+    ('stats.sample_analysis', 'summarize_composition'),
+    ('stats.sample_analysis', 'aggregate_pseudobulk'),
+    ('stats.sample_density', 'sketch_data'),
+    ('stats.sample_density', 'sketch_data_by_group'),
+    ('stats.sample_density', 'quick_cor_test'),
+    ('stats.sample_density', 'run_pls'),
+    ('stats.sample_density', 'find_sm_nn'),
+    ('stats.sample_density', 'find_mm_nn'),
+    ('stats.sample_density', 'generate_sample_object'),
+    ('stats.sample_density', 'prepare_sample_object'),
+    ('stats.sample_differential_abundance', 'run_sample_differential_abundance'),
+    ('trajectory.differential_expression', 'run_trajectory_de'),
+])
+def test_first_object_parameter_is_data(module, name):
+    function = getattr(importlib.import_module('sctidy.' + module), name)
+    signature = inspect.signature(function)
+    assert next(iter(signature.parameters)) == 'data'
+    assert 'adata' not in signature.parameters
+    signature.bind_partial(data=None)
+    with pytest.raises(TypeError, match="unexpected keyword argument 'adata'"):
+        function(adata=None)
+
+
 # Naming batch 4 (2026-11-30): retired public parameter names, checked in public
 # signatures. Record keys that mirrored them are checked separately (RETIRED_RECORD_KEYS).
 RETIRED = {

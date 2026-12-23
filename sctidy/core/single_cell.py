@@ -220,13 +220,13 @@ def _axis_table(adata, axis, columns):
 
 
 @sctidy_io(wrap='input')
-def get_metadata(adata, *, columns=None):
+def get_metadata(data, *, columns=None):
     """Returns cell metadata as a detached DataFrame with an ``obs_id`` first column and a default
     integer index.
 
     Parameters
     ----------
-    adata : required
+    data : required
         AnnData or ``sctidy_object``; ``obs`` must not contain a column named ``obs_id``.
     columns : default None
         Unique existing obs column names; ``None`` returns all.
@@ -240,17 +240,17 @@ def get_metadata(adata, *, columns=None):
     >>> from sctidy.core.single_cell import get_metadata
     >>> table = get_metadata(adata, columns=['sample', 'celltype'])
     """
-    return _axis_table(adata, 'obs', columns)
+    return _axis_table(data, 'obs', columns)
 
 
 @sctidy_io(wrap='input')
-def get_features(adata, *, columns=None):
+def get_features(data, *, columns=None):
     """Returns feature metadata as a detached DataFrame with a ``feature_id`` first column and a
     default integer index.
 
     Parameters
     ----------
-    adata : required
+    data : required
         AnnData or ``sctidy_object``; ``var`` must not contain a column named ``feature_id``.
     columns : default None
         Unique existing var column names; ``None`` returns all.
@@ -264,7 +264,7 @@ def get_features(adata, *, columns=None):
     >>> from sctidy.core.single_cell import get_features
     >>> table = get_features(adata, columns=['highly_variable'])
     """
-    return _axis_table(adata, 'var', columns)
+    return _axis_table(data, 'var', columns)
 
 
 def _embedding(adata, key):
@@ -287,14 +287,14 @@ def _embedding(adata, key):
 
 
 @sctidy_io(wrap='input')
-def get_embedding(adata, key):
+def get_embedding(data, key):
     """Returns an obsm embedding as a table aligned to obs IDs. ndarray columns are named ``<key>:1``,
     ``<key>:2``, ...; DataFrame embeddings keep their column names and must be indexed by
     obs_names.
 
     Parameters
     ----------
-    adata : required
+    data : required
         AnnData or ``sctidy_object``.
     key : required
         Exact existing obsm key (e.g. ``'X_umap'``) holding a 2-D ndarray or DataFrame.
@@ -308,20 +308,20 @@ def get_embedding(adata, key):
     >>> from sctidy.core.single_cell import get_embedding
     >>> table = get_embedding(adata, 'X_umap')
     """
-    _validate(adata)
-    result = _embedding(adata, key)
-    result.insert(0, 'obs_id', adata.obs_names.to_numpy(copy=True))
+    _validate(data)
+    result = _embedding(data, key)
+    result.insert(0, 'obs_id', data.obs_names.to_numpy(copy=True))
     return _table(result.reset_index(drop=True))
 
 
 @sctidy_io(wrap='input')
-def get_expression(adata, *, source, obs_ids=None, feature_ids=None,
+def get_expression(data, *, source, obs_ids=None, feature_ids=None,
                    order='original', copy=True):
     """Return matrix + axes; never infer biological meaning or gene symbols.
 
     Parameters
     ----------
-    adata : required
+    data : required
         AnnData or ``sctidy_object``.
     source : required
         ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` (uses the raw feature axis).
@@ -343,40 +343,40 @@ def get_expression(adata, *, source, obs_ids=None, feature_ids=None,
     >>> from sctidy.core.single_cell import get_expression
     >>> expression = get_expression(adata, source='layer:lognorm', feature_ids=['CD3E', 'MS4A1', 'LYZ'], order='request')
     """
-    _validate(adata)
-    if adata.isbacked:
-        raise ValueError('expression access requires explicit adata.to_memory() for backed data')
+    _validate(data)
+    if data.isbacked:
+        raise ValueError('expression access requires explicit data.to_memory() for backed data')
     if source == 'X':
-        matrix, features = adata.X, adata.var_names
-    elif isinstance(source, str) and source.startswith('layer:') and source[6:] in adata.layers:
-        matrix, features = adata.layers[source[6:]], adata.var_names
+        matrix, features = data.X, data.var_names
+    elif isinstance(source, str) and source.startswith('layer:') and source[6:] in data.layers:
+        matrix, features = data.layers[source[6:]], data.var_names
     elif source == 'raw':
-        if adata.raw is None:
+        if data.raw is None:
             raise ValueError('raw is absent')
-        matrix, features = adata.raw.X, adata.raw.var_names
+        matrix, features = data.raw.X, data.raw.var_names
     else:
         raise ValueError("source must be 'X', an existing 'layer:<key>', or 'raw'")
     if matrix is None:
         raise ValueError('selected matrix is absent')
     _ids(features, 'source feature IDs')
-    oi = _select(adata.obs_names, obs_ids, 'obs_ids', order)
+    oi = _select(data.obs_names, obs_ids, 'obs_ids', order)
     fi = _select(features, feature_ids, 'feature_ids', order)
     # Two-axis advanced indexing retains sparse storage, never calls toarray().
     selected = matrix[np.ix_(oi, fi)]
     if copy:
         selected = selected.copy()
-    return Expression(selected, adata.obs_names[oi].copy(), features[fi].copy())
+    return Expression(selected, data.obs_names[oi].copy(), features[fi].copy())
 
 
 @sctidy_io(wrap='input')
 @single_threaded
-def fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None,
+def fetch_data(data, *, obs_columns=None, feature_ids=None, source=None,
                embeddings=None, max_values=1000000):
     """Combine explicitly requested columns; obs_columns=None selects no metadata.
 
     Parameters
     ----------
-    adata : required
+    data : required
         AnnData or ``sctidy_object``.
     obs_columns : default None
         Obs columns to include as ``obs:<name>``; ``None`` includes no metadata.
@@ -399,13 +399,13 @@ def fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None,
     >>> from sctidy.core.single_cell import fetch_data
     >>> table = fetch_data(adata, obs_columns=['celltype'], feature_ids=['CD3E', 'MS4A1'], source='layer:lognorm', embeddings=['X_umap'])
     """
-    _validate(adata)
-    if 'obs_id' in adata.obs.columns:
+    _validate(data)
+    if 'obs_id' in data.obs.columns:
         raise ValueError('metadata collides with reserved obs_id')
     # Build once so hundreds of features do not fragment a DataFrame.
-    result = {'obs_id': adata.obs_names.to_numpy()}
-    for name in _names([] if obs_columns is None else obs_columns, adata.obs.columns):
-        result[f'obs:{name}'] = adata.obs[name].array
+    result = {'obs_id': data.obs_names.to_numpy()}
+    for name in _names([] if obs_columns is None else obs_columns, data.obs.columns):
+        result[f'obs:{name}'] = data.obs[name].array
     if feature_ids is not None:
         wanted = _ids(feature_ids, 'feature_ids')
         if not len(wanted):
@@ -414,9 +414,9 @@ def fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None,
             raise ValueError('expression requires explicit source')
         if isinstance(max_values, bool) or not isinstance(max_values, (int, np.integer)) or max_values < 0:
             raise ValueError('max_values must be a nonnegative integer')
-        if adata.n_obs * len(wanted) > max_values:
+        if data.n_obs * len(wanted) > max_values:
             raise ValueError('expression exceeds max_values before densification')
-        expression = get_expression(adata, source=source, feature_ids=wanted)
+        expression = get_expression(data, source=source, feature_ids=wanted)
         from sctidy._utils._matrix import _dense_values
         values = _dense_values(expression.matrix)
         for i, name in enumerate(expression.feature_ids):
@@ -424,12 +424,12 @@ def fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None,
     if embeddings is not None:
         keys = _ids(embeddings, 'embeddings')
         for key in keys:
-            value = _embedding(adata, key)
+            value = _embedding(data, key)
             for i in range(value.shape[1]):
                 # DataFrame fields carry meaning; ndarray names are already
                 # generated by _embedding, so must not be prefixed twice.
                 name = (f'{key}:{value.columns[i]}'
-                        if isinstance(adata.obsm[key], pd.DataFrame) else value.columns[i])
+                        if isinstance(data.obsm[key], pd.DataFrame) else value.columns[i])
                 if name in result:
                     raise ValueError(f'output column collision: {name}')
                 result[name] = value.iloc[:, i].array
@@ -438,7 +438,7 @@ def fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None,
 
 @sctidy_io(wrap='input')
 @single_threaded
-def subset_by_ids(adata, *, obs_ids=None, feature_ids=None):
+def subset_by_ids(data, *, obs_ids=None, feature_ids=None):
     """Returns an independent AnnData restricted to the given IDs, keeping complete categorical levels
     and their colour palettes. Emits a warning that inherited representations, induced graphs and
     uns results are retained, not recomputed; raw keeps its own feature axis. It takes exact IDs
@@ -448,7 +448,7 @@ def subset_by_ids(adata, *, obs_ids=None, feature_ids=None):
 
     Parameters
     ----------
-    adata : required
+    data : required
         AnnData or ``sctidy_object``.
     obs_ids : default None
         Nonempty unique existing obs IDs; ``None`` keeps all (original order).
@@ -464,16 +464,16 @@ def subset_by_ids(adata, *, obs_ids=None, feature_ids=None):
     >>> from sctidy.core.single_cell import subset_by_ids
     >>> t_cells = subset_by_ids(adata, obs_ids=adata.obs_names[adata.obs['celltype'] == 'T cell'])
     """
-    _validate(adata)
-    oi = _select(adata.obs_names, obs_ids, 'obs_ids')
-    fi = _select(adata.var_names, feature_ids, 'feature_ids')
-    result = adata[oi, fi].copy()
+    _validate(data)
+    oi = _select(data.obs_names, obs_ids, 'obs_ids')
+    fi = _select(data.var_names, feature_ids, 'feature_ids')
+    result = data[oi, fi].copy()
     # AnnData's slicing can prune unused categories. Retain complete scientific
     # metadata (levels, ordered flags and nullable dtypes) from the source axes.
-    result.obs = _copy_metadata(adata.obs.iloc[oi])
-    result.var = _copy_metadata(adata.var.iloc[fi])
+    result.obs = _copy_metadata(data.obs.iloc[oi])
+    result.var = _copy_metadata(data.var.iloc[fi])
     _detach_target_metadata(result)
-    _restore_category_colors(adata, result)
+    _restore_category_colors(data, result)
     warnings.warn('subset inherits representations and induced graphs; uns results are retained '
                   'and require reassessment, not recomputed. raw retains its own feature axis.',
                   UserWarning, skip_file_prefixes=(_PACKAGE_PREFIX,))
@@ -558,13 +558,13 @@ def _updated_column(old, incoming, index):
 
 @sctidy_io(wrap='input')
 @single_threaded
-def set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=False,
+def set_metadata(data, table, *, columns=None, id_column='obs_id', overwrite=False,
                  allow_partial=False, inplace=False):
     """Validate every column, then commit one new obs frame (ID-aligned, atomic).
 
     Parameters
     ----------
-    adata : required
+    data : required
         AnnData or ``sctidy_object`` (backed objects rejected; views require ``inplace=False``).
     table : required
         ``pandas.DataFrame`` containing ``id_column`` with unique IDs that all exist in obs_names.
@@ -593,10 +593,10 @@ def set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=Fa
     if not isinstance(inplace, (bool, np.bool_)):
         raise TypeError('inplace must be bool')
     copy = not inplace
-    _writable(adata, copy)
+    _writable(data, copy)
     if not isinstance(id_column, str) or not id_column:
         raise ValueError('id_column must be a nonempty string')
-    if id_column in adata.obs.columns:
+    if id_column in data.obs.columns:
         raise ValueError(f'metadata collides with ID column {id_column}')
     frame = _input_table(table)
     if id_column not in frame:
@@ -604,20 +604,20 @@ def set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=Fa
     ids = _ids(frame[id_column], id_column)
     if not len(ids):
         raise ValueError('ID table cannot be empty')
-    if not ids.isin(adata.obs_names).all():
+    if not ids.isin(data.obs_names).all():
         raise ValueError('table contains extra IDs')
-    if not allow_partial and (len(ids) != adata.n_obs):
+    if not allow_partial and (len(ids) != data.n_obs):
         raise ValueError('full ID coverage required unless allow_partial=True')
     names = _names(columns, frame.columns.drop(id_column))
-    if not overwrite and any(name in adata.obs for name in names):
+    if not overwrite and any(name in data.obs for name in names):
         raise ValueError('existing columns require overwrite=True')
     frame.index = ids
-    candidate = _copy_metadata(adata.obs)
+    candidate = _copy_metadata(data.obs)
     for name in names:
         candidate[name] = _updated_column(candidate[name] if name in candidate else None,
                                           frame[name], candidate.index)
-    # No mutation of adata (including copy=False) occurs before this point.
-    target = adata.copy() if copy else adata
+    # No mutation of data (including copy=False) occurs before this point.
+    target = data.copy() if copy else data
     if copy:
         _detach_target_metadata(target)
     target.obs = candidate
@@ -626,14 +626,14 @@ def set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=Fa
 
 @sctidy_io(wrap='input')
 @single_threaded
-def map_annotations(adata, *, groupby=None, mapping, column, overwrite=False,
+def map_annotations(data, *, groupby=None, mapping, column, overwrite=False,
                     unmapped='error', inplace=False):
     """Maps group labels (e.g. cluster IDs) to annotations through a dict and writes them to a new obs
     column via ``set_metadata``.
 
     Parameters
     ----------
-    adata : required
+    data : required
         AnnData or ``sctidy_object``.
     groupby : default None
         Existing obs column whose values are looked up. ``None`` uses the active identity
@@ -662,12 +662,12 @@ def map_annotations(adata, *, groupby=None, mapping, column, overwrite=False,
     >>> from sctidy.core.single_cell import map_annotations
     >>> adata = map_annotations(adata, groupby='seurat_louvain_res_0_5', mapping={'0': 'T cell', '1': 'B cell', '2': 'Monocyte'}, column='celltype_manual', unmapped='na')
     """
-    groupby = resolve_groupby(adata, groupby, caller='map_annotations')
+    groupby = resolve_groupby(data, groupby, caller='map_annotations')
     if not isinstance(inplace, (bool, np.bool_)):
         raise TypeError('inplace must be bool')
     copy = not inplace
-    _writable(adata, copy)
-    if not isinstance(groupby, str) or groupby not in adata.obs:
+    _writable(data, copy)
+    if not isinstance(groupby, str) or groupby not in data.obs:
         raise ValueError('unknown groupby column')
     if not isinstance(column, str) or not column or column == 'obs_id':
         raise ValueError('annotation column must be a nonempty non-ID name')
@@ -678,14 +678,14 @@ def map_annotations(adata, *, groupby=None, mapping, column, overwrite=False,
     if any(pd.isna(k) for k in mapping):
         raise ValueError('missing mapping keys are not supported; use unmapped policy')
     values = []
-    for value in adata.obs[groupby]:
+    for value in data.obs[groupby]:
         if not pd.isna(value) and value in mapping:
             values.append(mapping[value])
         elif unmapped == 'error':
             raise ValueError('unmapped or missing group')
         else:
             values.append(pd.NA if unmapped == 'na' or pd.isna(value) else value)
-    return set_metadata(adata, pd.DataFrame({'obs_id': adata.obs_names, column: values}),
+    return set_metadata(data, pd.DataFrame({'obs_id': data.obs_names, column: values}),
                         columns=[column], overwrite=overwrite, inplace=not (copy))
 
 

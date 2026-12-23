@@ -175,7 +175,7 @@ def _real(value, name, positive=False, nonneg=False):
 
 
 @single_threaded
-def run_trajectory_de(adata, *, trajectory_column, counts_source=None, data_source=None,
+def run_trajectory_de(data, *, trajectory_column, counts_source=None, data_source=None,
                        latent_columns=None, cells=None, features=None,
                        log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1,
                        min_count=10, pseudocount=1.0, complete_results=False):
@@ -188,7 +188,7 @@ def run_trajectory_de(adata, *, trajectory_column, counts_source=None, data_sour
 
     Parameters
     ----------
-    adata : AnnData
+    data : AnnData
         Never modified.
     trajectory_column : str
         Numeric ``obs`` column (R ``traj.var``; exactly one).  Must be finite
@@ -258,18 +258,18 @@ def run_trajectory_de(adata, *, trajectory_column, counts_source=None, data_sour
     >>> from sctidy.trajectory.differential_expression import run_trajectory_de
     >>> trajectory_de = run_trajectory_de(adata, trajectory_column='Pseudotime', counts_source='layer:counts', data_source='layer:lognorm')
     """
-    if not isinstance(adata, ad.AnnData):
-        raise TypeError('adata must be an AnnData object')
+    if not isinstance(data, ad.AnnData):
+        raise TypeError('data must be an AnnData object')
     if not isinstance(complete_results, (bool, np.bool_)):
         raise ValueError('complete_results must be bool')
-    if not isinstance(trajectory_column, str) or trajectory_column not in adata.obs:
+    if not isinstance(trajectory_column, str) or trajectory_column not in data.obs:
         raise KeyError('trajectory_column must name an existing obs column (exactly one variable)')
-    traj_series = adata.obs[trajectory_column]
+    traj_series = data.obs[trajectory_column]
     if (pd.api.types.is_bool_dtype(traj_series.dtype)
             or not pd.api.types.is_numeric_dtype(traj_series.dtype)):
         raise TypeError('trajectory_column must be numeric (not bool or categorical)')
     latent_columns = [] if latent_columns is None else _labels(
-        latent_columns, 'latent_columns', set(adata.obs.columns), 'obs')
+        latent_columns, 'latent_columns', set(data.obs.columns), 'obs')
     if trajectory_column in latent_columns or 'Traj' in latent_columns:
         raise ValueError("latent_columns must not repeat trajectory_column or be named 'Traj'")
     log2_fc_cutoff = _real(log2_fc_cutoff, 'log2_fc_cutoff', nonneg=True)
@@ -284,13 +284,13 @@ def run_trajectory_de(adata, *, trajectory_column, counts_source=None, data_sour
         raise ValueError("quantile_breaks must lie in [0, 1] ('probs' outside [0,1])")
 
     from sctidy.core._sources import COUNTS, LOG1P, resolve_source
-    counts_source = resolve_source(adata, counts_source, COUNTS)
-    data_source = resolve_source(adata, data_source, LOG1P)
-    counts, counts_var = _source(adata, counts_source)
-    data, data_var = _source(adata, data_source)
+    counts_source = resolve_source(data, counts_source, COUNTS)
+    data_source = resolve_source(data, data_source, LOG1P)
+    counts, counts_var = _source(data, counts_source)
+    expression, data_var = _source(data, data_source)
     if not counts_var.index.equals(data_var.index):
         raise ValueError('counts_source and data_source must have identical feature IDs and order')
-    obs_names = adata.obs_names
+    obs_names = data.obs_names
     if not obs_names.is_unique:
         raise ValueError('obs_names must be unique')
     cell_list = list(obs_names) if cells is None else _labels(cells, 'cells', set(obs_names), 'obs_names')
@@ -303,7 +303,7 @@ def run_trajectory_de(adata, *, trajectory_column, counts_source=None, data_sour
     traj = traj_series.to_numpy(dtype=float)[cell_idx]
     if not np.isfinite(traj).all():
         raise ValueError('trajectory_column must be finite on the selected cells')
-    latent = adata.obs.iloc[cell_idx][latent_columns].copy() if latent_columns else None
+    latent = data.obs.iloc[cell_idx][latent_columns].copy() if latent_columns else None
     if latent is not None:
         if latent.isna().any().any():
             raise ValueError('latent_columns must not contain missing values')
@@ -327,11 +327,11 @@ def run_trajectory_de(adata, *, trajectory_column, counts_source=None, data_sour
     bottom = cell_idx[traj <= q1]
     top = cell_idx[traj > q2]
     data_rows = feat_all.get_indexer(de_features)
-    all_cells = np.arange(adata.n_obs)
-    step = _block_rows(adata.n_obs, buffers=4)
+    all_cells = np.arange(data.n_obs)
+    step = _block_rows(data.n_obs, buffers=4)
     summaries = []
     for start in range(0, len(data_rows), step):
-        data_sub = _dense_rows(data, data_rows[start:start + step], all_cells)
+        data_sub = _dense_rows(expression, data_rows[start:start + step], all_cells)
         if not np.isfinite(data_sub).all():
             raise ValueError('data_source must be finite')
         summaries.append(_fold_change(data_sub, top, bottom, pseudocount))
@@ -371,4 +371,4 @@ def run_trajectory_de(adata, *, trajectory_column, counts_source=None, data_sour
     result = result.rename(columns=_R_TO_PUBLIC)
     if not complete_results:
         result = result[_RESULT_COLUMNS].copy()
-    return tag_table_species(result, adata)
+    return tag_table_species(result, data)

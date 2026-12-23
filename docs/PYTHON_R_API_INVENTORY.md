@@ -609,7 +609,7 @@ map_query(anchor_set, reference=None, *, umap_key='X_umap', k_weight=50, sd_weig
 Source: [annotation/annotated_heatmap.py](../sctidy/annotation/annotated_heatmap.py); package module.
 
 ```python
-plot_annotated_heatmap(adata, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12)
+plot_annotated_heatmap(data, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12)
 ```
 
 ### `annotation/aucell_thresholds.py`
@@ -1304,14 +1304,14 @@ tidy_records(data, path=None, *, keys=None)
 Source: [core/single_cell.py](../sctidy/core/single_cell.py); package module.
 
 ```python
-get_metadata(adata, *, columns=None)
-get_features(adata, *, columns=None)
-get_embedding(adata, key)
-get_expression(adata, *, source, obs_ids=None, feature_ids=None, order='original', copy=True)
-fetch_data(adata, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)
-subset_by_ids(adata, *, obs_ids=None, feature_ids=None)
-set_metadata(adata, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)
-map_annotations(adata, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False)
+get_metadata(data, *, columns=None)
+get_features(data, *, columns=None)
+get_embedding(data, key)
+get_expression(data, *, source, obs_ids=None, feature_ids=None, order='original', copy=True)
+fetch_data(data, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)
+subset_by_ids(data, *, obs_ids=None, feature_ids=None)
+set_metadata(data, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)
+map_annotations(data, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False)
 transfer_annotations(parent, child, *, columns, overwrite=False, inplace=False)
 ```
 
@@ -1879,7 +1879,7 @@ plot_dotplot(table, *, point_size=10, legend_position='right', x_axis_text_angle
 Source: [plotting/embedding_plotting.py](../sctidy/plotting/embedding_plotting.py); package module.
 
 ```python
-prepare_umap(adata, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None)
+prepare_umap(data, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None)
 plot_umap(prepared, *, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None)
 ```
 
@@ -1901,9 +1901,9 @@ plot_expression_violin(data, features, groupby=None, comparisons=None, *, sample
 Source: [plotting/visualization.py](../sctidy/plotting/visualization.py); package module.
 
 ```python
-summarize_expression(adata, *, source, features, groupby=None, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False)
-plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
-plot_feature(adata, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
+summarize_expression(data, *, source, features, groupby=None, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False)
+plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
+plot_feature(data, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
 plot_expression_summary(summary, *, feature, groupby=None)
 plot_composition(summary, *, sample_order=None, group_order=None, color_values=None, title=None, legend_position='right')
 ```
@@ -2396,12 +2396,12 @@ build_niche_assay(data: Data, *, coordinate_key='spatial', groupby=None, library
 Source: [spatial/sct.py](../sctidy/spatial/sct.py); package module.
 
 ```python
-sctransform_glmgampoi(adata, *, source=None, library_column, predictors, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
-sctransform_v2(adata, *, source=None, library_column, covariates, random_seed, min_cells=5, sctransform_version='0.4.3', n_cells=2000, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
-sctransform_glmgampoi_offset(adata, *, source=None, library_column, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
-sctransform_nb_offset(adata, *, source=None, library_column, covariates, random_seed, min_cells=5)
-sctransform_nb(adata, *, source=None, library_column, covariates, random_seed, min_cells=5)
-sctransform_nb_theta_given(adata, *, source=None, library_column, predictors, covariates, random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_glmgampoi(data, *, source=None, library_column, predictors, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_v2(data, *, source=None, library_column, covariates, random_seed, min_cells=5, sctransform_version='0.4.3', n_cells=2000, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_glmgampoi_offset(data, *, source=None, library_column, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
+sctransform_nb_offset(data, *, source=None, library_column, covariates, random_seed, min_cells=5)
+sctransform_nb(data, *, source=None, library_column, covariates, random_seed, min_cells=5)
+sctransform_nb_theta_given(data, *, source=None, library_column, predictors, covariates, random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296)
 ```
 
 ### `spatial/spatial_plots.py`
@@ -2501,7 +2501,7 @@ plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, show_
 Source: [stats/differential_expression.py](../sctidy/stats/differential_expression.py); package module.
 
 ```python
-run_pseudobulk_de(adata, *, source=None, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby='group', categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False, leave_one_out=False)
+run_pseudobulk_de(data, *, source=None, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby='group', categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False, leave_one_out=False)
 ```
 
 ### `stats/expression_comparison.py`
@@ -2609,7 +2609,7 @@ Source: [stats/pseudobulk_design.py](../sctidy/stats/pseudobulk_design.py); pack
 
 ```python
 build_pseudobulk_design(samples, *, condition, biological_unit, design_mode, categorical_references, numeric_terms=None, interactions=None, subject_reference=None, sample_column='sample_id', groupby='group') -> 'sctidy_dict'
-run_pseudobulk_design_de(adata, *, source=None, group, condition, biological_unit, design_mode, design, contrast, sample_column='sample_id', groupby='group', min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False)
+run_pseudobulk_design_de(data, *, source=None, group, condition, biological_unit, design_mode, design, contrast, sample_column='sample_id', groupby='group', min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False)
 ```
 
 ### `stats/sample_analysis.py`
@@ -2617,8 +2617,8 @@ run_pseudobulk_design_de(adata, *, source=None, group, condition, biological_uni
 Source: [stats/sample_analysis.py](../sctidy/stats/sample_analysis.py); package module.
 
 ```python
-summarize_composition(adata, *, sample_column, groupby=None, samples=None, groups=None, denominator='all', missing='error')
-aggregate_pseudobulk(adata: Data, *, sample_column, groupby=None, source=None, samples=None, groups=None, min_cells=1, missing='error') -> Data
+summarize_composition(data, *, sample_column, groupby=None, samples=None, groups=None, denominator='all', missing='error')
+aggregate_pseudobulk(data: Data, *, sample_column, groupby=None, source=None, samples=None, groups=None, min_cells=1, missing='error') -> Data
 check_sample_design(samples, *, condition, biological_unit, sample_column='sample_id', categorical_covariates=None, numeric_covariates=None, pair_column=None, reference=None)
 calibrate_unit_sensitivity(controls, *, scales, unit_columns=None)
 summarize_unit_sensitivity(results, *, unit_columns=None, min_abs_change=None, reference=None)
@@ -2630,15 +2630,15 @@ Source: [stats/sample_density.py](../sctidy/stats/sample_density.py); package mo
 
 ```python
 normalize_chi_squared(counts)
-sketch_data(adata, *, source=None, n_cells=5000, method='LeverageScore', features=None, layer_column=None, random_seed=123)
-sketch_data_by_group(adata, *, source=None, groupby=None, n_cells=1000, method='Uniform', features=None, layer_column=None, min_cells_per_group=10, random_seed=123)
-quick_cor_test(adata, *, source=None, response, groupby=None, cor_cutoff=None, top_prop=0.01, min_pct=0.1, min_cells=100)
-run_pls(adata, *, source, response, features=None, n_comps=20, method='plsr')
+sketch_data(data, *, source=None, n_cells=5000, method='LeverageScore', features=None, layer_column=None, random_seed=123)
+sketch_data_by_group(data, *, source=None, groupby=None, n_cells=1000, method='Uniform', features=None, layer_column=None, min_cells_per_group=10, random_seed=123)
+quick_cor_test(data, *, source=None, response, groupby=None, cor_cutoff=None, top_prop=0.01, min_pct=0.1, min_cells=100)
+run_pls(data, *, source, response, features=None, n_comps=20, method='plsr')
 project_cell_embeddings(query, reference, *, query_source=None, reference_source=None, loadings, n_comps=None)
-find_sm_nn(adata, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)
-find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True, fix_wnn_weights=None)
-generate_sample_object(adata: Data, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None) -> Data
-prepare_sample_object(adata, *, source=None, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None)
+find_sm_nn(data, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)
+find_mm_nn(data, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True, fix_wnn_weights=None)
+generate_sample_object(data: Data, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None) -> Data
+prepare_sample_object(data, *, source=None, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None)
 ```
 
 ### `stats/sample_differential_abundance.py`
@@ -2646,7 +2646,7 @@ prepare_sample_object(adata, *, source=None, response, variable_features, modali
 Source: [stats/sample_differential_abundance.py](../sctidy/stats/sample_differential_abundance.py); package module.
 
 ```python
-run_sample_differential_abundance(adata, *, sample_column, groupby=None, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False)
+run_sample_differential_abundance(data, *, sample_column, groupby=None, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False)
 ```
 
 ### `stats/timecourse_analysis.py`
@@ -2720,7 +2720,7 @@ ddrtree(x, *, dimensions=2, n_centers=None, max_iter=20, sigma=0.001, lambda_val
 Source: [trajectory/differential_expression.py](../sctidy/trajectory/differential_expression.py); package module.
 
 ```python
-run_trajectory_de(adata, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False)
+run_trajectory_de(data, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False)
 ```
 
 ### `trajectory/inputs.py`

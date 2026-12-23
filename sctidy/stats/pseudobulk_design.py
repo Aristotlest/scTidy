@@ -255,7 +255,7 @@ def build_pseudobulk_design(samples, *, condition, biological_unit, design_mode,
 @sctidy_io(wrap='input')
 @single_threaded
 @_record_aliases(method=DE_METHOD_ALIASES)
-def run_pseudobulk_design_de(adata, *, source=None, group, condition, biological_unit,
+def run_pseudobulk_design_de(data, *, source=None, group, condition, biological_unit,
                              design_mode, design, contrast, sample_column='sample_id',
                              groupby='group', min_count=10, min_samples=2,
                              alpha=0.05, max_values=1000000, method='deseq2', robust=False):
@@ -287,7 +287,7 @@ def run_pseudobulk_design_de(adata, *, source=None, group, condition, biological
 
     Parameters
     ----------
-    adata : required
+    data : required
         In-memory pseudobulk AnnData or ``sctidy_object`` (e.g. from ``aggregate_pseudobulk``).
     source : default None
         Count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; nonnegative integer counts. ``None``
@@ -344,11 +344,11 @@ def run_pseudobulk_design_de(adata, *, source=None, group, condition, biological
     >>> from sctidy.stats.pseudobulk_design import run_pseudobulk_design_de
     >>> de_table = run_pseudobulk_design_de(pseudobulk, source='X', group='T cell', condition='condition', biological_unit='donor', design_mode='independent', design=design, contrast=contrast_weights)
     """
-    _validate(adata)
+    _validate(data)
     from sctidy.core._sources import COUNTS, resolve_source
-    source = resolve_source(adata, source, COUNTS)
+    source = resolve_source(data, source, COUNTS)
     method = _method(method, robust)
-    if adata.isbacked:
+    if data.isbacked:
         raise ValueError('backed data require explicit to_memory()')
     _label(group, 'group')
     for name, value in [('min_count', min_count), ('min_samples', min_samples), ('max_values', max_values)]:
@@ -356,17 +356,17 @@ def run_pseudobulk_design_de(adata, *, source=None, group, condition, biological
     if (isinstance(alpha, (bool, np.bool_)) or not isinstance(alpha, Real)
             or not np.isfinite(alpha) or not 0 < alpha < 1):
         raise ValueError('alpha must be finite non-bool real in (0, 1)')
-    labels = _column(adata.obs, groupby)
+    labels = _column(data.obs, groupby)
     _strings(labels, groupby, allow_na=True)
     rows = np.flatnonzero((labels == group).fillna(False).to_numpy(dtype=bool))
-    obs = adata.obs.iloc[rows]
+    obs = data.obs.iloc[rows]
     ids = _roles(obs, condition, biological_unit, sample_column, groupby, design_mode)
     aligned, x = _matrix(design, ids)
     vector = _contrast(contrast, aligned.columns)
     _verify_units(obs, x, vector, biological_unit, design_mode)
     # An explicit matrix never enables DESeq2's two-group formula heuristic.
     result, backend_attrs = _fit_pseudobulk(
-        adata, source, rows, ids, aligned, vector, min_count, min_samples, alpha, max_values,
+        data, source, rows, ids, aligned, vector, min_count, min_samples, alpha, max_values,
         method=method, robust=robust)
     result.attrs = _design_attrs(group, source, design_mode, sample_column, groupby, condition,
                                  biological_unit, ids, obs, aligned, vector)
@@ -379,7 +379,7 @@ def run_pseudobulk_design_de(adata, *, source=None, group, condition, biological
                              'shrinkage': 'not provided for arbitrary contrasts',
                              'fdr_scope': 'this group and contrast; backend testable/independently filtered genes'})
     result.attrs.update(backend_attrs)
-    return tag_table_species(result, adata)
+    return tag_table_species(result, data)
 
 
 def _design_attrs(group, source, design_mode, sample_column, groupby, condition, biological_unit,

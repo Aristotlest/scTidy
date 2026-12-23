@@ -14,7 +14,7 @@ from sctidy.core._idents import resolve_groupby
 
 
 @single_threaded
-def run_sample_differential_abundance(adata, *, sample_column, groupby=None, samples,
+def run_sample_differential_abundance(data, *, sample_column, groupby=None, samples,
                                       condition, biological_unit, reference, contrast,
                                       pair_column=None, categorical_covariates=None,
                                       numeric_covariates=None, groups=None,
@@ -31,7 +31,7 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby=None, sam
 
     Parameters
     ----------
-    adata : required
+    data : required
         Native AnnData of cells.
     sample_column : required
         ``obs`` column of sample IDs.
@@ -88,7 +88,7 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby=None, sam
     >>> from sctidy.stats.sample_differential_abundance import run_sample_differential_abundance
     >>> da_table = run_sample_differential_abundance(adata, sample_column='sample', groupby='celltype', samples=sample_table, condition='condition', biological_unit='donor', reference='control', contrast='treated')
     """
-    groupby = resolve_groupby(adata, groupby, caller='run_sample_differential_abundance')
+    groupby = resolve_groupby(data, groupby, caller='run_sample_differential_abundance')
     leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
     frame = _input_table(samples).reset_index(drop=True)
     _columns(frame)
@@ -143,7 +143,7 @@ def run_sample_differential_abundance(adata, *, sample_column, groupby=None, sam
 
     validate_units(frame)
     # Reuse the existing all/labeled denominator contract on the full cell input.
-    support = summarize_composition(adata, sample_column=sample_column, groupby=groupby,
+    support = summarize_composition(data, sample_column=sample_column, groupby=groupby,
                                     samples=frame[['sample_id']], groups=groups,
                                     denominator=denominator, missing=missing)
     if support.empty:

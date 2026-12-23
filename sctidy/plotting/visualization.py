@@ -153,7 +153,7 @@ def _obs_column(adata, name):
 @plot_data
 @sctidy_io(wrap='input')
 @single_threaded
-def summarize_expression(adata, *, source, features, groupby=None, groups=None,
+def summarize_expression(data, *, source, features, groupby=None, groups=None,
                          expression_threshold=0.0, missing_groups='error', statistics=None,
                          sample_column=None, nonzero_only=False):
     """Seven-column group × feature table; means/percent use feature-valid cells.
@@ -165,7 +165,7 @@ def summarize_expression(adata, *, source, features, groupby=None, groups=None,
 
     Parameters
     ----------
-    adata : required
+    data : required
         In-memory AnnData or ``sctidy_object``.
     source : required
         Explicit expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``.
@@ -211,20 +211,20 @@ def summarize_expression(adata, *, source, features, groupby=None, groups=None,
     ...                            groupby='celltype', statistics=['median', 'q25', 'q75', 'sum'],
     ...                            sample_column='sample', nonzero_only=True)
     """
-    groupby = resolve_groupby(adata, groupby, caller='summarize_expression')
-    _start(adata)
+    groupby = resolve_groupby(data, groupby, caller='summarize_expression')
+    _start(data)
     threshold = _real(expression_threshold, 'expression_threshold')
     if missing_groups not in ('error', 'exclude'):
         raise ValueError("missing_groups must be 'error' or 'exclude'")
     statistics = _statistics(statistics)
     if not isinstance(nonzero_only, (bool, np.bool_)):
         raise TypeError('nonzero_only must be bool')
-    labels, levels = _labels(_obs_column(adata, groupby))
+    labels, levels = _labels(_obs_column(data, groupby))
     sample_labels = sample_levels = None
     if sample_column is not None:
         if sample_column == groupby:
             raise ValueError('sample_column must differ from groupby')
-        sample_labels, sample_levels = _labels(_obs_column(adata, sample_column))
+        sample_labels, sample_levels = _labels(_obs_column(data, sample_column))
     if groups is not None:
         selected_groups = _requests(groups, 'groups')
         if not selected_groups.isin(levels).all():
@@ -243,7 +243,7 @@ def summarize_expression(adata, *, source, features, groupby=None, groups=None,
                 raise ValueError(f'{n_missing_samples} cells have missing sample labels')
             warnings.warn(f'excluding {n_missing_samples} cells with missing sample labels',
                           UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
-    matrix, wanted = _expression(adata, source, features)
+    matrix, wanted = _expression(data, source, features)
     # Keep one position per included cell instead of a full-length mask per
     # combination. Only the single-axis summary reports unused groups.
     if sample_labels is None:
@@ -406,7 +406,7 @@ def _continuous(ax, coords, values, *, cmap, na_color, size, alpha, label, posit
 
 @sctidy_io(wrap='input')
 @single_threaded
-def plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), palette=None,
+def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), palette=None,
                    na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None,
                    color_values=None, title=None, axis_labels=True, legend_position='right',
                    figsize=None, show=True, save=None, dpi=300):
@@ -418,7 +418,7 @@ def plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), pa
 
     Parameters
     ----------
-    adata : required
+    data : required
         In-memory AnnData or ``sctidy_object``.
     reduction : default 'umap'
         Embedding name resolved in ``obsm`` (``'umap'`` reads ``obsm['X_umap']``; ndarray, sparse
@@ -467,11 +467,11 @@ def plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), pa
     >>> result = plot_embedding(adata, color='celltype', show=False, save='plot_embedding.png')
     >>> result = obj.plot_embedding(color='celltype')
     """
-    _start(adata)
-    coords = _coordinates(adata, reduction, components)
+    _start(data)
+    coords = _coordinates(data, reduction, components)
     size, alpha = _point_style(point_size, point_alpha)
     mpl, cmap = _mpl(ax, cmap='viridis', na_color=na_color)
-    series = _obs_column(adata, color) if color is not None else None
+    series = _obs_column(data, color) if color is not None else None
     continuous = (series is not None and pd.api.types.is_numeric_dtype(series.dtype)
                   and not pd.api.types.is_bool_dtype(series.dtype)
                   and not isinstance(series.dtype, pd.CategoricalDtype))
@@ -540,7 +540,7 @@ def plot_embedding(adata, *, reduction='umap', color=None, components=(0, 1), pa
 
 @sctidy_io(wrap='input')
 @single_threaded
-def plot_feature(adata, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis',
+def plot_feature(data, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis',
                  na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None,
                  feature_label=None,
                  expression_colors=None, expression_range=None, title=None, axis_labels=True,
@@ -553,7 +553,7 @@ def plot_feature(adata, *, reduction='umap', source=None, feature, components=(0
 
     Parameters
     ----------
-    adata : required
+    data : required
         In-memory AnnData or ``sctidy_object``.
     reduction : default 'umap'
         Embedding name resolved in ``obsm`` (``'umap'`` reads ``obsm['X_umap']``).
@@ -610,15 +610,15 @@ def plot_feature(adata, *, reduction='umap', source=None, feature, components=(0
     >>> result = plot_feature(adata, source='X', feature='CD3E', show=False, save='plot_feature.png')
     >>> result = obj.plot_feature(source='X', feature='CD3E')
     """
-    _start(adata)
+    _start(data)
     if not isinstance(feature, str) or not feature.strip():
         raise ValueError('feature must be a nonempty exact feature ID string')
     from sctidy.core._sources import LOG1P, resolve_source
-    source = resolve_source(adata, source, LOG1P)
-    matrix, _ = _expression(adata, source, [feature])
-    display = _feature_display_labels(adata, source, [feature], feature_label)[feature]
+    source = resolve_source(data, source, LOG1P)
+    matrix, _ = _expression(data, source, [feature])
+    display = _feature_display_labels(data, source, [feature], feature_label)[feature]
     values = _column(matrix, 0)
-    coords = _coordinates(adata, reduction, components)
+    coords = _coordinates(data, reduction, components)
     size, alpha = _point_style(point_size, point_alpha)
     from sctidy.plotting._plot_common import _expression_style
     cmap, norm = _expression_style(cmap, expression_colors, expression_range)

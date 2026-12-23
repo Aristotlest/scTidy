@@ -58,6 +58,18 @@ MAX_PARAMS_CHARS = 4000
 _COLUMNS = ['step', 'function', 'module', 'input', 'output', 'params', 'defaults', 'versions',
             'timestamp']
 
+# Preserve the serialized input key for steps recorded before the data parameter rename.
+_ADATA_INPUT_STEPS = {
+    'plot_annotated_heatmap', 'fetch_data', 'subset_by_ids', 'set_metadata', 'map_annotations',
+    'prepare_umap', 'summarize_expression', 'plot_embedding', 'plot_feature',
+    'sctransform_glmgampoi', 'sctransform_v2', 'sctransform_glmgampoi_offset',
+    'sctransform_nb_offset', 'sctransform_nb', 'sctransform_nb_theta_given',
+    'run_pseudobulk_de', 'run_pseudobulk_design_de', 'summarize_composition',
+    'aggregate_pseudobulk', 'sketch_data', 'sketch_data_by_group', 'quick_cor_test', 'run_pls',
+    'find_sm_nn', 'find_mm_nn', 'generate_sample_object', 'prepare_sample_object',
+    'run_sample_differential_abundance', 'run_trajectory_de',
+}
+
 _local = threading.local()
 _lock = threading.Lock()
 _session = deque(maxlen=SESSION_LIMIT)
@@ -268,7 +280,9 @@ def _record(function, args, kwargs, result, pending=(), input_summary=None):
             if value:
                 params[name] = _summarise(list(value))
         elif not _is_default(value, parameter.default):
-            params[name] = _summarise(value)
+            key = ('adata' if name == 'data' and function.__qualname__ in _ADATA_INPUT_STEPS
+                   and function.__module__.startswith('sctidy.') else name)
+            params[key] = _summarise(value)
         elif parameter.default is not inspect.Parameter.empty:
             summary = _summarise(value)  # explicitly passed default value
             if _plain(summary) and not (isinstance(summary, str) and summary.startswith('<')):
@@ -298,14 +312,14 @@ def _record(function, args, kwargs, result, pending=(), input_summary=None):
     input_uns = [a._uns for a in inputs]
     targets = []
 
-    def add(adata, own):
-        if adata is None or getattr(adata, 'is_view', False):
+    def add(data, own):
+        if data is None or getattr(data, 'is_view', False):
             return
-        if any(adata is t for t, _ in targets):
+        if any(data is t for t, _ in targets):
             return
-        if not own and id(adata) in input_ids:
+        if not own and id(data) in input_ids:
             return  # returned input object of a call that was not inplace
-        targets.append((adata, own))
+        targets.append((data, own))
 
     if _adata_of(result, types) is not None:
         add(_adata_of(result, types), False)

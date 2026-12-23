@@ -164,12 +164,12 @@ def _fit_deseq2(fitted, x, vector, alpha, cooks_two_group_heuristic):
 @sctidy_io(wrap='input')
 @single_threaded
 @_record_aliases(method=DE_METHOD_ALIASES)
-def run_pseudobulk_de(adata, *, source=None, group, condition, biological_unit, reference,
+def run_pseudobulk_de(data, *, source=None, group, condition, biological_unit, reference,
                       contrast, design_mode='independent', sample_column='sample_id',
                       groupby='group', categorical_covariates=None, numeric_covariates=None,
                       min_count=10, min_samples=2, alpha=0.05, max_values=1000000,
                       method='deseq2', robust=False, leave_one_out=False):
-    """Return all source features, LFC=contrast/reference; never mutate ``adata``.
+    """Return all source features, LFC=contrast/reference; never mutate ``data``.
 
     ``design_mode='independent'``: one sample per independent biological unit,
     design ``condition`` plus optional categorical/numeric covariates.
@@ -177,7 +177,7 @@ def run_pseudobulk_de(adata, *, source=None, group, condition, biological_unit, 
     per biological unit (subject), design ``subject + condition`` with the
     subject as a fixed effect; no extra covariates. User-declared independence
     of the units is not verified. ``sample_column``/``groupby`` name the
-    pseudobulk sample-ID and group columns of ``adata.obs`` (the
+    pseudobulk sample-ID and group columns of ``data.obs`` (the
     aggregate_pseudobulk defaults are 'sample_id' and 'group').
 
     ``method='deseq2'`` (default) runs the native port of DESeq2 1.54.0
@@ -221,7 +221,7 @@ def run_pseudobulk_de(adata, *, source=None, group, condition, biological_unit, 
 
     Parameters
     ----------
-    adata : required
+    data : required
         In-memory pseudobulk AnnData or ``sctidy_object`` (e.g. from ``aggregate_pseudobulk``).
     source : default None
         Count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; nonnegative integer counts. ``None``
@@ -288,11 +288,11 @@ def run_pseudobulk_de(adata, *, source=None, group, condition, biological_unit, 
     >>> de_table = run_pseudobulk_de(pseudobulk, source='X', group='T cell', condition='condition', biological_unit='donor', reference='control', contrast='treated', method='deseq2')
     """
     leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
-    _validate(adata)
+    _validate(data)
     from sctidy.core._sources import COUNTS, resolve_source
-    source = resolve_source(adata, source, COUNTS)
+    source = resolve_source(data, source, COUNTS)
     method = _method(method, robust)
-    if adata.isbacked:
+    if data.isbacked:
         raise ValueError('backed data require explicit to_memory()')
     if design_mode not in DESIGN_MODES:
         raise ValueError(f'design_mode must be one of {DESIGN_MODES}, got {design_mode!r}')
@@ -320,23 +320,23 @@ def run_pseudobulk_de(adata, *, source=None, group, condition, biological_unit, 
         raise ValueError('condition/biological_unit/covariate roles conflict with each other or sample/group IDs')
     if paired and biological_unit == sample_column:
         raise ValueError(f'biological_unit={sample_column} cannot form complete pairs with unique sample IDs')
-    labels = _column(adata.obs, groupby)
+    labels = _column(data.obs, groupby)
     _strings(labels, groupby, allow_na=True)
     rows = np.flatnonzero((labels == group).fillna(False).to_numpy(dtype=bool))
     if not len(rows):
         raise ValueError('selected group has no observed samples')
 
     def fit(selected):
-        return _group_de(adata, selected, source=source, group=group, condition=condition,
+        return _group_de(data, selected, source=source, group=group, condition=condition,
                          biological_unit=biological_unit, reference=reference, contrast=contrast,
                          design_mode=design_mode, sample_column=sample_column, groupby=groupby,
                          cats=cats, nums=nums, min_count=min_count, min_samples=min_samples,
                          alpha=alpha, max_values=max_values, method=method, robust=robust)
 
-    result = tag_table_species(fit(rows), adata)
+    result = tag_table_species(fit(rows), data)
     if not leave_one_out:
         return result
-    units = adata.obs[biological_unit].iloc[rows].to_numpy()
+    units = data.obs[biological_unit].iloc[rows].to_numpy()
     out = _unit_refits(result, units, biological_unit, 'feature_id', 'log2_fold_change',
                        lambda keep: fit(rows[keep]))
     _audit(out['leave_one_out'], 'run_pseudobulk_de', source=source,
@@ -346,7 +346,7 @@ def run_pseudobulk_de(adata, *, source=None, group, condition, biological_unit, 
                            alpha=alpha, robust=robust, categorical_covariates=cats,
                            numeric_covariates=nums, max_values=max_values),
            support=dict(n_samples=len(rows), n_features=len(result),
-                        design=_design_signature(adata.obs.iloc[rows], biological_unit, condition, cats + nums),
+                        design=_design_signature(data.obs.iloc[rows], biological_unit, condition, cats + nums),
                         n_filtered=int((~result.passed_filter).sum())),
            limitation='Selected group only. Filtering and normalization are repeated per deletion.')
     return out

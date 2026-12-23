@@ -19,7 +19,7 @@ __all__ = ['sctransform_nb_offset', 'sctransform_nb',
 
 @sctidy_io
 @single_threaded
-def sctransform_glmgampoi(adata, *, source=None, library_column, predictors, covariates,
+def sctransform_glmgampoi(data, *, source=None, library_column, predictors, covariates,
                           random_seed, min_cells=5, n_cells=None, n_genes=2000,
                           theta_regularization="od_factor", bw_adjust=3,
                           min_variance="umi_median", res_clip_range=None, scale_factor=None,
@@ -61,7 +61,7 @@ def sctransform_glmgampoi(adata, *, source=None, library_column, predictors, cov
 
     Parameters
     ----------
-    adata : required
+    data : required
         Input AnnData; not modified (a copy is returned).
     source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
@@ -153,7 +153,7 @@ def sctransform_glmgampoi(adata, *, source=None, library_column, predictors, cov
     >>> from sctidy.spatial.sct import sctransform_glmgampoi
     >>> adata = sctransform_glmgampoi(adata, source='layer:counts', library_column='sample', predictors=[], covariates=['pct_mt'], random_seed=1448145)
     """
-    return _sctransform(adata, source=source, library_key=library_column,
+    return _sctransform(data, source=source, library_key=library_column,
                         predictors=predictors, covariates=covariates, seed=random_seed,
                         min_cells=min_cells, method='glmgampoi', n_cells=n_cells, n_genes=n_genes,
                         theta_regularization=theta_regularization, bw_adjust=bw_adjust,
@@ -170,7 +170,7 @@ def sctransform_glmgampoi(adata, *, source=None, library_column, predictors, cov
 
 @sctidy_io
 @single_threaded
-def sctransform_v2(adata, *, source=None, library_column, covariates, random_seed,
+def sctransform_v2(data, *, source=None, library_column, covariates, random_seed,
                    min_cells=5, sctransform_version='0.4.3',
                    n_cells=2000, n_genes=2000, theta_regularization="od_factor",
                    bw_adjust=3, min_variance="umi_median", res_clip_range=None, scale_factor=None,
@@ -212,7 +212,7 @@ def sctransform_v2(adata, *, source=None, library_column, covariates, random_see
 
     Parameters
     ----------
-    adata : required
+    data : required
         Input AnnData; not modified (a copy is returned).
     source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
@@ -304,7 +304,7 @@ def sctransform_v2(adata, *, source=None, library_column, covariates, random_see
     if sctransform_version != '0.4.3':
         raise ValueError("only sctransform_version='0.4.3' is supported (the validated R "
                          "reference; earlier scTidy builds labelled the same estimator '0.4.2')")
-    return _sctransform(adata, source=source, library_key=library_column,
+    return _sctransform(data, source=source, library_key=library_column,
                         covariates=covariates, seed=random_seed, min_cells=min_cells,
                         method='v2', n_cells=n_cells, n_genes=n_genes,
                         theta_regularization=theta_regularization, bw_adjust=bw_adjust,
@@ -321,7 +321,7 @@ def sctransform_v2(adata, *, source=None, library_column, covariates, random_see
 
 @sctidy_io
 @single_threaded
-def sctransform_glmgampoi_offset(adata, *, source=None, library_column, covariates, random_seed,
+def sctransform_glmgampoi_offset(data, *, source=None, library_column, covariates, random_seed,
                                 min_cells=5, n_cells=None, n_genes=2000,
                                 theta_regularization="od_factor", bw_adjust=3,
                                 min_variance="umi_median", res_clip_range=None, scale_factor=None,
@@ -363,7 +363,7 @@ def sctransform_glmgampoi_offset(adata, *, source=None, library_column, covariat
 
     Parameters
     ----------
-    adata : required
+    data : required
         Input AnnData; not modified (a copy is returned).
     source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
@@ -449,7 +449,7 @@ def sctransform_glmgampoi_offset(adata, *, source=None, library_column, covariat
     >>> from sctidy.spatial.sct import sctransform_glmgampoi_offset
     >>> adata = sctransform_glmgampoi_offset(adata, source='layer:counts', library_column='sample', covariates=[], random_seed=1448145)
     """
-    return _sctransform(adata, source=source, library_key=library_column,
+    return _sctransform(data, source=source, library_key=library_column,
                         covariates=covariates, seed=random_seed, min_cells=min_cells,
                         method='glmgampoi_offset', n_cells=n_cells, n_genes=n_genes,
                         theta_regularization=theta_regularization, bw_adjust=bw_adjust,
@@ -466,7 +466,7 @@ def sctransform_glmgampoi_offset(adata, *, source=None, library_column, covariat
 
 @sctidy_io
 @single_threaded
-def sctransform_nb_offset(adata, *, source=None, library_column, covariates, random_seed,
+def sctransform_nb_offset(data, *, source=None, library_column, covariates, random_seed,
                           min_cells=5):
     """Return a copied AnnData with SCT layers; never overwrite X or counts.
 
@@ -478,7 +478,7 @@ def sctransform_nb_offset(adata, *, source=None, library_column, covariates, ran
 
     Parameters
     ----------
-    adata : required
+    data : required
         Input AnnData; not modified (a copy is returned).
     source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
@@ -510,14 +510,14 @@ def sctransform_nb_offset(adata, *, source=None, library_column, covariates, ran
     >>> from sctidy.spatial.sct import sctransform_nb_offset
     >>> adata = sctransform_nb_offset(adata, source='layer:counts', library_column='sample', covariates=[], random_seed=1448145)
     """
-    return _sctransform(adata, source=source, library_key=library_column,
+    return _sctransform(data, source=source, library_key=library_column,
                         covariates=covariates, seed=random_seed, min_cells=min_cells,
                         method='nb_offset')
 
 
 @sctidy_io
 @single_threaded
-def sctransform_nb(adata, *, source=None, library_column, covariates, random_seed, min_cells=5):
+def sctransform_nb(data, *, source=None, library_column, covariates, random_seed, min_cells=5):
     """Copy-only SCT 0.4.3 nb: MASS free log10-depth slope and theta.
 
     Regularize intercept, slope and od_factor; exclude Poisson genes from
@@ -530,7 +530,7 @@ def sctransform_nb(adata, *, source=None, library_column, covariates, random_see
 
     Parameters
     ----------
-    adata : required
+    data : required
         Input AnnData; not modified (a copy is returned).
     source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
@@ -562,14 +562,14 @@ def sctransform_nb(adata, *, source=None, library_column, covariates, random_see
     >>> from sctidy.spatial.sct import sctransform_nb
     >>> adata = sctransform_nb(adata, source='layer:counts', library_column='sample', covariates=['pct_mt'], random_seed=1448145)
     """
-    return _sctransform(adata, source=source, library_key=library_column,
+    return _sctransform(data, source=source, library_key=library_column,
                         covariates=covariates, seed=random_seed, min_cells=min_cells,
                         method='nb')
 
 
 @sctidy_io
 @single_threaded
-def sctransform_nb_theta_given(adata, *, source=None, library_column, predictors, covariates,
+def sctransform_nb_theta_given(data, *, source=None, library_column, predictors, covariates,
                               random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000,
                               theta_regularization='od_factor', bw_adjust=3,
                               min_variance='umi_median', res_clip_range=None, scale_factor=None,
@@ -594,7 +594,7 @@ def sctransform_nb_theta_given(adata, *, source=None, library_column, predictors
 
     Parameters
     ----------
-    adata : required
+    data : required
         Input AnnData; not modified (a copy is returned).
     source : default None
         Integer count matrix: ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` when present.
@@ -689,7 +689,7 @@ def sctransform_nb_theta_given(adata, *, source=None, library_column, predictors
     >>> from sctidy.spatial.sct import sctransform_nb_theta_given
     >>> adata = sctransform_nb_theta_given(adata, source='layer:counts', library_column='sample', predictors=[], covariates=[], random_seed=1448145, theta_given=gene_theta)
     """
-    return _sctransform(adata, source=source, library_key=library_column,
+    return _sctransform(data, source=source, library_key=library_column,
         predictors=predictors, covariates=covariates, seed=random_seed, min_cells=min_cells,
         method='nb_theta_given', theta_given=theta_given, n_cells=n_cells, n_genes=n_genes,
         theta_regularization=theta_regularization, bw_adjust=bw_adjust,

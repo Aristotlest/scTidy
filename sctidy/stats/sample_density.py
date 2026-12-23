@@ -394,7 +394,7 @@ def _layer_counts(n_cells, labels):
 
 @sctidy_io
 @single_threaded
-def sketch_data(adata, *, source=None, n_cells=5000, method='LeverageScore', features=None,
+def sketch_data(data, *, source=None, n_cells=5000, method='LeverageScore', features=None,
                 layer_column=None, random_seed=123):
     """Sketch cells per layer: port of Seurat 6.0.1 ``SketchData``.
 
@@ -406,7 +406,7 @@ def sketch_data(adata, *, source=None, n_cells=5000, method='LeverageScore', fea
 
     Parameters
     ----------
-    adata : AnnData
+    data : AnnData
         Cells x features object; never modified.
     source : str
         ``'X'``, ``'layer:<key>'`` or ``'raw'`` holding Seurat's ``data`` layer
@@ -429,9 +429,9 @@ def sketch_data(adata, *, source=None, n_cells=5000, method='LeverageScore', fea
     Returns
     -------
     dict
-        ``cells``: selected obs names in ``adata`` order (Seurat's subset
+        ``cells``: selected obs names in ``data`` order (Seurat's subset
         keeps the object order); ``leverage_score``: Series over all cells
-        (1.0 for ``'Uniform'``).  Use ``adata[result['cells']]`` to subset.
+        (1.0 for ``'Uniform'``).  Use ``data[result['cells']]`` to subset.
 
     Notes
     -----
@@ -444,15 +444,15 @@ def sketch_data(adata, *, source=None, n_cells=5000, method='LeverageScore', fea
     >>> from sctidy.stats.sample_density import sketch_data
     >>> sketch = sketch_data(adata, source='layer:lognorm', n_cells=2000, method='LeverageScore', features=hvg_list)
     """
-    _adata(adata)
+    _adata(data)
     method = _method(method)
     random_seed = _int(random_seed, 'random_seed', minimum=0)
-    layers = _layers(adata, layer_column)
+    layers = _layers(data, layer_column)
     counts = _layer_counts(n_cells, [lab for lab, _ in layers])
-    scores = _sketch_scores(adata, source, method, features, layers, random_seed)
+    scores = _sketch_scores(data, source, method, features, layers, random_seed)
     selected = _select_layers(scores, layers, counts, random_seed)
-    return {'cells': adata.obs_names[selected].copy(),
-            'leverage_score': pd.Series(scores, index=adata.obs_names.copy(), name='leverage_score')}
+    return {'cells': data.obs_names[selected].copy(),
+            'leverage_score': pd.Series(scores, index=data.obs_names.copy(), name='leverage_score')}
 
 
 def _select_layers(scores, layers, counts, seed):
@@ -496,7 +496,7 @@ def _group_counts(n_cells, groups):
 
 @sctidy_io
 @single_threaded
-def sketch_data_by_group(adata, *, source=None, groupby=None, n_cells=1000, method='Uniform',
+def sketch_data_by_group(data, *, source=None, groupby=None, n_cells=1000, method='Uniform',
                          features=None, layer_column=None, min_cells_per_group=10, random_seed=123):
     """Sketch cells within each group: port of Seurat 6.0.1 ``SketchDataByGroup``.
 
@@ -520,14 +520,14 @@ def sketch_data_by_group(adata, *, source=None, groupby=None, n_cells=1000, meth
     features, layer_column, random_seed, source
         As :func:`sketch_data`.
     min_cells_per_group : int
-    adata : required
+    data : required
         Native AnnData.
     groupby : default None
         ``obs`` column (string, categorical or integer; not bool) defining groups.
 
     Returns
     -------
-    dict with ``cells`` (selected obs names in ``adata`` order) and
+    dict with ``cells`` (selected obs names in ``data`` order) and
     ``leverage_score`` (Series over all cells).
 
     Examples
@@ -535,14 +535,14 @@ def sketch_data_by_group(adata, *, source=None, groupby=None, n_cells=1000, meth
     >>> from sctidy.stats.sample_density import sketch_data_by_group
     >>> training = sketch_data_by_group(adata, source='layer:lognorm', groupby='sample', n_cells=500, method='Uniform')
     """
-    _adata(adata)
+    _adata(data)
     method = _method(method)
     random_seed = _int(random_seed, 'random_seed', minimum=0)
     min_cells_per_group = _int(min_cells_per_group, 'min_cells_per_group', minimum=0)
     if groupby is None:
-        return sketch_data(adata, source=source, n_cells=n_cells, method=method, features=features,
+        return sketch_data(data, source=source, n_cells=n_cells, method=method, features=features,
                            layer_column=layer_column, random_seed=random_seed)
-    column = _obs_column(adata, groupby, 'groupby')
+    column = _obs_column(data, groupby, 'groupby')
     if pd.api.types.is_bool_dtype(column.dtype):
         raise TypeError('groupby must be string, categorical or integer, not bool')
     labels = np.array([None if pd.isna(v) else str(v) for v in column.to_numpy(dtype=object)], dtype=object)
@@ -550,12 +550,12 @@ def sketch_data_by_group(adata, *, source=None, groupby=None, n_cells=1000, meth
     if not groups:
         raise ValueError('No cells were sampled. Check your grouping variable and ncells parameters.')
     per_group = _group_counts(n_cells, groups)
-    layers = _layers(adata, layer_column)
+    layers = _layers(data, layer_column)
     layer_labels = [lab for lab, _ in layers]
-    scores = _sketch_scores(adata, source, method, features, layers, random_seed)
+    scores = _sketch_scores(data, source, method, features, layers, random_seed)
     from sctidy._r.random import _RUnif, _sample_prob
-    selected = np.zeros(adata.n_obs, dtype=bool)
-    in_layer = np.empty(adata.n_obs, dtype=np.int64)
+    selected = np.zeros(data.n_obs, dtype=bool)
+    in_layer = np.empty(data.n_obs, dtype=np.int64)
     for li, (_, pos) in enumerate(layers):
         in_layer[pos] = li
     for gi, group in enumerate(groups, start=1):
@@ -579,8 +579,8 @@ def sketch_data_by_group(adata, *, source=None, groupby=None, n_cells=1000, meth
                 selected[cells] = True
             else:
                 selected[cells[_sample_prob(_RUnif(random_seed + gi + li), scores[cells], n)]] = True
-    return {'cells': adata.obs_names[selected].copy(),
-            'leverage_score': pd.Series(scores, index=adata.obs_names.copy(), name='leverage_score')}
+    return {'cells': data.obs_names[selected].copy(),
+            'leverage_score': pd.Series(scores, index=data.obs_names.copy(), name='leverage_score')}
 
 
 # ==========================================================================
@@ -595,7 +595,7 @@ def _r_order_desc(values):
 
 @sctidy_io
 @single_threaded
-def quick_cor_test(adata, *, source=None, response, groupby=None, cor_cutoff=None, top_prop=0.01,
+def quick_cor_test(data, *, source=None, response, groupby=None, cor_cutoff=None, top_prop=0.01,
                    min_pct=0.1, min_cells=100):
     """Genes most correlated with one response: port of Seurat 6.0.1 ``QuickCorTest``.
 
@@ -629,7 +629,7 @@ def quick_cor_test(adata, *, source=None, response, groupby=None, cor_cutoff=Non
         In (0, 1]; at least one of ``top_prop`` / ``cor_cutoff`` is required.
     min_pct : float
     min_cells : int
-    adata : required
+    data : required
         Native AnnData.
 
     Returns
@@ -645,10 +645,10 @@ def quick_cor_test(adata, *, source=None, response, groupby=None, cor_cutoff=Non
     >>> from sctidy.stats.sample_density import quick_cor_test
     >>> cor_res = quick_cor_test(adata, source='layer:lognorm', response='condition', groupby='celltype', top_prop=0.01)
     """
-    _adata(adata)
+    _adata(data)
     if not isinstance(response, str):
         raise ValueError("When setting 'Y', one and only one variable is allowed.")
-    _obs_column(adata, response, 'response')
+    _obs_column(data, response, 'response')
     if cor_cutoff is None and top_prop is None:
         raise ValueError("Must provide at least one of 'top_prop' and 'cor_cutoff'.")
     if cor_cutoff is not None:
@@ -657,12 +657,12 @@ def quick_cor_test(adata, *, source=None, response, groupby=None, cor_cutoff=Non
         top_prop = _real(top_prop, 'top_prop', low=0, high=1, low_open=True)
     min_pct = _real(min_pct, 'min_pct', low=0, high=1)
     min_cells = _int(min_cells, 'min_cells', minimum=2)
-    matrix = _matrix(adata, _log1p_source(adata, source))
-    y_all, y_names = _model_matrix(adata.obs[[response]], 'Y')
+    matrix = _matrix(data, _log1p_source(data, source))
+    y_all, y_names = _model_matrix(data.obs[[response]], 'Y')
     if groupby is None:
-        groups = {'all': np.arange(adata.n_obs)}
+        groups = {'all': np.arange(data.n_obs)}
     else:
-        column = _obs_column(adata, groupby, 'groupby')
+        column = _obs_column(data, groupby, 'groupby')
         levels, labels = _factor(column, 'groupby')
         # Idents<- + CellsByIdentities: factor levels that occur, otherwise
         # values in order of first appearance (not sorted).
@@ -672,7 +672,7 @@ def quick_cor_test(adata, *, source=None, response, groupby=None, cor_cutoff=Non
         else:
             levels = list(dict.fromkeys(labels))
         groups = {level: np.flatnonzero(labels == level) for level in levels}
-    var_names = adata.var_names
+    var_names = data.var_names
     by_group, correlations = {}, {}
     for group, idx in groups.items():
         by_group[group] = None
@@ -750,7 +750,7 @@ def quick_cor_test(adata, *, source=None, response, groupby=None, cor_cutoff=Non
 # ==========================================================================
 @sctidy_io
 @single_threaded
-def run_pls(adata, *, source, response, features=None, n_comps=20, method='plsr'):
+def run_pls(data, *, source, response, features=None, n_comps=20, method='plsr'):
     """Partial least squares reduction: port of Seurat 6.0.1 ``RunPLS`` (``plsr``).
 
     Fits ``pls::plsr(Y ~ X, ncomp, validation = "none")`` with the default
@@ -781,7 +781,7 @@ def run_pls(adata, *, source, response, features=None, n_comps=20, method='plsr'
     method : {'plsr'}
         ``'cppls'`` (``Y.add``) and ``'spls'`` (``eta``) are not ported and
         raise ``NotImplementedError``.
-    adata : required
+    data : required
         Native AnnData.
 
     Returns
@@ -814,18 +814,18 @@ def run_pls(adata, *, source, response, features=None, n_comps=20, method='plsr'
     from sctidy._r.kernel_pls import kernel_pls, pls_r2_rmsep
     from sctidy.stats._scslide_core import _row_var
     from sctidy.core._adata_utils import _selected_csr_columns, _selected_csr_dense
-    _adata(adata)
+    _adata(data)
     if method in ('cppls', 'spls'):
         raise NotImplementedError(f"RunPLS pls.function = '{method}' is not ported; only 'plsr' "
                                   '(kernelpls) is available')
     if method != 'plsr':
         raise ValueError("method must be 'plsr'")
     n_comps = _int(n_comps, 'n_comps')
-    matrix = _matrix(adata, source)
+    matrix = _matrix(data, source)
     scaled_columns = _selected_csr_columns(matrix)
     if sparse.issparse(matrix) and scaled_columns is None:
         raise TypeError('RunPLS does not support sparse in-memory matrices; pass the dense scaled matrix')
-    var_names = adata.var_names
+    var_names = data.var_names
     if features is None:
         requested = list(var_names)
     else:
@@ -853,16 +853,16 @@ def run_pls(adata, *, source, response, features=None, n_comps=20, method='plsr'
                       f'reduction without them: {", ".join(dropped)}', UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
     x = x[:, keep]
     used = [f for f, k in zip(requested, keep) if k]
-    y, y_names = _response_matrix(adata, response, 'Y')
-    n_comps = min(n_comps, adata.n_obs)
-    if n_comps > min(adata.n_obs - 1, x.shape[1]):
+    y, y_names = _response_matrix(data, response, 'Y')
+    n_comps = min(n_comps, data.n_obs)
+    if n_comps > min(data.n_obs - 1, x.shape[1]):
         raise ValueError('Invalid number of components, ncomp (pls requires ncomp <= '
                          'min(n_obs - 1, n_features))')
     fit = kernel_pls(x, y, n_comps)
     r2, rmsep = pls_r2_rmsep(y, fit['fitted'])
     comps = [f'pls_{i + 1}' for i in range(n_comps)]
     model = ['(Intercept)'] + [f'{i + 1} comps' for i in range(n_comps)]
-    obs = adata.obs_names.copy()
+    obs = data.obs_names.copy()
     return {'scores': pd.DataFrame(fit['scores'], index=obs, columns=comps),
             'projection': pd.DataFrame(fit['projection'], index=pd.Index(used), columns=comps),
             'loadings': pd.DataFrame(fit['loadings'], index=pd.Index(used), columns=comps),
@@ -957,7 +957,7 @@ def project_cell_embeddings(query, reference, *, query_source=None, reference_so
 # ==========================================================================
 @sctidy_io
 @single_threaded
-def find_sm_nn(adata, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True):
+def find_sm_nn(data, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True):
     """Landmark neighbours of every cell in one embedding: Seurat 6.0.1 ``FindsmNN``.
 
     Exact Euclidean kNN (as R ``nn.method = 'rann'``) from all cells (query)
@@ -971,14 +971,14 @@ def find_sm_nn(adata, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)
         Reduction name such as ``'pca'`` (R ``reduction``); reads ``obsm['X_pca']``.
     landmarks : sequence of str or dict
         Landmark obs names (or a sketch result dict with ``cells``); used in
-        ``adata`` order.
+        ``data`` order.
     dims : sequence of int or None
         0-based embedding columns (R ``dims`` minus one); None uses all.
     k_nn : int
         Neighbours per cell (> 2).  Like ``FindNeighbors``, if there are fewer
         landmarks than ``k_nn`` it becomes ``n_landmarks - 1`` with a warning.
     l2_norm : bool
-    adata : required
+    data : required
         Native AnnData.
 
     Returns
@@ -986,7 +986,7 @@ def find_sm_nn(adata, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)
     dict
         ``indices`` (n_obs x k, 0-based positions in ``landmarks``),
         ``distances``, ``cells`` (obs names, the query), ``landmarks`` (landmark
-        obs names in adata order).
+        obs names in data order).
 
     Examples
     --------
@@ -994,13 +994,13 @@ def find_sm_nn(adata, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)
     >>> neighbors = find_sm_nn(adata, reduction='pca', landmarks=landmark_sketch, k_nn=20)
     """
     from sctidy.stats._scslide_core import _knn, _l2norm
-    _adata(adata)
+    _adata(data)
     k_nn = _int(k_nn, 'k_nn')
     if k_nn <= 2:
         raise ValueError('k.nn must be a integer larger than 1.')
     l2_norm = _flag(l2_norm, 'l2_norm')
-    lm = _landmarks(adata, landmarks)
-    emb = _embedding(adata, reduction, dims, 'reduction')
+    lm = _landmarks(data, landmarks)
+    emb = _embedding(data, reduction, dims, 'reduction')
     if len(lm) < k_nn:
         warnings.warn('k.param set larger than number of cells. Setting k.param to number of cells - 1.',
                       UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
@@ -1010,13 +1010,13 @@ def find_sm_nn(adata, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)
     if l2_norm:
         emb = _l2norm(emb)
     idx, dist = _knn(emb[lm], emb, k_nn)
-    return {'indices': idx, 'distances': dist, 'cells': adata.obs_names.copy(),
-            'landmarks': adata.obs_names[lm].copy()}
+    return {'indices': idx, 'distances': dist, 'cells': data.obs_names.copy(),
+            'landmarks': data.obs_names[lm].copy()}
 
 
 @sctidy_io
 @single_threaded
-def find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True,
+def find_mm_nn(data, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True,
                fix_wnn_weights=None):
     """Weighted multimodal landmark neighbours: Seurat 6.0.1 ``FindmmNN``.
 
@@ -1030,7 +1030,7 @@ def find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=20
     reductions : sequence of str
         Reduction names, one per modality (R ``reduction.list``; at least two).
     landmarks : sequence of str or dict
-        Landmark obs names (used in adata order).
+        Landmark obs names (used in data order).
     dims : sequence or None
         Per-modality 0-based column positions (None entries use all columns);
         None uses all columns of every modality.
@@ -1044,7 +1044,7 @@ def find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=20
     fix_wnn_weights : sequence of float or None
         One preset weight per modality (R ``fix.wnn.weights``); None computes
         WNN weights.
-    adata : required
+    data : required
         Native AnnData.
 
     Returns
@@ -1061,7 +1061,7 @@ def find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=20
     >>> neighbors = find_mm_nn(adata, reductions=['pca', 'pls'], landmarks=landmark_sketch, k_nn=20, fix_wnn_weights=[0.5, 0.5])
     """
     from sctidy.stats._scslide_core import _modality_weights, _multimodal_nn
-    _adata(adata)
+    _adata(data)
     if isinstance(reductions, str) or not isinstance(reductions, (list, tuple)) or len(reductions) < 2:
         raise ValueError('reductions must be a list of at least two reduction names')
     if len(set(reductions)) != len(reductions):
@@ -1075,7 +1075,7 @@ def find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=20
         dims = [None] * len(reductions)
     if not isinstance(dims, (list, tuple)) or len(dims) != len(reductions):
         raise ValueError('dims must be None or one entry per reductions')
-    embeddings = [_embedding(adata, rep, d, 'reductions entry') for rep, d in zip(reductions, dims)]
+    embeddings = [_embedding(data, rep, d, 'reductions entry') for rep, d in zip(reductions, dims)]
     if fix_wnn_weights is not None:
         if (isinstance(fix_wnn_weights, (str, bytes)) or not hasattr(fix_wnn_weights, '__len__')
                 or len(fix_wnn_weights) != len(reductions)):
@@ -1083,9 +1083,9 @@ def find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=20
                              'the same length as your reduction.list.')
         fix_wnn_weights = [_real(w, 'fix_wnn_weights entry', low=0) for w in fix_wnn_weights]
     k = max(20, k_nn)
-    if adata.n_obs <= k:
+    if data.n_obs <= k:
         raise ValueError(f'at least {k + 1} cells are required for the self-query kNN')
-    lm = _landmarks(adata, landmarks)
+    lm = _landmarks(data, landmarks)
     mw = _modality_weights(embeddings, k, l2_norm, fix_wnn_weights)
     if knn_range > len(lm):
         knn_range = len(lm)
@@ -1096,7 +1096,7 @@ def find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=20
                          'candidates than k R returns NA neighbours')
     idx, dist = _multimodal_nn([e[lm] for e in embeddings], embeddings, mw['weights'], mw['sigma'],
                                mw['nearest_dist'], k, knn_range, l2_norm)
-    obs = adata.obs_names
+    obs = data.obs_names
     cols = list(reductions)
     return {'indices': idx, 'distances': dist, 'cells': obs.copy(), 'landmarks': obs[lm].copy(),
             'weights': pd.DataFrame(np.column_stack(mw['weights']), index=obs.copy(), columns=cols),
@@ -1126,7 +1126,7 @@ def _neighbor_result(neighbors):
 
 @sctidy_io(wrap='input')
 @single_threaded
-def generate_sample_object(adata: Data, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared',
+def generate_sample_object(data: Data, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared',
                            scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None) -> Data:
     """Landmark x sample neighbour counts: port of Seurat 6.0.1 ``GenerateSampleObject``.
 
@@ -1138,7 +1138,7 @@ def generate_sample_object(adata: Data, *, neighbors, groupby, k_nn=5, normaliza
 
     Parameters
     ----------
-    adata : AnnData
+    data : AnnData
         Source of ``groupby`` / ``rename_column`` / metadata (not modified).
     neighbors : dict
         :func:`find_mm_nn` or :func:`find_sm_nn` result.
@@ -1179,7 +1179,7 @@ def generate_sample_object(adata: Data, *, neighbors, groupby, k_nn=5, normaliza
     >>> from sctidy.stats.sample_density import generate_sample_object
     >>> sample_obj = generate_sample_object(adata, neighbors=neighbors, groupby='sample', k_nn=5)
     """
-    _adata(adata)
+    _adata(data)
     idx, nn_cells, lms = _neighbor_result(neighbors)
     k_nn = _int(k_nn, 'k_nn')
     if k_nn > idx.shape[1]:
@@ -1188,10 +1188,10 @@ def generate_sample_object(adata: Data, *, neighbors, groupby, k_nn=5, normaliza
         raise ValueError("normalization_method must be 'ChiSquared' or 'LogNormalize'")
     scale_factor = _real(scale_factor, 'scale_factor', low=0, low_open=True)
     add_metadata = _flag(add_metadata, 'add_metadata')
-    if not nn_cells.isin(adata.obs_names).all() or not lms.isin(adata.obs_names).all():
-        raise ValueError('neighbors cells and landmarks must be obs names of adata')
-    levels, labels = _factor(_obs_column(adata, groupby, 'groupby'), 'groupby', allow_missing=True)
-    pos = adata.obs_names.get_indexer(nn_cells)
+    if not nn_cells.isin(data.obs_names).all() or not lms.isin(data.obs_names).all():
+        raise ValueError('neighbors cells and landmarks must be obs names of data')
+    levels, labels = _factor(_obs_column(data, groupby, 'groupby'), 'groupby', allow_missing=True)
+    pos = data.obs_names.get_indexer(nn_cells)
     cell_labels = labels[pos]
     valid = np.array([v is not None for v in cell_labels], dtype=bool)
     observed = set(cell_labels[valid])
@@ -1217,7 +1217,7 @@ def generate_sample_object(adata: Data, *, neighbors, groupby, k_nn=5, normaliza
     if rename_column is None:
         row_labels = list(lms)
     else:
-        col = _obs_column(adata, rename_column, 'rename_column')
+        col = _obs_column(data, rename_column, 'rename_column')
         values = col.loc[lms].to_numpy(dtype=object)
         row_labels = ['NA' if pd.isna(v) else str(v) for v in values]
     var_names = [re.sub(r'\s', '_', f'{lab}_LM{i + 1}') for i, lab in enumerate(row_labels)]
@@ -1233,7 +1233,7 @@ def generate_sample_object(adata: Data, *, neighbors, groupby, k_nn=5, normaliza
         norm[:, totals == 0] = 0.0
     obs = pd.DataFrame(index=pd.Index(sample_names))
     if add_metadata:
-        meta = adata.obs.iloc[pos[valid]]
+        meta = data.obs.iloc[pos[valid]]
         groups = pd.Series(cell_labels[valid], index=meta.index)
         keep_cols = []
         for name in meta.columns:
@@ -1264,7 +1264,7 @@ def generate_sample_object(adata: Data, *, neighbors, groupby, k_nn=5, normaliza
 # ==========================================================================
 @sctidy_io
 @single_threaded
-def prepare_sample_object(adata, *, source=None, response, variable_features, modality='multi',
+def prepare_sample_object(data, *, source=None, response, variable_features, modality='multi',
                           reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None,
                           sketch_training=True, groupby_sketch=None, n_cells_per_group=1000,
                           training_sketch_method='Uniform', n_cells_landmark=2000,
@@ -1305,7 +1305,7 @@ def prepare_sample_object(adata, *, source=None, response, variable_features, mo
     training_cells, landmark_cells : sequence of str or None
         Precomputed cell sets that replace the corresponding sketch (e.g. to
         reuse R's sketch); landmarks must be a subset of the training cells.
-    adata : required
+    data : required
         Native AnnData.
 
     Returns
@@ -1324,7 +1324,7 @@ def prepare_sample_object(adata, *, source=None, response, variable_features, mo
     >>> neighbors = prep['neighbors']
     """
     from sctidy.stats._scslide_core import _scale_rows
-    _adata(adata)
+    _adata(data)
     if modality not in ('multi', 'single'):
         raise ValueError("modality must be 'multi' or 'single'")
     add_hvg = _flag(add_hvg, 'add_hvg')
@@ -1333,24 +1333,24 @@ def prepare_sample_object(adata, *, source=None, response, variable_features, mo
     variable = list(_names(variable_features, 'variable_features'))
     if not variable:
         raise ValueError('Please provide variable_features (Seurat VariableFeatures).')
-    _feature_positions(adata.var_names, variable, 'variable_features')
-    _response_matrix(adata, response, 'Y')          # missing responses fail before any work
-    source = _log1p_source(adata, source)
-    matrix = _matrix(adata, source)
+    _feature_positions(data.var_names, variable, 'variable_features')
+    _response_matrix(data, response, 'Y')          # missing responses fail before any work
+    source = _log1p_source(data, source)
+    matrix = _matrix(data, source)
     if modality == 'multi':
         n_dims = _int(n_dims, 'n_dims')
-        _embedding(adata, reduction, None, 'reduction')
+        _embedding(data, reduction, None, 'reduction')
     # training cells
     if training_cells is not None:
-        train_pos = _landmarks(adata, training_cells)
+        train_pos = _landmarks(data, training_cells)
     elif sketch_training:
-        sk = sketch_data_by_group(adata, source=source, groupby=groupby_sketch, n_cells=n_cells_per_group,
+        sk = sketch_data_by_group(data, source=source, groupby=groupby_sketch, n_cells=n_cells_per_group,
                                   method=training_sketch_method,
                                   features=variable if training_sketch_method == 'LeverageScore' else None)
-        train_pos = adata.obs_names.get_indexer(sk['cells'])
+        train_pos = data.obs_names.get_indexer(sk['cells'])
     else:
-        train_pos = np.arange(adata.n_obs)
-    training = adata[train_pos]
+        train_pos = np.arange(data.n_obs)
+    training = data[train_pos]
     # gene set
     cor_genes = []
     if add_hvg:
@@ -1361,7 +1361,7 @@ def prepare_sample_object(adata, *, source=None, response, variable_features, mo
     features = list(dict.fromkeys(variable + cor_genes))
     # landmarks
     if landmark_cells is not None:
-        lm_names = adata.obs_names[_landmarks(adata, landmark_cells)]
+        lm_names = data.obs_names[_landmarks(data, landmark_cells)]
         if not lm_names.isin(training.obs_names).all():
             raise ValueError('landmark_cells must be a subset of the training cells')
     else:
@@ -1369,7 +1369,7 @@ def prepare_sample_object(adata, *, source=None, response, variable_features, mo
                          features=variable if landmark_sketch_method == 'LeverageScore' else None)
         lm_names = lm['cells']
     # ScaleData on the training cells, then PLS
-    cols = adata.var_names.get_indexer(features)
+    cols = data.var_names.get_indexer(features)
     scaled = _scale_rows(_dense(matrix, train_pos, cols))
     scaled_obj = ad.AnnData(X=scaled, obs=pd.DataFrame(index=training.obs_names.copy()),
                             var=pd.DataFrame(index=pd.Index(features)))
@@ -1377,16 +1377,16 @@ def prepare_sample_object(adata, *, source=None, response, variable_features, mo
     pls = run_pls(scaled_obj, source='X', response=pd.DataFrame(y, index=training.obs_names, columns=y_names),
                   features=features, n_comps=n_comps)
     if sketch_training or training_cells is not None:
-        embedding = project_cell_embeddings(adata, training, query_source=source, reference_source=source,
+        embedding = project_cell_embeddings(data, training, query_source=source, reference_source=source,
                                             loadings=pls['projection'], n_comps=pls['projection'].shape[1])
         embedding.columns = [f'proj_pls_{i + 1}' for i in range(embedding.shape[1])]
     else:
         embedding = pls['scores'].copy()
-    # neighbours (temporary carrier; adata itself is never modified)
-    carrier = ad.AnnData(obs=pd.DataFrame(index=adata.obs_names.copy()))
+    # neighbours (temporary carrier; data itself is never modified)
+    carrier = ad.AnnData(obs=pd.DataFrame(index=data.obs_names.copy()))
     carrier.obsm['pls'] = embedding.to_numpy()
     if modality == 'multi':
-        first = _embedding(adata, reduction, None, 'reduction')
+        first = _embedding(data, reduction, None, 'reduction')
         if n_dims > first.shape[1]:
             warnings.warn(f'The n_dims specified exceeds the number of components in {reduction}, so '
                           f'switching to 1:{first.shape[1]}', UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)

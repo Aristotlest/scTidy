@@ -189,6 +189,14 @@ def test_dict_result_objects_get_history_tables_untouched():
     assert log.loc[1, 'output'] == '<DataFrame 1×1>'
 
 
+def test_data_keyword_preserves_recorded_adata_key():
+    from sctidy.core.single_cell import fetch_data
+    fetch_data(data=_adata(), obs_columns=['group'])
+    params = session_history().iloc[-1]['params']
+    assert params['adata'] == '<AnnData 12×8>'
+    assert 'data' not in params
+
+
 def test_dataframe_result_of_real_function_attrs_unchanged():
     from sctidy.annotation.markers import find_all_markers
     from sctidy.pp.scanpy_workflow import normalize_log1p
