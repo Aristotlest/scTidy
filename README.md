@@ -1,5 +1,9 @@
 # scTidy
 
+[![PyPI](https://img.shields.io/pypi/v/sctidy)](https://pypi.org/project/sctidy/)
+[![Python](https://img.shields.io/pypi/pyversions/sctidy)](https://pypi.org/project/sctidy/)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+
 scTidy is a Python toolkit for single-cell and spatial transcriptomics.
 It works directly on [AnnData](https://anndata.readthedocs.io) objects and
 provides Python versions of widely used R methods (Seurat, SoupX, scDblFinder,
@@ -10,7 +14,14 @@ handles all samples of a study, plots come with their data, and every step is
 recorded for the Methods section: see
 [What scTidy adds for everyday analysis](docs/EASE_OF_USE.md).
 
-> Status: pre-release (0.8.0). Linux, Python 3.12.
+> Status: v0.8.0 (current release, [PyPI](https://pypi.org/project/sctidy/)). Linux, Python 3.12. The validation
+> numbers and figures below refer to release 0.6.1, the release the benchmark archive in
+> [docs/benchmark_results/v0.6.1](docs/benchmark_results/v0.6.1) is tied to.
+
+**Contents:** [Validation at a glance](#validation-at-a-glance) · [Install](#install) ·
+[Architecture and workflows](#architecture-and-workflows) · [Quick start](#quick-start) ·
+[What it can do](#what-it-can-do) · [Documentation](#documentation) · [Citing](#citing) ·
+[For developers](#for-developers) · [License](#license)
 
 ## Validation at a glance
 
@@ -28,6 +39,12 @@ release 0.6.1:
 Doublet detection, pseudobulk DE and spatial comparisons, the figures, the acceptance rules and the test data:
 **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**. The full list of compared functions is in
 [docs/VALIDATION.md](docs/VALIDATION.md); operations not listed there have not been compared against R.
+
+![Clustering agreement with R across resolutions on PBMC3k, ifnb and Visium mouse brain (A-C), free-run agreement on doublet calls, PCA and markers (D), doublet detection scores (E) and spatial deconvolution weights (F)](docs/images/validation_e2e.png)
+
+*Clustering agreement with R across resolutions (A–C), free-run agreement (D), doublet detection (E) and
+spatial deconvolution (F) at release 0.6.1.* More figures: [single-function deviation from the R reference](docs/images/validation_reference.png),
+[speed and memory](docs/images/validation_scaling.png).
 
 ## Install
 
@@ -399,17 +416,29 @@ share = clustered.summarize_composition(
 ).plot_composition()
 ```
 
+## Documentation
+
 Every public function, its parameters and its return value:
 [docs/FUNCTIONS.md](docs/FUNCTIONS.md). In a session, `.params()` on any function or method
 lists its parameters, defaults, the values each workflow fills in, the descriptions and a
 usage example:
 `st.find_clusters.params()`, `obj.run_pca.params("route")`. `import sctidy as st` exposes the
 mainline functions; `functions = st.load_all_functions(globals())` makes every public function
-and class callable by its bare name (`rerun_subclustering`, `case_when`, ...).
-How each port was checked against the original, with versions and tolerances:
-[docs/VALIDATION.md](docs/VALIDATION.md).
-Packages used by each feature: [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
-All documentation pages by topic: [docs/README.md](docs/README.md).
+and class callable by its bare name (`rerun_subclustering`, `case_when`, ...). All documentation
+pages by topic: [docs/README.md](docs/README.md).
+
+| Guide | Contents |
+| --- | --- |
+| [EASE_OF_USE.md](docs/EASE_OF_USE.md) | what scTidy adds over calling each method separately |
+| [ROUTES.md](docs/ROUTES.md) | the Seurat and Scanpy route per step, the integrated calls and the spatial layer |
+| [DESIGN.md](docs/DESIGN.md) | design principles and data contracts |
+| [VALIDATION.md](docs/VALIDATION.md) | how each port was checked against the original, with versions and tolerances |
+| [BENCHMARKS.md](docs/BENCHMARKS.md) | validation figures, acceptance rules and test data |
+| [FUNCTIONS.md](docs/FUNCTIONS.md) | every public function, its parameters and its return value |
+| [RESOURCES.md](docs/RESOURCES.md) | external files, the resource manifest and the cache |
+| [FASTQ_WORKFLOW.md](docs/FASTQ_WORKFLOW.md) | FASTQ processing plans and vendor tools |
+| [TIDY_VERBS.md](docs/TIDY_VERBS.md) | dplyr-style verbs for coming from R / Seurat |
+| [DEPENDENCIES.md](docs/DEPENDENCIES.md) | packages used by each feature and the tested environment |
 
 scTidy builds on [Scanpy](https://doi.org/10.1186/s13059-017-1382-0) and
 [anndata](https://doi.org/10.21105/joss.04371) from the

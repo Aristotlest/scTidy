@@ -69,7 +69,7 @@ def main(d, out, version, dpi=600, formats=('pdf', 'png', 'tif')):
     get = lambda route, col: np.array([float(next(r[col] for r in tab if r['route'] == route and int(r['cells_subset']) == n))
                                        for n in sizes])
     n = np.array(sizes, float)
-    W, H = 7.09, 6.0  # 180 mm wide, 152 mm high
+    W, H = 170/25.4, 6.0  # 170 mm wide, 152 mm high
     fig = plt.figure(figsize=(W, H))
     iy = lambda inch: 1 - inch / H  # figure fraction from inches below the top edge
     gs = fig.add_gridspec(2, 3, left=0.09, right=0.985, top=iy(0.55), bottom=iy(5.5), hspace=0.5, wspace=0.5)
@@ -146,7 +146,7 @@ def main(d, out, version, dpi=600, formats=('pdf', 'png', 'tif')):
 
     # d: per-stage speed-up at the largest size
     p0 = gs[1, 0].get_position(fig)
-    a = fig.add_axes([0.215, p0.y0, 0.525 - 0.215, p0.height])  # stage names on the left, fold labels on the right
+    a = fig.add_axes([1.56 / W, p0.y0, 2.2 / W, p0.height])  # stage names on the left, fold labels on the right; fixed inches keep the tick labels inside the 170 mm page
     top = sizes[-1]
     sec = {(r['route'], r['stage']): float(r['seconds']) for r in st if int(r['cells_subset']) == top}
     assert {s for _, s in sec} == {s for s, _ in STAGES}
@@ -179,7 +179,7 @@ def main(d, out, version, dpi=600, formats=('pdf', 'png', 'tif')):
     a.axvline(1, color=INK2, lw=0.8, ls='--', zorder=0)
     style(a); tag(a, 'D', dx=108)
 
-    for ext in ('pdf', 'png'):  # PDF vector + PNG at dpi (600 dpi at 180 mm width for the manuscript)
+    for ext in ('pdf', 'png'):  # PDF vector + PNG at dpi (600 dpi at 170 mm width for the manuscript)
         if ext in formats:
             fig.savefig(f'{out}.{ext}', dpi=dpi if ext == 'png' else None)
     if 'tif' in formats:

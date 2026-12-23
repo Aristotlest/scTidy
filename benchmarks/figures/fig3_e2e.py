@@ -86,12 +86,12 @@ def main(d, pairs, out, dpi=600, formats=('pdf', 'png'), ari_only=False):
     dt = load(d, 'doublet_truth')
     assert d1['criterion_B_primary']['passed'] and d2['criterion_B_primary']['passed'] and d3['criterion_B_primary']['passed']
 
-    W, H = (7.09, 3.15) if ari_only else (7.09, 7.3)  # 180 mm wide, 185 mm high (80 mm for A-C only)
+    W, H = (170/25.4, 3.15) if ari_only else (170/25.4, 7.3)  # 170 mm wide, 185 mm high (80 mm for A-C only)
     fig = plt.figure(figsize=(W, H))
     iy = lambda inch: 1 - inch / H  # figure fraction from inches below the top edge
     gs = fig.add_gridspec(1, 3, left=0.085, right=0.985, top=iy(0.98), bottom=iy(2.75), wspace=0.40)
     # bottom: D (left, both rows) beside E (top right) and F (bottom right)
-    gb = fig.add_gridspec(2, 2, left=0.255, right=0.985, top=iy(3.55), bottom=iy(6.85), wspace=0.42, hspace=0.62,
+    gb = fig.add_gridspec(2, 2, left=1.81 / W, right=0.985, top=iy(3.55), bottom=iy(6.85), wspace=0.42, hspace=0.62,
                           width_ratios=[1.0, 1.42])
     # a-c: ARI against R across resolutions
     size = lambda ev, unit: f"{(ev.get('n_cells') or ev['n_spots'])['Py_s1']:,} {unit}"  # scTidy seed 1
@@ -200,7 +200,7 @@ def main(d, pairs, out, dpi=600, formats=('pdf', 'png'), ari_only=False):
 
 
 def save(fig, out, dpi, formats):
-    for ext in formats:  # PDF vector + PNG at dpi (600 dpi at 180 mm width for the manuscript)
+    for ext in formats:  # PDF vector + PNG at dpi (600 dpi at 170 mm width for the manuscript)
         fig.savefig(f'{out}.{ext}', dpi=dpi if ext == 'png' else None)
 
 
