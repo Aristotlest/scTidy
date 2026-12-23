@@ -17,21 +17,26 @@ recorded for the Methods section: see
 Every port is tested against one pinned reference release (R 4.6.2, Bioconductor 3.24, Seurat 6.0.1). At
 release 0.6.1:
 
-- **Complete workflows.** On PBMC3k, ifnb and Visium mouse brain, scTidy's clustering agreed with R's as
-  closely as R runs with different seeds agree with each other (median ARI 0.962, 0.960 and 0.998 at the
-  pre-specified resolution 0.5; lowest R–R ARI 0.931, 0.938 and 0.980). Deterministic stages matched bit for
-  bit or within 6e-13, and RCTD weights within 1e-10.
-- **Differential expression.** The native DESeq2 port called the same genes as R DESeq2 1.54.0 in every cell
-  type of the Kang et al. (2018) interferon-β study (5,328 of 5,328), with log2 fold changes within 6.2e-15.
-- **Single functions.** 71 reference comparisons in the tests, 40 of them exact or within 1e-10; every
-  tolerance-based comparison stays below its limit.
-- **Speed and memory.** On 10,000–200,000 cells of the 1.3-million-cell mouse brain data, the same workflow ran
-  1.4–1.7 times as fast as R and used less memory (29.5 against 41.1 GiB at 200,000 cells), both
-  single-threaded.
+| Routine operation | Reference comparison | Result |
+| --- | --- | --- |
+| Normalisation, variable features, scaling, SCTransform | PBMC3k, ifnb, Visium mouse brain | deterministic stages bitwise identical or within 6e-13 |
+| PCA, SNN graph, Louvain clustering | three datasets, nine resolutions | median ARI 0.962, 0.960 and 0.998 at resolution 0.5; within the R seed-to-seed range |
+| Doublet detection (scDblFinder) | ifnb libraries | calls agree as closely as R seeds; AUROC and AUPRC within 0.01 of R in 3 of 4 comparisons |
+| Markers (FindAllMarkers) | three datasets, free runs | top-50 marker Jaccard 0.923 (same as R–R); log2 FC within 5.8e-13 on R labels |
+| Pseudobulk DE (DESeq2) | Kang et al. (2018) interferon-β | 5,328 of 5,328 genes; log2 FC within 6.2e-15 |
+| Spatial (SCTransform, RCTD) | Visium mouse brain | same 3,000 features in the same order; RCTD weights within 9.6e-11 |
+| Single functions | 71 reference comparisons | 40 exact or within 1e-10; every tolerance comparison below its limit |
+| Speed and memory | 10,000–200,000 cells | 1.4–1.7 times as fast as R; 29.5 against 41.1 GiB at 200,000 cells |
 
-![Adjusted Rand index between scTidy and R cluster labels at nine resolutions on PBMC3k, ifnb and Visium mouse brain; the scTidy–R medians lie inside or above the grey band of agreement between R seeds and above the lowest agreement among 15 R runs at resolution 0.5](docs/images/validation_ari.png)
+![Six panels. A to C: adjusted Rand index between scTidy and R cluster labels at nine resolutions for PBMC3k, ifnb and Visium mouse brain; the scTidy–R medians lie inside or above the grey band of agreement between R seeds and above the rule B threshold at resolution 0.5. D: agreement of doublet calls, PCA, top-50 markers and marker log fold changes between free runs, scTidy–R against R–R. E: AUROC and AUPRC of doublet scores against demuxlet labels, five seeds per side. F: largest difference in RCTD weights, 5.4e-13 in doublet mode and 9.6e-11 in full mode, against the rule D tolerance of 8e-4](docs/images/validation_e2e.png)
 
-Figures, acceptance rules, test conditions and data: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
+![For 59 of the 71 reference comparisons, grouped into five areas, the largest and median observed difference as a fraction of the test tolerance on a log scale from 1e-14 to 1. Thirteen comparisons show no difference at all and three are exact set or order checks; the largest fraction is 0.80, for the FindAllMarkers port](docs/images/validation_reference.png)
+
+![Compute time and peak memory of the same workflow in R 4.6.2 with Seurat 6.0.1 and in scTidy 0.6.1 on 10,000 to 200,000 cells. At 200,000 cells R took 72 min and 41.1 GiB, scTidy 42 min and 29.5 GiB; scTidy was 1.4 to 1.7 times as fast at each size](docs/images/scaling.png)
+
+Figures, acceptance rules, test conditions and data: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**. The full
+list of compared functions is in [docs/VALIDATION.md](docs/VALIDATION.md); operations not listed there have
+not been compared against R.
 
 ## Install
 
