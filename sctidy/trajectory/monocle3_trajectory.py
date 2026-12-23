@@ -229,6 +229,18 @@ def _graph_dict(graph):
     return graph
 
 
+def _nearest_root_cells(graph, roots):
+    """Return cell positions nearest to each root within its partition."""
+    names = graph['nodes'].index
+    x = graph['embedding'].to_numpy(); y = graph['nodes'].to_numpy()
+    source_cells = []
+    for root in roots:
+        j = names.get_loc(root)
+        ids = np.flatnonzero(graph['partition_codes'] == graph['node_partition_codes'][j])
+        source_cells.append(int(ids[np.argmin(np.sum((x[ids] - y[j])**2, axis=1))]))
+    return source_cells
+
+
 def _order_cells(graph, *, root_cells=None, root_pr_nodes=None):
     """Return indexed pseudotime and root diagnostics using multi-source paths.
 
@@ -249,12 +261,7 @@ def _order_cells(graph, *, root_cells=None, root_pr_nodes=None):
         if not pd.Index(roots).isin(index).all(): raise ValueError('unknown root cell')
         roots = list(pd.unique(graph['closest_node'].loc[list(roots)]))
     if not pd.Index(roots).isin(names).all(): raise ValueError('unknown root principal node')
-    x = graph['embedding'].to_numpy(); y = graph['nodes'].to_numpy()
-    source_cells = []
-    for root in roots:
-        j = names.get_loc(root)
-        ids = np.flatnonzero(graph['partition_codes'] == graph['node_partition_codes'][j])
-        source_cells.append(int(ids[np.argmin(np.sum((x[ids] - y[j])**2, axis=1))]))
+    source_cells = _nearest_root_cells(graph, roots)
     e = graph['augmented_edges']; k = len(names)
     aug = ig.Graph(n=k+len(index), edges=e[['source', 'target']].to_numpy(dtype=int).tolist())
     with warnings.catch_warnings():
@@ -511,18 +518,24 @@ def _valid_ordering(a, graph):
     if not isinstance(history, dict) or 'monocle3_pseudotime' not in a.obs:
         return False
     pt = history.get('pseudotime')
-    if (not isinstance(pt, pd.DataFrame) or list(pt.columns) != ['Pseudotime']
+    if (not isinstance(pt, pd.DataFrame) or not pt.columns.equals(pd.Index(['Pseudotime']))
             or not pt['Pseudotime'].equals(a.obs['monocle3_pseudotime'])):
         return False
     roots = history.get('root_pr_nodes')
     cells = history.get('root_nearest_cells')
     for values in (roots, cells):
-        if (not isinstance(values, (list, np.ndarray)) or np.ndim(values) != 1
+        if (not isinstance(values, (list, np.ndarray))
+                or (isinstance(values, np.ndarray) and values.ndim != 1)
                 or not all(isinstance(v, str) for v in values)):
             return False
-    return (len(roots) == len(cells) > 0 and len(set(roots)) == len(roots)
-            and pd.Index(roots).isin(graph['nodes'].index).all()
-            and pd.Index(cells).isin(a.obs_names).all())
+    if (not len(roots) or len(roots) != len(cells) or len(set(roots)) != len(roots)
+            or not pd.Index(roots).isin(graph['nodes'].index).all()):
+        return False
+    positions = _nearest_root_cells(_graph_dict(graph), roots)
+    values = pt['Pseudotime']
+    return (list(cells) == a.obs_names[positions].tolist()
+            and pd.api.types.is_float_dtype(values.dtype)
+            and values.iloc[positions].eq(0).fillna(False).all())
 
 
 @sctidy_io
@@ -563,8 +576,9 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
     -------
     for dict input, a dict with ``pseudotime`` (DataFrame with column ``Pseudotime``),
     ``root_pr_nodes``, ``root_nearest_cells``; for object input, AnnData/``sctidy_object`` with
-    ``obs['monocle3_pseudotime']`` (recorded as the default pseudotime column,
-    ``uns['sctidy']['defaults']['pseudotime']``) and that dict in ``uns['monocle3_ordering']``.
+    ``obs['monocle3_pseudotime']`` and that dict in ``uns['monocle3_ordering']``. Initial ordering
+    records the column as the default pseudotime. Reordering a valid pair preserves the existing
+    default, including its absence.
 
     Examples
     --------

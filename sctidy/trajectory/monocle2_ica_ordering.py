@@ -13,7 +13,6 @@ import igraph as ig
 from scipy.spatial.distance import pdist, squareform
 from sctidy.trajectory.monocle2_trajectory import _merge_ordering
 from sctidy.trajectory.monocle2_preprocessing import _ids, _integer, _flag
-from sctidy.core.tidy_object import _OMITTED, _reroot_options
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 
@@ -51,8 +50,7 @@ def _orient_levels(levels, dist):
 
 @sctidy_io
 @single_threaded
-@_reroot_options('n_paths')
-def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
+def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=None,
         root_cell=None, root_state=None, previous=None, reverse=False,
         max_permutations=100000, max_nodes=2000, max_memory_bytes=1024**3):
     """Build explicit complete-distance MST -> PQ tree -> cell ordering tree.
@@ -72,11 +70,11 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
     metadata : default None
         Optional cell metadata matching the embedding barcodes; taken from the reduction result
         when ``embedding`` is a dict.
-    n_paths : default 1
+    n_paths : default None
         Number of Q branches (largest diameter first) used to form the ordering; must not exceed
-        the Q branches constructed. Omit to inherit the saved path count; explicit ``1`` selects
-        one path. For a changed or unverifiable MST or coordinates, pass the original embedding to
-        refit.
+        the Q branches constructed. ``None`` inherits the saved path count or uses 1; explicit
+        ``1`` selects one path. For a changed or unverifiable MST or coordinates, pass the original
+        embedding to refit.
     root_cell : default None
         Barcode used as root; the reconstructed cell tree is rerooted at it. Cannot be combined
         with ``root_state``.
@@ -114,6 +112,8 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
     if isinstance(embedding, dict):
         if embedding.get('method') == 'ICA_PQ':
             prior = embedding
+            if not isinstance(prior.get('parameters'), dict) or 'n_paths' not in prior['parameters']:
+                raise ValueError('incomplete ICA parameters; recompute from the original embedding')
             if previous is None:
                 previous = prior
         elif embedding.get('method') != 'ICA':
@@ -126,7 +126,7 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
     ids = _ids(embedding.index, 'embedding cells')
     x = embedding.to_numpy()
     n = len(ids)
-    if n_paths is _OMITTED:
+    if n_paths is None:
         n_paths = prior['parameters']['n_paths'] if prior is not None else 1
     paths = _integer(n_paths, 'n_paths', 1)
     limit = _integer(max_permutations, 'max_permutations', 1)

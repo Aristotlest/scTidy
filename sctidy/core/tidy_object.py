@@ -1,7 +1,6 @@
 """Thin preference facade over native AnnData."""
 import sys
 from copy import deepcopy
-from functools import wraps
 import anndata as ad
 import numpy as np
 import pandas as pd
@@ -10,22 +9,6 @@ from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core._threads import single_threaded
 from sctidy.core import _native
 from sctidy.core._pandas_methods import register as _register_pandas_methods
-
-
-# Forward omitted keyword-only fit settings through the facade without turning
-# them into explicit requests for the public defaults.
-_OMITTED = object()
-
-
-def _reroot_options(*names):
-    def decorate(function):
-        @wraps(function)
-        def call(*args, **kwargs):
-            for name in names:
-                kwargs.setdefault(name, _OMITTED)
-            return function(*args, **kwargs)
-        return call
-    return decorate
 
 
 def _record(a):
@@ -1351,8 +1334,9 @@ class sctidy_object:
         -------
         for dict input, a dict with ``pseudotime`` (DataFrame with column ``Pseudotime``),
         ``root_pr_nodes``, ``root_nearest_cells``; for object input, AnnData/``sctidy_object`` with
-        ``obs['monocle3_pseudotime']`` (recorded as the default pseudotime column,
-        ``uns['sctidy']['defaults']['pseudotime']``) and that dict in ``uns['monocle3_ordering']``.
+        ``obs['monocle3_pseudotime']`` and that dict in ``uns['monocle3_ordering']``. Initial
+        ordering records the column as the default pseudotime. Reordering a valid pair preserves
+        the existing default, including its absence.
 
         Examples
         --------
@@ -3838,8 +3822,7 @@ class sctidy_object:
             overwrite=overwrite, inplace=inplace)
 
     @single_threaded
-    @_reroot_options('transition_key')
-    def run_cellrank_fate(self, *, terminal_states, transition_key='cellrank_transition',
+    def run_cellrank_fate(self, *, terminal_states, transition_key=None,
                        n_jobs=1, overwrite=False, inplace=False) -> 'sctidy_object':
         """Delegate direct absorption probabilities for user-specified terminal barcodes; only ``n_jobs=1`` is supported in this release.
 
@@ -3848,15 +3831,15 @@ class sctidy_object:
         terminal_states : required
             Nonempty dict of state name (nonblank, no slash) -> nonempty sequence of barcodes; sets
             must be unique and disjoint.
-        transition_key : default 'cellrank_transition'
-            ``obsp`` key of a row-stochastic transition matrix.
+        transition_key : default None
+            ``obsp`` key of a row-stochastic transition matrix. ``None`` inherits the previous key
+            even with ``overwrite=True``, or uses ``'cellrank_transition'`` on the first call.
         n_jobs : default 1
             Only ``1`` is supported in this release.
         overwrite : default False
-            Bool; allow replacing conflicting outputs. For a prior fate result, new terminal sets
-            automatically replace fate probabilities and the record. An omitted ``transition_key``
-            inherits the previous key regardless of ``overwrite``; explicitly changing matrices
-            requires ``overwrite=True``.
+            New terminal sets automatically replace a verified fate table and record on the same
+            transition matrix and ordered cells. Set ``True`` for a changed key or matrix,
+            conflicting outputs or legacy records without fingerprints.
         inplace : default False
             Must be ``False``; ``True`` raises an error (copy-only).
 
@@ -4957,9 +4940,8 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
-    @_reroot_options('n_components', 'n_dcs', 'random_seed')
-    def run_dpt(self, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10,
-               random_seed=42, key_added='trajectory_dpt', inplace=False) -> 'sctidy_object':
+    def run_dpt(self, *, root_cell, neighbors_key=None, n_components=None, n_dcs=None,
+               random_seed=None, key_added='trajectory_dpt', inplace=False) -> 'sctidy_object':
         """Runs Scanpy ``tl.diffmap`` and ``tl.dpt`` (no branchings) from an explicit root cell.
         Pseudotime is in [0, 1] within the root's connected graph component (at least three cells)
         and missing (NaN) elsewhere. Returns a detached object by default; rerooting reuses the saved map.
@@ -4975,13 +4957,15 @@ class sctidy_object:
             by ``build_neighbors(route='scanpy')`` (``uns[<key>]`` with ``sctidy_kind``
             ``'neighbors'`` and both ``obsp`` graphs present) and raises when the object holds none
             or several; Seurat SNN graphs are not considered.
-        n_components : default 10
-            Number of diffusion components; integer >= 3 and smaller than the number of cells.
-        n_dcs : default 10
-            Number of diffusion components used by DPT; integer with 3 <= ``n_dcs`` <=
-            ``n_components``.
-        random_seed : default 42
-            Integer in uint32 range passed to ``diffmap`` as ``random_state``.
+        n_components : default None
+            Number of diffusion components (``None`` inherits the saved setting or uses 10);
+            integer >= 3 and smaller than the number of cells.
+        n_dcs : default None
+            Number of diffusion components used by DPT (``None`` inherits the saved setting or uses
+            10); integer with 3 <= ``n_dcs`` <= ``n_components``.
+        random_seed : default None
+            Integer in uint32 range passed to ``diffmap`` as ``random_state``. ``None`` inherits
+            the saved seed or uses 42.
         key_added : default 'trajectory_dpt'
             Output namespace (same naming rules as in ``run_paga``). For a previous DPT result,
             reuse the stored diffusion map on the unchanged graph and replace pseudotime and root

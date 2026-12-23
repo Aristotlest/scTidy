@@ -12,7 +12,7 @@ from sctidy._utils.checks import _bool_flag as _bool, _positive_int
 from sctidy.core._adata_utils import _target
 from sctidy.core.single_cell import _writable
 from sctidy._utils.tidy_table import _copy_metadata
-from sctidy.core.tidy_object import _OMITTED, _reroot_options, sctidy_object
+from sctidy.core.tidy_object import sctidy_object
 from sctidy.core._threads import single_threaded
 from sctidy._utils.typing import Data
 from sctidy.core._idents import resolve_groupby
@@ -80,16 +80,15 @@ def _check_outputs(adata, key, families, *, reuse_dpt=False):
             raise ValueError('trajectory output key conflicts with a declared graph reference')
 
 
-def _graph_fingerprint(temp, neighbors_key):
-    """Hash ordered barcodes and both canonical CSR graphs supplied to Scanpy."""
+def _csr_fingerprint(cell_ids, *graphs):
+    """Hash ordered barcodes and canonical CSR matrices."""
     digest = hashlib.sha256()
-    digest.update(temp.n_obs.to_bytes(8, 'little'))
-    for cell in temp.obs_names:
+    digest.update(len(cell_ids).to_bytes(8, 'little'))
+    for cell in cell_ids:
         encoded = cell.encode('utf-8')
         digest.update(len(encoded).to_bytes(8, 'little'))
         digest.update(encoded)
-    for field in ('connectivities_key', 'distances_key'):
-        graph = temp.obsp[temp.uns[neighbors_key][field]]
+    for graph in graphs:
         digest.update(np.asarray(graph.indptr, dtype='<i8'))
         digest.update(np.asarray(graph.indices, dtype='<i8'))
         digest.update(np.asarray(graph.data, dtype='<f8'))
@@ -214,9 +213,8 @@ def run_paga(data: Data, *, groupby=None, neighbors_key=None, key_added='traject
 
 
 @single_threaded
-@_reroot_options('n_components', 'n_dcs', 'random_seed')
-def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10,
-            random_seed=42, key_added='trajectory_dpt', inplace=False) -> Data:
+def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=None, n_dcs=None,
+            random_seed=None, key_added='trajectory_dpt', inplace=False) -> Data:
     """Compute root-relative Scanpy diffusion pseudotime on an explicit graph.
 
     Parameters
@@ -230,13 +228,15 @@ def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs
         ``build_neighbors(route='scanpy')`` (``uns[<key>]`` with ``sctidy_kind`` ``'neighbors'``
         and both ``obsp`` graphs present) and raises when the object holds none or several; Seurat
         SNN graphs are not considered.
-    n_components : default 10
-        Number of diffusion components; integer >= 3 and smaller than the number of cells.
-    n_dcs : default 10
-        Number of diffusion components used by DPT; integer with 3 <= ``n_dcs`` <=
-        ``n_components``.
-    random_seed : default 42
-        Integer in uint32 range passed to ``diffmap`` as ``random_state``.
+    n_components : default None
+        Number of diffusion components (``None`` inherits the saved setting or uses 10); integer >=
+        3 and smaller than the number of cells.
+    n_dcs : default None
+        Number of diffusion components used by DPT (``None`` inherits the saved setting or uses
+        10); integer with 3 <= ``n_dcs`` <= ``n_components``.
+    random_seed : default None
+        Integer in uint32 range passed to ``diffmap`` as ``random_state``. ``None`` inherits the
+        saved seed or uses 42.
     key_added : default 'trajectory_dpt'
         Output namespace (same naming rules as in ``run_paga``). For a previous DPT result, reuse
         the stored diffusion map on the unchanged graph and replace pseudotime and root records.
@@ -284,11 +284,11 @@ def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs
             raise ValueError('DPT outputs have been replaced; choose a fresh namespace')
         if neighbors_key is None:
             neighbors_key = stored['neighbors_key']
-    if n_components is _OMITTED:
+    if n_components is None:
         n_components = params['n_components']
-    if n_dcs is _OMITTED:
+    if n_dcs is None:
         n_dcs = params['n_dcs']
-    if random_seed is _OMITTED:
+    if random_seed is None:
         random_seed = params['random_state']
     n_components = _positive_int(n_components, 'n_components', minimum=3)
     n_dcs = _positive_int(n_dcs, 'n_dcs', minimum=3)
@@ -305,7 +305,7 @@ def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs
     temp = _temp(adata, neighbors_key)
     graph_key = temp.uns[neighbors_key]['connectivities_key']
     graph = temp.obsp[graph_key].tocsr()
-    fingerprint = _graph_fingerprint(temp, neighbors_key)
+    fingerprint = _csr_fingerprint(temp.obs_names, graph, temp.obsp[temp.uns[neighbors_key]['distances_key']])
     if reuse and fingerprint != stored['graph_fingerprint']:
         raise ValueError('DPT graph or cell order changed; choose a fresh namespace')
     from scipy.sparse.csgraph import connected_components

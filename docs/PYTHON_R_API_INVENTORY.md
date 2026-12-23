@@ -1453,7 +1453,7 @@ Class (not a top-level function): `sctidy_object`
     "plot_rna_velocity": "self, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0",
     "plot_velocity_result": "self, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm'",
     "run_cellrank_transition": "self, *, expression_source='layer:Ms', velocity_source='layer:velocity', neighbors_key='neighbors', backward=False, n_jobs=1, random_seed=42, transition_key='cellrank_transition', overwrite=False, inplace=False",
-    "run_cellrank_fate": "self, *, terminal_states, transition_key='cellrank_transition', n_jobs=1, overwrite=False, inplace=False",
+    "run_cellrank_fate": "self, *, terminal_states, transition_key=None, n_jobs=1, overwrite=False, inplace=False",
     "plot_cellrank_result": "self",
     "annotate_sc_features": "self, *, species=None, from_type='auto', strip_ensembl_version=True, qc_feature_sets=None, overwrite=False, inplace=False",
     "calculate_qc": "self, *, source=None, overwrite=False, inplace=False",
@@ -1475,7 +1475,7 @@ Class (not a top-level function): `sctidy_object`
     "build_trajectory_input": "self, *, source=None, groupby=None, min_cells_expressed=20, min_mean_counts=0.1",
     "prepare_trajectory_input": "self, *, source=None, groupby=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, random_seed=42, min_cells_expressed=20, min_mean_counts=0.1, rng='numpy'",
     "run_paga": "self, *, groupby=None, neighbors_key=None, key_added='trajectory_paga', inplace=False",
-    "run_dpt": "self, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False",
+    "run_dpt": "self, *, root_cell, neighbors_key=None, n_components=None, n_dcs=None, random_seed=None, key_added='trajectory_dpt', inplace=False",
     "select_pseudotime_composition_bins": "self, *, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None",
     "compare_pseudotime_composition_bin_sensitivity": "self, *, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None",
     "apply_pseudotime_composition_bins": "self, *, binning, pseudotime_column=None, groupby, sample_column=None, group_order=None",
@@ -2705,7 +2705,7 @@ Source: [trajectory/cellrank_analysis.py](../sctidy/trajectory/cellrank_analysis
 
 ```python
 run_cellrank_transition(data: Data, *, expression_source='layer:Ms', velocity_source='layer:velocity', neighbors_key='neighbors', backward=False, n_jobs=1, random_seed=42, transition_key='cellrank_transition', overwrite=False, inplace=False) -> Data
-run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_transition', n_jobs=1, overwrite=False, inplace=False) -> Data
+run_cellrank_fate(data: Data, *, terminal_states, transition_key=None, n_jobs=1, overwrite=False, inplace=False) -> Data
 plot_cellrank_result(data)
 ```
 
@@ -2831,7 +2831,7 @@ plot_monocle2_heatmap(prepared, *, show_gene_names=True)
 Source: [trajectory/monocle2_ica_ordering.py](../sctidy/trajectory/monocle2_ica_ordering.py); package module.
 
 ```python
-order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1, root_cell=None, root_state=None, previous=None, reverse=False, max_permutations=100000, max_nodes=2000, max_memory_bytes=1024 ** 3)
+order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=None, root_cell=None, root_state=None, previous=None, reverse=False, max_permutations=100000, max_nodes=2000, max_memory_bytes=1024 ** 3)
 ```
 
 ### `trajectory/monocle2_models.py`
@@ -3004,7 +3004,7 @@ Source: [trajectory/paga.py](../sctidy/trajectory/paga.py); package module.
 
 ```python
 run_paga(data: Data, *, groupby=None, neighbors_key=None, key_added='trajectory_paga', inplace=False) -> Data
-run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False) -> Data
+run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=None, n_dcs=None, random_seed=None, key_added='trajectory_dpt', inplace=False) -> Data
 ```
 
 ### `trajectory/pseudotime_composition.py`

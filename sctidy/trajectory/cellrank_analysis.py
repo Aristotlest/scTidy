@@ -1,8 +1,11 @@
 """Copy-only CPU CellRank transition and explicitly specified terminal-state fates."""
+import hashlib
+import json
 import numpy as np
 import pandas as pd
 from scipy import sparse
 from importlib.metadata import version
+from sctidy.trajectory.paga import _csr_fingerprint
 from sctidy.trajectory.velocity_analysis import (
     _model_input,
     _model_copy,
@@ -13,7 +16,6 @@ from sctidy.trajectory.velocity_analysis import (
     _model_inherited,
     _preparation_source,
 )
-from sctidy.core.tidy_object import _OMITTED, _reroot_options
 from sctidy.core._threads import require_single_thread, single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.typing import Data
@@ -152,9 +154,40 @@ def run_cellrank_transition(data: Data, *, expression_source='layer:Ms', velocit
     return _model_return(data, b)
 
 
+def _fate_fingerprint(table, terminals):
+    """Bind the ordered terminal barcode assignments to the probability values."""
+    assignments = list(terminals.itertuples(index=False, name=None))
+    digest = hashlib.sha256(json.dumps(assignments, ensure_ascii=False).encode('utf-8'))
+    digest.update(np.ascontiguousarray(table, dtype='<f8'))
+    return digest.hexdigest()
+
+
+def _matching_fate(a, record, out_key):
+    if not isinstance(record, dict) or not isinstance(record.get('output_key'), str):
+        return False
+    try:
+        table = a.obsm.get(out_key)
+    except ValueError:
+        # AnnData may reject a changed DataFrame index on access, before .equals().
+        return False
+    terminals = record.get('terminal_states')
+    shape = record.get('shape')
+    if (record['output_key'] != out_key or not isinstance(table, pd.DataFrame)
+            or not table.index.equals(a.obs_names) or not isinstance(shape, np.ndarray)
+            or shape.dtype.kind not in 'iu' or not np.array_equal(shape, table.shape)
+            or table.to_numpy().dtype.kind != 'f'
+            or not isinstance(terminals, pd.DataFrame) or terminals.empty
+            or not terminals.columns.equals(pd.Index(['terminal_state', 'cell_id']))
+            or not all(isinstance(v, str) for row in terminals.itertuples(index=False, name=None) for v in row)
+            or not terminals['cell_id'].is_unique or not terminals['cell_id'].isin(a.obs_names).all()
+            or not table.columns.equals(pd.Index(terminals['terminal_state'].drop_duplicates()))):
+        return False
+    saved = record.get('output_fingerprint')
+    return isinstance(saved, str) and saved == _fate_fingerprint(table, terminals)
+
+
 @single_threaded
-@_reroot_options('transition_key')
-def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_transition',
+def run_cellrank_fate(data: Data, *, terminal_states, transition_key=None,
                       n_jobs=1, overwrite=False, inplace=False) -> Data:
     """Direct GPCCA absorption probabilities for explicit disjoint barcode sets.
 
@@ -168,15 +201,15 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_t
     terminal_states : required
         Nonempty dict of state name (nonblank, no slash) -> nonempty sequence of barcodes; sets
         must be unique and disjoint.
-    transition_key : default 'cellrank_transition'
-        ``obsp`` key of a row-stochastic transition matrix.
+    transition_key : default None
+        ``obsp`` key of a row-stochastic transition matrix. ``None`` inherits the previous key even
+        with ``overwrite=True``, or uses ``'cellrank_transition'`` on the first call.
     n_jobs : default 1
         Only ``1`` is supported in this release.
     overwrite : default False
-        Bool; allow replacing conflicting outputs. For a prior fate result, new terminal sets
-        automatically replace fate probabilities and the record. An omitted ``transition_key``
-        inherits the previous key regardless of ``overwrite``; explicitly changing matrices
-        requires ``overwrite=True``.
+        New terminal sets automatically replace a verified fate table and record on the same
+        transition matrix and ordered cells. Set ``True`` for a changed key or matrix, conflicting
+        outputs or legacy records without fingerprints.
     inplace : default False
         Must be ``False``; ``True`` raises an error (copy-only).
 
@@ -196,14 +229,29 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_t
     analyses = a.uns.get('sctidy', {}).get('analyses', {})
     prior = analyses.get('cellrank_fate')
     out_key = 'cellrank_fate_probabilities'
-    reuse = (isinstance(prior, dict) and prior.get('output_key') == out_key
-             and out_key in a.obsm and 'terminal_states' in prior and 'transition_key' in prior)
-    if transition_key is _OMITTED:
-        transition_key = prior['transition_key'] if reuse else 'cellrank_transition'
+    saved_key = prior.get('transition_key') if prior is not None else None
+    if transition_key is None:
+        transition_key = (saved_key if isinstance(saved_key, str) and saved_key.strip() and '/' not in saved_key
+                          else 'cellrank_transition')
     _key(transition_key, 'transition_key')
+    conflict = not overwrite and ('cellrank_fate' in analyses or out_key in a.obsm)
+    exists = 'CellRank fate output exists; set overwrite=True'
+    if conflict and (not isinstance(saved_key, str) or saved_key != transition_key
+                     or transition_key not in a.obsp or not _matching_fate(a, prior, out_key)):
+        raise FileExistsError(exists)
     if transition_key not in a.obsp:
         raise ValueError('transition_key is absent from obsp')
-    t = _matrix(a.obsp[transition_key], (a.n_obs, a.n_obs), 'transition', stochastic=True)
+    try:
+        t = _matrix(a.obsp[transition_key], (a.n_obs, a.n_obs), 'transition', stochastic=True)
+    except ValueError as exc:
+        if conflict:
+            raise FileExistsError(exists) from exc
+        raise
+    t.eliminate_zeros()
+    fingerprint = _csr_fingerprint(a.obs_names, t)
+    if conflict and (not isinstance(prior.get('transition_fingerprint'), str)
+                     or prior['transition_fingerprint'] != fingerprint):
+        raise FileExistsError(exists)
     if not isinstance(terminal_states, dict) or not terminal_states:
         raise ValueError('terminal_states must be a nonempty name -> barcode list dict')
     states, used = {}, set()
@@ -231,9 +279,6 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_t
     reached = breadth_first_order(graph, 0, directed=True, return_predecessors=False)
     if len(reached) - 1 != a.n_obs:
         raise ValueError('no absorption: some transient cells cannot reach any supplied terminal state')
-    if not overwrite and (out_key in a.obsm or 'cellrank_fate' in analyses) and (
-            not reuse or transition_key != prior['transition_key']):
-        raise FileExistsError('CellRank fate output exists; set overwrite=True')
     try:
         from cellrank.kernels import PrecomputedKernel
         from cellrank.estimators import GPCCA
@@ -256,12 +301,14 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_t
     b = _model_copy(a)
     b.obsm[out_key] = table
     q = _model_registry(b)
+    terminals = pd.DataFrame([(name, cell) for name, cells in states.items() for cell in cells],
+                             columns=['terminal_state', 'cell_id'])
     q['analyses']['cellrank_fate'] = {
-        **(prior if reuse else {}),
+        **q['analyses'].get('cellrank_fate', {}),
+        'transition_fingerprint': fingerprint, 'output_fingerprint': _fate_fingerprint(table, terminals),
         'transition_key': transition_key, 'output_key': out_key, 'solver': 'direct',
         'use_petsc': False, 'n_jobs': n_jobs, 'cellrank_version': version('cellrank'),
-        'terminal_states': pd.DataFrame([(name, cell) for name, cells in states.items() for cell in cells],
-                                        columns=['terminal_state', 'cell_id']),
+        'terminal_states': terminals,
         'terminal_inference': 'none; user supplied barcode sets', 'shape': np.asarray(table.shape),
         'inherited_status': _model_inherited(a)}
     return _model_return(data, b)

@@ -111,12 +111,32 @@ class Monocle3TrajectoryRunTests(unittest.TestCase):
         check(out, expected)
         check(original)
 
+    def test_reorder_without_default(self):
+        from sctidy.trajectory.monocle3_trajectory import order_monocle3_cells
+        obj = self.out.copy()
+        del obj.uns['sctidy']['defaults']['pseudotime']
+        out = order_monocle3_cells(obj, root_cells=['c0'])
+        self.assertNotIn('pseudotime', out.uns['sctidy']['defaults'])
+
     def test_ordering_conflicts(self):
         from sctidy.trajectory.monocle3_trajectory import order_monocle3_cells
-        for case in ('obs_only', 'uns_only', 'partial', 'mismatch'):
+        for case in ('obs_only', 'uns_only', 'partial', 'mismatch', 'ragged', 'wrong_cell', 'nonzero'):
             with self.subTest(case=case):
                 obj = self.out.copy()
-                if case == 'obs_only':
+                record = obj.uns['monocle3_ordering']
+                if case == 'ragged':
+                    record['root_pr_nodes'] = [['Y_1'], ['Y_2', 'Y_3']]
+                elif case == 'wrong_cell':
+                    # Even a zero time cannot substitute for the actual nearest cell.
+                    other = obj.obs_names[~obj.obs_names.isin(record['root_nearest_cells'])][0]
+                    record['root_nearest_cells'][0] = other
+                    obj.obs.loc[other, 'monocle3_pseudotime'] = 0.
+                    record['pseudotime'].loc[other, 'Pseudotime'] = 0.
+                elif case == 'nonzero':
+                    root = record['root_nearest_cells'][0]
+                    obj.obs.loc[root, 'monocle3_pseudotime'] = 1.
+                    record['pseudotime'].loc[root, 'Pseudotime'] = 1.
+                elif case == 'obs_only':
                     del obj.uns['monocle3_ordering']
                 elif case == 'uns_only':
                     del obj.obs['monocle3_pseudotime']

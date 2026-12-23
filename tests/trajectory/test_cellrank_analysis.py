@@ -43,6 +43,7 @@ def test_fate_analytic_roundtrip_facade(tmp_path):
     reload = ad.read_h5ad(tmp_path / 'fate.h5ad')
     assert list(reload.obsm['cellrank_fate_probabilities'].columns) == ['A', 'B']
     assert pd.isna(reload.obs.loc['start', 'note'])
+    run_cellrank_fate(reload, terminal_states=STATES)
 
 
 def test_fate_accepts_the_log1p_normalized_kind_that_normalize_log1p_registers():
@@ -149,3 +150,35 @@ def test_custom_transition_inheritance():
         run_cellrank_fate(first, terminal_states=STATES, transition_key='cellrank_transition')
     changed = obj.run_cellrank_fate(terminal_states=STATES, transition_key='cellrank_transition', overwrite=True)
     assert changed.adata.uns['sctidy']['analyses']['cellrank_fate']['transition_key'] == 'cellrank_transition'
+
+
+def test_fate_conflicts_require_explicit_replacement():
+    pytest.importorskip('cellrank')
+    first = run_cellrank_fate(chain(), terminal_states=STATES)
+    key = 'cellrank_fate_probabilities'
+    for case in ('array', 'index', 'columns', 'values', 'terminals', 'missing', 'legacy', 'matrix', 'cells'):
+        a = first.copy()
+        record = a.uns['sctidy']['analyses']['cellrank_fate']
+        if case == 'array':
+            a.obsm[key] = a.obsm[key].to_numpy()
+        elif case == 'index':
+            a.obsm[key].index = a.obs_names[::-1]
+        elif case == 'columns':
+            a.obsm[key].columns = ['A', 'other']
+        elif case == 'values':
+            a.obsm[key].iloc[0] = [.5, .5]
+        elif case == 'terminals':
+            record['terminal_states'].loc[0, 'cell_id'] = 'mid'
+        elif case == 'missing':
+            del record['terminal_states']
+        elif case == 'legacy':
+            del record['transition_fingerprint']
+        elif case == 'matrix':
+            a.obsp['cellrank_transition'][0] = [.3, .2, .1, .4]
+        else:
+            a.obs_names = ['mid', 'start', 'end_A', 'end_B']
+        with pytest.raises(FileExistsError, match='overwrite=True'):
+            run_cellrank_fate(a, terminal_states=STATES)
+        if case in ('matrix', 'legacy'):
+            repaired = run_cellrank_fate(a, terminal_states=STATES, overwrite=True)
+            run_cellrank_fate(repaired, terminal_states=STATES)

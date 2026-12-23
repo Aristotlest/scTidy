@@ -214,3 +214,11 @@ def test_reroot_saved_ica():
     prior['mst'].es[0]['weight'] += 1
     with pytest.raises(ValueError, match='original embedding'):
         order(prior, root_state=2)
+
+
+def test_incomplete_ica_parameters():
+    prior = order(branch(), n_paths=2)
+    del prior['parameters']
+    for broken in (prior, dict(prior, parameters={}), dict(prior, parameters='bad')):
+        with pytest.raises(ValueError, match='original embedding'):
+            order(broken, root_state=2)
