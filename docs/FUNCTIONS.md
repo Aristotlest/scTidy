@@ -1214,7 +1214,7 @@ obj = obj.mutate(high_mt='pct_mt > 10')
 ##### `sctidy_object.subset`
 
 ```python
-sctidy_object.subset(cells=None, features=None, *, drop_levels=False, inplace=False)
+sctidy_object.subset(cells=None, features=None, *, drop_levels=False, invert=False, inplace=False)
 ```
 
 Seurat-style subset: cells/features as condition, IDs, selector or mask.
@@ -1226,6 +1226,7 @@ Delegates to `sctidy.core.verbs.subset`.
 | `cells` | `None` | Condition string or callable on obs, list of cell IDs, `Selector` on cell names, or boolean mask; `None` keeps all cells. |
 | `features` | `None` | Same forms evaluated against var / feature IDs; `None` keeps all features. |
 | `drop_levels` | `False` | Bool; as in `filter`. |
+| `invert` | `False` | Bool; `True` keeps the complement on each specified axis in original order. No matches keep the entire axis. Matching the entire axis or omitting both `cells` and `features` raises `ValueError` when inverting. |
 | `inplace` | `False` | Bool; `True` (sctidy_object only) modifies and returns the same wrapper. |
 
 **Returns:** subset `sctidy_object`. Raises if nothing is selected.
@@ -6969,7 +6970,7 @@ obj = mutate(obj, high_mt='pct_mt > 20')
 #### `subset`
 
 ```python
-subset(data, /, cells=None, features=None, *, drop_levels=False, inplace=False)
+subset(data, /, cells=None, features=None, *, drop_levels=False, invert=False, inplace=False)
 ```
 
 Seurat-style subset by cells and/or features.
@@ -6980,6 +6981,7 @@ Seurat-style subset by cells and/or features.
 | `cells` | `None` | Condition string or callable on obs, list of cell IDs, `Selector` on cell names, or boolean mask; `None` keeps all cells. |
 | `features` | `None` | Same forms evaluated against var / feature IDs; `None` keeps all features. |
 | `drop_levels` | `False` | Bool; as in `filter`. |
+| `invert` | `False` | Bool; `True` keeps the complement on each specified axis in original order. No matches keep the entire axis. Matching the entire axis or omitting both `cells` and `features` raises `ValueError` when inverting. |
 | `inplace` | `False` | Bool; `True` (sctidy_object only) modifies and returns the same wrapper. |
 
 **Returns:** subset `sctidy_object`. Raises if nothing is selected.

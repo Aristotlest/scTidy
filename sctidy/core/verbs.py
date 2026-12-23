@@ -871,7 +871,7 @@ def _arrange_object(obj, keys, inplace, na_position='last'):
     return _native_commit(pending, _sc().sctidy_object(result), False)
 
 
-def _ids_from(spec, index, frame, env, label):
+def _ids_from(spec, index, frame, env, label, *, allow_empty=False):
     """Resolve cells/features: condition, callable, ID list, selector or mask."""
     if spec is None:
         return None
@@ -892,9 +892,33 @@ def _ids_from(spec, index, frame, env, label):
                     raise TypeError(f'{label} IDs must be strings, or pass a boolean mask')
                 if item not in index:
                     raise KeyError(_unknown(item, index, label))
-    if not ids:
+    if not ids and not allow_empty:
         raise ValueError(f'no {label}s selected')
     return ids
+
+
+def _complement_ids(index, ids, label):
+    if ids is None:
+        return None
+    kept = index[~index.isin(ids)].tolist()
+    if not kept:
+        raise ValueError(f'no {label}s selected')
+    return kept
+
+
+def _subset_from_specs(obj, cells, features, env, *, drop_levels, invert, inplace):
+    inplace = _bool(inplace)
+    drop_levels = _bool(drop_levels, 'drop_levels')
+    invert = _bool(invert, 'invert')
+    adata = obj._adata
+    obs_ids = _ids_from(cells, adata.obs_names, adata.obs, env, 'cell', allow_empty=invert)
+    feature_ids = _ids_from(features, adata.var_names, adata.var, env, 'feature', allow_empty=invert)
+    if invert:
+        if obs_ids is None and feature_ids is None:
+            raise ValueError('no cells or features selected to invert')
+        obs_ids = _complement_ids(adata.obs_names, obs_ids, 'cell')
+        feature_ids = _complement_ids(adata.var_names, feature_ids, 'feature')
+    return _subset_object(obj, obs_ids, feature_ids, inplace, drop_levels)
 
 
 def _reduction_lookup(adata):
@@ -1240,7 +1264,7 @@ def mutate(data, /, *, by=None, inplace=False, **columns):
     return _commit_obs(obj, _mutated(obj.meta, columns, env, by), inplace)
 
 
-def subset(data, /, cells=None, features=None, *, drop_levels=False, inplace=False):
+def subset(data, /, cells=None, features=None, *, drop_levels=False, invert=False, inplace=False):
     """Seurat-style subset by cells and/or features; ``drop_levels`` prunes unused levels.
 
     Parameters
@@ -1254,6 +1278,10 @@ def subset(data, /, cells=None, features=None, *, drop_levels=False, inplace=Fal
         Same forms evaluated against var / feature IDs; ``None`` keeps all features.
     drop_levels : default False
         Bool; as in ``filter``.
+    invert : default False
+        Bool; ``True`` keeps the complement on each specified axis in original order. No matches
+        keep the entire axis. Matching the entire axis or omitting both ``cells`` and ``features``
+        raises ``ValueError`` when inverting.
     inplace : default False
         Bool; ``True`` (sctidy_object only) modifies and returns the same wrapper.
 
@@ -1268,11 +1296,8 @@ def subset(data, /, cells=None, features=None, *, drop_levels=False, inplace=Fal
     """
     env = _caller_env(1)
     obj = _object(data, 'subset', inplace)
-    inplace = _bool(inplace)
-    drop_levels = _bool(drop_levels, 'drop_levels')
-    obs_ids = _ids_from(cells, obj._adata.obs_names, obj._adata.obs, env, 'cell')
-    feature_ids = _ids_from(features, obj._adata.var_names, obj._adata.var, env, 'feature')
-    return _subset_object(obj, obs_ids, feature_ids, inplace, drop_levels)
+    return _subset_from_specs(obj, cells, features, env, drop_levels=drop_levels,
+                              invert=invert, inplace=inplace)
 
 
 def fetch(data, /, variables, *, source=None, layer=None, max_values=1000000):

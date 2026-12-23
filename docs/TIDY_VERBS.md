@@ -376,15 +376,22 @@ emitted. `uns` is copied unchanged: results stored there by cell position (for
 example Scanpy's `uns["iroot"]`) refer to the old order. DataFrame input
 returns a reordered detached `DataFrame`.
 
-### `subset(cells=None, features=None, *, drop_levels=False, inplace=False)`
+### `subset(cells=None, features=None, *, drop_levels=False, invert=False, inplace=False)`
 
 Seurat `subset()`. `cells`: a condition string/`col` expression/callable on obs (as in
-`filter`; a single string is always a condition), a list of cell IDs, or a
-boolean mask (array or index-aligned Series). `features`: a list of feature IDs,
-a selector (resolved against `var_names`), a condition string/`col` expression/callable on `var`
-(for example `"highly_variable"`), or a boolean mask. Original axis order is
-kept. Unknown IDs raise `KeyError` with suggestions; empty selections raise.
-`drop_levels` is as in `filter`.
+`filter`; a single string is always a condition), a list of cell IDs, a selector
+(resolved against `obs_names`), or a boolean mask (array or index-aligned Series).
+`features`: a list of feature IDs, a selector (resolved against `var_names`),
+a condition string/`col` expression/callable on `var` (for example
+`"highly_variable"`), or a boolean mask. Original axis order is
+kept. Unknown IDs raise `KeyError` with suggestions. `drop_levels` is as in `filter`.
+
+By default (`invert=False`), a selection with no matches raises `ValueError`.
+With `invert=True`, each specified axis keeps its complement. For example,
+`obj.subset(cells="sample == 's1'", invert=True)` excludes sample `s1` and keeps
+all features. Supplying `features` as well excludes the matching features
+independently. Repeated IDs count once. No matches keep the whole axis;
+matching the whole axis or omitting both selections raises `ValueError`.
 
 ### `select(*columns, drop=None, inplace=False)` / `select_features(...)`
 

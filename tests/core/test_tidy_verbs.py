@@ -294,6 +294,82 @@ def test_subset_cells_and_features(obj, a):
     assert_unchanged(a, snap)
 
 
+@pytest.mark.parametrize('cells', [
+    "sample == 's1'", ['c5', 'c0', 'c1', 'c5'], np.array([True, True, False, False, False, True]),
+    col_matches('^c[015]$'), lambda m: m['sample'] == 's1',
+])
+def test_subset_invert_cells(obj, cells):
+    out = obj.subset(cells=cells, invert=True)
+    assert out.meta.index.tolist() == ['c2', 'c3', 'c4']
+    assert out.adata.var_names.equals(obj.adata.var_names)
+
+
+@pytest.mark.parametrize('features', [
+    'highly_variable', ['NKG7', 'CD3E', 'NKG7'], [True, False, True, False],
+])
+def test_subset_invert_features(obj, features):
+    out = tv.subset(obj, features=features, invert=True)
+    assert out.adata.var_names.tolist() == ['MS4A1', 'GNLY']
+    assert out.meta.index.equals(obj.meta.index)
+
+
+def test_subset_invert_both_axes_and_entry_points(obj, a):
+    snap = snapshot(a)
+    sample = 's1'
+    options = dict(cells='sample == @sample', features=['CD3E', 'NKG7'], invert=True)
+    for out in (obj.subset(**options), tv.subset(obj, **options), tv.subset(a, **options)):
+        assert isinstance(out, sctidy_object) and out is not obj
+        assert out.meta.index.tolist() == ['c2', 'c3', 'c4']
+        assert out.adata.var_names.tolist() == ['MS4A1', 'GNLY']
+        np.testing.assert_array_equal(out.adata.X, a.X[np.ix_([2, 3, 4], [1, 3])])
+        assert out.adata.uns['keep'] == a.uns['keep']
+    assert_unchanged(a, snap)
+
+
+def test_subset_invert_defaults_to_false(obj):
+    options = dict(cells=['c5', 'c1'], features='highly_variable')
+    default = obj.subset(**options).adata
+    explicit = obj.subset(**options, invert=False).adata
+    pd.testing.assert_frame_equal(default.obs, explicit.obs)
+    pd.testing.assert_frame_equal(default.var, explicit.var)
+    np.testing.assert_array_equal(default.X, explicit.X)
+
+
+@pytest.mark.parametrize('cells', ["sample == 'absent'", [], [False] * 6, col_starts_with('zzz')])
+def test_subset_invert_no_matches(obj, cells):
+    with pytest.raises(ValueError, match='no cells selected'):
+        obj.subset(cells=cells, invert=False)
+    out = obj.subset(cells=cells, invert=True)
+    assert out.meta.index.equals(obj.meta.index)
+    np.testing.assert_array_equal(out.adata.X, obj.adata.X)
+
+
+def test_subset_invert_boundaries(obj):
+    assert obj.subset(features=[], invert=True).adata.var_names.equals(obj.adata.var_names)
+    with pytest.raises(ValueError, match='no cells selected'):
+        obj.subset(cells=everything(), invert=True)
+    with pytest.raises(ValueError, match='no features selected'):
+        tv.subset(obj, features=everything(), invert=True)
+    with pytest.raises(ValueError, match='no cells or features selected'):
+        obj.subset(invert=True)
+    with pytest.raises(KeyError, match='c11'):
+        obj.subset(cells=['c1', 'c11'], invert=True)
+    with pytest.raises(KeyError, match='CD3e'):
+        tv.subset(obj, cells=everything(), features=['CD3e'], invert=True)
+    with pytest.raises(KeyError, match='unknown_column'):
+        obj.subset(cells='unknown_column > 0', invert=True)
+    with pytest.raises(TypeError, match='invert must be bool'):
+        tv.subset(obj, cells=['c0'], invert=1)
+
+
+def test_subset_invert_inplace_and_drop_levels(obj):
+    with pytest.warns(UserWarning, match='subset inherits representations'):
+        out = obj.subset(cells="celltype == 'T'", invert=np.bool_(True), drop_levels=True, inplace=True)
+    assert out is obj
+    assert obj.meta.index.tolist() == ['c1', 'c4', 'c5']  # NA did not match, so it stays
+    assert obj['celltype'].cat.categories.tolist() == ['B', 'NK']
+
+
 # ----------------------------------------------------------------- mutate ---
 def test_mutate_expressions_callables_scalars_arrays(obj, a):
     snap = snapshot(a)

@@ -2748,7 +2748,7 @@ dplyr/Seurat-style metadata verbs (added 2026-11-24, see [TIDY_VERBS.md](TIDY_VE
 | `verbs.select` | `data` [K], `/`, `*columns` [K], `drop` [K], `inplace` [B] |
 | `verbs.select_features` | `data` [K], `/`, `*columns` [K], `drop` [K], `inplace` [B] |
 | `verbs.mutate` | `data` [K], `/`, `*`, `by` [K], `inplace` [B], `**columns` [K] |
-| `verbs.subset` | `data` [K], `/`, `cells` [K], `features` [U], `*`, `drop_levels` [K], `inplace` [B] |
+| `verbs.subset` | `data` [K], `/`, `cells` [K], `features` [U], `*`, `drop_levels` [K], `invert` [K], `inplace` [B] |
 | `verbs.fetch` | `data` [K], `/`, `variables` [K], `*`, `source` [B], `layer` [B], `max_values` [K] (2026-12-04: one list argument, as R `c(...)`) |
 | `verbs.count` | `data` [K], `/`, `*columns` [K], `prop` [K], `sort` [K], `name` [K], `drop_unused` [K] |
 | `verbs.group_by` | `data` [K], `/`, `*columns` [K], `drop_unused` [K] |
@@ -2795,3 +2795,10 @@ dplyr/Seurat-style metadata verbs (added 2026-11-24, see [TIDY_VERBS.md](TIDY_VE
 
 - Rule: `columns` applies only to DataFrame and CSV inputs. A positional ndarray now raises `ValueError` if `columns` is not `None`, rather than silently ignoring it.
 - Selection: when neither `columns` nor the `UMAP_1`, `UMAP_2` pair specifies the coordinates, select the two non-ID columns by their original positions in table order. Reconstructing mixed labels such as `None` and `1` can change their types and silently select the wrong column.
+
+## `subset` complements (2026-12-23, user approved)
+
+- Name: `verbs.subset` and `sctidy_object.subset` use keyword-only `invert=False`, following Seurat's `subset(..., invert = FALSE)`. The default keeps the existing selection and error rules.
+- Rule: `invert=True` keeps the complement of each supplied selection independently in original axis order. An omitted axis stays intact. Duplicate IDs count once and unknown IDs still raise `KeyError`.
+- Boundaries: no matches keep the entire axis. A selection covering an entire axis leaves an empty complement and raises `ValueError`, as does omitting both `cells` and `features` when inverting.
+- Manifest: regenerating `docs/api_manifest.json` also synchronized two stale `sctidy_object` defaults with the existing source: `find_conserved_markers` uses `min_diff_pct=float('-inf')` (equivalent to `-np.inf`), and `run_monocle2_trajectory` uses `max_memory_bytes=1073741824` (equivalent to `1024 ** 3`). The inventory checks compare exact signature strings. Neither method's runtime behavior changed.

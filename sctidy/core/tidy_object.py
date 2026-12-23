@@ -410,7 +410,7 @@ class sctidy_object:
         env = _caller_env(1); inplace = _bool(inplace)
         return _commit_obs(self, _mutated(self._adata.obs, columns, env, by), inplace)
 
-    def subset(self, cells=None, features=None, *, drop_levels=False, inplace=False) -> 'sctidy_object':
+    def subset(self, cells=None, features=None, *, drop_levels=False, invert=False, inplace=False) -> 'sctidy_object':
         """Seurat-style subset: cells/features as condition, IDs, selector or mask.
 
         Parameters
@@ -422,6 +422,10 @@ class sctidy_object:
             Same forms evaluated against var / feature IDs; ``None`` keeps all features.
         drop_levels : default False
             Bool; as in ``filter``.
+        invert : default False
+            Bool; ``True`` keeps the complement on each specified axis in original order. No
+            matches keep the entire axis. Matching the entire axis or omitting both ``cells`` and
+            ``features`` raises ``ValueError`` when inverting.
         inplace : default False
             Bool; ``True`` (sctidy_object only) modifies and returns the same wrapper.
 
@@ -434,12 +438,9 @@ class sctidy_object:
         >>> obj = obj.subset(cells="celltype == 'T cell'", features=['CD3E', 'CD3D', 'CD8A'])
         """
         from sctidy.core._tidy_frame import _caller_env
-        from sctidy.core.verbs import _bool, _ids_from, _subset_object
-        env = _caller_env(1); inplace = _bool(inplace)
-        drop_levels = _bool(drop_levels, 'drop_levels')
-        obs_ids = _ids_from(cells, self._adata.obs_names, self._adata.obs, env, 'cell')
-        feature_ids = _ids_from(features, self._adata.var_names, self._adata.var, env, 'feature')
-        return _subset_object(self, obs_ids, feature_ids, inplace, drop_levels)
+        from sctidy.core.verbs import _subset_from_specs
+        return _subset_from_specs(self, cells, features, _caller_env(1), drop_levels=drop_levels,
+                                  invert=invert, inplace=inplace)
 
     def fetch(self, variables, *, source=None, layer=None, max_values=1000000):
         """Seurat ``FetchData``: metadata, features and embedding columns by cell.
