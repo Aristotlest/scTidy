@@ -27,8 +27,10 @@ def test_fate_analytic_roundtrip_facade(tmp_path):
     assert list(table.columns) == ['A', 'B'] and table.index.equals(a.obs_names)
     np.testing.assert_allclose(table, [[.425, .575], [.8, .2], [1, 0], [0, 1]], atol=1e-10)
     assert 'cellrank_fate_probabilities' not in a.obsm and 'term_states_fwd' not in out.obs
-    with pytest.raises(FileExistsError):
-        run_cellrank_fate(out, terminal_states=STATES)
+    changed = run_cellrank_fate(out, terminal_states={'both': ['end_A', 'end_B']})
+    np.testing.assert_allclose(changed.obsm['cellrank_fate_probabilities'], 1.)
+    assert list(out.obsm['cellrank_fate_probabilities']) == ['A', 'B']
+    assert (out.obsp['cellrank_transition'] != changed.obsp['cellrank_transition']).nnz == 0
     run_cellrank_fate(out, terminal_states=STATES, overwrite=True)
     wrapped = sctidy_object(a).run_cellrank_fate(terminal_states=STATES)
     assert isinstance(wrapped, sctidy_object)

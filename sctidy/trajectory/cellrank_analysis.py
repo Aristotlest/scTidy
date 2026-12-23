@@ -171,7 +171,9 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_t
     n_jobs : default 1
         Only ``1`` is supported in this release.
     overwrite : default False
-        Bool; allow replacing an existing fate output and record.
+        Bool; allow replacing conflicting outputs. For a prior fate result, new terminal sets
+        automatically replace fate probabilities and the record using the stored transition key by
+        default.
     inplace : default False
         Must be ``False``; ``True`` raises an error (copy-only).
 
@@ -188,6 +190,13 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_t
     """
     a = _model_input(data, overwrite, inplace)
     n_jobs = require_single_thread(n_jobs, 'n_jobs')
+    analyses = a.uns.get('sctidy', {}).get('analyses', {})
+    prior = analyses.get('cellrank_fate')
+    out_key = 'cellrank_fate_probabilities'
+    reuse = (isinstance(prior, dict) and prior.get('output_key') == out_key
+             and out_key in a.obsm and 'terminal_states' in prior and 'transition_key' in prior)
+    if reuse and not overwrite and transition_key == 'cellrank_transition':
+        transition_key = prior['transition_key']
     _key(transition_key, 'transition_key')
     if transition_key not in a.obsp:
         raise ValueError('transition_key is absent from obsp')
@@ -219,9 +228,8 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_t
     reached = breadth_first_order(graph, 0, directed=True, return_predecessors=False)
     if len(reached) - 1 != a.n_obs:
         raise ValueError('no absorption: some transient cells cannot reach any supplied terminal state')
-    reg = a.uns.get('sctidy', {})
-    out_key = 'cellrank_fate_probabilities'
-    if not overwrite and (out_key in a.obsm or 'cellrank_fate' in reg.get('analyses', {})):
+    if not overwrite and (out_key in a.obsm or 'cellrank_fate' in analyses) and (
+            not reuse or transition_key != prior['transition_key']):
         raise FileExistsError('CellRank fate output exists; set overwrite=True')
     try:
         from cellrank.kernels import PrecomputedKernel
@@ -246,6 +254,7 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_t
     b.obsm[out_key] = table
     q = _model_registry(b)
     q['analyses']['cellrank_fate'] = {
+        **(prior if reuse else {}),
         'transition_key': transition_key, 'output_key': out_key, 'solver': 'direct',
         'use_petsc': False, 'n_jobs': n_jobs, 'cellrank_version': version('cellrank'),
         'terminal_states': pd.DataFrame([(name, cell) for name, cells in states.items() for cell in cells],

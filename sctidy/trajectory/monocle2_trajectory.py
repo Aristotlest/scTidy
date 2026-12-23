@@ -633,9 +633,18 @@ def run_monocle2_trajectory(data, *, source=None, cell_type_column=None, target_
     return result
 
 
+def _merge_ordering(trajectory, ordered):
+    """Overlay newly computed ordering fields without writing into the previous fit."""
+    if trajectory is None:
+        return ordered
+    for key in ('parameters', 'diagnostics'):
+        ordered[key] = {**trajectory.get(key, {}), **ordered[key]}
+    return {**trajectory, **ordered}
+
+
 @sctidy_io
 @single_threaded
-def order_monocle2_cells(ddrtree_result, metadata, *, cell_ids=None,
+def order_monocle2_cells(ddrtree_result, metadata=None, *, cell_ids=None,
                          root_cell=None, root_state=None, reverse=False,
                          max_memory_bytes=1024**3):
     """Order a fitted DDRTree result without fitting or saving anything.
@@ -653,10 +662,12 @@ def order_monocle2_cells(ddrtree_result, metadata, *, cell_ids=None,
     ----------
     ddrtree_result : required
         Mapping with ``Z`` (dimensions x cells), ``Y`` (dimensions x principal points) and
-        ``edges`` (K-1 x 2 zero-based tree edges), e.g. a ``ddrtree`` result.
-    metadata : required
-        DataFrame indexed by unique barcodes exactly matching ``cell_ids`` (any order); original
-        columns that collide with generated ones are renamed to ``metadata:<name>``.
+        ``edges`` (K-1 x 2 zero-based tree edges), or a complete ``fit_monocle2_trajectory`` /
+        ``run_monocle2_trajectory`` result with the fitted tree under ``ddrtree``.
+    metadata : default None
+        Required for raw DDRTree; defaults to ``preprocessing['metadata']`` for a complete
+        trajectory. DataFrame indexed by unique barcodes exactly matching ``cell_ids`` (any order);
+        original columns that collide with generated ones are renamed to ``metadata:<name>``.
     cell_ids : default None
         Barcodes in ``Z`` column order; required here or as ``ddrtree_result['cell_ids']`` (both
         must agree if given).
@@ -678,13 +689,24 @@ def order_monocle2_cells(ddrtree_result, metadata, *, cell_ids=None,
     dict with ``cells`` (metadata plus ``cell_id``, coordinates, ``Pseudotime``, ``State``,
     ``initial_State``, ``cell_tree_State``, ``branch``, ``projection_error``, ``parent``,
     ``geometric_pseudotime``), ``nodes``, ``edges``, ``projections``, ``cell_tree``, ``branches``,
-    ``lineage_membership``, ``trajectory_graph``, ``parameters`` and ``diagnostics``.
+    ``lineage_membership``, ``trajectory_graph``, ``parameters`` and ``diagnostics``. For a
+    complete trajectory, returns a new complete dict with ordering replaced, parameters and
+    diagnostics merged, and all other fields (including preprocessing, DDRTree, tests and summary)
+    retained without refitting or mutating the input.
 
     Examples
     --------
     >>> from sctidy.trajectory.monocle2_trajectory import order_monocle2_cells
     >>> ordered = order_monocle2_cells(ddrtree_result, metadata, cell_ids=cell_ids)
+    >>> traj = order_monocle2_cells(traj, root_state=3)
     """
+    trajectory = None
+    if isinstance(ddrtree_result, Mapping) and 'ddrtree' in ddrtree_result:
+        trajectory = ddrtree_result
+        ddrtree_result = trajectory['ddrtree']
+        preprocessing = trajectory.get('preprocessing')
+        if metadata is None and isinstance(preprocessing, Mapping):
+            metadata = preprocessing.get('metadata')
     if not isinstance(ddrtree_result, Mapping) or not {'Z', 'Y', 'edges'} <= ddrtree_result.keys():
         raise ValueError("ddrtree_result requires Z, Y and edges")
     if not isinstance(reverse, (bool, np.bool_)):
@@ -836,7 +858,7 @@ def order_monocle2_cells(ddrtree_result, metadata, *, cell_ids=None,
                               'target': ids.to_numpy()[cell_edges[:, 1]],
                               'length': [max(0., distances[a, b] - offset) for a, b in cell_edges],
                               'ordering_distance': [distances[a, b] for a, b in cell_edges]})
-    return {'cells': cells, 'nodes': nodes, 'edges': principal_edges,
+    ordered = {'cells': cells, 'nodes': nodes, 'edges': principal_edges,
             'projections': projections, 'cell_tree': cell_tree, 'branches': branch_table,
             'lineage_membership': pd.DataFrame(membership, columns=['cell_id', 'terminal_node']),
             'trajectory_graph': {'principal_root': node_ids[root_node], 'cell_root': ids[root],
@@ -862,3 +884,4 @@ def order_monocle2_cells(ddrtree_result, metadata, *, cell_ids=None,
                                                       'zero-length edges retained; zero-length leaf line projects to endpoint',
                                                       'all-coincident projections rejected; no index-as-cell fallback',
                                                       'root_state cell-tree fallback uses diameter, avoiding source graph-type ambiguity']}}
+    return _merge_ordering(trajectory, ordered)

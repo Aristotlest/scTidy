@@ -43,6 +43,33 @@ class Monocle3TrajectoryRunTests(unittest.TestCase):
             cls.out = run(cls.data)
         cls.warnings = [str(item.message) for item in caught]
 
+    def test_reorder(self):
+        from sctidy.trajectory.monocle3_trajectory import order_monocle3_cells
+        original = self.out
+        obs = original.obs.copy()
+        graph = original.uns['monocle3_graph']
+        entry = original.uns['monocle3_trajectory']
+        node = graph['nodes'].index[-1]
+        expected = order_monocle3_cells(graph, root_pr_nodes=[node])
+        out = order_monocle3_cells(original, root_pr_nodes=[node])
+        updated = out.uns['monocle3_trajectory']
+        params = updated['parameters']
+        self.assertEqual(params['root_source'], 'root_pr_nodes')
+        self.assertEqual(params['root_pr_nodes'], [node])
+        self.assertIsNone(params['root_cell_type_label'])
+        self.assertIsNone(params['root_cell_ids'])
+        self.assertEqual(entry['parameters']['root_source'], 'most_frequent_cell_type')
+        pd.testing.assert_frame_equal(updated['graph_test'], entry['graph_test'])
+        np.testing.assert_array_equal(updated['ordering_genes'], entry['ordering_genes'])
+        pd.testing.assert_frame_equal(graph['nodes'], out.uns['monocle3_graph']['nodes'])
+        for key in original.obsm:
+            np.testing.assert_array_equal(original.obsm[key], out.obsm[key])
+        pd.testing.assert_frame_equal(original.obs, obs)
+        obs['monocle3_pseudotime'] = expected['pseudotime']['Pseudotime']
+        pd.testing.assert_frame_equal(out.obs, obs)
+        self.assertIs(order_monocle3_cells(out, root_cells=['c0'], inplace=True), out)
+        self.assertEqual(out.uns['monocle3_trajectory']['parameters']['root_cell_ids'], ['c0'])
+
     def test_end_to_end_outputs(self):
         out = self.out
         self.assertIsInstance(out, ad.AnnData)

@@ -1326,8 +1326,9 @@ class sctidy_object:
         inplace : default False
             Object input only: if ``True``, edit and return the input; otherwise work on a copy.
         overwrite : default False
-            Object input only: if ``True``, replace existing
-            ``obs['monocle3_pseudotime']``/``uns['monocle3_ordering']``.
+            Object input only; retained for compatibility. Reordering automatically replaces
+            pseudotime and ordering and updates trajectory root parameters, preserving the graph
+            and tests.
 
         Returns
         -------
@@ -3834,7 +3835,9 @@ class sctidy_object:
         n_jobs : default 1
             Only ``1`` is supported in this release.
         overwrite : default False
-            Bool; allow replacing an existing fate output and record.
+            Bool; allow replacing conflicting outputs. For a prior fate result, new terminal sets
+            automatically replace fate probabilities and the record using the stored transition key
+            by default.
         inplace : default False
             Must be ``False``; ``True`` raises an error (copy-only).
 
@@ -4939,7 +4942,7 @@ class sctidy_object:
                random_seed=42, key_added='trajectory_dpt', inplace=False) -> 'sctidy_object':
         """Runs Scanpy ``tl.diffmap`` and ``tl.dpt`` (no branchings) from an explicit root cell.
         Pseudotime is in [0, 1] within the root's connected graph component (at least three cells)
-        and missing (NaN) elsewhere. Returns a detached object by default; output keys must be new.
+        and missing (NaN) elsewhere. Returns a detached object by default; rerooting reuses the saved map.
 
         Method form of ``sctidy.trajectory.paga.run_dpt`` applied to this object.
 
@@ -4960,7 +4963,9 @@ class sctidy_object:
         random_seed : default 42
             Integer in uint32 range passed to ``diffmap`` as ``random_state``.
         key_added : default 'trajectory_dpt'
-            Output namespace (same naming rules as in ``run_paga``).
+            Output namespace (same naming rules as in ``run_paga``). For a previous DPT result,
+            reuse the stored diffusion map on the unchanged graph and replace pseudotime and root
+            records. Default settings inherit stored values; use a fresh namespace to refit.
         inplace : default False
             Bool; commit into the input and return it, otherwise return a new object.
 

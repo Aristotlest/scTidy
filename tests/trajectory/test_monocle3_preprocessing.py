@@ -155,6 +155,9 @@ def test_umap_learn_order_plot():
     import matplotlib.pyplot as plt
     plt.close(fig)
     assert 'monocle3_pseudotime' not in learned.meta
-    with pytest.raises(ValueError, match='exists'):
-        ordered.order_monocle3_cells(root_cells=['c0'])
+    rerooted = ordered.order_monocle3_cells(root_pr_nodes=['Y_1'])
+    assert rerooted is not ordered
+    assert rerooted.adata.uns['monocle3_ordering']['root_pr_nodes'] == ['Y_1']
+    assert rerooted.order_monocle3_cells(root_cells=['c0'], inplace=True) is rerooted
+    pd.testing.assert_frame_equal(rerooted.meta, ordered.meta)
     pd.testing.assert_frame_equal(ordered.meta[a.obs.columns], a.obs)

@@ -476,7 +476,16 @@ Read-only descriptive categorical composition segmentation for supplied continuo
 
 ## Graph trajectory
 
-`run_paga(data, *, groupby=None, neighbors_key=None, key_added='trajectory_paga', inplace=False)` and `run_dpt(data, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False)` use native Scanpy PAGA and diffusion pseudotime on an existing graph (`neighbors_key=None` takes the one `build_neighbors(route='scanpy')` graph). They are Python alternatives for topology and pseudotime; Monocle-specific ordering/State/branch tests are not implemented. Full graph, root, disconnected-cell, and output contracts: [TRAJECTORY.md](TRAJECTORY.md). `sctidy_object.run_paga`/`run_dpt` are wrapper forwards.
+`run_paga(data, *, groupby=None, neighbors_key=None, key_added='trajectory_paga', inplace=False)` and `run_dpt(data, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10, random_seed=42, key_added='trajectory_dpt', inplace=False)` use native Scanpy PAGA and diffusion pseudotime on an existing graph (`neighbors_key=None` takes the one `build_neighbors(route='scanpy')` graph). Calling `run_dpt` again with a new `root_cell` reuses the saved diffusion map in that namespace on the unchanged graph. Full graph, root, disconnected-cell, and output contracts: [TRAJECTORY.md](TRAJECTORY.md). `sctidy_object.run_paga`/`run_dpt` are wrapper forwards.
+
+### Reordering fitted Monocle trajectories
+
+```python
+order_monocle2_cells(ddrtree_result, metadata=None, *, cell_ids=None, root_cell=None, root_state=None, reverse=False, max_memory_bytes=1024 ** 3)
+order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=False, overwrite=False)
+```
+
+`traj = order_monocle2_cells(traj, root_state=3)` preserves the complete fit and uses its stored metadata. Raw DDRTree inputs still require metadata and return only ordering results. `obj = order_monocle3_cells(obj, root_pr_nodes=['Y_1'])` replaces the ordering and root parameters on a copy without relearning the graph. See [FUNCTIONS.md](FUNCTIONS.md) for the full contracts.
 
 ## Monocle2 group/state comparison (compare_monocle2_groups.R)
 

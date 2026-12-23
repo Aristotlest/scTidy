@@ -306,3 +306,54 @@ def test_run_monocle2_samples_cells_when_asked_and_plots_directly():
     plt.close(figure)
     with pytest.raises(ValueError):
         run_monocle2_trajectory(_anndata_counts(), source='raw', **options)
+
+
+def test_reroot_full_trajectory():
+    from scipy.sparse import issparse
+    from tests.trajectory.test_monocle2_pipeline import synthetic
+    from sctidy.trajectory.monocle2_trajectory import fit_monocle2_trajectory
+    x, meta = synthetic()
+    fit = fit_monocle2_trajectory(x, meta, ordering_genes=x.index[20:60], min_cells=2,
+                                   n_principal_points=12, max_iter=3)
+    before = deepcopy(fit)
+    tree = fit['ddrtree']
+    state = int(fit['cells'].initial_State.max())
+    raw = order_monocle2_cells(tree, fit['preprocessing']['metadata'], root_state=state)
+    out = order_monocle2_cells(fit, root_state=state)
+
+    def assert_same(actual, expected):
+        if isinstance(expected, dict):
+            assert actual.keys() == expected.keys()
+            for key in expected:
+                assert_same(actual[key], expected[key])
+        elif isinstance(expected, pd.DataFrame):
+            pd.testing.assert_frame_equal(actual, expected)
+        elif issparse(expected):
+            assert (actual != expected).nnz == 0
+        elif isinstance(expected, pd.Index):
+            pd.testing.assert_index_equal(actual, expected)
+        elif isinstance(expected, pd.Series):
+            pd.testing.assert_series_equal(actual, expected)
+        else:
+            np.testing.assert_equal(actual, expected)
+
+    assert_same(fit, before)
+    for key in fit.keys() - raw.keys():
+        assert_same(out[key], before[key])
+    for key in raw:
+        if isinstance(raw[key], pd.DataFrame):
+            pd.testing.assert_frame_equal(out[key], raw[key])
+    for key in ('parameters', 'diagnostics'):
+        assert_same(out[key], {**fit[key], **raw[key]})
+    assert out['trajectory_graph'] == raw['trajectory_graph'] != fit['trajectory_graph']
+    pd.testing.assert_frame_equal(fit['cells'][['x', 'y']], out['cells'][['x', 'y']])
+    # As in orderCells, root_state preserves the initial principal DFS State.
+    pd.testing.assert_series_equal(fit['cells'].State, out['cells'].State)
+    for col in ['Pseudotime', 'cell_tree_State', 'branch', 'parent']:
+        assert not fit['cells'][col].equals(out['cells'][col])
+    explicit = order_monocle2_cells(fit, meta.assign(new=1), root_state=state)
+    assert explicit['cells']['new'].eq(1).all()
+    with pytest.raises(ValueError, match='metadata'):
+        order_monocle2_cells(tree)
+    with pytest.raises(ValueError, match='Z, Y and edges'):
+        order_monocle2_cells({'ddrtree': {}})

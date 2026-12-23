@@ -198,7 +198,9 @@ def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs
     random_seed : default 42
         Integer in uint32 range passed to ``diffmap`` as ``random_state``.
     key_added : default 'trajectory_dpt'
-        Output namespace (same naming rules as in ``run_paga``).
+        Output namespace (same naming rules as in ``run_paga``). For a previous DPT result, reuse
+        the stored diffusion map on the unchanged graph and replace pseudotime and root records.
+        Default settings inherit stored values; use a fresh namespace to refit.
     inplace : default False
         Bool; commit into the input and return it, otherwise return a new object.
 
@@ -215,7 +217,6 @@ def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs
     >>> from sctidy.trajectory.paga import run_dpt
     >>> dpt_adata = run_dpt(adata, root_cell='AAACCTGAGCATCATC-1', neighbors_key='neighbors')
     """
-    neighbors_key = resolve_neighbors_key(data, neighbors_key, caller='run_dpt')
     adata, wrapper = _data(data)
     _bool(inplace, 'inplace')
     _writable(adata, not inplace)
@@ -224,16 +225,36 @@ def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs
         raise ValueError('root_cell must be an existing obs_names barcode')
     n_components = _positive_int(n_components, 'n_components', minimum=3)
     n_dcs = _positive_int(n_dcs, 'n_dcs', minimum=3)
-    if n_dcs > n_components or n_components >= adata.n_obs:
-        raise ValueError('require 3 <= n_dcs <= n_components < n_obs')
     if isinstance(random_seed, (bool, np.bool_)) or not isinstance(random_seed, (int, np.integer)) or not 0 <= random_seed <= 2**32-1:
         raise ValueError('random_seed must be an integer in uint32 range')
     random_seed = int(random_seed)
     pt_key, component_key, diff_key = key_added+'_pseudotime', key_added+'_component', 'X_'+key_added
     output_keys = [key_added, pt_key, component_key, diff_key]
-    _check_outputs(adata, key_added, [('obs', pt_key), ('obs', component_key), ('obsm', diff_key)])
-    for output_key in output_keys[1:]:
-        _check_outputs(adata, output_key, [])
+    stored = adata.uns.get(key_added)
+    reuse = isinstance(stored, dict) and stored.get('sctidy_kind') == 'trajectory_dpt'
+    if reuse:
+        params = stored.get('params')
+        if (not isinstance(params, dict) or not {'n_components', 'n_dcs', 'random_state'} <= params.keys() or
+                'neighbors_key' not in stored or component_key not in adata.obs or diff_key not in adata.obsm or
+                stored.get('n_cells_total') != adata.n_obs or 'diffmap_evals' not in stored):
+            raise ValueError('incomplete or stale DPT result; choose a fresh namespace')
+        if neighbors_key is None:
+            neighbors_key = stored['neighbors_key']
+        if (neighbors_key != stored['neighbors_key'] or
+                n_components not in (10, params['n_components']) or
+                random_seed not in (42, params['random_state'])):
+            raise ValueError('different diffusion settings require a fresh namespace')
+        n_components = params['n_components']
+        random_seed = params['random_state']
+        if n_dcs == 10:
+            n_dcs = params['n_dcs']
+    else:
+        _check_outputs(adata, key_added, [('obs', pt_key), ('obs', component_key), ('obsm', diff_key)])
+        for output_key in output_keys[1:]:
+            _check_outputs(adata, output_key, [])
+    if n_dcs > n_components or n_components >= adata.n_obs:
+        raise ValueError('require 3 <= n_dcs <= n_components < n_obs')
+    neighbors_key = resolve_neighbors_key(data, neighbors_key, caller='run_dpt')
     temp = _temp(adata, neighbors_key)
     graph_key = temp.uns[neighbors_key]['connectivities_key']
     graph = temp.obsp[graph_key].tocsr()
@@ -248,7 +269,13 @@ def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs
     temp.obsm.pop('X_diffmap', None)
     temp.uns['iroot'] = int(root_index)
     import scanpy as sc
-    sc.tl.diffmap(temp, n_comps=n_components, neighbors_key=neighbors_key, random_state=random_seed)
+    if reuse:
+        if not np.array_equal(labels, adata.obs[component_key]):
+            raise ValueError('stored DPT components do not match the neighbors graph')
+        temp.obsm['X_diffmap'] = adata.obsm[diff_key].copy()
+        temp.uns['diffmap_evals'] = stored['diffmap_evals'].copy()
+    else:
+        sc.tl.diffmap(temp, n_comps=n_components, neighbors_key=neighbors_key, random_state=random_seed)
     diff = np.asarray(temp.obsm.get('X_diffmap'))
     if diff.ndim != 2 or diff.shape[0] != adata.n_obs or diff.shape[1] < n_components or not np.isfinite(diff).all():
         raise ValueError('Scanpy diffusion map returned invalid coordinates')
@@ -275,7 +302,11 @@ def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs
               'n_components': n_components, 'n_dcs': n_dcs,
               'random_state': random_seed, 'key_added': key_added,
               'output_keys': output_keys}
-    result = _commit(data, adata, wrapper, key_added, 'run_dpt', config, native,
-                     [('obs', pt_key, pt), ('obs', component_key, component), ('obsm', diff_key, diff[:, :n_components].copy())], inplace)
+    outputs = [('obs', pt_key, pt)]
+    if reuse:
+        native = {**stored, **native, 'params': {**params, 'n_dcs': n_dcs}}
+    else:
+        outputs.extend([('obs', component_key, component), ('obsm', diff_key, diff[:, :n_components].copy())])
+    result = _commit(data, adata, wrapper, key_added, 'run_dpt', config, native, outputs, inplace)
     record_pseudotime(result, pt_key)  # default for pseudotime_column=None consumers
     return result

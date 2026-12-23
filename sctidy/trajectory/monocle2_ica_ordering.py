@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import igraph as ig
 from scipy.spatial.distance import pdist, squareform
+from sctidy.trajectory.monocle2_trajectory import _merge_ordering
 from sctidy.trajectory.monocle2_preprocessing import _ids, _integer, _flag
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -63,13 +64,14 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
     ----------
     embedding : required
         Cells x ICA-components DataFrame, or a ``reduce_monocle2_dimension`` result with
-        ``method='ICA'`` (other methods raise).
+        ``method='ICA'``, or a prior ``ICA_PQ`` result to reuse its embedding and MST and preserve
+        extra fields.
     metadata : default None
         Optional cell metadata matching the embedding barcodes; taken from the reduction result
         when ``embedding`` is a dict.
     n_paths : default 1
         Number of Q branches (largest diameter first) used to form the ordering; must not exceed
-        the Q branches constructed.
+        the Q branches constructed. On a prior result, ``1`` inherits the saved path count.
     root_cell : default None
         Barcode used as root; the reconstructed cell tree is rerooted at it. Cannot be combined
         with ``root_state``.
@@ -77,7 +79,8 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
         State value from ``previous`` used to choose the root as in Monocle 2 (candidate diameter
         and pseudotime). Requires ``previous``.
     previous : default None
-        Earlier result dict of this function (needs ``ordering``), used with ``root_state``.
+        Earlier result dict of this function (needs ``ordering``), used with ``root_state``;
+        defaults to the supplied ``ICA_PQ`` result.
     reverse : default False
         If true, reverse the main-path direction; with an explicit root, start from the farthest
         endpoint instead.
@@ -102,8 +105,13 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
     >>> from sctidy.trajectory.monocle2_ica_ordering import order_monocle2_ica_cells
     >>> ica_ordering = order_monocle2_ica_cells(ica_reduction, root_cell='AAACCTGAGCATCATC-1')
     """
+    prior = None
     if isinstance(embedding, dict):
-        if embedding.get('method') != 'ICA':
+        if embedding.get('method') == 'ICA_PQ':
+            prior = embedding
+            if previous is None:
+                previous = prior
+        elif embedding.get('method') != 'ICA':
             raise ValueError('PQ ordering is ICA-only, not DDRTree/PCA/tSNE')
         if metadata is None:
             metadata = embedding.get('metadata')
@@ -114,6 +122,8 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
     x = embedding.to_numpy()
     n = len(ids)
     paths = _integer(n_paths, 'n_paths', 1)
+    if prior is not None and paths == 1:
+        paths = _integer(prior['parameters']['n_paths'], 'n_paths', 1)
     limit = _integer(max_permutations, 'max_permutations', 1)
     nodes = _integer(max_nodes, 'max_nodes', 2)
     budget = _integer(max_memory_bytes, 'max_memory_bytes', 1)
@@ -135,12 +145,17 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
     dist = squareform(pdist(x.astype(float)))
     if not np.isfinite(dist).all():
         raise ValueError('distance overflow')
-    pairs = list(itertools.combinations(range(n), 2))
-    complete = ig.Graph(n=n, edges=pairs, directed=False)
-    complete.vs['name'] = list(ids)
-    complete.es['weight'] = [float(dist[i, j]) for i, j in pairs]
-    mst = complete.spanning_tree(weights='weight')
-    del complete, pairs
+    if prior is not None:
+        mst = prior['mst'].copy()
+        if mst.vs['name'] != list(ids) or not mst.is_tree():
+            raise ValueError('stored ICA MST does not match embedding cells')
+    else:
+        pairs = list(itertools.combinations(range(n), 2))
+        complete = ig.Graph(n=n, edges=pairs, directed=False)
+        complete.vs['name'] = list(ids)
+        complete.es['weight'] = [float(dist[i, j]) for i, j in pairs]
+        mst = complete.spanning_tree(weights='weight')
+        del complete, pairs
     if root_cell is not None and root_state is not None:
         raise ValueError('provide root_cell or root_state, not both')
     if root_state is not None:
@@ -349,7 +364,7 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
         lineages[ids[tip]] = chain[::-1]
     for col in ('State', 'Pseudotime'):
         meta[col] = ordering[col]
-    return dict(method='ICA_PQ', embedding=embedding.copy(deep=True), metadata=meta,
+    ordered = dict(method='ICA_PQ', embedding=embedding.copy(deep=True), metadata=meta,
         ordering=ordering, root_cell=ids[start], mst=mst, mst_edges=mst_edges,
         cell_ordering_tree=cell_tree, cell_ordering_edges=ordering_edges,
         pq_nodes=pd.DataFrame(pq), pq_root=top, selected_q_nodes=selected,
@@ -361,3 +376,4 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
             reverse_policy='forwarded to main path (source orderCells omission fixed)',
             tie_policy='input order where possible; cross-igraph ties not bitwise guaranteed',
             source='Monocle2 order_cells.R PQ helpers', n_jobs=1))
+    return _merge_ordering(prior, ordered)

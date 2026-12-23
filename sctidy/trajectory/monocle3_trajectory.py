@@ -515,7 +515,7 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
     (returns ``{'pseudotime', 'root_pr_nodes', 'root_nearest_cells'}``) or an
     AnnData/sctidy_object holding ``uns['monocle3_graph']``, which returns the
     same type with ``obs['monocle3_pseudotime']`` and ``uns['monocle3_ordering']``
-    (copy by default; ``inplace``/``overwrite`` as in learn_monocle3_graph).
+    (copy by default). Reordering reuses the graph and updates trajectory root parameters.
 
     Like R, root cells select their closest principal nodes, and each root node
     selects its nearest observed cell, so an explicitly supplied root cell is
@@ -535,8 +535,8 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
     inplace : default False
         Object input only: if ``True``, edit and return the input; otherwise work on a copy.
     overwrite : default False
-        Object input only: if ``True``, replace existing
-        ``obs['monocle3_pseudotime']``/``uns['monocle3_ordering']``.
+        Object input only; retained for compatibility. Reordering automatically replaces pseudotime
+        and ordering and updates trajectory root parameters, preserving the graph and tests.
 
     Returns
     -------
@@ -548,7 +548,7 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
     Examples
     --------
     >>> from sctidy.trajectory.monocle3_trajectory import order_monocle3_cells
-    >>> ordered_adata = order_monocle3_cells(graph_adata, root_pr_nodes=['Y_1'])
+    >>> obj = order_monocle3_cells(obj, root_pr_nodes=['Y_1'])
     """
     if not isinstance(inplace, bool): raise TypeError('inplace must be bool')
     if not isinstance(overwrite, bool): raise TypeError('overwrite must be bool')
@@ -556,17 +556,23 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
         if inplace or overwrite:
             raise ValueError('inplace and overwrite apply only to AnnData/sctidy_object input')
         return _order_cells(data, root_cells=root_cells, root_pr_nodes=root_pr_nodes)
-    from sctidy.trajectory.monocle3_preprocessing import _collision, _target, _prepare
+    from sctidy.trajectory.monocle3_preprocessing import _target, _prepare
     a = _adata(data)
     _prepare(a, inplace)
-    if not overwrite:
-        _collision(a, obs=['monocle3_pseudotime'], uns=['monocle3_ordering'])
     if 'monocle3_graph' not in a.uns:
         raise ValueError("uns['monocle3_graph'] is missing; run learn_monocle3_graph first")
     graph = a.uns['monocle3_graph']
     if not graph['embedding'].index.equals(a.obs_names): raise ValueError('graph cell index is stale')
     result = _order_cells(graph, root_cells=root_cells, root_pr_nodes=root_pr_nodes)
     target = _target(a, inplace)
+    if 'monocle3_trajectory' in target.uns:
+        trajectory = target.uns['monocle3_trajectory']
+        params = dict(trajectory.get('parameters', {}))
+        params.update(root_source='root_cell_ids' if root_cells is not None else 'root_pr_nodes',
+                      root_cell_ids=list(root_cells) if root_cells is not None else None,
+                      root_cell_type_label=None, root_pr_nodes=list(result['root_pr_nodes']),
+                      root_nearest_cells=list(result['root_nearest_cells']))
+        target.uns['monocle3_trajectory'] = {**trajectory, 'parameters': params}
     target.obs['monocle3_pseudotime'] = result['pseudotime']['Pseudotime']
     target.uns['monocle3_ordering'] = result
     record_pseudotime(target, 'monocle3_pseudotime')  # default for pseudotime_column=None

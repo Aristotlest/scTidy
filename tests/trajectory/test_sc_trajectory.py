@@ -154,3 +154,16 @@ def test_direct_diffmap_dpt_match_and_alternate_named_graph():
     np.testing.assert_allclose(out.obs['alternate_dpt_pseudotime'].iloc[:15],
                                direct.obs['dpt_pseudotime'].iloc[:15])
     assert out.obs['alternate_dpt_pseudotime'].iloc[15:].isna().all()
+
+
+def test_dpt_reroot_saved_map(monkeypatch):
+    import scanpy as sc
+    a = graph_data()
+    first = run_dpt(a, root_cell='cell-1', neighbors_key='neighbors', n_components=4, n_dcs=3)
+    expected = run_dpt(a, root_cell='cell-4', neighbors_key='neighbors', n_components=4, n_dcs=3)
+    monkeypatch.setattr(sc.tl, 'diffmap', lambda *args, **kwargs: pytest.fail('refitted map'))
+    out = run_dpt(first, root_cell='cell-4')
+    np.testing.assert_allclose(out.obs['trajectory_dpt_pseudotime'], expected.obs['trajectory_dpt_pseudotime'])
+    np.testing.assert_array_equal(first.obsm['X_trajectory_dpt'], out.obsm['X_trajectory_dpt'])
+    assert first.uns['trajectory_dpt']['root_cell'] == 'cell-1'
+    assert out.uns['trajectory_dpt']['root_cell'] == 'cell-4'

@@ -193,3 +193,14 @@ def test_bounded_multilevel_recursion():
     r = order(x, n_paths=3, root_cell='n0')
     assert_tree_contract(x, r)
     assert len(r['pq_nodes'].query('type == "Q"')) >= 3
+
+
+def test_reroot_saved_ica():
+    prior = order(branch(), n_paths=2)
+    prior['extra'] = 'kept'
+    before = prior['metadata'].copy()
+    expected = order(branch(), n_paths=2, previous=prior, root_state=2)
+    result = order(prior, root_state=2)
+    assert result['extra'] == 'kept'
+    pd.testing.assert_frame_equal(result['ordering'], expected['ordering'])
+    pd.testing.assert_frame_equal(prior['metadata'], before)
