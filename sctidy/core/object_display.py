@@ -320,7 +320,16 @@ def _clear_shown(*_):
 
 def _printed_here(value, code):
     """``value`` was already displayed in the statement whose code object is ``code``."""
-    return value is not None and any(ref() is value and code in codes for ref, codes in _shown)
+    if value is None:
+        return False
+    if any(ref is not None and ref() is value and code in codes for ref, codes in _shown):
+        return True
+    # Plotnine ``+`` deep-copies the plot, so a derived plot carries the marker instead.
+    try:
+        codes = object.__getattribute__(value, '_sctidy_shown_codes')
+    except Exception:
+        return False
+    return isinstance(codes, frozenset) and code in codes
 
 
 def _suppressing_call(self, result=None):
@@ -345,7 +354,10 @@ def _note_shown(data):
         hook = getattr(shell, 'displayhook', None)
         if hook is None:
             return
-        ref = _weakref.ref(data)
+        try:
+            ref = _weakref.ref(data)
+        except TypeError:
+            ref = None
         cls = type(hook)
         # Older releases installed this same wrapper under the peek-specific marker.
         # Keep recognizing it so autoreload in a live kernel never wraps the wrapper.
@@ -361,7 +373,14 @@ def _note_shown(data):
         while frame is not None and len(codes) < 100:
             codes.add(frame.f_code)
             frame = frame.f_back
-        _shown.append((ref, frozenset(codes)))
+        shown = frozenset(codes)
+        _shown.append((ref, shown))
+        # Plotnine ``+`` deep-copies the plot (e.g. ``plot + theme(...)``); the copied
+        # attribute keeps the statement scope while the weakref identity is lost.
+        try:
+            object.__setattr__(data, '_sctidy_shown_codes', shown)
+        except Exception:
+            pass
     except Exception:   # display nicety only (e.g. an object without weak references): never break the caller
         pass
 

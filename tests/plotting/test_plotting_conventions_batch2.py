@@ -526,6 +526,7 @@ from IPython.testing.globalipapp import start_ipython
 ip = start_ipython()
 import matplotlib.pyplot as plt
 import numpy as np
+from plotnine import theme
 from tests.core.test_figure_save_size import _cells
 from sctidy.annotation.annotated_heatmap import plot_annotated_heatmap
 from sctidy.plotting.embedding_plotting import prepare_umap, plot_umap
@@ -539,6 +540,7 @@ ip.user_ns.update(
     multi=partial(plot_umap, prepare_umap(cells, **features)),
     dot=partial(plot_dotplot, prepare_dotplot(cells, cell_type_column='group', **features)),
     heat=partial(plot_annotated_heatmap, cells, sort_by='group', **features),
+    theme=theme,
     path=sys.argv[1])
 
 # Exercise the real displayhook, replacing only rich formatting to avoid rendering again.
@@ -570,6 +572,12 @@ check('def f():\n    return umap(show=True)\nf()', 'show')
 check('umap(show=True), dot(show=True)', 'show', 'show')
 check('[umap(show=True), heat(show=True)]', 'show', 'show')
 check('umap(show=True), 42', 'show', 'auto')
+check("umap(show=True) + theme(figure_size=(7, 6), aspect_ratio='auto')", 'show')
+check("umap(show=True) + theme(figure_size=(7, 6)) + theme(aspect_ratio='auto')", 'show')
+check("multi(show=True) + theme(figure_size=(7, 6))", 'show')
+check("umap(show=False) + theme(figure_size=(7, 6))", 'auto')
+check("umap(show=True, save=path) + theme(figure_size=(7, 6))", 'show')
+check("p = umap(show=True); p + theme(figure_size=(7, 6))", 'show', 'auto')
 """
     path = tmp_path / 'umap.png'
     done = subprocess.run([sys.executable, '-B', '-c', code, str(path)],
