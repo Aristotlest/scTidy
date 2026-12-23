@@ -134,11 +134,10 @@ def compare_marker_sets(query, reference, *, background, adjusted_p_value_cutoff
     ``jaccard``/``weighted``/``top_match``, and ``composite_score``, sorted by composite within
     each query group), ``'support'`` (per input row: side, position, inclusion flag and exclusion
     reason), ``'parameters'`` (thresholds and formula notes) and ``'diagnostics'``
-    (``group_counts``, ``pairs``, estimated working MiB and budgets).
-
-    ``composite_score`` is an equal-weight ranking heuristic, not a calibrated probability
-    or an inferential statistic. Round each component to three decimal places, then round
-    their mean to three decimal places. Report all three components alongside the score.
+    (``group_counts``, ``pairs``, estimated working MiB and budgets). ``composite_score`` is an
+    equal-weight ranking heuristic, not a calibrated probability or an inferential statistic: round
+    each component to three decimal places, then round their mean to three decimal places, and
+    report all three components alongside the score.
 
     Examples
     --------

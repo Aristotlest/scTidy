@@ -21,22 +21,13 @@ release 0.6.1:
 | --- | --- | --- |
 | Normalisation, variable features, scaling, SCTransform | PBMC3k, ifnb, Visium mouse brain | deterministic stages bitwise identical or within 6e-13 |
 | PCA, SNN graph, Louvain clustering | three datasets, nine resolutions | median ARI 0.962, 0.960 and 0.998 at resolution 0.5; within the R seed-to-seed range |
-| Doublet detection (scDblFinder) | ifnb libraries | calls agree as closely as R seeds; AUROC and AUPRC within 0.01 of R in 3 of 4 comparisons |
 | Markers (FindAllMarkers) | three datasets, free runs | top-50 marker Jaccard 0.923 (same as R–R); log2 FC within 5.8e-13 on R labels |
-| Pseudobulk DE (DESeq2) | Kang et al. (2018) interferon-β | 5,328 of 5,328 genes; log2 FC within 6.2e-15 |
-| Spatial (SCTransform, RCTD) | Visium mouse brain | same 3,000 features in the same order; RCTD weights within 9.6e-11 |
 | Single functions | 71 reference comparisons | 40 exact or within 1e-10; every tolerance comparison below its limit |
 | Speed and memory | 10,000–200,000 cells | 1.4–1.7 times as fast as R; 29.5 against 41.1 GiB at 200,000 cells |
 
-![Six panels. A to C: adjusted Rand index between scTidy and R cluster labels at nine resolutions for PBMC3k, ifnb and Visium mouse brain; the scTidy–R medians lie inside or above the grey band of agreement between R seeds and above the rule B threshold at resolution 0.5. D: agreement of doublet calls, PCA, top-50 markers and marker log fold changes between free runs, scTidy–R against R–R. E: AUROC and AUPRC of doublet scores against demuxlet labels, five seeds per side. F: largest difference in RCTD weights, 5.4e-13 in doublet mode and 9.6e-11 in full mode, against the rule D tolerance of 8e-4](docs/images/validation_e2e.png)
-
-![For 59 of the 71 reference comparisons, grouped into five areas, the largest and median observed difference as a fraction of the test tolerance on a log scale from 1e-14 to 1. Thirteen comparisons show no difference at all and three are exact set or order checks; the largest fraction is 0.80, for the FindAllMarkers port](docs/images/validation_reference.png)
-
-![Compute time and peak memory of the same workflow in R 4.6.2 with Seurat 6.0.1 and in scTidy 0.6.1 on 10,000 to 200,000 cells. At 200,000 cells R took 72 min and 41.1 GiB, scTidy 42 min and 29.5 GiB; scTidy was 1.4 to 1.7 times as fast at each size](docs/images/scaling.png)
-
-Figures, acceptance rules, test conditions and data: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**. The full
-list of compared functions is in [docs/VALIDATION.md](docs/VALIDATION.md); operations not listed there have
-not been compared against R.
+Doublet detection, pseudobulk DE and spatial comparisons, the figures, the acceptance rules and the test data:
+**[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**. The full list of compared functions is in
+[docs/VALIDATION.md](docs/VALIDATION.md); operations not listed there have not been compared against R.
 
 ## Install
 
@@ -64,26 +55,18 @@ GitHub, pip builds a small bundled C++ extension, so a C++ compiler is needed.
 
 ## Architecture and workflows
 
-![scTidy architecture: the inputs (10x matrices, h5ad, Seurat .rds, Visium, Visium HD, Stereo-seq) feed the tidy core (layer 0: sctidy_object and sctidy_dict, whose methods return new objects so calls chain, with the optional >>> pipe) on AnnData/Scanpy; above the core, from left to right, the spatial layer (3), the single-cell layer (2) and the analysis and plotting layer (1); outputs are h5ad files with history, tables, figures and the Methods text](docs/images/architecture.png)
+![scTidy architecture: inputs (10x matrices, h5ad, Seurat .rds, Visium, Visium HD, Stereo-seq) feed the tidy core (sctidy_object, sctidy_dict) on AnnData/Scanpy; the spatial, single-cell and analysis/plotting layers sit above it; outputs are h5ad files with history, tables, figures and the Methods text](docs/images/architecture.png)
 
-![scTidy routes: the separate FASTQ module (run_omics_workflow with Cell Ranger, STARsolo, Space Ranger or SAW) makes count matrices, and step 1 reads these or existing count matrices (filtered; raw for SoupX); the 13 step-by-step calls with the Seurat route and the scanpy route drawn as two lanes and shared steps spanning both; the workflow set once with set_workflow (sctidy, the default: Seurat route with Leiden clustering; seurat_default: Seurat route with Louvain; scanpy_default: scanpy route); the 7 integrated calls, where run_samples_integration, run_samples_clustering and find_all_markers follow the workflow; the spatial layer, which skips doublet and SoupX removal and then uses the same routes plus spatial-only calls](docs/images/workflow_routes.png)
+![scTidy routes: the FASTQ module makes count matrices; the 13 steps run on a Seurat route and a scanpy route; the workflow profiles and the 7 integrated calls follow set_workflow; the spatial layer skips cell-only steps and adds spatial calls](docs/images/workflow_routes.png)
 
-![Single-cell workflow as one method chain from load_samples and set_workflow to run_samples_clustering, then markers, a UMAP plot and the Methods text; each line carries its step number, the Seurat route (default) and the scanpy route, with the optional SoupX line dashed and the downstream analyses (trajectory, velocity, cell typing, cell-cell communication, pseudobulk DE) after it](docs/images/workflow_chain.png)
+![Single-cell workflow as one method chain, with step numbers, the Seurat and scanpy routes, the optional SoupX line, and the downstream analyses](docs/images/workflow_chain.png)
 
-Seurat and Scanpy run as two parallel routes. Choose one per analysis with `set_workflow` ([Choose the route](#choose-the-route-set_workflow)); [ROUTES](docs/ROUTES.md) lists both routes per step and the spatial layer.
-
-| What you get | Why it matters |
-| --- | --- |
-| R methods without R | Seurat, Monocle, CellChat and other R workflows run natively in Python, each checked by tests against one pinned R release (R 4.6.2, Bioconductor 3.24, Seurat 6.0.1). |
-| Native data and explicit results | Object workflows chain on AnnData or its `sctidy_object` wrapper. Analysis functions can also take tables and return a DataFrame or a named collection of results. |
-| Written for R and Python users | Seurat-ordered workflows with one snake_case name per step, written as a method chain: `obj.find_all_markers(...)` is `find_all_markers(obj, ...)`. dplyr-style verbs on cell metadata chain the same way; a `>>>` pipe is available as an optional form. |
-| One sample or many, step by step or in one chain | The same calls handle one sample and many (a dict `{sample_id: object}`). Run the 13 steps one by one to inspect every result, or chain one method per stage ([quick start](#quick-start)). |
-| FASTQ to velocity in one pass | With STARsolo, spliced/unspliced counts are made during alignment and stored as layers of the object; velocity analysis never re-reads the BAM file. |
-| Maintained ports of older tools | Scrublet, arboreto and pySCENIC (no PyPI release since 2020–2022) run in-process on Python 3.12 without their old dependencies; Monocle 2 runs without R. All are checked against the original code. |
-| Clear method scope | The guides state what a method is for and what it is not evidence of (e.g. cell-level marker ranking vs replicate-level pseudobulk tests); inputs and platforms are named explicitly, never guessed from file names or `X`. |
-| Tested reproducibility | The [PBMC3k benchmark](benchmarks/e2e/README.md#invariance) gave bitwise-identical results across the thread settings, hash seeds and numba caches tested. |
-| Analysis history | Returned objects carry history into h5ad. Calls returning only tables appear in the bounded session log. Use `methods_text(session=True)` to include those calls. |
-| Donor sensitivity | [Compare deletions across analyses](docs/SAMPLE_INFERENCE.md#compare-deletions-across-analyses) with explicit support, unavailable estimates and source rows. Independent control panels can put joint changes in context. |
+Seurat and Scanpy run as two parallel routes. Choose one per analysis with
+`set_workflow` ([Choose the route](#choose-the-route-set_workflow));
+[ROUTES](docs/ROUTES.md) lists both routes per step, the integrated calls and
+the spatial layer. What the workflow adds over calling the methods one by one
+is summarised in [EASE_OF_USE.md](docs/EASE_OF_USE.md); the design and data
+contracts are in [DESIGN.md](docs/DESIGN.md).
 
 ## Quick start
 
@@ -102,7 +85,7 @@ calls**. Successful outermost calls contribute to a session history from which s
 ### Choose the route: `set_workflow`
 
 Choose the workflow once, right after loading. Every step that Seurat and Scanpy
-implement differently (steps 4–7, 9, 10 and 12 below, and the integrated calls that
+implement differently (steps 4–7, 9, 10 and 12 of [ROUTES.md](docs/ROUTES.md), and the integrated calls that
 run them) takes `route=` with `'seurat'` or `'scanpy'`; a route you leave out follows
 the workflow, and a route you pass always wins.
 
@@ -119,35 +102,9 @@ An object read with `read_sc_object` gets the workflow that matches its earlier 
 | `seurat_default` | `set_workflow("seurat_default")` | Seurat route | Seurat's `FindClusters` default: Louvain (algorithm 1) |
 | `scanpy_default` | `set_workflow("scanpy_default")` | Scanpy route | Scanpy Leiden |
 
-The preprocessing column covers `run_samples_integration` too: the Seurat route runs Seurat 6.0.1 LogNormalize, vst variable genes and ScaleData with `pct_mt` regression; the Scanpy route runs Scanpy `normalize_total` + `log1p`, dispersion-based variable genes and `scale` without regression. PCA follows the route too (`svd_solver='covariance_eigh'` on the Seurat route, `'arpack'` on the Scanpy route); Harmony is shared.
+The preprocessing column covers `run_samples_integration` too: the Seurat route runs Seurat 6.0.1 LogNormalize, vst variable genes and ScaleData with `pct_mt` regression; the Scanpy route runs Scanpy `normalize_total` + `log1p`, dispersion-based variable genes and `scale` without regression. PCA follows the route too; Harmony is shared. `sctidy` clusters with Leiden because Leiden guarantees connected clusters, which Louvain does not ([Traag et al. 2019](https://doi.org/10.1038/s41598-019-41695-z)). Every Seurat clustering algorithm reproduces Seurat's labels for the same graph and seed; the `cluster_method` values are listed in [SAMPLE_INTEGRATION_WORKFLOW.md](docs/SAMPLE_INTEGRATION_WORKFLOW.md).
 
-The `sctidy` workflow clusters with Leiden because Leiden guarantees connected clusters, which Louvain does not ([Traag et al. 2019](https://doi.org/10.1038/s41598-019-41695-z)), and because the igraph implementation keeps the SNN edge weights. Every Seurat clustering algorithm reproduces Seurat's labels for the same graph and seed:
-
-| `cluster_method` (Seurat route) | Seurat `FindClusters` | Graph |
-| --- | --- | --- |
-| `"leiden"`, `leiden_method="igraph"` | `algorithm = 4, leiden_method = "igraph"` | weighted SNN |
-| `"leiden"`, `leiden_method="leidenbase"` | `algorithm = 4` (Seurat's default `leiden_method`) | unweighted |
-| `"louvain"`, `"louvain_mlr"`, `"slm"` | `algorithm = 1`, `2`, `3` | weighted SNN |
-
-### The 13 steps
-
-| # | Step | Function | Result |
-| --- | --- | --- | --- |
-| 1 | Load | `find_sample_paths` + `load_samples`, or `read_sc_object` for h5ad/RDS | `{sample_id: sctidy_object}` with raw counts |
-| 2 | Remove doublets | `run_scdblfinder` + `remove_doublets` (both in one call: `remove_doublets_scdblfinder`) | doublet scores and a filtered object |
-| 3 | QC report | `run_qc_report` | per-sample thresholds, before/after tables and plots |
-| 4 | Normalise | `normalize_log1p` or `run_sctransform` | a log-normalised layer |
-| 5 | Variable genes | `select_highly_variable` | `var['highly_variable']` |
-| 6 | Scale | `scale_data` | a scaled layer for PCA |
-| 7 | PCA | `run_pca` | `obsm['X_pca']` |
-| 8 | Integrate | `run_harmony`, `run_seurat_integration` or `run_fastmnn` | a corrected embedding |
-| 9 | Neighbor graph | `build_neighbors` | an SNN graph (Seurat route) or a kNN graph (Scanpy route) |
-| 10 | Cluster | `find_clusters` | cluster labels in `obs` (Leiden, or Louvain under `seurat_default`) |
-| 11 | Embed | `run_seurat_umap` | `obsm['X_umap']` |
-| 12 | Markers | `find_all_markers` | a marker table per cluster |
-| 13 | Methods text | `methods_text` | a Methods paragraph from the recorded calls |
-
-Three **optional** steps fit into this order:
+Three **optional** steps fit into the 13-step order:
 
 | After step | Optional step | Function | Input | Output |
 | --- | --- | --- | --- | --- |
@@ -228,13 +185,10 @@ names become `<sample>_<barcode>`, the genes are the union over samples (zero
 where a sample lacks a gene, as Seurat `merge` does) and Harmony integrates
 the samples. With one sample, cell names stay the barcodes and Harmony is
 skipped with a warning (`X_pca_harmony` is then a copy of `X_pca`, so the next
-call is unchanged).
-
-Each sample must contain the requested expression layer. Integration omits
-other layers missing from any sample and issues a warning. Shared gene names
-must have consistent nonblank `gene_ids`. Resolve conflicting annotations
-before merging. Seurat variable feature selection requires at least one
-gene with positive variance in each batch.
+call is unchanged). Each sample must contain the requested expression layer;
+integration omits other layers missing from any sample with a warning. Shared
+gene names must have consistent nonblank `gene_ids`. Seurat variable feature
+selection requires at least one gene with positive variance in each batch.
 
 **Large datasets.** ScaleData writes a dense cells x 2,000 matrix, as in
 Seurat (about 1.5 GB for 37,000 cells). `run_samples_integration` stops with an
@@ -250,27 +204,19 @@ filtered.write_h5ad("out/filtered")            # out/filtered/donorA.h5ad, ..., 
 filtered = st.read_h5ad_dict("out/filtered")   # {sample_id: sctidy_object}
 ```
 
-Single-object and dictionary saves preserve plain string columns by default.
-Pass `convert_strings_to_categoricals=True` for AnnData's automatic conversion
-on disk. The original metadata stays unchanged.
-Metadata checks also cover `raw.var`. Integer IDs with missing entries use
-nullable integers when possible. Saving stops if conversion would merge
-distinct index labels or lose integer precision.
+Plain string columns are preserved by default (pass `convert_strings_to_categoricals=True`
+for AnnData's automatic conversion); the original metadata stays unchanged, and saving
+stops if conversion would merge distinct index labels or lose integer precision. With
+`overwrite=True`, replacement files get new names and the manifest switches only after the
+complete batch is written. For a temporary checkpoint of anything (dicts, tables, plots),
+use `st.save_session(obj, "checkpoint.session.gz")` and `obj = st.load_session("checkpoint.session.gz")`;
+session files are for the same environment and your own files only, h5ad is for data that
+must last.
 
-With `overwrite=True`, replacement files get new names. The manifest switches
-only after the complete batch is written. Use `read_h5ad_dict` to follow the
-current filenames. Allow enough disk space for both batches during the write.
-
-For a temporary checkpoint of anything (dicts, tables, plots), use
-`st.save_session(obj, "checkpoint.session.gz")` and
-`obj = st.load_session("checkpoint.session.gz")`; session files are for the
-same environment and your own files only, h5ad is for data that must last.
-
-Each call composes the steps of the table above with fixed arguments; run the
-steps one by one to change one of them, e.g. `st.run_seurat_integration(...)`
-for Seurat CCA/RPCA instead of Harmony. scTidy prints warnings when it has to
-assume something about your data, such as whether a layer really contains raw
-counts. Read them.
+Each call composes the steps of [ROUTES.md](docs/ROUTES.md) with fixed arguments; run the
+steps one by one to change one of them, e.g. `st.run_seurat_integration(...)` for Seurat
+CCA/RPCA instead of Harmony. scTidy prints warnings when it has to assume something about
+your data, such as whether a layer really contains raw counts. Read them.
 
 Notebooks:
 [examples/scTidy_example.ipynb](examples/scTidy_example.ipynb) runs these calls
@@ -306,16 +252,13 @@ on the Scanpy route. When several matrices qualify, the object default
 (`obj.set_default_source(...)`) chooses among them; if it is not one of them, or
 nothing qualifies, the call stops and says what to pass. An explicit `source`
 is used as given, so existing scripts give the same results; the marker
-functions also reject an explicit source of the wrong kind (raw counts passed
-to a log1p test).
+functions also reject an explicit source of the wrong kind.
 
-`estimate_ambient_contamination`, `prepare_trajectory_input` and
-`aggregate_pseudobulk` also look up registered counts. `run_rctd` resolves
-counts separately on the reference and the spatial object.
-`find_spatially_variable_features` looks up log1p values. Supply the source
-explicitly for scaled matrices in `run_pca` and `plot_annotated_heatmap`.
-Sample IDs, experimental design and measurement units still need to describe
-your experiment.
+`estimate_ambient_contamination`, `prepare_trajectory_input`,
+`aggregate_pseudobulk`, `run_rctd` and `find_spatially_variable_features` also
+look up registered sources. Supply the source explicitly for scaled matrices in
+`run_pca` and `plot_annotated_heatmap`. Sample IDs, experimental design and
+measurement units still need to describe your experiment.
 
 ### FASTQ processing (separate module)
 
@@ -401,26 +344,14 @@ Each row links to the scTidy guide and to the paper describing the original meth
 | FASTQ processing plans | [FASTQ_WORKFLOW](docs/FASTQ_WORKFLOW.md) | Cell Ranger / Space Ranger and other vendor tools (run externally) |
 | Resource management | [RESOURCES](docs/RESOURCES.md) | Unified cache, bundled files and license-gated resource handling |
 
-### External resources
-
 External files (gene aliases, the GO annotation snapshot, the NicheNet prior, CellChatDB,
 CellPhoneDB, cisTarget rankings and CellTypist models) are managed by `sctidy.resources` and a
-declarative manifest:
-
-| Function | Purpose |
-| --- | --- |
-| `list_resources()` | List every resource with its kind (`bundled`, `download`, `license_gated`, `user_supplied`), version and license status. |
-| `resource_status()` | Report which files are cached, bundled or missing. |
-| `verify_resource(id)` | Check local files against the manifest checksums. |
-| `resolve_resource(id)` | Find a file offline (explicit `path=`, environment override, versioned cache, bundled data); `allow_download=True` fetches when missing. |
-| `fetch_resource(id, species=...)` | Download a resource with progress and checksum verification; license-gated resources are refused. |
-| `prune_cache(keep=2, dry_run=False)` | Remove old cached versions. |
-
-The cache root is `$SCTIDY_CACHE_DIR` (default `$XDG_CACHE_HOME/sctidy`, i.e. `~/.cache/sctidy`),
-never the working directory; `SCTIDY_OFFLINE=1` forbids network access. The same operations are
-available from the terminal with `python -m sctidy.resources list|status|verify|fetch|prune`. The
-bundled GO 3.24 snapshot is verified offline and used automatically by GO enrichment. Details:
-[docs/RESOURCES.md](docs/RESOURCES.md).
+declarative manifest: `list_resources`, `resource_status`, `verify_resource`,
+`resolve_resource`, `fetch_resource` and `prune_cache`, also available as
+`python -m sctidy.resources list|status|verify|fetch|prune`. The cache root is
+`$SCTIDY_CACHE_DIR` (default `~/.cache/sctidy`), never the working directory;
+`SCTIDY_OFFLINE=1` forbids network access. The bundled GO 3.24 snapshot is verified offline and
+used automatically by GO enrichment. Details: [docs/RESOURCES.md](docs/RESOURCES.md).
 
 ### Plotting
 
@@ -430,31 +361,10 @@ Most plots come in two steps: `prepare_*` builds the plotting table from the
 data, `plot_*` draws it, so the table can be checked or exported on its own.
 On a `sctidy_object` both steps are also one method that returns the figure
 (`clustered.plot_umap(...)`, `plot_dotplot`, `plot_sc_violin`, `plot_spatial`,
-`plot_cell_type_percentage`).
-The plotting functions are imported from their modules:
-
-| Plot | Functions | Module |
-| --- | --- | --- |
-| QC distributions, cutoffs and before/after | `plot_qc_overview`, `plot_qc_metrics`, `plot_qc_scatter`, `prepare_qc_plots` | `sctidy.qc.plotting` |
-| UMAP by cluster, cell type or gene | `prepare_umap` → `plot_umap` | `sctidy.plotting.embedding_plotting` |
-| Any embedding, one feature, expression summaries, composition | `plot_embedding`, `plot_feature`, `plot_expression_summary`, `plot_composition` | `sctidy.plotting.visualization` |
-| Dot plot (Seurat `DotPlot`) | `prepare_dotplot` → `plot_dotplot` | `sctidy.plotting.dotplot` |
-| Violin plots | `plot_expression_violin`, `plot_sc_violin`, `plot_bulk_violin` | `sctidy.plotting.expression_violin` |
-| Colour palettes and preview | `sctidy_palette`, `hue_pal`, `palettes`, `preview_palette`, `get_colors` | `sctidy.plotting.palettes` |
-| Annotated expression heatmap | `plot_annotated_heatmap` | `sctidy.annotation.annotated_heatmap` |
-| Cell-type percentages per sample | `prepare_cell_type_percentage` → `plot_cell_type_percentage` | `sctidy.stats.composition_plotting` |
-| Clustering across resolutions (clustree) | `plot_clustree`, `plot_clustree_overlay` | `sctidy.clustering.clustree_plotting` |
-| Spatial spots and features | `prepare_spatial` → `plot_spatial` | `sctidy.spatial.spatial_plots` |
-| Monocle 2 / 3 trajectories | `plot_monocle_trajectory`, `plot_monocle2_trajectory`, `plot_monocle3_trajectory` | `sctidy.trajectory.monocle_trajectory_plotting` |
-| Monocle 3 principal graph | `plot_monocle3_graph` | `sctidy.trajectory.monocle3_trajectory` |
-| Monocle 2 gene trends, heatmap, branch volcano | `plot_monocle2_gene_trends`, `plot_monocle2_heatmap`, `plot_monocle2_branch_volcano` | `sctidy.trajectory.monocle2_plotting`, `sctidy.trajectory.monocle2_heatmap`, `sctidy.trajectory.monocle2_volcano_plotting` |
-| Composition along pseudotime | `plot_monocle2_pseudotime_composition_breakpoints` | `sctidy.trajectory.pseudotime_composition_plotting` |
-| Time-course gene clusters (Mfuzz) | `plot_mfuzz_clusters`, `plot_mfuzz_fpc` | `sctidy.stats.timecourse_plotting` |
-| RNA velocity and cell fate | `plot_rna_velocity`, `plot_velocity_result`; `plot_cellrank_result` | `sctidy.trajectory.velocity_analysis`; `sctidy.trajectory.cellrank_analysis` |
-| Regulon activity (SCENIC) | `plot_pyscenic_auc`, `plot_pyscenic_auc_by_group`, `plot_pyscenic_modules`, `plot_pyscenic_sample_diagnostics` | `sctidy.regulon.auc_plotting`, `sctidy.regulon.group_plotting`, `sctidy.regulon.module_plotting`, `sctidy.regulon.plotting` |
-| Cell–cell communication | `plot_cellchat_communication_dotplot`; `plot_cellphonedb_interactions`; `plot_nichenet_ligand_target_heatmap` | `sctidy.communication.cellchat_plotting`; `sctidy.communication.cellphonedb`; `sctidy.communication.nichenet` |
-| GSEA running score | `plot_preranked_gsea_gene` | `sctidy.stats.gsea_plotting` |
-| Gene–score correlation | `plot_gene_score_correlation` | `sctidy.stats.gene_score_correlation_plotting` |
+`plot_cell_type_percentage`). Plotting functions live in `sctidy.plotting`,
+`sctidy.qc.plotting`, `sctidy.spatial.spatial_plots`, `sctidy.annotation.annotated_heatmap`
+and the module of the analysis they draw; [docs/FUNCTIONS.md](docs/FUNCTIONS.md) lists every
+plotting function with its arguments.
 
 Plots chain like the workflow. A `prepare_*` function returns the plot data, which carries its
 plot functions as methods: `clustered.prepare_umap(...).plot_umap()` is
@@ -488,8 +398,6 @@ share = clustered.summarize_composition(
     groupby="seurat_leiden_igraph_res_0_5",
 ).plot_composition()
 ```
-
-Arguments of every plotting function: [docs/FUNCTIONS.md](docs/FUNCTIONS.md).
 
 Every public function, its parameters and its return value:
 [docs/FUNCTIONS.md](docs/FUNCTIONS.md). In a session, `.params()` on any function or method

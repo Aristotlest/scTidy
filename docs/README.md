@@ -7,6 +7,7 @@ Index of the pages in `docs/`. Every public function, its parameters and its ret
 ## Start here
 
 - [Design and data contracts](DESIGN.md)
+- [What scTidy adds for everyday analysis](EASE_OF_USE.md)
 - [Basic mainline, step by step](BASIC_MAINLINE.md)
 - [sctidy_object and import](OBJECT_IMPORT.md)
 - [Analysis routes (`set_workflow`, `route=`)](ROUTES.md)
@@ -16,6 +17,9 @@ Index of the pages in `docs/`. Every public function, its parameters and its ret
 - [Sample workflow capabilities, checks and benchmarks](CAPABILITY_EVIDENCE.md)
 - [Dependencies and tested environment](DEPENDENCIES.md)
 - [Validation against reference implementations](VALIDATION.md)
+- [Benchmarks: agreement with R, speed and memory](BENCHMARKS.md)
+- [Reference agreement checks (stored R outputs)](REFERENCE_RESULTS.md)
+- [Resource layer: bundled, downloadable and license-gated files](RESOURCES.md)
 
 ## API conventions
 

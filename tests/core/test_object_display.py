@@ -386,5 +386,247 @@ class PeekTests(unittest.TestCase):
             peek([1, 2])
 
 
+class _WritableWithoutWeakref:
+    __slots__ = ('_sctidy_shown_codes',)
+
+
+class ShownContextTests(unittest.TestCase):
+    def setUp(self):
+        from sctidy.core import object_display
+
+        class Hook:
+            def __call__(self, result):
+                return result
+
+        self.display = object_display
+        self.callbacks = {'post_run_cell': []}
+        self.shell = types.SimpleNamespace(
+            displayhook=Hook(),
+            events=types.SimpleNamespace(register=self.register, callbacks=self.callbacks))
+        patcher = patch.object(self.display, '_display_shell', return_value=self.shell)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.display._clear_shown)
+
+    def register(self, event, callback):
+        self.assertEqual(event, 'post_run_cell')
+        self.post_run_cell = callback
+        self.callbacks['post_run_cell'].append(callback)
+
+    def test_slotted_fallback_and_statement_scope(self):
+        from copy import deepcopy
+        from pickle import dumps, loads
+        from weakref import ref
+
+        class ReadOnly:
+            __slots__ = ()
+
+        writes = []
+
+        class RejectsWrites(_WritableWithoutWeakref):
+            __slots__ = ()
+
+            def __setattr__(self, name, value):
+                writes.append(name)
+                raise AttributeError(name)
+
+        class DictWithoutWeakref:
+            __slots__ = ('__dict__',)
+
+        class DelegatesWrites(_WritableWithoutWeakref):
+            __slots__ = ()
+
+            def __setattr__(self, name, value):
+                object.__setattr__(self, name, value)
+
+        class ReadOnlyMarker(DictWithoutWeakref):
+            __slots__ = ()
+
+            @property
+            def _sctidy_shown_codes(self):
+                raise AssertionError('inspection must not call user getters')
+
+        for initialized in (False, True):
+            value = _WritableWithoutWeakref()
+            if initialized:
+                value._sctidy_shown_codes = 'user value'
+            with self.assertRaises(TypeError):
+                ref(value)
+            before = dumps(value)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertIsNone(self.shell.displayhook(glimpse(value)))
+                glimpse(value)
+            self.assertEqual(dumps(value), before)
+            code = sys._getframe().f_code
+            self.assertTrue(self.display._printed_here(value, code))
+            for candidate in (value, deepcopy(value), loads(dumps(value))):
+                if initialized:
+                    self.assertEqual(candidate._sctidy_shown_codes, 'user value')
+                else:
+                    self.assertFalse(hasattr(candidate, '_sctidy_shown_codes'))
+                self.assertEqual(self.display._printed_here(candidate, code), candidate is value)
+            self.post_run_cell(None)
+            self.assertEqual(dumps(value), before)
+            self.assertIs(self.shell.displayhook(value), value)
+            with contextlib.redirect_stdout(io.StringIO()):
+                glimpse(value)
+            other_statement = compile('hook(value)', '<next statement>', 'eval')
+            self.assertIs(eval(other_statement, dict(hook=self.shell.displayhook, value=value)), value)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            writable = DictWithoutWeakref()
+            self.assertIsNone(self.shell.displayhook(glimpse(writable)))
+            self.assertEqual(vars(writable), {})
+            delegates = DelegatesWrites()
+            self.assertIsNone(self.shell.displayhook(glimpse(delegates)))
+            self.assertFalse(hasattr(delegates, '_sctidy_shown_codes'))
+            rejected = RejectsWrites()
+            self.assertIsNone(self.shell.displayhook(glimpse(rejected)))
+            self.assertFalse(hasattr(rejected, '_sctidy_shown_codes'))
+            for readonly in (ReadOnly(), ReadOnlyMarker()):
+                self.assertIs(self.shell.displayhook(glimpse(readonly)), readonly)
+        self.assertEqual(writes, [])
+
+    def test_untouched_context_copy_does_not_keep_fallback_object_alive(self):
+        from contextvars import copy_context
+        from weakref import ref
+
+        class Payload:
+            pass
+
+        value = _WritableWithoutWeakref()
+        value._sctidy_shown_codes = Payload()
+        payload_ref = ref(value._sctidy_shown_codes)
+        self.display._note_shown(value)
+        child = copy_context()
+        del value
+        self.assertIsNotNone(payload_ref())
+        self.post_run_cell(None)
+        self.assertIsNone(payload_ref())
+        # Keep the copy alive through the assertion without ever accessing its records.
+        self.assertIsNotNone(child)
+
+    def test_copied_context_does_not_inherit_and_clear_is_local(self):
+        from contextvars import copy_context
+        from copy import deepcopy
+
+        class Plot:
+            def __deepcopy__(self, memo):
+                return self_display._inherit_shown(self, Plot())
+
+        self_display = self.display
+        code = sys._getframe().f_code
+        plot = Plot()
+        self_display._note_shown(plot, plotnine=True)
+        self.assertTrue(self_display._printed_here(deepcopy(plot), code))
+
+        def check_child():
+            self.assertFalse(self_display._printed_here(deepcopy(plot), code))
+            self.assertFalse(self_display._printed_here(plot, code))
+            self.post_run_cell(None)
+
+        copy_context().run(check_child)
+        copy_context().run(self.post_run_cell, None)
+        self.assertTrue(self_display._printed_here(plot, code))
+
+    def test_task_and_thread_records_are_isolated(self):
+        import asyncio
+        from concurrent.futures import ThreadPoolExecutor
+
+        class Slotted:
+            __slots__ = ('_sctidy_shown_codes',)
+
+        display = self.display
+        value, another = Slotted(), Slotted()
+        code = sys._getframe().f_code
+        display._note_shown(value)
+
+        def worker():
+            self.assertFalse(display._printed_here(value, code))
+            display._note_shown(value)
+            display._note_shown(another)
+            self.assertTrue(display._printed_here(another, sys._getframe().f_code))
+            self.post_run_cell(None)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(worker).result(timeout=10)
+        self.assertTrue(display._printed_here(value, code))
+        self.assertFalse(display._printed_here(another, code))
+
+        async def tasks():
+            code = sys._getframe().f_code
+            display._note_shown(value)
+            ready, checked = asyncio.Event(), asyncio.Event()
+
+            async def first():
+                self.assertFalse(display._printed_here(value, code))
+                display._note_shown(another)
+                ready.set()
+                await checked.wait()
+                self.assertTrue(display._printed_here(another, sys._getframe().f_code))
+
+            async def second():
+                await ready.wait()
+                self.assertFalse(display._printed_here(value, code))
+                self.assertFalse(display._printed_here(another, first.__code__))
+                self.post_run_cell(None)
+                checked.set()
+
+            await asyncio.wait_for(asyncio.gather(first(), second()), timeout=10)
+            self.assertTrue(display._printed_here(value, code))
+
+        asyncio.run(tasks())
+        self.assertTrue(display._printed_here(value, code))
+
+    def test_cell_cleanup_reaches_copied_context(self):
+        from contextvars import copy_context
+
+        display = self.display
+
+        class Plot:
+            pass
+
+        value = Plot()
+        code = sys._getframe().f_code
+        self.shell.execution_count = 7
+        ctx = copy_context()
+        ctx.run(display._note_shown, value)
+        self.assertTrue(ctx.run(display._printed_here, value, code))
+        self.assertFalse(display._printed_here(value, code))
+        self.post_run_cell(None)
+        self.assertFalse(ctx.run(display._printed_here, value, code))
+
+    def test_reload_migrates_hook_and_clear_callback(self):
+        from sctidy.core import object_display as display
+
+        class PlainHook:
+            def __call__(self, result):
+                return ('shown', result)
+
+        def legacy_call(self, result):
+            raise AssertionError('stale hook used')
+
+        def legacy_clear(*_):
+            raise AssertionError('stale clear callback used')
+
+        legacy_clear.__name__ = '_clear_shown'
+        legacy_clear.__module__ = display.__name__
+        LegacyHook = type('Hook', (PlainHook,), {
+            '_sctidy_shown_hook': True, '_sctidy_display_call': PlainHook.__call__,
+            '__call__': legacy_call, '__module__': 'sctidy.core.object_display',
+            '__qualname__': 'Hook'})
+        self.shell.displayhook = LegacyHook()
+        self.callbacks['post_run_cell'] = [legacy_clear]
+
+        class Plot:
+            pass
+
+        display._note_shown(Plot())
+        self.assertEqual(self.callbacks['post_run_cell'], [display._clear_shown])
+        self.assertIs(self.post_run_cell, display._clear_shown)
+        other = Plot()
+        self.assertEqual(self.shell.displayhook(other), ('shown', other))
+
+
 if __name__ == '__main__':
     unittest.main()

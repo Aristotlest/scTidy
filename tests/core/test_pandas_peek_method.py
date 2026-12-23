@@ -159,6 +159,19 @@ for code in cases:
     with contextlib.redirect_stdout(out):
         ip.run_cell(code)
     print(int('shape:' in out.getvalue()), len(shown))
+for name in ('df', 'obj'):
+    assert '_sctidy_shown_codes' not in vars(ip.user_ns[name])
+ip.run_cell('from sctidy.core.object_display import glimpse').raise_error()
+shown.clear()
+with contextlib.redirect_stdout(io.StringIO()):
+    ip.run_cell('glimpse(df)').raise_error()
+assert not shown and '_sctidy_shown_codes' not in vars(ip.user_ns['df'])
+for expr in ('[[df.peek()]]', '((glimpse(df),),)', '[df.peek(), (glimpse(df),)]',
+             '(glimpse(df), [df.peek(), 1])'):
+    shown.clear()
+    with contextlib.redirect_stdout(io.StringIO()):
+        ip.run_cell(expr).raise_error()
+    assert len(shown) == 1, expr
 """
         done = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)

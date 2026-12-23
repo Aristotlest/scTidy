@@ -9550,7 +9550,11 @@ class sctidy_object:
         datasets, interval half-width and scope), ``validation`` (held-out reference units),
         ``consistency`` (``pairs``, ``samples``: agreement of cell-type ages within each sample)
         and ``query`` (new object with ``<key>_index``, ``<key>_age``, ``<key>_age_low``,
-        ``<key>_age_high`` in obs). Parts that do not apply are ``None``.
+        ``<key>_age_high`` in obs). Parts that do not apply are ``None``. ``age_low`` and
+        ``age_high`` use the 90% split-conformal quantile of absolute held-out errors; these bounds
+        are neither standard errors nor independent confidence intervals. The ``beyond_intervals``
+        flags and inverse-width weighted sample summaries are descriptive diagnostics only and do
+        not establish statistical significance.
 
         Examples
         --------

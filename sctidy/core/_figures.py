@@ -17,7 +17,7 @@
   already takes ``width`` (the spatial composition) are left as they are.
 
 Each subclass keeps the original class name, survives ``+``, ``&``, ``*`` (plotnine
-deep-copies with ``self.__class__``) and changes nothing else; plotnine's global options are
+deep-copies with ``self.__class__``) and tracks notebook display locally; global options are
 not touched. The conversion is applied by the public-function wrapper
 (:func:`sctidy.core._threads.single_threaded`) to the result and to the figures nested in a
 returned dict, list or tuple; the objects are changed in place (their class).
@@ -109,7 +109,8 @@ def _compose_class(base):
 def _subclass(base, make):
     cls = _CLASSES.get(base)
     if cls is None:
-        cls = _CLASSES[base] = make(base)
+        from sctidy.plotting._plotnine_compat import _plot_display
+        cls = _CLASSES[base] = _plot_display(make(base), default_copy=True)
         # Picklable by reference (sctidy.core._figures.<name>) for plotnine's own classes; the
         # local plot classes of scTidy modules were not picklable before either.
         if base.__module__.startswith('plotnine.') and '<locals>' not in base.__qualname__:

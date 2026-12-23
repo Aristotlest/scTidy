@@ -707,4 +707,4 @@ depth = (obj >>> tv.mutate(log_umi="log10(nCount_RNA)")
 ''', {'obj': obj})
 ```
 
-Tests: [tests/core/test_tidy_verbs.py](../tests/test_tidy_verbs.py) (synthetic data only).
+Tests: [tests/core/test_tidy_verbs.py](../tests/core/test_tidy_verbs.py) (synthetic data only).

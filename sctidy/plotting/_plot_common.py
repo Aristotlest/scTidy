@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sctidy.core.object_display import _note_shown
+from sctidy.core.object_display import _active_displayhook, _note_shown, _plot_children
 
 
 def _finite(x):
@@ -39,10 +39,39 @@ def _destination(save, panels):
         raise ValueError('invalid save path') from exc
 
 
+def _show_figures(result):
+    """Show once and remember each figure, including those reached via ax.figure."""
+    from matplotlib import pyplot as plt
+    plt.show()
+    if _active_displayhook() is None:
+        return
+
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
+
+    seen = {}
+
+    def note(item):
+        if id(item) in seen:
+            return
+        seen[id(item)] = item
+        try:
+            if isinstance(item, Figure):
+                _note_shown(item, figure=True)
+            elif isinstance(item, Axes):
+                note(item.figure)
+            else:
+                for child in _plot_children(item):
+                    note(child)
+        except Exception:  # An unreadable branch must not hide its siblings.
+            pass
+
+    note(result)
+
+
 @contextmanager
 def _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi, panels=()):
     from matplotlib import pyplot as plt
-    from matplotlib.figure import Figure
     if not isinstance(show, bool) or not isinstance(axis_labels, bool):
         raise ValueError('show and axis_labels must be bool')
     if not isinstance(legend_position, str) or legend_position not in (
@@ -83,10 +112,7 @@ def _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi, 
                 except OSError as exc:
                     raise ValueError(f'cannot save figure to {target}') from exc
         if show:
-            plt.show()
-            for item in (result.values() if panels else (result,)):
-                if isinstance(item, Figure):
-                    _note_shown(item)
+            _show_figures(result)
         return result
 
     try:

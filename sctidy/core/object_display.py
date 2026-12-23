@@ -1,8 +1,11 @@
 """Bounded, stdout-only inspection of native objects; imports only stdlib."""
+from collections.abc import Mapping as _Mapping
+from contextvars import ContextVar as _ContextVar
 import datetime as _datetime
 import inspect as _inspect
 import itertools as _itertools
 import sys as _sys
+from threading import RLock as _RLock
 import types as _types
 import unicodedata as _unicodedata
 import weakref as _weakref
@@ -311,76 +314,258 @@ def _box_chars():
 # Shared by peek, glimpse and plotting. IPython compiles each top-level statement
 # separately. Remember the stack's code objects so a wrapped call is covered, but
 # a later statement (e.g. ``df.peek(); df``) still displays the same object.
-_shown = []
+class _ShownHandle:
+    __slots__ = ('token', '__weakref__')
+
+
+_shown = _ContextVar('_sctidy_shown', default=None)
+_context_guard = _ContextVar('_sctidy_shown_guard')
+# Context copies carry only a handle, not the records. In particular, clearing
+# the owner releases strong fallback references and pending draw frames even
+# if a copied context lives on without ever calling a display helper.
+_shown_records = _weakref.WeakKeyDictionary()
+_handle_cells = _weakref.WeakKeyDictionary()
+_display_lock = _RLock()
+
+
+def _owned_shown():
+    handle = _shown.get()
+    if handle is None:
+        return None
+    token = handle.token
+    if token is None:
+        _shown.set(None)
+        return None
+    # A token can only be reset in the exact context that created it.
+    try:
+        _context_guard.reset(token)
+    except (ValueError, RuntimeError):
+        _shown.set(None)
+        return None
+    handle.token = _context_guard.set(None)
+    return handle
+
+
+def _shown_entries():
+    handle = _owned_shown()
+    return _shown_records.get(handle, ()) if handle is not None else ()
+
+
+def _cell_key():
+    try:
+        count = getattr(_display_shell(), 'execution_count', None)
+        return count if type(count) is int else None
+    except Exception:
+        return None
+
+
+def _drop_stale_clear_callbacks(shell):
+    """Remove pre-reload ``post_run_cell`` clear hooks bound to an old module."""
+    callbacks = getattr(getattr(shell, 'events', None), 'callbacks', None)
+    if not isinstance(callbacks, dict):
+        return
+    registered = callbacks.get('post_run_cell')
+    if not isinstance(registered, list):
+        return
+    registered[:] = [cb for cb in registered if not (
+        getattr(cb, '__name__', None) == '_clear_shown'
+        and getattr(cb, '__module__', None) == __name__
+        and cb is not _clear_shown)]
+
+
+def _release_handle(handle):
+    handle.token = None
+    _shown_records.pop(handle, None)
+    _handle_cells.pop(handle, None)
 
 
 def _clear_shown(*_):
-    _shown.clear()
+    with _display_lock:
+        # Top-level ``await`` cells run in a Task with a copied context, so the
+        # post_run_cell callback cannot own their handles. Match them by cell.
+        key = _cell_key()
+        foreign = [h for h, cell in list(_handle_cells.items())
+                   if key is not None and cell == key]
+        handle = _owned_shown()
+        _shown.set(None)
+        if handle is not None:
+            _context_guard.reset(handle.token)
+            _release_handle(handle)
+        for other in foreign:
+            _release_handle(other)
 
 
-def _printed_here(value, code):
-    """``value`` was already displayed in the statement whose code object is ``code``."""
-    if value is None:
+def _writable_shown_marker(value):
+    # Use only ordinary attribute assignment, with no user setter or custom
+    # descriptor to probe. Never write a test marker into the user's state.
+    cls = type(value)
+    marker = _inspect.getattr_static(cls, '_sctidy_shown_codes', None)
+    custom_setter = _inspect.getattr_static(cls, '__setattr__') is not object.__setattr__
+    if type(marker) is _types.MemberDescriptorType:
+        # A custom setter is permitted when it delegates to the slot descriptor;
+        # no setter is invoked here (the fallback record is held externally).
+        return (marker.__name__ == '_sctidy_shown_codes'
+                and marker.__objclass__ in type.__getattribute__(cls, '__mro__'))
+    if custom_setter:
         return False
-    if any(ref is not None and ref() is value and code in codes for ref, codes in _shown):
-        return True
-    # Plotnine ``+`` deep-copies the plot, so a derived plot carries the marker instead.
+    missing = object()
+    if any(_inspect.getattr_static(type(marker), method, missing) is not missing
+           for method in ('__set__', '__delete__')):
+        return False
+    namespace = _inspect.getattr_static(value, '__dict__', None)
+    return type(namespace) is _types.GetSetDescriptorType
+
+
+def _remember_shown(value, codes, kind, completed=None):
     try:
-        codes = object.__getattribute__(value, '_sctidy_shown_codes')
+        ref = _weakref.ref(value)
+    except TypeError:
+        # Preserve the fallback for writable objects without putting display
+        # state in their slots, __dict__, copies or pickle state. A strong
+        # reference prevents id reuse and is released at statement/cell cleanup.
+        if not _writable_shown_marker(value):
+            return
+        def ref():
+            return value
+
+    handle = _owned_shown()
+    if handle is None:
+        handle = _ShownHandle()
+        handle.token = _context_guard.set(None)
+        _shown.set(handle)
+    with _display_lock:
+        if handle not in _handle_cells:
+            key = _cell_key()
+            if key is not None:
+                _handle_cells[handle] = key
+        entries = _shown_records.get(handle, ())
+        _shown_records[handle] = (*entries, (ref, codes, kind, completed))
+
+
+def _inherit_shown(source, target):
+    """Only copies made *after* a plot was shown inherit its statement scope."""
+    try:
+        for ref, codes, kind, _ in reversed(_shown_entries()):
+            if kind == 'plotnine' and ref() is source:
+                _remember_shown(target, codes, kind)
+                break
     except Exception:
+        pass
+    return target
+
+
+def _plot_children(value):
+    """Only traverse mapping values and list/tuple items, never arbitrary iterators."""
+    if isinstance(value, _Mapping):
+        return value.values()
+    if isinstance(value, (tuple, list)):
+        return value
+    return ()
+
+
+def _printed_here(result, code):
+    """Allow direct peek/glimpse results, but only shown plots in nested containers."""
+    entries = _shown_entries()
+    if not entries:
         return False
-    return isinstance(codes, frozenset) and code in codes
+    visited = {}
+
+    def noted(value, *, plots_only):
+        return value is not None and any(
+            code in codes and (not plots_only or kind != 'text') and ref() is value
+            and (completed is None or completed())
+            for ref, codes, kind, completed in entries)
+
+    def printed_plot(value):
+        if noted(value, plots_only=True):
+            return True
+        # A provisional False rejects cycles. Keep the object alive too: custom
+        # mappings may yield temporary containers whose ids could be reused.
+        key = id(value)
+        if key in visited:
+            return visited[key][1]
+        visited[key] = (value, False)
+        nonempty = False
+        for item in _plot_children(value):
+            if not printed_plot(item):
+                return False
+            nonempty = True
+        visited[key] = (value, nonempty)
+        return nonempty
+
+    if noted(result, plots_only=False):
+        return True
+    # Historically a flat tuple/list of peek results also skips the displayhook.
+    if type(result) in (tuple, list) and result and all(
+        not isinstance(item, (_Mapping, tuple, list)) and noted(item, plots_only=False)
+        for item in result
+    ):
+        return True
+    return printed_plot(result)
 
 
 def _suppressing_call(self, result=None):
-    """Display hook: skip the cell value if it or all items of a tuple/list were already shown."""
-    if _shown and result is not None:
-        code = _sys._getframe(1).f_code
-        items = result if type(result) in (tuple, list) and result else (result,)
-        printed = all(_printed_here(item, code) for item in items)
+    """Skip the cell value only if it or all its items were already shown."""
+    if _shown.get() is not None and result is not None:
+        try:
+            printed = _printed_here(result, _sys._getframe(1).f_code)
+        except Exception:  # Empty, mixed or unreadable containers display normally.
+            printed = False
         _clear_shown()
         if printed:
             return None
     return self._sctidy_display_call(result)
 
 
-def _note_shown(data):
-    """In IPython, remember ``data`` so the display hook does not show it again (same statement)."""
-    ipython = _sys.modules.get('IPython')
-    if ipython is None:
-        return
+def _display_shell():
     try:
-        shell = ipython.get_ipython()
+        ipython = _sys.modules.get('IPython')
+        if ipython is not None:
+            return ipython.get_ipython()
+    except Exception:
+        pass
+    return None
+
+
+def _active_displayhook():
+    try:
+        return getattr(_display_shell(), 'displayhook', None)
+    except Exception:
+        return None
+
+
+def _note_shown(data, *, plotnine=False, figure=False, completed=None):
+    """Remember a display for this IPython statement, optionally pending completion."""
+    try:
+        shell = _display_shell()
         hook = getattr(shell, 'displayhook', None)
         if hook is None:
             return
-        try:
-            ref = _weakref.ref(data)
-        except TypeError:
-            ref = None
-        cls = type(hook)
-        # Older releases installed this same wrapper under the peek-specific marker.
-        # Keep recognizing it so autoreload in a live kernel never wraps the wrapper.
-        if not (getattr(cls, '_sctidy_shown_hook', False) or
-                getattr(cls, '_sctidy_peek_hook', False)):
-            # Swap the hook's class for a subclass once; all references then use the same guard.
-            hook.__class__ = type(cls.__name__, (cls,), {
-                '_sctidy_shown_hook': True, '_sctidy_display_call': cls.__call__,
-                '__call__': _suppressing_call, '__module__': cls.__module__,
-                '__qualname__': cls.__qualname__})
-            shell.events.register('post_run_cell', _clear_shown)
+        with _display_lock:
+            cls = type(hook)
+            # Upgrade a hook installed by an older module version; reloading
+            # this module rebinds its helpers, so the marker alone is stale.
+            current = (getattr(cls, '_sctidy_shown_hook', False)
+                       and getattr(cls, '__call__', None) is _suppressing_call)
+            # A pre-shared peek-only hook keeps working against the reloaded
+            # globals; do not wrap it a second time.
+            legacy_peek = (getattr(cls, '_sctidy_peek_hook', False)
+                           and not getattr(cls, '_sctidy_shown_hook', False))
+            if not (current or legacy_peek):
+                original_call = getattr(cls, '_sctidy_display_call', None) or cls.__call__
+                # Swap the hook's class for a subclass once; all references then use the same guard.
+                hook.__class__ = type(cls.__name__, (cls,), {
+                    '_sctidy_shown_hook': True, '_sctidy_display_call': original_call,
+                    '__call__': _suppressing_call, '__module__': cls.__module__,
+                    '__qualname__': cls.__qualname__})
+                _drop_stale_clear_callbacks(shell)
+                shell.events.register('post_run_cell', _clear_shown)
         codes, frame = set(), _sys._getframe(1)
         while frame is not None and len(codes) < 100:
             codes.add(frame.f_code)
             frame = frame.f_back
-        shown = frozenset(codes)
-        _shown.append((ref, shown))
-        # Plotnine ``+`` deep-copies the plot (e.g. ``plot + theme(...)``); the copied
-        # attribute keeps the statement scope while the weakref identity is lost.
-        try:
-            object.__setattr__(data, '_sctidy_shown_codes', shown)
-        except Exception:
-            pass
+        kind = 'plotnine' if plotnine else 'figure' if figure else 'text'
+        _remember_shown(data, frozenset(codes), kind, completed)
     except Exception:   # display nicety only (e.g. an object without weak references): never break the caller
         pass
 

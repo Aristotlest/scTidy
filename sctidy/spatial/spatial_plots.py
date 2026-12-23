@@ -567,6 +567,10 @@ def _spatial_composition(rows):
     from plotnine.exceptions import PlotnineError
     from plotnine._utils import to_inches
 
+    # Our width-aware save bypasses the usual scTidy plot subclass.
+    from sctidy.plotting._plotnine_compat import _plot_display
+
+    @_plot_display(default_copy=True)
     class SpatialComposition(Stack):
         def draw(self, *, show=False):
             # A new composition figure must also receive fresh child axes.

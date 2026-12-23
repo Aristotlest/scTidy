@@ -848,7 +848,8 @@ def _velocity_figures(show, save, dpi, names, *, directory):
                 except OSError as exc:
                     raise ValueError(f'invalid save path: {target}') from exc
             if show:
-                plt.show()
+                from sctidy.plotting._plot_common import _show_figures
+                _show_figures(figures)
         except Exception:
             for number in set(plt.get_fignums()) - before:
                 plt.close(number)

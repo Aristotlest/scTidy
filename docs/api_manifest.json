@@ -5690,7 +5690,11 @@
       "_discrete_colors",
       "_expression_style"
     ],
-    "internal_from_imports": {},
+    "internal_from_imports": {
+      "core.object_display": [
+        "_note_shown"
+      ]
+    },
     "top_level_functions": {}
   },
   "plotting._plotnine_compat": {
@@ -5705,7 +5709,11 @@
       "_preserved_facet",
       "_plot_output_options"
     ],
-    "internal_from_imports": {},
+    "internal_from_imports": {
+      "core.object_display": [
+        "_note_shown"
+      ]
+    },
     "top_level_functions": {
       "stacked_plots": "stacked_plots(plots)",
       "free_facet_wrap": "free_facet_wrap(*args, **kwargs)",

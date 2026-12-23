@@ -514,6 +514,133 @@ def test_visible_legend_override_leaves_hidden_guides_alone():
         draw(data, show=False, legend_position=None)
 
 
+def test_show_figures_registration_is_best_effort(monkeypatch):
+    from sctidy.plotting._plot_common import _show_figures
+
+    class Broken(dict):
+        def values(self):
+            raise RuntimeError('cannot iterate')
+
+    calls = []
+    monkeypatch.setattr(plt, 'show', lambda: calls.append(1))
+    cyclic = []
+    cyclic.append(cyclic)
+    _show_figures(cyclic)
+    _show_figures(Broken())
+    assert calls == [1, 1]
+
+    def fail():
+        raise RuntimeError('show failed')
+
+    monkeypatch.setattr(plt, 'show', fail)
+    with pytest.raises(RuntimeError, match='show failed'):
+        _show_figures(Broken())
+
+
+def test_plain_python_show_does_not_inspect_return_values(monkeypatch):
+    from collections import UserDict
+    from sctidy.core import object_display
+    from sctidy.plotting._plot_common import _show_figures
+
+    events = []
+
+    class Panels(UserDict):
+        def values(self):
+            events.append('values')
+            return super().values()
+
+    class Plots(list):
+        def __iter__(self):
+            events.append('iter')
+            return super().__iter__()
+
+    monkeypatch.setattr(object_display, '_display_shell', lambda: None)
+    monkeypatch.setattr(plt, 'show', lambda: events.append('show'))
+    _show_figures(Panels(panel=Plots([Figure()])))
+    _show_figures(Plots([Figure()]))
+    assert events == ['show', 'show']
+
+
+def test_plot_display_preserves_slots_and_optional_draw_signature(monkeypatch):
+    from copy import copy
+    from inspect import signature
+    from sctidy.plotting import _plotnine_compat as compat
+
+    class Base:
+        __slots__ = ('__payload',)
+
+        def __init__(self, value):
+            self.__payload = value
+
+        def draw(self, show=False, /, *, extra=None):
+            return self.__payload, extra
+
+    @compat._plot_display(default_copy=True)
+    class Plot(Base):
+        __slots__ = ('unused',)
+
+    @compat._plot_display
+    class NoDraw:
+        def __new__(cls, value):
+            result = super().__new__(cls)
+            result.value = value
+            return result
+
+        def __getnewargs__(self):
+            return (self.value,)
+
+    # A generic decoration must leave the standard copy reduction protocol in place.
+    assert not hasattr(NoDraw, '__copy__')
+    original = NoDraw([])
+    duplicate = copy(original)
+    assert type(duplicate) is NoDraw and duplicate is not original
+    assert duplicate.value is original.value
+
+    events = []
+    monkeypatch.setattr(compat, '_active_displayhook', lambda: object())
+    monkeypatch.setattr(compat, '_note_shown', lambda fig, **kw: events.append(fig))
+    value = []
+    plot = Plot(value)
+    duplicate = copy(plot)
+    assert type(duplicate) is Plot and duplicate is not plot
+    assert not hasattr(duplicate, 'unused')
+    assert signature(Plot.draw) == signature(Base.draw)
+    assert duplicate.draw()[0] is value
+    assert not events
+    drawn = duplicate.draw(True, extra='extra')
+    assert drawn == (value, 'extra') and events == [drawn]
+    assert not hasattr(Plot, '__deepcopy__') and not hasattr(plot, '__or__')
+    assert not hasattr(NoDraw, 'draw')
+
+
+def test_plot_display_tracks_show_forwarded_through_kwargs(monkeypatch):
+    from sctidy.plotting import _plotnine_compat as compat
+
+    calls, shown, recorded = [], [], []
+    figure = Figure()
+    monkeypatch.setattr(compat, '_active_displayhook', lambda: object())
+    monkeypatch.setattr(compat, '_note_shown', lambda *args, **kwargs: recorded.append((args, kwargs)))
+
+    def render(*, show=False, extra):
+        if show:
+            shown.append(figure)
+        return figure
+
+    @compat._plot_display
+    class Plot:
+        def draw(self, **options):
+            calls.append(options.copy())
+            return render(**options)
+
+    plot, extra = Plot(), object()
+    assert plot.draw(extra=extra) is figure
+    assert plot.draw(show=False, extra=extra) is figure
+    assert plot.draw(show=True, extra=extra) is figure
+    assert calls == [dict(extra=extra), dict(show=False, extra=extra), dict(show=True, extra=extra)]
+    assert shown == [figure]
+    assert recorded == [((figure,), dict(figure=True))]
+
+
 def test_ipython_shows_each_plot_once(tmp_path):
     import subprocess
     import sys
@@ -526,7 +653,14 @@ from IPython.testing.globalipapp import start_ipython
 ip = start_ipython()
 import matplotlib.pyplot as plt
 import numpy as np
-from plotnine import theme
+from copy import copy, deepcopy
+import pickle
+from plotnine import theme, labs, scale_x_continuous
+from sctidy.core.tidy_object import sctidy_object
+from tests.plotting.test_plotting_conventions_batch2 import cases, spatial_plots
+from tests.trajectory.test_cellrank_plotting import mocked_fate
+from sctidy.communication.cellphonedb import plot_cellphonedb_interactions
+import pandas as pd
 from tests.core.test_figure_save_size import _cells
 from sctidy.annotation.annotated_heatmap import plot_annotated_heatmap
 from sctidy.plotting.embedding_plotting import prepare_umap, plot_umap
@@ -540,7 +674,13 @@ ip.user_ns.update(
     multi=partial(plot_umap, prepare_umap(cells, **features)),
     dot=partial(plot_dotplot, prepare_dotplot(cells, cell_type_column='group', **features)),
     heat=partial(plot_annotated_heatmap, cells, sort_by='group', **features),
-    theme=theme,
+    obj=sctidy_object(cells, validate=False),
+    prepared=prepare_umap(cells, cell_type_column='group'),
+    dots=prepare_dotplot(cells, cell_type_column='group', **features),
+    rank=sctidy_object(mocked_fate(), validate=False).plot_cellrank_result,
+    bars=partial(plot_cellphonedb_interactions, pd.DataFrame(dict(
+        interacting_pair=['A'], cell_pair=['B'], means=[1.]))),
+    theme=theme, labs=labs, scale=scale_x_continuous, copy=copy, deepcopy=deepcopy,
     path=sys.argv[1])
 
 # Exercise the real displayhook, replacing only rich formatting to avoid rendering again.
@@ -578,6 +718,254 @@ check("multi(show=True) + theme(figure_size=(7, 6))", 'show')
 check("umap(show=False) + theme(figure_size=(7, 6))", 'auto')
 check("umap(show=True, save=path) + theme(figure_size=(7, 6))", 'show')
 check("p = umap(show=True); p + theme(figure_size=(7, 6))", 'show', 'auto')
+check("obj.plot_umap(cell_type_column='group', show=True) + labs(title='Cells') + theme()", 'show')
+check("prepared.plot_umap(show=True) + scale() + theme()", 'show')
+check("dots.plot_dotplot(show=True) + labs(title='Dots')", 'show')
+check("multi(show=True, title='Features') + theme() + labs(x='x')", 'show')
+check("multi(show=False, title='Features').draw(show=True)", 'show')
+check("copy(umap(show=True))", 'show')
+check("deepcopy(umap(show=True))", 'show')
+check("umap(show=True), umap(show=False) + theme()", 'show', 'auto')
+check('[[umap(show=True)], (heat(show=True),)]', 'show', 'show')
+from sctidy.core.object_display import glimpse
+ip.user_ns.update(df=cells.obs, glimpse=glimpse)
+check('[df.peek(), glimpse(df)]')
+check('[df.peek(), umap(show=True)]', 'show')
+check('[df.peek(), [umap(show=True)]]', 'show', 'auto')
+check('([heat(show=True)], glimpse(df))', 'show', 'auto')
+for layout in ('umap(show=False) | dot(show=False)', 'dot(show=False) / umap(show=False)',
+               'umap(show=False) - dot(show=False)',
+               '(umap(show=False) | dot(show=False)) / umap(show=False)',
+               '(umap(show=False) / dot(show=False)) | dot(show=False)'):
+    check(f'({layout}).draw(show=True)', 'show')
+    check(f'({layout}).draw(show=False)', 'auto')
+
+# Compare the native type, save dispatch, and PNG bytes with the same shell
+# disabled. Native Compose.save ignores dimensions; the scTidy wrapper doesn't.
+from io import BytesIO
+from plotnine.composition import Beside, Stack
+from sctidy.core import object_display
+from unittest.mock import patch
+for operator, expected in (('|', Beside), ('/', Stack), ('-', Beside)):
+    expr = f'umap(show=False) {operator} dot(show=False)'
+    check(f'layout = {expr}')
+    layout = ip.user_ns['layout']
+    first, second = BytesIO(), BytesIO()
+    with patch.object(object_display, '_display_shell', return_value=None):
+        plain_layout = eval(expr, ip.user_ns)
+        plain_layout.save(second, format='png', width=2, height=3, dpi=50)
+    assert type(layout) is type(plain_layout) is expected
+    assert layout.save.__func__ is plain_layout.save.__func__ is expected.save
+    layout.save(first, format='png', width=2, height=3, dpi=50)
+    assert first.getvalue() == second.getvalue()
+    check(f'(layout := umap(show=True) {operator} dot(show=False))', 'show', 'auto')
+    assert type(ip.user_ns['layout']) is expected
+    check(f'(umap(show=False) {operator} dot(show=True)).draw(show=True)', 'show', 'show')
+
+# A panel returning a Figure isn't a completed show. A caller may catch an
+# error in a later panel, or in show itself, and return that same Figure.
+class LayoutError(Exception):
+    pass
+
+
+def draw_failed_layout(failure):
+    layout = ip.user_ns['umap'](show=False) | ip.user_ns['dot'](show=False)
+    assert type(layout) is Beside
+    if failure == 'panel':
+        target = patch.object(layout.items[-1], 'draw', side_effect=LayoutError)
+    else:
+        target = patch.object(plt, 'show', side_effect=LayoutError)
+    with target, plt.rc_context():
+        try:
+            layout.draw(show=True)
+        except LayoutError:
+            assert layout.items[0].axs and layout.items[0].figure is layout.figure
+            return layout.figure
+        raise AssertionError('draw should have failed')
+
+
+ip.user_ns['draw_failed_layout'] = draw_failed_layout
+check('draw_failed_layout("panel")', 'auto')
+check('draw_failed_layout("show")', 'auto')
+
+# A saved context that never uses the display guard must not keep the native
+# draw frame (and thus the layout and figure) alive after post_run_cell.
+from contextvars import copy_context
+from gc import collect
+from weakref import ref
+
+def copy_context_after_draw():
+    layout = ip.user_ns['umap'](show=False) | ip.user_ns['dot'](show=False)
+    figure = layout.draw(show=True)
+    return copy_context(), ref(layout), ref(figure)
+
+try:
+    child, layout_ref, figure_ref = copy_context_after_draw()
+finally:
+    ip.events.trigger('post_run_cell', None)
+    plt.close('all')
+collect()
+assert layout_ref() is None and figure_ref() is None
+assert child is not None
+
+from matplotlib.figure import Figure
+from pathlib import Path
+cells.obsm['spatial'] = cells.obsm['X_umap'].copy()
+spatial_path = Path(sys.argv[1]).with_name('spatial.png')
+ip.user_ns.update(spatial_path=spatial_path, spatial=partial(
+    spatial_plots.plot_spatial, spatial_plots.prepare_spatial(cells, coordinate_key='spatial', **features),
+    y_direction='down'))
+check('sp = spatial(show=False)')
+sp = ip.user_ns['sp']
+assert type(sp).__name__ == 'SpatialComposition'
+previous = None
+for show in (True, True, False):
+    check(f'(sf := sp.draw(show={show}))', 'show' if show else 'auto')
+    sf = ip.user_ns['sf']
+    assert isinstance(sf, Figure) and sf is not previous and len(sf.axes) == 2
+    assert [panel.axs[0] for panel in sp.panel_plots] == sf.axes
+    assert all(ax.figure is sf for ax in sf.axes)
+    previous = sf
+check('(modified := (sp + theme()).draw(show=True))', 'show')
+assert len(ip.user_ns['modified'].axes) == 2
+check('sp.save(spatial_path, width=8, height=4, dpi=60)')
+assert spatial_path.stat().st_size > 100
+check('sp.draw(show=True)', 'show')
+
+for draw, data, cls in cases():
+    ip.user_ns['plot'] = partial(draw, data)
+    check('plot(show=True) + theme(figure_size=(10, 6)) + labs(x="x")', 'show')
+    check('copy(deepcopy(plot(show=True))) + theme()', 'show')
+    check('plot(show=False) + theme()', 'auto')
+    check('plot(show=False).draw(show=True)', 'show')
+
+# Spec-only APIs must not suppress the automatic display. Cover single,
+# composed and dict-contained plots from outside sctidy.plotting as well.
+from tests.communication.test_cellchat_dotplot import table, plot_cellchat_communication_dotplot
+from sctidy.communication.nichenet import plot_nichenet_ligand_target_heatmap
+from tests.regulon.test_sc_regulon_plotting import summary, plot as diagnostics
+from tests.trajectory import test_monocle_trajectory_plotting as trajectory
+from tests.stats.test_timecourse_plotting import expression, plot_mfuzz_fpc
+from tests.plotting.test_bulk_plotting import fixture, violin
+from sctidy.qc.plotting import plot_qc_scatter, plot_qc_metrics
+xy, meta, nodes, edges = trajectory.data()
+prepared = trajectory.prepare_monocle_trajectory(xy, meta, nodes=nodes, edges=edges)
+for spec in (
+    partial(plot_qc_scatter, cells.obs),
+    partial(plot_qc_metrics, cells.obs.assign(cell_id=cells.obs_names), batch_column=None),
+    partial(plot_cellchat_communication_dotplot, table()),
+    partial(plot_nichenet_ligand_target_heatmap, pd.DataFrame([[1.]])),
+    partial(diagnostics, summary()),
+    partial(trajectory.plot_monocle2_trajectory, prepared, 'celltype', facet_by_color_column=True),
+    partial(trajectory.plot_monocle3_trajectory, prepared, 'Pseudotime'),
+    lambda: plot_mfuzz_fpc(expression(), max_cluster_count=3, m=2)['plot'],
+    lambda: violin(*fixture(), ['G1'], [['low', 'high']])['plot'],
+):
+    ip.user_ns['spec'] = spec
+    check('spec() + theme()', 'auto')
+    check('(spec() + theme()).draw(show=True)', 'show')
+
+# Exercise registration and the real hook on the same container graph.
+from collections import UserDict
+from sctidy.plotting._plot_common import _show_figures
+class Panels(list):
+    pass
+class Pair(tuple):
+    pass
+class Broken(UserDict):
+    def values(self):
+        raise RuntimeError('cannot read panels')
+
+def graph(kind):
+    fig = Figure()
+    if kind == 'cycle':
+        result = [fig]
+        result.append(result)
+    elif kind == 'shared':
+        result = [fig]
+        for _ in range(32):
+            result = [result, result]
+    elif kind == 'broken':
+        result = [Broken(), fig]
+    else:
+        result = UserDict(panel=Panels([Pair([fig, fig])]))
+    _show_figures(result)
+    return result
+
+ip.user_ns.update(graph=graph, UserDict=UserDict, Panels=Panels, Pair=Pair, Figure=Figure)
+check('graph("cycle")', 'show', 'auto')
+check('graph("shared")', 'show')
+check('graph("broken")', 'show', 'auto')
+check('graph("broken")[1]', 'show')
+check('graph("custom")', 'show')
+for form in ('UserDict(panel={})', 'Panels([{}])', 'Pair([{}])'):
+    check(form.format('graph("custom")'), 'show')
+    check(form.format('[graph("custom"), Figure()]'), 'show', 'auto')
+for empty in ('UserDict()', 'Panels()', 'Pair()'):
+    check(f'[graph("custom"), {empty}]', 'show', 'auto')
+
+check('rank(show=True)', 'show')
+check('rank(show=False)', 'auto')
+check('list(rank(show=True).values())', 'show')
+check('rank(show=False)["terminal_states"]', 'auto')
+check('rank(show=True)["fate_probabilities"]', 'show')
+check('obj.plot_embedding(color="group", show=True).figure', 'show')
+check('obj.plot_feature(source="X", feature="g1", show=True).figure', 'show')
+check('obj.plot_embedding(color="group", show=False).figure', 'auto')
+check('obj.plot_feature(source="X", feature="g1", show=False).figure', 'auto')
+check('bars(show=True).figure', 'show')
+check('bars(show=True)', 'show', 'auto')  # Axes still gets its ordinary text repr
+check('bars(show=False).figure', 'auto')
+
+check("saved = obj.plot_umap(cell_type_column='group', show=True) + theme()", 'show')
+saved = ip.user_ns['saved']
+assert saved.prepared.prepared_by == 'prepare_umap'
+assert '_sctidy_shown_codes' not in vars(saved)
+saved.custom = 'kept'
+restored = deepcopy(saved)
+assert restored.custom == 'kept' and restored.prepared.keys() == saved.prepared.keys()
+assert '_sctidy_shown_codes' not in repr(saved)
+check('saved + theme()', 'auto')
+# Manual colour palettes contain local functions. Use a pickleable ggplot to
+# isolate the display guard from plotnine's own serialization limitations.
+from tests.core.test_figure_save_size import _public_figure
+from sctidy.plotting._plotnine_compat import _plot_output_options
+ip.user_ns.update(simple=_public_figure, finish=_plot_output_options(
+    None, True, 'right', None, True, None, 100, add_title=False))
+check('base = simple(); left = base + labs(title="L"); right = base + labs(title="R")')
+check('(finish(left), right)[1]', 'show', 'auto')
+check('(finish(left), base)[1]', 'show', 'auto')
+check('deepcopy(finish(left)) + theme()', 'show')
+check('plain = finish(simple()) + theme()', 'show')
+plain = ip.user_ns['plain']
+assert vars(plain).keys() == vars(_public_figure()).keys()
+assert pickle.loads(pickle.dumps(plain)).data.equals(plain.data)
+check('fig = heat(show=True)', 'show')
+fig = ip.user_ns['fig']
+assert '_sctidy_shown_codes' not in vars(fig)
+assert len(pickle.loads(pickle.dumps(fig)).axes) == len(fig.axes)
+
+# Stub only the optional velocity backends, still returning real Matplotlib axes.
+from types import SimpleNamespace
+from unittest.mock import patch
+cells.layers['velocity'] = cells.X.copy()
+cells.uns['velocity_graph'] = np.eye(cells.n_obs)
+cells.obs['velocity_pseudotime'] = cells.obs['velocity_confidence'] = 0.
+def panels(data, *, ncols, show, **kw):
+    assert not show
+    return plt.subplots(1, ncols)[1]
+sc = SimpleNamespace(pl=SimpleNamespace(umap=panels))
+scv = SimpleNamespace(pl=SimpleNamespace(velocity_embedding_stream=lambda data, **kw: kw['ax']))
+with patch.dict(sys.modules, scanpy=sc, scvelo=scv):
+    velocity = 'obj.plot_velocity_result(method="scvelo", annotation_column="group"'
+    check(velocity + ', show=True)', 'show', 'auto')  # mixed Figure and Axes mapping
+    check(velocity + ', show=True)["embedding"]', 'show')
+    check(velocity + ', show=True)["stream"].figure', 'show')
+    check(velocity + ', show=False)["embedding"]', 'auto')
+    check('obj.plot_rna_velocity(color="group", show=True).figure', 'show')
+    check('obj.plot_rna_velocity(color=["group", "velocity_confidence"], show=True)["group"].figure', 'show')
+    check('obj.plot_rna_velocity(color="group", show=False).figure', 'auto')
+
 """
     path = tmp_path / 'umap.png'
     done = subprocess.run([sys.executable, '-B', '-c', code, str(path)],
