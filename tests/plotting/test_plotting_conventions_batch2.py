@@ -512,3 +512,67 @@ def test_visible_legend_override_leaves_hidden_guides_alone():
     assert [p.theme.getp('legend_position') for p in plot] == ['none', 'none', 'left', 'none', 'none']
     with pytest.raises(ValueError, match='legend_position'):
         draw(data, show=False, legend_position=None)
+
+
+def test_ipython_shows_each_plot_once(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    code = r"""
+import sys
+from functools import partial
+from IPython.testing.globalipapp import start_ipython
+ip = start_ipython()
+import matplotlib.pyplot as plt
+import numpy as np
+from tests.core.test_figure_save_size import _cells
+from sctidy.annotation.annotated_heatmap import plot_annotated_heatmap
+from sctidy.plotting.embedding_plotting import prepare_umap, plot_umap
+from sctidy.plotting.dotplot import prepare_dotplot, plot_dotplot
+
+cells = _cells()
+cells.obsm['X_umap'] = np.random.default_rng(5).normal(size=(40, 2))
+features = dict(features=['g1', 'g2'], source='X')
+ip.user_ns.update(
+    umap=partial(plot_umap, prepare_umap(cells, cell_type_column='group')),
+    multi=partial(plot_umap, prepare_umap(cells, **features)),
+    dot=partial(plot_dotplot, prepare_dotplot(cells, cell_type_column='group', **features)),
+    heat=partial(plot_annotated_heatmap, cells, sort_by='group', **features),
+    path=sys.argv[1])
+
+# Exercise the real displayhook, replacing only rich formatting to avoid rendering again.
+events = []
+plt.show = lambda: events.append('show')
+ip.displayhook.compute_format_data = lambda value: ({'text/plain': 'plot'}, {})
+ip.displayhook.write_format_data = lambda *args, **kwargs: events.append('auto')
+
+def check(cell, *expected):
+    events.clear()
+    ip.run_cell(cell).raise_error()
+    assert events == list(expected), (cell, events, expected)
+    plt.close('all')
+
+check('umap(show=True)', 'show')
+check('fig = umap(show=True)', 'show')
+check('fig', 'auto')
+check('fig = umap(show=True); fig', 'show', 'auto')
+check('umap(show=True, save=path)', 'show')
+check('umap(show=False)', 'auto')
+check('fig = umap(show=False)')
+check('multi(show=True)', 'show')
+check("multi(show=True, title='Features')", 'show')
+check('dot(show=True)', 'show')
+check('heat(show=True)', 'show')
+check("heat(show=True, legend_position='none')", 'show')
+check('heat(show=False)', 'auto')
+check('def f():\n    return umap(show=True)\nf()', 'show')
+check('umap(show=True), dot(show=True)', 'show', 'show')
+check('[umap(show=True), heat(show=True)]', 'show', 'show')
+check('umap(show=True), 42', 'show', 'auto')
+"""
+    path = tmp_path / 'umap.png'
+    done = subprocess.run([sys.executable, '-B', '-c', code, str(path)],
+                          cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert path.stat().st_size > 0

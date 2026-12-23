@@ -170,6 +170,31 @@ for code in cases:
         self.assertEqual(rows, ['1 0', '1 0', '1 0', '1 0', '1 1', '1 1', '0 1',
                                 '1 0', '1 0', '1 1', '1 0', '1 1'])
 
+    def test_legacy_peek_hook_is_not_wrapped_again(self):
+        code = r"""
+import importlib
+from IPython.testing.globalipapp import start_ipython
+ip = start_ipython()
+ip.run_cell('import pandas as pd, sctidy; df = pd.DataFrame({"a": [1]}); df.peek()').raise_error()
+# Keep the installed wrapper and callback, but simulate the marker from before plotting shared it.
+legacy = type(ip.displayhook)
+legacy._sctidy_peek_hook = True
+del legacy._sctidy_shown_hook
+from sctidy.core import object_display
+importlib.reload(object_display)
+shown = []
+ip.displayhook.write_format_data = lambda data, md=None: shown.append(data)
+ip.run_cell('df.peek()').raise_error()
+assert not shown
+ip.run_cell('1 + 1').raise_error()
+assert type(ip.displayhook) is legacy
+print('ordinary', len(shown))
+"""
+        done = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT,
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('ordinary 1', done.stdout)
+
     def test_plain_python_unaffected(self):
         from sctidy.core.object_display import peek
         df = pd.DataFrame({'a': [1]})

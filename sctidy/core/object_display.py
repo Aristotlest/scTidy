@@ -308,12 +308,9 @@ def _box_chars():
                     bl='+', bm='+', br='+', dots='...')
 
 
-# --- IPython/Jupyter: do not display peek's returned frame a second time -------------------------
-# One entry per object peek/glimpse printed in the running cell: (weakref to it, code objects on
-# the stack at that call). IPython compiles each top-level statement of a cell separately, so the
-# code check limits the skip to the statement that called peek: ``df.peek()`` followed by ``df`` on
-# the last line still shows ``df``. ``a.peek(), b.peek()`` gives a tuple of printed frames, which
-# is skipped as a whole.
+# Shared by peek, glimpse and plotting. IPython compiles each top-level statement
+# separately. Remember the stack's code objects so a wrapped call is covered, but
+# a later statement (e.g. ``df.peek(); df``) still displays the same object.
 _shown = []
 
 
@@ -322,12 +319,12 @@ def _clear_shown(*_):
 
 
 def _printed_here(value, code):
-    """``value`` was printed by peek/glimpse in the statement whose code object is ``code``."""
-    return any(ref() is value and code in codes for ref, codes in _shown)
+    """``value`` was already displayed in the statement whose code object is ``code``."""
+    return value is not None and any(ref() is value and code in codes for ref, codes in _shown)
 
 
 def _suppressing_call(self, result=None):
-    """Display hook: skip the cell value when peek just printed it (or every item of a tuple)."""
+    """Display hook: skip the cell value if it or all items of a tuple/list were already shown."""
     if _shown and result is not None:
         code = _sys._getframe(1).f_code
         items = result if type(result) in (tuple, list) and result else (result,)
@@ -348,11 +345,15 @@ def _note_shown(data):
         hook = getattr(shell, 'displayhook', None)
         if hook is None:
             return
+        ref = _weakref.ref(data)
         cls = type(hook)
-        if not getattr(cls, '_sctidy_peek_hook', False):
-            # Swap the hook's class for a subclass once; every reference to it then skips peek output.
+        # Older releases installed this same wrapper under the peek-specific marker.
+        # Keep recognizing it so autoreload in a live kernel never wraps the wrapper.
+        if not (getattr(cls, '_sctidy_shown_hook', False) or
+                getattr(cls, '_sctidy_peek_hook', False)):
+            # Swap the hook's class for a subclass once; all references then use the same guard.
             hook.__class__ = type(cls.__name__, (cls,), {
-                '_sctidy_peek_hook': True, '_sctidy_display_call': cls.__call__,
+                '_sctidy_shown_hook': True, '_sctidy_display_call': cls.__call__,
                 '__call__': _suppressing_call, '__module__': cls.__module__,
                 '__qualname__': cls.__qualname__})
             shell.events.register('post_run_cell', _clear_shown)
@@ -360,8 +361,8 @@ def _note_shown(data):
         while frame is not None and len(codes) < 100:
             codes.add(frame.f_code)
             frame = frame.f_back
-        _shown.append((_weakref.ref(data), frozenset(codes)))
-    except Exception:   # display nicety only (e.g. an object without weak references): never break peek
+        _shown.append((ref, frozenset(codes)))
+    except Exception:   # display nicety only (e.g. an object without weak references): never break the caller
         pass
 
 

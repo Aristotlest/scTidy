@@ -4,6 +4,8 @@ No upstream global monkeypatch. plotnine imports remain lazy.
 from copy import deepcopy
 from functools import cache
 
+from sctidy.core.object_display import _note_shown
+
 
 def stacked_plots(plots):
     """Native vertical composition with reliable repeated draw/save."""
@@ -349,6 +351,7 @@ def _plot_output_options(title, axis_labels, legend_position, figsize, show, sav
             if show:
                 reopen(figure)
                 plt.show()
+                _note_shown(plot)
         finally:
             for number in set(plt.get_fignums()) - before:
                 plt.close(number)
