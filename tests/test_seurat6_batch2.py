@@ -265,6 +265,29 @@ def test_find_sm_nn_and_mm_nn():
 # ---------------------------------------------------------------------------
 # GenerateSampleObject / PrepareSampleObject
 # ---------------------------------------------------------------------------
+def test_generate_sample_object_method():
+    from sctidy.core.tidy_object import sctidy_object
+
+    a = _adata(n=40, g=10)
+    nn = ssd.find_sm_nn(a, reduction='pca', landmarks=list(a.obs_names[::4]), k_nn=6)
+    obj = sctidy_object(a)
+    before = obj.adata.copy()
+    options = dict(neighbors=nn, groupby='donor', k_nn=4, normalization_method='LogNormalize')
+    expected = ssd.generate_sample_object(obj, **options)
+    actual = obj.generate_sample_object(**options)
+    assert isinstance(actual, sctidy_object) and isinstance(expected, sctidy_object)
+    got, want = actual.adata, expected.adata
+    np.testing.assert_array_equal(got.X, want.X)
+    np.testing.assert_array_equal(got.layers['counts'], want.layers['counts'])
+    pd.testing.assert_frame_equal(got.obs, want.obs)
+    pd.testing.assert_frame_equal(got.var, want.var)
+    assert got.uns['sample_object'] == want.uns['sample_object']
+    with pytest.raises(ValueError, match='exceeds'):
+        obj.generate_sample_object(**dict(options, k_nn=7))
+    _same(obj.adata, _snapshot(before))
+    pd.testing.assert_frame_equal(obj.adata.var, before.var)
+
+
 def test_generate_sample_object_counts_and_labels():
     a = _adata()
     a.obs['ctype'] = np.where(np.arange(a.n_obs) % 2 == 0, 'T cell', 'B cell')

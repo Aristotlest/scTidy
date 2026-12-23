@@ -7356,6 +7356,48 @@ class sctidy_object:
         return find_mm_nn(self, reductions=reductions, landmarks=landmarks, dims=dims, k_nn=k_nn, knn_range=knn_range, l2_norm=l2_norm, fix_wnn_weights=fix_wnn_weights)
 
     @single_threaded
+    def generate_sample_object(self, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None):
+        """Method form of ``sctidy.stats.sample_density.generate_sample_object`` applied to this object.
+
+        Parameters
+        ----------
+        neighbors : required
+            Result dict of ``find_mm_nn`` or ``find_sm_nn`` (``indices``, ``cells``,
+            ``landmarks``).
+        groupby : required
+            ``obs`` column of samples; cells with missing labels are dropped; at least two levels
+            required (categorical order, else C-locale sort).
+        k_nn : default 5
+            Positive integer number of leading neighbours used; must not exceed the stored
+            neighbours.
+        normalization_method : default 'ChiSquared'
+            ``'ChiSquared'`` (``normalize_chi_squared``) or ``'LogNormalize'`` (``log1p(count /
+            sample_total * scale_factor)``, 0 for empty samples).
+        scale_factor : default 10000.0
+            Positive scale factor for ``'LogNormalize'``.
+        rename_column : default None
+            ``obs`` column whose landmark values prefix the landmark labels; ``None`` uses landmark
+            cell names.
+        add_metadata : default True
+            Bool; add ``obs`` columns that are constant within every sample, one row per sample.
+        cells : default None
+            Optional obs names restricting the counting cells (R ``cells.use``).
+
+        Returns
+        -------
+        ``sctidy_object`` of samples x landmarks with normalized ``X``, raw counts in
+        ``layers['counts']``, sample labels as ``obs_names`` (``_`` replaced by ``-``),
+        ``var_names`` ``<label>_LM<i>``, ``var['landmark']`` and parameters in
+        ``uns['sample_object']``.
+
+        Examples
+        --------
+        >>> sample_obj = obj.generate_sample_object(neighbors=neighbors, groupby='sample', k_nn=5)
+        """
+        from sctidy.stats.sample_density import generate_sample_object
+        return generate_sample_object(self, neighbors=neighbors, groupby=groupby, k_nn=k_nn, normalization_method=normalization_method, scale_factor=scale_factor, rename_column=rename_column, add_metadata=add_metadata, cells=cells)
+
+    @single_threaded
     def prepare_sample_object(self, *, source=None, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None):
         """Prepare a sample object for density estimation; see ``prepare_sample_object``.
 
@@ -11053,6 +11095,51 @@ class sctidy_object:
             groupby=groupby, groups=groups, expression_threshold=expression_threshold,
             missing_groups=missing_groups, statistics=statistics, sample_column=sample_column,
             nonzero_only=nonzero_only), 'summarize_expression')
+
+    @single_threaded
+    def aggregate_pseudobulk(self, *, sample_column, groupby=None, source=None, samples=None,
+                             groups=None, min_cells=1, missing='error'):
+        """Method form of ``sctidy.stats.sample_analysis.aggregate_pseudobulk`` applied to this object.
+
+        Parameters
+        ----------
+        sample_column : required
+            ``obs`` column of nonempty string sample IDs.
+        groupby : default None
+            ``obs`` column of nonempty string group labels. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
+        source : default None
+            Count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; must be finite nonnegative
+            integers representable in int64. ``None`` picks the source registered as raw counts in
+            ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts
+            source (the object default from ``set_default_source`` chooses among several); it
+            raises when there is none.
+        samples : default None
+            Optional DataFrame with ``sample_id`` covering every ``obs`` sample; its columns become
+            pseudobulk ``obs`` covariates.
+        groups : default None
+            Optional list of groups to aggregate; ``None`` uses all.
+        min_cells : default 1
+            Positive integer minimum number of cells for a sample x group to be included.
+        missing : default 'error'
+            ``'error'`` rejects missing group labels; ``'drop'`` ignores those cells.
+
+        Returns
+        -------
+        ``sctidy_object`` with one observation per included sample x group (IDs ``pb000001``, ...),
+        ``obs`` with sample covariates, ``group`` and support counts, source ``var``, ``X``
+        registered as raw counts in ``uns['sctidy']['sources']`` (so ``source=None`` in
+        ``run_pseudobulk_de`` finds it), and ``uns['sctidy']['pseudobulk']`` recording parameters
+        and the full ``support`` table (including excluded combinations). A species recorded on the
+        input is copied to ``uns['sctidy']['species']``.
+
+        Examples
+        --------
+        >>> pseudobulk = obj.aggregate_pseudobulk(sample_column='sample', groupby='celltype', source='layer:counts', min_cells=10)
+        """
+        from sctidy.stats.sample_analysis import aggregate_pseudobulk
+        return aggregate_pseudobulk(self, sample_column=sample_column, groupby=groupby, source=source, samples=samples, groups=groups, min_cells=min_cells, missing=missing)
 
     @single_threaded
     def summarize_composition(self, *, sample_column, groupby=None, samples=None, groups=None,

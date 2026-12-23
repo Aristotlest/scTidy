@@ -2634,6 +2634,34 @@ Delegates to `sctidy.workflows.samples_workflow.run_samples_clustering`.
 clustered = integrated.run_samples_clustering(reduction='pca_harmony', dims=30)
 ```
 
+##### `sctidy_object.aggregate_pseudobulk`
+
+```python
+sctidy_object.aggregate_pseudobulk(*, sample_column, groupby=None, source=None, samples=None, groups=None, min_cells=1, missing='error')
+```
+
+Sum declared counts into pseudobulk observations of this object.
+
+Delegates to `sctidy.stats.sample_analysis.aggregate_pseudobulk`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `sample_column` | — | `obs` column of nonempty string sample IDs. |
+| `groupby` | `None` | `obs` column of nonempty string group labels. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`, set by `set_idents`, `find_clusters` or `run_samples_clustering`) and raises when none is recorded. |
+| `source` | `None` | Count source: `'X'`, `'layer:<key>'` or `'raw'`; must be finite nonnegative integers representable in int64. `None` picks the source registered as raw counts in `uns['sctidy']['sources']`: `'layer:counts'`, else `X`, else the only counts source (the object default from `set_default_source` chooses among several); it raises when there is none. |
+| `samples` | `None` | Optional DataFrame with `sample_id` covering every `obs` sample; its columns become pseudobulk `obs` covariates. |
+| `groups` | `None` | Optional list of groups to aggregate; `None` uses all. |
+| `min_cells` | `1` | Positive integer minimum number of cells for a sample x group to be included. |
+| `missing` | `'error'` | `'error'` rejects missing group labels; `'drop'` ignores those cells. |
+
+**Returns:** `sctidy_object` with one observation per included sample x group (IDs `pb000001`, ...), `obs` with sample covariates, `group` and support counts, source `var`, `X` registered as raw counts in `uns['sctidy']['sources']` (so `source=None` in `run_pseudobulk_de` finds it), and `uns['sctidy']['pseudobulk']` recording parameters and the full `support` table (including excluded combinations). A species recorded on the input is copied to `uns['sctidy']['species']`.
+
+**Example:**
+
+```python
+pseudobulk = obj.aggregate_pseudobulk(sample_column='sample', groupby='celltype', source='layer:counts', min_cells=10)
+```
+
 ##### `sctidy_object.summarize_composition`
 
 ```python
@@ -4088,6 +4116,8 @@ sctidy_object.pipe(function, /, *args, **kwargs)
 | `**kwargs` | — | Keyword arguments for `function`. |
 
 **Returns:** the result of `function(obj, *args, **kwargs)`.
+
+The same operation can be called directly as `obj.filter("cell_type == 'T cell'").aggregate_pseudobulk(...)`.
 
 **Example:**
 
@@ -5756,6 +5786,35 @@ Delegates to `sctidy.stats.sample_density.find_mm_nn`.
 
 ```python
 neighbors = obj.find_mm_nn(reductions=['pca', 'pls'], landmarks=landmark_sketch, k_nn=20, fix_wnn_weights=[0.5, 0.5])
+```
+
+##### `sctidy_object.generate_sample_object`
+
+```python
+sctidy_object.generate_sample_object(*, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None)
+```
+
+Generate sample-by-landmark neighbour counts and normalise them for this object.
+
+Delegates to `sctidy.stats.sample_density.generate_sample_object`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `neighbors` | — | Result dict of `find_mm_nn` or `find_sm_nn` (`indices`, `cells`, `landmarks`). |
+| `groupby` | — | `obs` column of samples; cells with missing labels are dropped; at least two levels required (categorical order, else C-locale sort). |
+| `k_nn` | `5` | Positive integer number of leading neighbours used; must not exceed the stored neighbours. |
+| `normalization_method` | `'ChiSquared'` | `'ChiSquared'` (`normalize_chi_squared`) or `'LogNormalize'` (`log1p(count / sample_total * scale_factor)`, 0 for empty samples). |
+| `scale_factor` | `10000.0` | Positive scale factor for `'LogNormalize'`. |
+| `rename_column` | `None` | `obs` column whose landmark values prefix the landmark labels; `None` uses landmark cell names. |
+| `add_metadata` | `True` | Bool; add `obs` columns that are constant within every sample, one row per sample. |
+| `cells` | `None` | Optional obs names restricting the counting cells (R `cells.use`). |
+
+**Returns:** `sctidy_object` of samples x landmarks with normalized `X`, raw counts in `layers['counts']`, sample labels as `obs_names` (`_` replaced by `-`), `var_names` `<label>_LM<i>`, `var['landmark']` and parameters in `uns['sample_object']`.
+
+**Example:**
+
+```python
+sample_obj = obj.generate_sample_object(neighbors=neighbors, groupby='sample', k_nn=5)
 ```
 
 ##### `sctidy_object.prepare_sample_object`
@@ -18398,7 +18457,7 @@ Ports Seurat `GenerateSampleObject`: every non-landmark cell adds one count to e
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `data` | — | Native AnnData supplying `groupby`, `rename_column` and metadata. |
+| `data` | — | AnnData or `sctidy_object` supplying `groupby`, `rename_column` and metadata. |
 | `neighbors` | — | Result dict of `find_mm_nn` or `find_sm_nn` (`indices`, `cells`, `landmarks`). |
 | `groupby` | — | `obs` column of samples; cells with missing labels are dropped; at least two levels required (categorical order, else C-locale sort). |
 | `k_nn` | `5` | Positive integer number of leading neighbours used; must not exceed the stored neighbours. |
@@ -18408,7 +18467,7 @@ Ports Seurat `GenerateSampleObject`: every non-landmark cell adds one count to e
 | `add_metadata` | `True` | Bool; add `obs` columns that are constant within every sample, one row per sample. |
 | `cells` | `None` | Optional obs names restricting the counting cells (R `cells.use`). |
 
-**Returns:** AnnData of samples x landmarks with normalized `X`, raw counts in `layers['counts']`, sample labels as `obs_names` (`_` replaced by `-`), `var_names` `<label>_LM<i>`, `var['landmark']` and parameters in `uns['sample_object']`.
+**Returns:** AnnData (`sctidy_object` for a `sctidy_object` input) of samples x landmarks with normalized `X`, raw counts in `layers['counts']`, sample labels as `obs_names` (`_` replaced by `-`), `var_names` `<label>_LM<i>`, `var['landmark']` and parameters in `uns['sample_object']`.
 
 **Example:**
 

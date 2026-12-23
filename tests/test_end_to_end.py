@@ -48,6 +48,34 @@ def cells(paired=False):
 
 
 class EndToEndTests(unittest.TestCase):
+    def test_aggregate_pseudobulk_method(self):
+        from sctidy.core.tidy_object import sctidy_object
+
+        a, samples = cells()
+        obj = sctidy_object(a)
+        before = obj.adata.copy()
+        options = dict(sample_column='sample', groupby='cluster', source='layer:counts',
+                       samples=samples, min_cells=3)
+        expected = aggregate_pseudobulk(obj, **options)
+        actual = obj.aggregate_pseudobulk(**options)
+        for result in (actual, expected):
+            self.assertIsInstance(result, sctidy_object)
+        for left, right in ((actual.adata, expected.adata), (obj.adata, before)):
+            pd.testing.assert_frame_equal(left.obs, right.obs)
+            pd.testing.assert_frame_equal(left.var, right.var)
+            self.assertEqual((left.X != right.X).nnz, 0)
+            self.assertEqual(set(left.layers), set(right.layers))
+            for key in left.layers:
+                self.assertEqual((left.layers[key] != right.layers[key]).nnz, 0)
+        self.assertEqual(obj.adata.uns, before.uns)
+        got, want = (result.adata.uns['sctidy'] for result in (actual, expected))
+        self.assertEqual(got['sources'], want['sources'])
+        audit, reference = dict(got['pseudobulk']), dict(want['pseudobulk'])
+        pd.testing.assert_frame_equal(audit.pop('support'), reference.pop('support'))
+        self.assertEqual(audit, reference)
+        with self.assertRaisesRegex(ValueError, 'min_cells'):
+            obj.aggregate_pseudobulk(**dict(options, min_cells=0))
+
     @unittest.skipUnless(available('scanpy', 'umap', 'igraph', 'matplotlib'),
                          'single-cell chain requires Scanpy/UMAP/igraph/Matplotlib')
     def test_single_cell_chain(self):

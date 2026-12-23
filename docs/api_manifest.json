@@ -4114,6 +4114,7 @@
           "run_pls": "self, *, source, response, features=None, n_comps=20, method='plsr'",
           "find_sm_nn": "self, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True",
           "find_mm_nn": "self, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True, fix_wnn_weights=None",
+          "generate_sample_object": "self, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None",
           "prepare_sample_object": "self, *, source=None, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None",
           "run_sample_differential_abundance": "self, *, sample_column, groupby=None, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False",
           "run_trajectory_de": "self, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False, invert=False",
@@ -4178,6 +4179,7 @@
           "plot_annotated_heatmap": "self, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
           "plot_expression_violin": "self, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None",
           "summarize_expression": "self, *, source, features, groupby=None, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False",
+          "aggregate_pseudobulk": "self, *, sample_column, groupby=None, source=None, samples=None, groups=None, min_cells=1, missing='error'",
           "summarize_composition": "self, *, sample_column, groupby=None, samples=None, groups=None, denominator='all', missing='error'",
           "run_samples_clustering": "self, *, route=None, reduction='pca_harmony', dims=30, resolutions=None, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, random_seed=42, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, cluster_method=None, leiden_method=None, overwrite=False, inplace=False",
           "find_all_markers": "self, *, source=None, groupby=None, route=None, features=None, groups=None, logfc_threshold=0.1, min_pct=None, min_diff_pct=None, only_pos=None, max_cells_per_ident=None, random_seed=None, min_cells_group=3, return_thresh=None, pseudocount=None, base=None, test=None, adjusted_p_value_cutoff=None, final_min_log2_fc=None, final_min_pct_in_group=None, final_min_pct_difference=None, exclude_qc_genes=None, exclude_ensembl=None, top_n=None, sample_column=None, gene_symbol_column=None",
@@ -4530,11 +4532,13 @@
         "run_pseudobulk_design_de"
       ],
       "stats.sample_analysis": [
+        "aggregate_pseudobulk",
         "summarize_composition"
       ],
       "stats.sample_density": [
         "find_mm_nn",
         "find_sm_nn",
+        "generate_sample_object",
         "prepare_sample_object",
         "quick_cor_test",
         "run_pls",

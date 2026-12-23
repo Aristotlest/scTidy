@@ -593,7 +593,7 @@ sc_sample_density.run_pls(adata, *, source, response, features=None, n_comps=20,
 sc_sample_density.project_cell_embeddings(query, reference, *, query_source=None, reference_source=None, loadings, n_comps=None)
 sc_sample_density.find_sm_nn(adata, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True)
 sc_sample_density.find_mm_nn(adata, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True, fix_wnn_weights=None)
-sc_sample_density.generate_sample_object(adata, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None)
+sc_sample_density.generate_sample_object(data, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None)
 sc_sample_density.prepare_sample_object(adata, *, source=None, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None)
 ```
 
@@ -602,7 +602,7 @@ sc_sample_density.prepare_sample_object(adata, *, source=None, response, variabl
 - `run_pls` (R `RunPLS`, `pls.function = 'plsr'`, pls 2.9.0 kernelpls): sparse sources are rejected as in R, except the `scale_data(mask_var=...)` CSR layer, which is read as its exact dense equivalent. Returns a dict with `scores`, `projection` (R feature loadings), `loadings`, `stdev` (R `Xvar`), `x_total_var`, `R2`, `RMSEP` (responses × `(Intercept)`, `1 comps`, …), `response` and `features`. `cppls` / `spls` raise `NotImplementedError`.
 - `project_cell_embeddings` (R `ProjectCellEmbeddings`, `scale = TRUE`, LogNormalize): returns a cells × components DataFrame.
 - `find_sm_nn` / `find_mm_nn` (R `FindsmNN` / `FindmmNN`): exact kNN. They return `{'indices', 'distances', 'cells', 'landmarks'}`; `find_mm_nn` also returns `weights`, `sigma` and `nearest_dist`. Indices are 0-based landmark positions.
-- `generate_sample_object` (R `GenerateSampleObject`): returns an AnnData with samples × landmarks. `X` holds the normalised values and `layers['counts']` the raw neighbour counts; it also sets `var['landmark']` and `uns['sample_object']`.
+- `generate_sample_object` (R `GenerateSampleObject`): returns samples × landmarks in the input container type (AnnData or `sctidy_object`). On a wrapper, call `obj.generate_sample_object(neighbors=neighbors, groupby='sample')`. `X` holds the normalised values and `layers['counts']` the raw neighbour counts; it also sets `var['landmark']` and `uns['sample_object']`.
 - `prepare_sample_object` (R `PrepareSampleObject`): returns `{'training_cells', 'features', 'cor_test_features', 'landmarks', 'pls', 'embedding', 'neighbors'}`. Pass `neighbors` to `generate_sample_object`.
 
 ## All local public definitions and returns
@@ -714,10 +714,10 @@ summarize_composition(adata, *, sample_column, groupby=None, samples=None, group
 pandas.DataFrame; read-only, complete samples × groups.
 
 ```python
-aggregate_pseudobulk(adata, *, sample_column, groupby=None, source, samples=None, groups=None, min_cells=1, missing='error')
+aggregate_pseudobulk(data, *, sample_column, groupby=None, source=None, samples=None, groups=None, min_cells=1, missing='error')
 ```
 
-New native AnnData; CSR int64 X and a complete support audit table; the input is not modified.
+New AnnData or `sctidy_object` matching the input; CSR int64 X and a complete support audit table; the input is not modified.
 
 ```python
 check_sample_design(samples, *, condition, biological_unit, sample_column='sample_id', categorical_covariates=None, numeric_covariates=None, pair_column=None, reference=None)
@@ -995,9 +995,9 @@ If all labels are missing, the labeled denominator is also NA; with drop + all t
 
 ### `aggregate_pseudobulk`
 
-Signature: `aggregate_pseudobulk(adata, *, sample_column, groupby, source, samples=None, groups=None, min_cells=1, missing='error')`.
+Signature: `aggregate_pseudobulk(data, *, sample_column, groupby=None, source=None, samples=None, groups=None, min_cells=1, missing='error')`.
 
-- Returns a **native AnnData**: X is the CSR int64 sum of counts, and var is inherited from the selected source axis (raw can have more features). source is required: `'X'` / `'layer:<key>'` / `'raw'`; counts are not recognized by name; backed objects need an explicit `to_memory()`.
+- `obj.aggregate_pseudobulk(sample_column='sample', groupby='celltype')` returns a new `sctidy_object`; the function returns AnnData for AnnData input. X is the CSR int64 sum of counts, and var is inherited from the selected source axis (raw can have more features). `source=None` resolves registered raw counts; explicit sources are `'X'` / `'layer:<key>'` / `'raw'`; backed objects need an explicit `to_memory()`.
 - numpy dense / SciPy sparse only; values must be non-negative, finite integers. Integers stored as float are allowed; bool/complex, log decimals, NaN/Inf/negative values are not. The original sparse stored values (including duplicate entries) are validated first, then cast/summed. The conservative int64 upper bound is **the Python integer sum of all stored counts ≤ int64 max**; even if no single output overflows, a total over the limit is rejected explicitly. Floats beyond the representable int64 range are rejected; precision already lost before float storage cannot be recovered.
 - sparse indicator @ counts; toarray is not called on the whole sparse matrix and nothing is densified per group. No averaging/normalization, and no named counts layer is created (in AnnData 0.13 the native layers[None] is a way to access X, not a copy made by this function).
 - min_cells is a non-bool positive integer; only combinations with n_cells ≥ min_cells are output. Insufficient/empty combinations do not produce all-zero fake samples. If all combinations are insufficient, a clear error is raised. A real all-zero library with enough cells is kept.
