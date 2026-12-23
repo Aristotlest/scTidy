@@ -4199,6 +4199,7 @@
       }
     },
     "private": [
+      "_reroot_options",
       "_record",
       "_mapping",
       "_names",
@@ -5690,7 +5691,11 @@
       "_discrete_colors",
       "_expression_style"
     ],
-    "internal_from_imports": {},
+    "internal_from_imports": {
+      "core.object_display": [
+        "_note_shown"
+      ]
+    },
     "top_level_functions": {}
   },
   "plotting._plotnine_compat": {
@@ -5705,7 +5710,11 @@
       "_preserved_facet",
       "_plot_output_options"
     ],
-    "internal_from_imports": {},
+    "internal_from_imports": {
+      "core.object_display": [
+        "_note_shown"
+      ]
+    },
     "top_level_functions": {
       "stacked_plots": "stacked_plots(plots)",
       "free_facet_wrap": "free_facet_wrap(*args, **kwargs)",
@@ -9957,6 +9966,10 @@
         "require_single_thread",
         "single_threaded"
       ],
+      "core.tidy_object": [
+        "_OMITTED",
+        "_reroot_options"
+      ],
       "plotting._plot_common": [
         "_plot_output"
       ],
@@ -10500,10 +10513,17 @@
       "core._threads": [
         "single_threaded"
       ],
+      "core.tidy_object": [
+        "_OMITTED",
+        "_reroot_options"
+      ],
       "trajectory.monocle2_preprocessing": [
         "_flag",
         "_ids",
         "_integer"
+      ],
+      "trajectory.monocle2_trajectory": [
+        "_merge_ordering"
       ]
     },
     "top_level_functions": {
@@ -10723,7 +10743,8 @@
       "_walk",
       "_diameter",
       "_project",
-      "_topology"
+      "_topology",
+      "_merge_ordering"
     ],
     "internal_from_imports": {
       "core._boundary": [
@@ -11062,7 +11083,8 @@
       "_adata",
       "_is_object",
       "_return",
-      "_obs_labels"
+      "_obs_labels",
+      "_valid_ordering"
     ],
     "internal_from_imports": {
       "_utils.tidy_table": [
@@ -11204,6 +11226,8 @@
       "_key",
       "_temp",
       "_check_outputs",
+      "_graph_fingerprint",
+      "_dpt_output_fingerprint",
       "_commit"
     ],
     "internal_from_imports": {
@@ -11234,6 +11258,8 @@
         "_writable"
       ],
       "core.tidy_object": [
+        "_OMITTED",
+        "_reroot_options",
         "sctidy_object"
       ],
       "pp.dimensionality": [

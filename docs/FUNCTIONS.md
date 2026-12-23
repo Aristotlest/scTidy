@@ -1847,7 +1847,7 @@ Delegates to `sctidy.trajectory.monocle3_trajectory.order_monocle3_cells`.
 | `root_cells` | `None` | Nonempty unique sequence of cell IDs used as roots. Exactly one of `root_cells` and `root_pr_nodes` is required. |
 | `root_pr_nodes` | `None` | Nonempty unique sequence of principal-node names (e.g. `'Y_1'`) used as roots. |
 | `inplace` | `False` | Object input only: if `True`, edit and return the input; otherwise work on a copy. |
-| `overwrite` | `False` | Object input only; retained for compatibility. Reordering automatically replaces pseudotime and ordering and updates trajectory root parameters, preserving the graph and tests. |
+| `overwrite` | `False` | Object input only. A complete matching pseudotime and ordering pair is replaced automatically; set `True` to replace incomplete or conflicting outputs. Reordering updates trajectory root parameters and preserves the graph and tests. |
 
 **Returns:** for dict input, a dict with `pseudotime` (DataFrame with column `Pseudotime`), `root_pr_nodes`, `root_nearest_cells`; for object input, AnnData/`sctidy_object` with `obs['monocle3_pseudotime']` (recorded as the default pseudotime column, `uns['sctidy']['defaults']['pseudotime']`) and that dict in `uns['monocle3_ordering']`.
 
@@ -3311,7 +3311,7 @@ Delegates to `sctidy.trajectory.cellrank_analysis.run_cellrank_fate`.
 | `terminal_states` | — | Nonempty dict of state name (nonblank, no slash) -> nonempty sequence of barcodes; sets must be unique and disjoint. |
 | `transition_key` | `'cellrank_transition'` | `obsp` key of a row-stochastic transition matrix. |
 | `n_jobs` | `1` | Only `1` is supported in this release. |
-| `overwrite` | `False` | Bool; allow replacing conflicting outputs. For a prior fate result, new terminal sets automatically replace fate probabilities and the record using the stored transition key by default. |
+| `overwrite` | `False` | Bool; allow replacing conflicting outputs. For a prior fate result, new terminal sets automatically replace fate probabilities and the record. An omitted `transition_key` inherits the previous key regardless of `overwrite`; explicitly changing matrices requires `overwrite=True`. |
 | `inplace` | `False` | Must be `False`; `True` raises an error (copy-only). |
 
 **Returns:** AnnData (or `sctidy_object`) with `obsm['cellrank_fate_probabilities']` (DataFrame, cells x terminal states in input order) and a record in `uns['sctidy']['analyses']['cellrank_fate']` (including the terminal-state barcode table).
@@ -3921,7 +3921,7 @@ Delegates to `sctidy.trajectory.paga.run_dpt`.
 | `n_components` | `10` | Number of diffusion components; integer >= 3 and smaller than the number of cells. |
 | `n_dcs` | `10` | Number of diffusion components used by DPT; integer with 3 <= `n_dcs` <= `n_components`. |
 | `random_seed` | `42` | Integer in uint32 range passed to `diffmap` as `random_state`. |
-| `key_added` | `'trajectory_dpt'` | Output namespace (same naming rules as in `run_paga`). For a previous DPT result, reuse the stored diffusion map on the unchanged graph and replace pseudotime and root records. Default settings inherit stored values; use a fresh namespace to refit. |
+| `key_added` | `'trajectory_dpt'` | Output namespace (same naming rules as in `run_paga`). For a previous DPT result, reuse the stored diffusion map on the unchanged graph and replace pseudotime and root records. Omitted settings inherit stored values. Explicit `n_dcs` may change within the saved map. Use a fresh namespace for different fit settings, a changed graph or cell order, or incomplete or unverified results. |
 | `inplace` | `False` | Bool; commit into the input and return it, otherwise return a new object. |
 
 **Returns:** AnnData (or `sctidy_object`) with `obs[f'{key_added}_pseudotime']` (recorded as the default pseudotime column, `uns['sctidy']['defaults']['pseudotime']`), `obs[f'{key_added}_component']` (graph component labels), `obsm[f'X_{key_added}']` (diffusion coordinates) and `uns[key_added]` (`diffmap_evals`, `root_cell`, `root_index`, `neighbors_key`, `params`, cell counts, `sctidy_kind`).
@@ -13239,7 +13239,7 @@ Orders cells along an ICA embedding by building an MST over all cells, a PQ tree
 | --- | --- | --- |
 | `embedding` | — | Cells x ICA-components DataFrame, or a `reduce_monocle2_dimension` result with `method='ICA'`, or a prior `ICA_PQ` result to reuse its embedding and MST and preserve extra fields. |
 | `metadata` | `None` | Optional cell metadata matching the embedding barcodes; taken from the reduction result when `embedding` is a dict. |
-| `n_paths` | `1` | Number of Q branches (largest diameter first) used to form the ordering; must not exceed the Q branches constructed. On a prior result, `1` inherits the saved path count. |
+| `n_paths` | `1` | Number of Q branches (largest diameter first) used to form the ordering; must not exceed the Q branches constructed. Omit to inherit the saved path count; explicit `1` selects one path. For a changed or unverifiable MST or coordinates, pass the original embedding to refit. |
 | `root_cell` | `None` | Barcode used as root; the reconstructed cell tree is rerooted at it. Cannot be combined with `root_state`. |
 | `root_state` | `None` | State value from `previous` used to choose the root as in Monocle 2 (candidate diameter and pseudotime). Requires `previous`. |
 | `previous` | `None` | Earlier result dict of this function (needs `ordering`), used with `root_state`; defaults to the supplied `ICA_PQ` result. |
@@ -14909,7 +14909,7 @@ Computes pseudotime as the multi-source shortest-path distance on the learned gr
 | `root_cells` | `None` | Nonempty unique sequence of cell IDs used as roots. Exactly one of `root_cells` and `root_pr_nodes` is required. |
 | `root_pr_nodes` | `None` | Nonempty unique sequence of principal-node names (e.g. `'Y_1'`) used as roots. |
 | `inplace` | `False` | Object input only: if `True`, edit and return the input; otherwise work on a copy. |
-| `overwrite` | `False` | Object input only; retained for compatibility. Reordering automatically replaces pseudotime and ordering and updates trajectory root parameters, preserving the graph and tests. |
+| `overwrite` | `False` | Object input only. A complete matching pseudotime and ordering pair is replaced automatically; set `True` to replace incomplete or conflicting outputs. Reordering updates trajectory root parameters and preserves the graph and tests. |
 
 **Returns:** for dict input, a dict with `pseudotime` (DataFrame with column `Pseudotime`), `root_pr_nodes`, `root_nearest_cells`; for object input, AnnData/`sctidy_object` with `obs['monocle3_pseudotime']` (recorded as the default pseudotime column, `uns['sctidy']['defaults']['pseudotime']`) and that dict in `uns['monocle3_ordering']`.
 
@@ -15294,7 +15294,7 @@ Runs Scanpy `tl.diffmap` and `tl.dpt` (no branchings) from an explicit root cell
 | `n_components` | `10` | Number of diffusion components; integer >= 3 and smaller than the number of cells. |
 | `n_dcs` | `10` | Number of diffusion components used by DPT; integer with 3 <= `n_dcs` <= `n_components`. |
 | `random_seed` | `42` | Integer in uint32 range passed to `diffmap` as `random_state`. |
-| `key_added` | `'trajectory_dpt'` | Output namespace (same naming rules as in `run_paga`). For a previous DPT result, reuse the stored diffusion map on the unchanged graph and replace pseudotime and root records. Default settings inherit stored values; use a fresh namespace to refit. |
+| `key_added` | `'trajectory_dpt'` | Output namespace (same naming rules as in `run_paga`). For a previous DPT result, reuse the stored diffusion map on the unchanged graph and replace pseudotime and root records. Omitted settings inherit stored values. Explicit `n_dcs` may change within the saved map. Use a fresh namespace for different fit settings, a changed graph or cell order, or incomplete or unverified results. |
 | `inplace` | `False` | Bool; commit into the input and return it, otherwise return a new object. |
 
 **Returns:** AnnData (or `sctidy_object`) with `obs[f'{key_added}_pseudotime']` (recorded as the default pseudotime column, `uns['sctidy']['defaults']['pseudotime']`), `obs[f'{key_added}_component']` (graph component labels), `obsm[f'X_{key_added}']` (diffusion coordinates) and `uns[key_added]` (`diffmap_evals`, `root_cell`, `root_index`, `neighbors_key`, `params`, cell counts, `sctidy_kind`).
@@ -16073,7 +16073,7 @@ Sets user-supplied terminal states on a GPCCA estimator over the precomputed tra
 | `terminal_states` | — | Nonempty dict of state name (nonblank, no slash) -> nonempty sequence of barcodes; sets must be unique and disjoint. |
 | `transition_key` | `'cellrank_transition'` | `obsp` key of a row-stochastic transition matrix. |
 | `n_jobs` | `1` | Only `1` is supported in this release. |
-| `overwrite` | `False` | Bool; allow replacing conflicting outputs. For a prior fate result, new terminal sets automatically replace fate probabilities and the record using the stored transition key by default. |
+| `overwrite` | `False` | Bool; allow replacing conflicting outputs. For a prior fate result, new terminal sets automatically replace fate probabilities and the record. An omitted `transition_key` inherits the previous key regardless of `overwrite`; explicitly changing matrices requires `overwrite=True`. |
 | `inplace` | `False` | Must be `False`; `True` raises an error (copy-only). |
 
 **Returns:** AnnData (or `sctidy_object`) with `obsm['cellrank_fate_probabilities']` (DataFrame, cells x terminal states in input order) and a record in `uns['sctidy']['analyses']['cellrank_fate']` (including the terminal-state barcode table).

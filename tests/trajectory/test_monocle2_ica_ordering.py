@@ -204,3 +204,13 @@ def test_reroot_saved_ica():
     assert result['extra'] == 'kept'
     pd.testing.assert_frame_equal(result['ordering'], expected['ordering'])
     pd.testing.assert_frame_equal(prior['metadata'], before)
+    single = order(prior, n_paths=1)
+    assert single['parameters']['n_paths'] == 1
+    pd.testing.assert_frame_equal(single['ordering'], order(branch(), n_paths=1)['ordering'])
+    prior['embedding'].iloc[0, 0] += 1
+    with pytest.raises(ValueError, match='original embedding'):
+        order(prior, root_state=2)
+    prior['embedding'] = branch()
+    prior['mst'].es[0]['weight'] += 1
+    with pytest.raises(ValueError, match='original embedding'):
+        order(prior, root_state=2)

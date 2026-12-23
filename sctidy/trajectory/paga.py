@@ -1,5 +1,6 @@
 """Independent Scanpy PAGA topology and diffusion-pseudotime adapters."""
 from copy import deepcopy
+import hashlib
 
 import anndata as ad
 import numpy as np
@@ -11,7 +12,7 @@ from sctidy._utils.checks import _bool_flag as _bool, _positive_int
 from sctidy.core._adata_utils import _target
 from sctidy.core.single_cell import _writable
 from sctidy._utils.tidy_table import _copy_metadata
-from sctidy.core.tidy_object import sctidy_object
+from sctidy.core.tidy_object import _OMITTED, _reroot_options, sctidy_object
 from sctidy.core._threads import single_threaded
 from sctidy._utils.typing import Data
 from sctidy.core._idents import resolve_groupby
@@ -49,24 +50,62 @@ def _temp(adata, neighbors_key):
     return base
 
 
-def _check_outputs(adata, key, families):
+def _check_outputs(adata, key, families, *, reuse_dpt=False):
     root = adata.uns.get('sctidy', {})
     if not isinstance(root, dict):
         raise ValueError("uns['sctidy'] must be a dict")
     workflow = root.get('trajectory', {})
     if not isinstance(workflow, dict):
         raise ValueError("uns['sctidy']['trajectory'] must be a dict")
-    if key in adata.uns or any(k in getattr(adata, axis) for axis, k in families):
-        raise ValueError('trajectory output key is occupied; choose a fresh namespace')
     names = {key, *(name for _, name in families)}
-    if any(names.intersection(value.get('output_keys', [value.get('key_added')]))
-           for value in workflow.values() if isinstance(value, dict)):
-        raise ValueError('trajectory key is already registered')
+    if not reuse_dpt and (key in adata.uns or any(k in getattr(adata, axis) for axis, k in families)):
+        raise ValueError('trajectory output key is occupied; choose a fresh namespace')
+    if any(name in adata.uns for name in names - {key}):
+        raise ValueError('trajectory output key is occupied; choose a fresh namespace')
+    for operation, record in workflow.items():
+        if not isinstance(record, dict):
+            continue
+        registered = record.get('output_keys', [record.get('key_added')])
+        # The registry stores only the latest namespace per operation.
+        if reuse_dpt and operation == 'run_dpt' and record.get('key_added') == key:
+            if set(registered) != names:
+                raise ValueError('incomplete DPT registration; choose a fresh namespace')
+            continue
+        if names.intersection(registered):
+            raise ValueError('trajectory key is already registered')
     for graph in adata.uns.values():
         if isinstance(graph, dict) and any(
                 name == graph.get(field) for name in names
                 for field in ('connectivities_key', 'distances_key')):
             raise ValueError('trajectory output key conflicts with a declared graph reference')
+
+
+def _graph_fingerprint(temp, neighbors_key):
+    """Hash ordered barcodes and both canonical CSR graphs supplied to Scanpy."""
+    digest = hashlib.sha256()
+    digest.update(temp.n_obs.to_bytes(8, 'little'))
+    for cell in temp.obs_names:
+        encoded = cell.encode('utf-8')
+        digest.update(len(encoded).to_bytes(8, 'little'))
+        digest.update(encoded)
+    for field in ('connectivities_key', 'distances_key'):
+        graph = temp.obsp[temp.uns[neighbors_key][field]]
+        digest.update(np.asarray(graph.indptr, dtype='<i8'))
+        digest.update(np.asarray(graph.indices, dtype='<i8'))
+        digest.update(np.asarray(graph.data, dtype='<f8'))
+    return digest.hexdigest()
+
+
+def _dpt_output_fingerprint(pt, component, coordinates, evals):
+    """Distinguish the saved result from unrelated replacements under the same keys."""
+    digest = hashlib.sha256()
+    for value in (pt, component, coordinates, evals):
+        array = np.asarray(value)
+        if array.dtype.kind not in 'iuf':
+            raise ValueError('invalid DPT output; choose a fresh namespace')
+        digest.update(str(array.shape).encode())
+        digest.update(np.ascontiguousarray(array, dtype=array.dtype.newbyteorder('<')))
+    return digest.hexdigest()
 
 
 def _commit(data, adata, wrapper, key, operation, config, native, outputs, inplace):
@@ -175,6 +214,7 @@ def run_paga(data: Data, *, groupby=None, neighbors_key=None, key_added='traject
 
 
 @single_threaded
+@_reroot_options('n_components', 'n_dcs', 'random_seed')
 def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10,
             random_seed=42, key_added='trajectory_dpt', inplace=False) -> Data:
     """Compute root-relative Scanpy diffusion pseudotime on an explicit graph.
@@ -200,7 +240,9 @@ def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs
     key_added : default 'trajectory_dpt'
         Output namespace (same naming rules as in ``run_paga``). For a previous DPT result, reuse
         the stored diffusion map on the unchanged graph and replace pseudotime and root records.
-        Default settings inherit stored values; use a fresh namespace to refit.
+        Omitted settings inherit stored values. Explicit ``n_dcs`` may change within the saved map.
+        Use a fresh namespace for different fit settings, a changed graph or cell order, or
+        incomplete or unverified results.
     inplace : default False
         Bool; commit into the input and return it, otherwise return a new object.
 
@@ -223,41 +265,49 @@ def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs
     _key(key_added)
     if not isinstance(root_cell, str) or root_cell not in adata.obs_names:
         raise ValueError('root_cell must be an existing obs_names barcode')
+    pt_key, component_key, diff_key = key_added+'_pseudotime', key_added+'_component', 'X_'+key_added
+    output_keys = [key_added, pt_key, component_key, diff_key]
+    families = [('obs', pt_key), ('obs', component_key), ('obsm', diff_key)]
+    stored = adata.uns.get(key_added)
+    reuse = isinstance(stored, dict) and stored.get('sctidy_kind') == 'trajectory_dpt'
+    params = stored.get('params') if reuse else dict(n_components=10, n_dcs=10, random_state=42)
+    if reuse:
+        if (not isinstance(params, dict) or not {'n_components', 'n_dcs', 'random_state'} <= params.keys()
+                or not {'neighbors_key', 'diffmap_evals', 'graph_fingerprint', 'root_cell', 'root_index'} <= stored.keys()
+                or stored.get('n_cells_total') != adata.n_obs
+                or not np.array_equal(stored.get('output_keys'), output_keys)
+                or any(k not in getattr(adata, axis) for axis, k in families)):
+            raise ValueError('incomplete or stale DPT result; choose a fresh namespace')
+        saved = _dpt_output_fingerprint(adata.obs[pt_key], adata.obs[component_key],
+                                        adata.obsm[diff_key], stored['diffmap_evals'])
+        if saved != stored.get('output_fingerprint'):
+            raise ValueError('DPT outputs have been replaced; choose a fresh namespace')
+        if neighbors_key is None:
+            neighbors_key = stored['neighbors_key']
+    if n_components is _OMITTED:
+        n_components = params['n_components']
+    if n_dcs is _OMITTED:
+        n_dcs = params['n_dcs']
+    if random_seed is _OMITTED:
+        random_seed = params['random_state']
     n_components = _positive_int(n_components, 'n_components', minimum=3)
     n_dcs = _positive_int(n_dcs, 'n_dcs', minimum=3)
     if isinstance(random_seed, (bool, np.bool_)) or not isinstance(random_seed, (int, np.integer)) or not 0 <= random_seed <= 2**32-1:
         raise ValueError('random_seed must be an integer in uint32 range')
     random_seed = int(random_seed)
-    pt_key, component_key, diff_key = key_added+'_pseudotime', key_added+'_component', 'X_'+key_added
-    output_keys = [key_added, pt_key, component_key, diff_key]
-    stored = adata.uns.get(key_added)
-    reuse = isinstance(stored, dict) and stored.get('sctidy_kind') == 'trajectory_dpt'
-    if reuse:
-        params = stored.get('params')
-        if (not isinstance(params, dict) or not {'n_components', 'n_dcs', 'random_state'} <= params.keys() or
-                'neighbors_key' not in stored or component_key not in adata.obs or diff_key not in adata.obsm or
-                stored.get('n_cells_total') != adata.n_obs or 'diffmap_evals' not in stored):
-            raise ValueError('incomplete or stale DPT result; choose a fresh namespace')
-        if neighbors_key is None:
-            neighbors_key = stored['neighbors_key']
-        if (neighbors_key != stored['neighbors_key'] or
-                n_components not in (10, params['n_components']) or
-                random_seed not in (42, params['random_state'])):
-            raise ValueError('different diffusion settings require a fresh namespace')
-        n_components = params['n_components']
-        random_seed = params['random_state']
-        if n_dcs == 10:
-            n_dcs = params['n_dcs']
-    else:
-        _check_outputs(adata, key_added, [('obs', pt_key), ('obs', component_key), ('obsm', diff_key)])
-        for output_key in output_keys[1:]:
-            _check_outputs(adata, output_key, [])
+    if reuse and (neighbors_key != stored['neighbors_key'] or n_components != params['n_components']
+                  or random_seed != params['random_state']):
+        raise ValueError('different diffusion settings require a fresh namespace')
+    _check_outputs(adata, key_added, families, reuse_dpt=reuse)
     if n_dcs > n_components or n_components >= adata.n_obs:
         raise ValueError('require 3 <= n_dcs <= n_components < n_obs')
     neighbors_key = resolve_neighbors_key(data, neighbors_key, caller='run_dpt')
     temp = _temp(adata, neighbors_key)
     graph_key = temp.uns[neighbors_key]['connectivities_key']
     graph = temp.obsp[graph_key].tocsr()
+    fingerprint = _graph_fingerprint(temp, neighbors_key)
+    if reuse and fingerprint != stored['graph_fingerprint']:
+        raise ValueError('DPT graph or cell order changed; choose a fresh namespace')
     from scipy.sparse.csgraph import connected_components
     n_components_graph, labels = connected_components(graph, directed=False)
     root_index = adata.obs_names.get_loc(root_cell)
@@ -297,7 +347,10 @@ def run_dpt(data: Data, *, root_cell, neighbors_key=None, n_components=10, n_dcs
               'params': {'n_components': n_components, 'n_dcs': n_dcs, 'random_state': random_seed},
               'n_cells_total': int(adata.n_obs), 'n_cells_root_component': component_size,
               'n_cells_with_finite_pseudotime': component_size,
-              'n_cells_unreachable': int(adata.n_obs-component_size), 'sctidy_kind': 'trajectory_dpt'}
+              'n_cells_unreachable': int(adata.n_obs-component_size), 'sctidy_kind': 'trajectory_dpt',
+              'graph_fingerprint': fingerprint, 'output_keys': output_keys.copy(),
+              'output_fingerprint': _dpt_output_fingerprint(pt, component, diff[:, :n_components],
+                                                             evals[:n_components])}
     config = {'root_cell': root_cell, 'neighbors_key': neighbors_key,
               'n_components': n_components, 'n_dcs': n_dcs,
               'random_state': random_seed, 'key_added': key_added,

@@ -4,6 +4,7 @@ Independent translation of order_cells.R PQ helpers (Monocle, Artistic-2.0).
 Input is a fixed cells x ICA-components DataFrame or an ICA reduction result.
 """
 from __future__ import annotations
+import hashlib
 import itertools
 import math
 import numpy as np
@@ -12,6 +13,7 @@ import igraph as ig
 from scipy.spatial.distance import pdist, squareform
 from sctidy.trajectory.monocle2_trajectory import _merge_ordering
 from sctidy.trajectory.monocle2_preprocessing import _ids, _integer, _flag
+from sctidy.core.tidy_object import _OMITTED, _reroot_options
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 
@@ -49,6 +51,7 @@ def _orient_levels(levels, dist):
 
 @sctidy_io
 @single_threaded
+@_reroot_options('n_paths')
 def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
         root_cell=None, root_state=None, previous=None, reverse=False,
         max_permutations=100000, max_nodes=2000, max_memory_bytes=1024**3):
@@ -71,7 +74,9 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
         when ``embedding`` is a dict.
     n_paths : default 1
         Number of Q branches (largest diameter first) used to form the ordering; must not exceed
-        the Q branches constructed. On a prior result, ``1`` inherits the saved path count.
+        the Q branches constructed. Omit to inherit the saved path count; explicit ``1`` selects
+        one path. For a changed or unverifiable MST or coordinates, pass the original embedding to
+        refit.
     root_cell : default None
         Barcode used as root; the reconstructed cell tree is rerooted at it. Cannot be combined
         with ``root_state``.
@@ -121,9 +126,9 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
     ids = _ids(embedding.index, 'embedding cells')
     x = embedding.to_numpy()
     n = len(ids)
+    if n_paths is _OMITTED:
+        n_paths = prior['parameters']['n_paths'] if prior is not None else 1
     paths = _integer(n_paths, 'n_paths', 1)
-    if prior is not None and paths == 1:
-        paths = _integer(prior['parameters']['n_paths'], 'n_paths', 1)
     limit = _integer(max_permutations, 'max_permutations', 1)
     nodes = _integer(max_nodes, 'max_nodes', 2)
     budget = _integer(max_memory_bytes, 'max_memory_bytes', 1)
@@ -146,9 +151,13 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
     if not np.isfinite(dist).all():
         raise ValueError('distance overflow')
     if prior is not None:
-        mst = prior['mst'].copy()
-        if mst.vs['name'] != list(ids) or not mst.is_tree():
-            raise ValueError('stored ICA MST does not match embedding cells')
+        mst = prior.get('mst')
+        stale = 'stale ICA MST; recompute from the original embedding'
+        if (not isinstance(mst, ig.Graph) or mst.is_directed() or not mst.is_tree()
+                or 'name' not in mst.vs.attributes() or mst.vs['name'] != list(ids)
+                or 'weight' not in mst.es.attributes()):
+            raise ValueError(stale)
+        mst = mst.copy()
     else:
         pairs = list(itertools.combinations(range(n), 2))
         complete = ig.Graph(n=n, edges=pairs, directed=False)
@@ -156,6 +165,12 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
         complete.es['weight'] = [float(dist[i, j]) for i, j in pairs]
         mst = complete.spanning_tree(weights='weight')
         del complete, pairs
+    digest = hashlib.sha256(np.asarray(x, dtype='<f8').tobytes())
+    digest.update(np.asarray(mst.get_edgelist(), dtype='<i8').tobytes())
+    digest.update(np.asarray(mst.es['weight'], dtype='<f8').tobytes())
+    fingerprint = digest.hexdigest()
+    if prior is not None and prior.get('mst_fingerprint') != fingerprint:
+        raise ValueError(stale)
     if root_cell is not None and root_state is not None:
         raise ValueError('provide root_cell or root_state, not both')
     if root_state is not None:
@@ -365,7 +380,7 @@ def order_monocle2_ica_cells(embedding, metadata=None, *, n_paths=1,
     for col in ('State', 'Pseudotime'):
         meta[col] = ordering[col]
     ordered = dict(method='ICA_PQ', embedding=embedding.copy(deep=True), metadata=meta,
-        ordering=ordering, root_cell=ids[start], mst=mst, mst_edges=mst_edges,
+        ordering=ordering, root_cell=ids[start], mst=mst, mst_edges=mst_edges, mst_fingerprint=fingerprint,
         cell_ordering_tree=cell_tree, cell_ordering_edges=ordering_edges,
         pq_nodes=pd.DataFrame(pq), pq_root=top, selected_q_nodes=selected,
         branch_orderings={q: list(ids[order]) for q, order in branch_orders.items()},

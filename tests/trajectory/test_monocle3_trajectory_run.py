@@ -1,4 +1,5 @@
 """run_monocle3_trajectory: one-call native Monocle3 workflow on counts."""
+from copy import deepcopy
 import os
 import tempfile
 import unittest
@@ -45,8 +46,47 @@ class Monocle3TrajectoryRunTests(unittest.TestCase):
 
     def test_reorder(self):
         from sctidy.trajectory.monocle3_trajectory import order_monocle3_cells
-        original = self.out
-        obs = original.obs.copy()
+        from sctidy.core.history import set_history_recording
+        # Isolate ordering writes from the framework's automatic call log.
+        self.addCleanup(set_history_recording, set_history_recording(False))
+        original = self.out.copy()
+        original.obs['user'] = np.arange(original.n_obs)
+        original.uns['sctidy']['defaults']['pseudotime'] = 'user'
+        original.obsm['user'] = np.ones((original.n_obs, 2))
+        original.uns['user'] = {'nested': {'array': np.arange(4)}}
+        original.uns['monocle3_trajectory']['parameters']['user'] = {'keep': True}
+        before = original.copy()
+
+        def same(actual, expected):
+            if isinstance(expected, dict):
+                self.assertEqual(actual.keys(), expected.keys())
+                for key in expected:
+                    same(actual[key], expected[key])
+            elif isinstance(expected, pd.DataFrame):
+                pd.testing.assert_frame_equal(actual, expected)
+            elif isinstance(expected, pd.Series):
+                pd.testing.assert_series_equal(actual, expected)
+            elif sp.issparse(expected):
+                self.assertEqual((actual != expected).nnz, 0)
+            else:
+                np.testing.assert_equal(actual, expected)
+
+        def check(current, ordering=None):
+            obs = before.obs.copy()
+            uns = deepcopy(before.uns)
+            if ordering is not None:
+                obs['monocle3_pseudotime'] = ordering['pseudotime']['Pseudotime']
+                uns['monocle3_ordering'] = ordering
+                params = current.uns['monocle3_trajectory']['parameters']
+                for key in ('root_source', 'root_cell_ids', 'root_cell_type_label',
+                            'root_pr_nodes', 'root_nearest_cells'):
+                    uns['monocle3_trajectory']['parameters'][key] = params[key]
+                for key in ('root_pr_nodes', 'root_nearest_cells'):
+                    self.assertEqual(params[key], ordering[key])
+            same(current.obs, obs)
+            same(dict(current.obsm), dict(before.obsm))
+            same(current.uns, uns)
+
         graph = original.uns['monocle3_graph']
         entry = original.uns['monocle3_trajectory']
         node = graph['nodes'].index[-1]
@@ -59,16 +99,36 @@ class Monocle3TrajectoryRunTests(unittest.TestCase):
         self.assertIsNone(params['root_cell_type_label'])
         self.assertIsNone(params['root_cell_ids'])
         self.assertEqual(entry['parameters']['root_source'], 'most_frequent_cell_type')
-        pd.testing.assert_frame_equal(updated['graph_test'], entry['graph_test'])
-        np.testing.assert_array_equal(updated['ordering_genes'], entry['ordering_genes'])
-        pd.testing.assert_frame_equal(graph['nodes'], out.uns['monocle3_graph']['nodes'])
-        for key in original.obsm:
-            np.testing.assert_array_equal(original.obsm[key], out.obsm[key])
-        pd.testing.assert_frame_equal(original.obs, obs)
-        obs['monocle3_pseudotime'] = expected['pseudotime']['Pseudotime']
-        pd.testing.assert_frame_equal(out.obs, obs)
+        self.assertIsNot(out, original)
+        check(original)
+        check(out, expected)
+        expected = order_monocle3_cells(graph, root_cells=['c0'])
         self.assertIs(order_monocle3_cells(out, root_cells=['c0'], inplace=True), out)
-        self.assertEqual(out.uns['monocle3_trajectory']['parameters']['root_cell_ids'], ['c0'])
+        params = out.uns['monocle3_trajectory']['parameters']
+        self.assertEqual(params['root_cell_ids'], ['c0'])
+        self.assertEqual(params['root_source'], 'root_cell_ids')
+        self.assertIsNone(params['root_cell_type_label'])
+        check(out, expected)
+        check(original)
+
+    def test_ordering_conflicts(self):
+        from sctidy.trajectory.monocle3_trajectory import order_monocle3_cells
+        for case in ('obs_only', 'uns_only', 'partial', 'mismatch'):
+            with self.subTest(case=case):
+                obj = self.out.copy()
+                if case == 'obs_only':
+                    del obj.uns['monocle3_ordering']
+                elif case == 'uns_only':
+                    del obj.obs['monocle3_pseudotime']
+                elif case == 'partial':
+                    del obj.uns['monocle3_ordering']['root_pr_nodes']
+                else:
+                    obj.obs['monocle3_pseudotime'] = -1.
+                with self.assertRaisesRegex(ValueError, 'exists'):
+                    order_monocle3_cells(obj, root_cells=['c0'], inplace=True)
+                out = order_monocle3_cells(obj, root_cells=['c0'], overwrite=True)
+                self.assertIn('monocle3_ordering', out.uns)
+                self.assertIn('monocle3_pseudotime', out.obs)
 
     def test_end_to_end_outputs(self):
         out = self.out

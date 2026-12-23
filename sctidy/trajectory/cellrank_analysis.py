@@ -13,6 +13,7 @@ from sctidy.trajectory.velocity_analysis import (
     _model_inherited,
     _preparation_source,
 )
+from sctidy.core.tidy_object import _OMITTED, _reroot_options
 from sctidy.core._threads import require_single_thread, single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy._utils.typing import Data
@@ -152,6 +153,7 @@ def run_cellrank_transition(data: Data, *, expression_source='layer:Ms', velocit
 
 
 @single_threaded
+@_reroot_options('transition_key')
 def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_transition',
                       n_jobs=1, overwrite=False, inplace=False) -> Data:
     """Direct GPCCA absorption probabilities for explicit disjoint barcode sets.
@@ -172,8 +174,9 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_t
         Only ``1`` is supported in this release.
     overwrite : default False
         Bool; allow replacing conflicting outputs. For a prior fate result, new terminal sets
-        automatically replace fate probabilities and the record using the stored transition key by
-        default.
+        automatically replace fate probabilities and the record. An omitted ``transition_key``
+        inherits the previous key regardless of ``overwrite``; explicitly changing matrices
+        requires ``overwrite=True``.
     inplace : default False
         Must be ``False``; ``True`` raises an error (copy-only).
 
@@ -195,8 +198,8 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key='cellrank_t
     out_key = 'cellrank_fate_probabilities'
     reuse = (isinstance(prior, dict) and prior.get('output_key') == out_key
              and out_key in a.obsm and 'terminal_states' in prior and 'transition_key' in prior)
-    if reuse and not overwrite and transition_key == 'cellrank_transition':
-        transition_key = prior['transition_key']
+    if transition_key is _OMITTED:
+        transition_key = prior['transition_key'] if reuse else 'cellrank_transition'
     _key(transition_key, 'transition_key')
     if transition_key not in a.obsp:
         raise ValueError('transition_key is absent from obsp')

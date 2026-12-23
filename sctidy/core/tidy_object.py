@@ -1,6 +1,7 @@
 """Thin preference facade over native AnnData."""
 import sys
 from copy import deepcopy
+from functools import wraps
 import anndata as ad
 import numpy as np
 import pandas as pd
@@ -9,6 +10,22 @@ from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core._threads import single_threaded
 from sctidy.core import _native
 from sctidy.core._pandas_methods import register as _register_pandas_methods
+
+
+# Forward omitted keyword-only fit settings through the facade without turning
+# them into explicit requests for the public defaults.
+_OMITTED = object()
+
+
+def _reroot_options(*names):
+    def decorate(function):
+        @wraps(function)
+        def call(*args, **kwargs):
+            for name in names:
+                kwargs.setdefault(name, _OMITTED)
+            return function(*args, **kwargs)
+        return call
+    return decorate
 
 
 def _record(a):
@@ -1326,9 +1343,9 @@ class sctidy_object:
         inplace : default False
             Object input only: if ``True``, edit and return the input; otherwise work on a copy.
         overwrite : default False
-            Object input only; retained for compatibility. Reordering automatically replaces
-            pseudotime and ordering and updates trajectory root parameters, preserving the graph
-            and tests.
+            Object input only. A complete matching pseudotime and ordering pair is replaced
+            automatically; set ``True`` to replace incomplete or conflicting outputs. Reordering
+            updates trajectory root parameters and preserves the graph and tests.
 
         Returns
         -------
@@ -3821,6 +3838,7 @@ class sctidy_object:
             overwrite=overwrite, inplace=inplace)
 
     @single_threaded
+    @_reroot_options('transition_key')
     def run_cellrank_fate(self, *, terminal_states, transition_key='cellrank_transition',
                        n_jobs=1, overwrite=False, inplace=False) -> 'sctidy_object':
         """Delegate direct absorption probabilities for user-specified terminal barcodes; only ``n_jobs=1`` is supported in this release.
@@ -3836,8 +3854,9 @@ class sctidy_object:
             Only ``1`` is supported in this release.
         overwrite : default False
             Bool; allow replacing conflicting outputs. For a prior fate result, new terminal sets
-            automatically replace fate probabilities and the record using the stored transition key
-            by default.
+            automatically replace fate probabilities and the record. An omitted ``transition_key``
+            inherits the previous key regardless of ``overwrite``; explicitly changing matrices
+            requires ``overwrite=True``.
         inplace : default False
             Must be ``False``; ``True`` raises an error (copy-only).
 
@@ -4938,6 +4957,7 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
+    @_reroot_options('n_components', 'n_dcs', 'random_seed')
     def run_dpt(self, *, root_cell, neighbors_key=None, n_components=10, n_dcs=10,
                random_seed=42, key_added='trajectory_dpt', inplace=False) -> 'sctidy_object':
         """Runs Scanpy ``tl.diffmap`` and ``tl.dpt`` (no branchings) from an explicit root cell.
@@ -4965,7 +4985,9 @@ class sctidy_object:
         key_added : default 'trajectory_dpt'
             Output namespace (same naming rules as in ``run_paga``). For a previous DPT result,
             reuse the stored diffusion map on the unchanged graph and replace pseudotime and root
-            records. Default settings inherit stored values; use a fresh namespace to refit.
+            records. Omitted settings inherit stored values. Explicit ``n_dcs`` may change within
+            the saved map. Use a fresh namespace for different fit settings, a changed graph or
+            cell order, or incomplete or unverified results.
         inplace : default False
             Bool; commit into the input and return it, otherwise return a new object.
 

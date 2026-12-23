@@ -505,6 +505,26 @@ def learn_monocle3_graph(data, *, reduction=None, partitions=None, clusters=None
     return _return(data, target, inplace)
 
 
+def _valid_ordering(a, graph):
+    """Only a complete, matching pair of ordering outputs may be replaced implicitly."""
+    history = a.uns.get('monocle3_ordering')
+    if not isinstance(history, dict) or 'monocle3_pseudotime' not in a.obs:
+        return False
+    pt = history.get('pseudotime')
+    if (not isinstance(pt, pd.DataFrame) or list(pt.columns) != ['Pseudotime']
+            or not pt['Pseudotime'].equals(a.obs['monocle3_pseudotime'])):
+        return False
+    roots = history.get('root_pr_nodes')
+    cells = history.get('root_nearest_cells')
+    for values in (roots, cells):
+        if (not isinstance(values, (list, np.ndarray)) or np.ndim(values) != 1
+                or not all(isinstance(v, str) for v in values)):
+            return False
+    return (len(roots) == len(cells) > 0 and len(set(roots)) == len(roots)
+            and pd.Index(roots).isin(graph['nodes'].index).all()
+            and pd.Index(cells).isin(a.obs_names).all())
+
+
 @sctidy_io
 @single_threaded
 def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=False,
@@ -535,8 +555,9 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
     inplace : default False
         Object input only: if ``True``, edit and return the input; otherwise work on a copy.
     overwrite : default False
-        Object input only; retained for compatibility. Reordering automatically replaces pseudotime
-        and ordering and updates trajectory root parameters, preserving the graph and tests.
+        Object input only. A complete matching pseudotime and ordering pair is replaced
+        automatically; set ``True`` to replace incomplete or conflicting outputs. Reordering
+        updates trajectory root parameters and preserves the graph and tests.
 
     Returns
     -------
@@ -563,6 +584,10 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
         raise ValueError("uns['monocle3_graph'] is missing; run learn_monocle3_graph first")
     graph = a.uns['monocle3_graph']
     if not graph['embedding'].index.equals(a.obs_names): raise ValueError('graph cell index is stale')
+    previous = _valid_ordering(a, graph)
+    if not previous and not overwrite:
+        from sctidy.trajectory.monocle3_preprocessing import _collision
+        _collision(a, obs=['monocle3_pseudotime'], uns=['monocle3_ordering'])
     result = _order_cells(graph, root_cells=root_cells, root_pr_nodes=root_pr_nodes)
     target = _target(a, inplace)
     if 'monocle3_trajectory' in target.uns:
@@ -575,7 +600,8 @@ def order_monocle3_cells(data, *, root_cells=None, root_pr_nodes=None, inplace=F
         target.uns['monocle3_trajectory'] = {**trajectory, 'parameters': params}
     target.obs['monocle3_pseudotime'] = result['pseudotime']['Pseudotime']
     target.uns['monocle3_ordering'] = result
-    record_pseudotime(target, 'monocle3_pseudotime')  # default for pseudotime_column=None
+    if not previous:
+        record_pseudotime(target, 'monocle3_pseudotime')  # initial default for pseudotime_column=None
     return _return(data, target, inplace)
 
 

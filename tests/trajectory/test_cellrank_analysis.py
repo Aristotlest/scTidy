@@ -133,3 +133,19 @@ def test_single_terminal_true_backend():
     # Both absorbing endpoints belong to the same supplied terminal group.
     out = run_cellrank_fate(a, terminal_states={'one': ['end_A', 'end_B']})
     np.testing.assert_allclose(out.obsm['cellrank_fate_probabilities'], 1)
+
+
+def test_custom_transition_inheritance():
+    pytest.importorskip('cellrank')
+    from sctidy.core.tidy_object import sctidy_object
+    a = chain()
+    a.obsp['custom'] = a.obsp['cellrank_transition'].copy()
+    first = run_cellrank_fate(a, terminal_states=STATES, transition_key='custom')
+    obj = sctidy_object(first)
+    for overwrite in (True, False):
+        updated = obj.run_cellrank_fate(terminal_states={'both': ['end_A', 'end_B']}, overwrite=overwrite)
+        assert updated.adata.uns['sctidy']['analyses']['cellrank_fate']['transition_key'] == 'custom'
+    with pytest.raises(FileExistsError):
+        run_cellrank_fate(first, terminal_states=STATES, transition_key='cellrank_transition')
+    changed = obj.run_cellrank_fate(terminal_states=STATES, transition_key='cellrank_transition', overwrite=True)
+    assert changed.adata.uns['sctidy']['analyses']['cellrank_fate']['transition_key'] == 'cellrank_transition'

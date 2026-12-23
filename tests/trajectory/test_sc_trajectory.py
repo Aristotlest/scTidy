@@ -95,6 +95,7 @@ def test_h5ad_roundtrip(tmp_path):
     reread = ad.read_h5ad(path)
     assert reread.uns['trajectory_dpt']['root_cell'] == 'cell-2'
     assert reread.obs['trajectory_dpt_pseudotime'].iloc[2] == 0
+    assert run_dpt(reread, root_cell='cell-3').uns['trajectory_dpt']['root_cell'] == 'cell-3'
 
 
 def test_latest_registry_retains_inputs_and_reserved_output_names():
@@ -167,3 +168,50 @@ def test_dpt_reroot_saved_map(monkeypatch):
     np.testing.assert_array_equal(first.obsm['X_trajectory_dpt'], out.obsm['X_trajectory_dpt'])
     assert first.uns['trajectory_dpt']['root_cell'] == 'cell-1'
     assert out.uns['trajectory_dpt']['root_cell'] == 'cell-4'
+
+
+def test_dpt_verify_graph_and_namespace():
+    first = run_dpt(graph_data(), root_cell='cell-1', n_components=4, n_dcs=3)
+    key = 'trajectory_dpt'
+    for graph in ('connectivities', 'distances'):
+        a = first.copy()
+        a.obsp[graph][0, 1] = a.obsp[graph][1, 0] = 0.5
+        with pytest.raises(ValueError, match='fresh namespace'):
+            run_dpt(a, root_cell='cell-2')
+    a = first.copy()
+    a.obs_names = a.obs_names[::-1]
+    with pytest.raises(ValueError, match='fresh namespace'):
+        run_dpt(a, root_cell='cell-2')
+    for slot, name in [('obs', key+'_pseudotime'), ('obs', key+'_component'), ('obsm', 'X_'+key)]:
+        a = first.copy()
+        del getattr(a, slot)[name]
+        with pytest.raises(ValueError, match='incomplete'):
+            run_dpt(a, root_cell='cell-2', inplace=True)
+        assert name not in getattr(a, slot)
+    a = first.copy()
+    a.obs[key+'_pseudotime'] = -1.
+    with pytest.raises(ValueError, match='replaced'):
+        run_dpt(a, root_cell='cell-2')
+    a = first.copy()
+    del a.uns[key]['graph_fingerprint']
+    with pytest.raises(ValueError, match='fresh namespace'):
+        run_dpt(a, root_cell='cell-2')
+    for name, value in [('X_'+key, {}), ('other', {'connectivities_key': key+'_component'})]:
+        a = first.copy()
+        a.uns[name] = value
+        with pytest.raises(ValueError, match='occupied|conflicts'):
+            run_dpt(a, root_cell='cell-2')
+    first.uns['sctidy']['trajectory']['other'] = {'output_keys': [key+'_pseudotime']}
+    with pytest.raises(ValueError, match='registered'):
+        run_dpt(first, root_cell='cell-2')
+
+
+def test_dpt_explicit_defaults_and_wrapper():
+    first = run_dpt(graph_data(), root_cell='cell-1', n_components=11, n_dcs=3, random_seed=17)
+    obj = sctidy_object(first)
+    assert obj.run_dpt(root_cell='cell-2').adata.uns['trajectory_dpt']['params']['n_dcs'] == 3
+    changed = obj.run_dpt(root_cell='cell-2', n_dcs=10)
+    assert changed.adata.uns['trajectory_dpt']['params']['n_dcs'] == 10
+    for kwargs in ({'random_seed': 42}, {'n_components': 10}):
+        with pytest.raises(ValueError, match='fresh namespace'):
+            obj.run_dpt(root_cell='cell-2', **kwargs)
