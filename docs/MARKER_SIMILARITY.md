@@ -26,6 +26,8 @@ Every original query group × reference group pair is output, and groups that ar
 - `top_match_raw`: sorted by `abs(pct_1-pct_2)` descending; ties keep the original input order of each side (stable), and the first top_n are taken. The size of the intersection of the two top sets is divided by the **fixed top_n**, not by the actual set size. Default 10; an empty set gives 0.
 - `jaccard/weighted/top_match` are each rounded to 3 digits first, and then the mean of the three is rounded to 3 digits to give `composite_score`. If any term is NA, composite is NA; NA values are not dropped before taking the mean.
 
+`composite_score` is an equal-weight ranking heuristic, not a calibrated probability or an inferential statistic. Report `jaccard`, `weighted` and `top_match` alongside it.
+
 Rounding uses NumPy ties-to-even; the three raw terms are provided for audit. The reference is lines 3–77 of `r_scripts/havent_revised/marker_similarity_.R`. Its formulas are kept, but the behaviour for keeping empty groups and for invalid values is explicitly corrected. No R oracle was run, and there is no claim of bit-identical R/Python results. Non-tie primitive tests use an absolute tolerance of 1e-12. Rounding to 3 digits may differ by 0.001 between implementations near decimal half values/floating-point neighbours (including composite); check against the raw values, and do not use this tolerance to hide a change of definition.
 
 ## Return value

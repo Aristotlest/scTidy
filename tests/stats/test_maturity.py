@@ -12,9 +12,39 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from sctidy.stats.maturity import estimate_maturity, _strip_gene_versions, _parse_ages
+from sctidy.stats.maturity import estimate_maturity, _combine_rho, _consistency, _strip_gene_versions, _parse_ages
 
 TYPES = ('A', 'B')
+
+
+def test_combine_rho_returns_none_when_no_dataset_is_eligible():
+    # Batch a has only three donors; batch b has four but only two distinct ages.
+    ages = np.array([1, 2, 3, 1, 1, 2, 2])
+    batches = np.repeat(['a', 'b'], [3, 4])
+    blocks = ages[:, None]
+
+    combined, count, agreement = _combine_rho(blocks, ages, batches, 1)
+
+    assert (combined, count, agreement) == (None, 0, None)
+
+
+def test_combine_rho_weights_only_defined_correlations_per_gene():
+    ages = np.r_[1:5, 1:6]
+    batches = np.repeat(['a', 'b'], [4, 5])
+    # Spearman rho in a: 0.8, 0.8, undefined, 0; in b: undefined, -0.9, undefined, 0.9.
+    blocks = np.column_stack([
+        [1, 2, 4, 3, 0, 0, 0, 0, 0],
+        [1, 2, 4, 3, 5, 4, 3, 1, 2],
+        np.ones(9),
+        [2, 4, 1, 3, 1, 2, 3, 5, 4],
+    ])
+    combined, count, agreement = _combine_rho(blocks, ages, batches, 4)
+
+    assert count == 2
+    both = np.tanh((np.arctanh(0.8) + 2 * np.arctanh(-0.9)) / 3)
+    with_zero = np.tanh(2 * np.arctanh(0.9) / 3)
+    np.testing.assert_allclose(combined, [0.8, both, np.nan, with_zero])
+    np.testing.assert_allclose(agreement, [1, 0.5, np.nan, 1])
 
 
 def _cells(rng, base, slope, age, offset, n):
@@ -123,6 +153,27 @@ def test_result_containers(reference_result):
     assert len(cons['pairs']) == 3 and set(cons['samples']['sample']) == {'s0', 's1', 's2'}
 
 
+def test_consistency_invalid_widths():
+    estimates = pd.DataFrame({
+        'sample': ['mixed'] * 4 + ['one'] * 2 + ['none'] * 2,
+        'cell_type': list('ABCDABAB'),
+        'age': [10, 16, 30, 40, 10, 20, 10, 20],
+        'age_low': [9, 14, 30, np.nan, 9, 21, 10, 19],
+        'age_high': [11, 18, 30, np.nan, 11, 19, 10, np.inf],
+    })
+    result = _consistency(estimates)
+    samples = result['samples'].set_index('sample')
+    assert samples.loc['mixed', 'age'] == pytest.approx(12)
+    assert samples.loc['mixed', 'age_weighted_sd'] == pytest.approx(np.sqrt(8))
+    assert samples.loc['one', 'age'] == 10
+    assert samples.loc['none', 'age'] == 15
+    assert samples.loc[['one', 'none'], 'age_weighted_sd'].isna().all()
+    pairs = result['pairs']
+    missing = pairs.loc[(pairs.cell_type_2 == 'D') | (pairs['sample'] == 'none'), 'beyond_intervals']
+    assert missing.tolist() == [None] * 4
+    assert samples.loc['none', 'n_pairs_beyond_intervals'] == 0
+
+
 def test_input_not_modified(synthetic):
     query, ref, _, _ = synthetic
     before_q, before_r = query.copy(), ref.copy()
@@ -182,6 +233,27 @@ def test_signatures_with_reference_and_round_trip(synthetic, reference_result):
     assert (res['estimates']['age'] - reference_result['estimates']['age']).abs().max() < 10
     assert res['signatures']['weight'].notna().all()
     assert res['query'].uns['sctidy']['maturity']['maturity']['parameters']['mode'] == 'signatures+reference'
+
+
+def test_constant_reference_gene_signature_round_trip(synthetic):
+    query, ref, _, _ = synthetic
+    ref = ref.copy()
+    # Fixed library size: G0 is constant even after CPM normalization. G1 swaps
+    # the last two age ranks in each five-donor dataset, giving Spearman rho 0.9.
+    counts = np.zeros(ref.shape, dtype=int)
+    counts[:, 0] = 10
+    counts[:, 1] = ref.obs['donor'].map(dict(zip(['d0', 'd1', 'd2', 'd3', 'd4'], [1, 2, 3, 5, 4])))
+    counts[:, 2] = 10 - counts[:, 1]
+    ref.X = sparse.csr_matrix(counts)
+    signatures = {'early': ['G0', 'G2'], 'late': ['G1']}
+    first = estimate_maturity(query, reference=ref, signatures=signatures, **REF_ARGS)['signatures']
+    second = estimate_maturity(query, reference=ref, signatures=first, **REF_ARGS)['signatures']
+    for table in (first, second):
+        rho = table.pivot(index='cell_type', columns='gene', values='reference_rho')
+        assert set(rho.index) == set(TYPES)
+        assert rho['G0'].isna().all()
+        np.testing.assert_allclose(rho['G1'], 0.9)
+        np.testing.assert_allclose(rho['G2'], -0.9)
 
 
 def test_three_stages_weighted_index(synthetic, reference_result):

@@ -81,11 +81,23 @@ agree within the solver tolerance (`tests/stats/test_maturity_r_oracle.py`).
 | key | content |
 | --- | --- |
 | `estimates` | per query unit: `unit`, `sample`, `cell_type`, `reference_cell_type`, `n_cells`, `total_counts`, `coverage`, `score_<stage>`, `index`, `dominant_stage`; with a reference also `age`, `age_low`, `age_high`, `extrapolated`, `note` |
-| `signatures` | `cell_type`, `stage`, `stage_value`, `sign`, `gene`, `present`, clock `weight` (per reference SD), `reference_rho` (Fisher-combined Spearman with age over datasets with >= 4 donors and >= 3 ages); accepted back as `signatures=` |
+| `signatures` | `cell_type`, `stage`, `stage_value`, `sign`, `gene`, `present`, clock `weight` (per reference SD), `reference_rho` (Fisher-combined Spearman with age over datasets with >= 4 donors and >= 3 ages, weighted by n − 3 only where the gene has finite rho; NaN if none qualify); accepted back as `signatures=` |
 | `calibration` | per cell type: reference units, datasets, age range, candidate and clock genes, penalty `alpha`, validation basis, `mae`, `baseline_mae`, `median_error`, Spearman overall and within held-out datasets, `interval_half_width`, `interval_scope` |
 | `validation` | held-out reference units: `held_out`, `dataset`, `donor`, `age`, `age_estimate`, `error`, `baseline_error`, `extrapolated` |
-| `consistency` | `{'pairs', 'samples'}`: age differences between cell types of one sample and whether they exceed the intervals; inverse-width weighted sample age |
+| `consistency` | `{'pairs', 'samples'}`: age differences between cell types of one sample and whether their absolute values exceed the sum of the two half-widths (`beyond_intervals`); inverse-width weighted sample age |
 | `query` | new object with obs `<key>_index` and, with a reference, `<key>_age`, `<key>_age_low`, `<key>_age_high`; matrices shared read-only |
+
+`age_low` and `age_high` use the 90% split-conformal quantile of absolute held-out errors.
+These bounds are neither standard errors nor independent confidence intervals. The
+`beyond_intervals` flags and `1 / (age_high - age_low)` weights for sample summaries
+are descriptive diagnostics only; they do not establish statistical significance.
+
+- If either cell type has a nonfinite interval width, `beyond_intervals` is `None`
+  and the pair does not contribute to `n_pairs_beyond_intervals`.
+- Among cell types with an age estimate, only those with finite, positive widths
+  contribute to the weighted mean and SD. If no width qualifies, sample `age` is
+  the unweighted mean of all available ages. With fewer than two qualifying widths,
+  `age_weighted_sd` is NaN.
 
 Parts that do not apply are `None`. Run parameters are recorded in `query.uns['sctidy']['maturity'][key_added]`.
 

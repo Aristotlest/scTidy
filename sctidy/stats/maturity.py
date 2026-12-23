@@ -320,11 +320,15 @@ def _spearman_with(ages, matrix):
 def _combine_rho(blocks, ages, batches, n_genes_total):
     """Per-dataset Spearman rho vs age combined by Fisher z with weights n - 3.
 
-    Returns combined rho, number of contributing datasets and the fraction of them whose
-    rho has the sign of the combined rho (genes with rho 0/NaN in a dataset are skipped).
+    If no dataset meets both the donor count and distinct age requirements, return
+    ``(None, 0, None)``. Otherwise return combined rho, the number of eligible
+    datasets and per-gene sign agreement with the combined rho. Each gene uses
+    only eligible datasets with finite rho. If none have finite rho for that gene,
+    its combined rho and agreement are NaN. Agreement counts only finite, nonzero
+    correlations.
     """
     z_sum = np.zeros(n_genes_total)
-    w_sum = 0.0
+    w_sum = np.zeros(n_genes_total)
     signs = []
     n_batches = 0
     for batch in pd.unique(batches):
@@ -333,14 +337,17 @@ def _combine_rho(blocks, ages, batches, n_genes_total):
             continue
         rho = _spearman_with(ages[rows], blocks[rows])
         weight = rows.sum() - 3.0
-        z = np.arctanh(np.clip(np.nan_to_num(rho), -0.999, 0.999))
-        z_sum += weight * z
-        w_sum += weight
-        signs.append(np.sign(np.nan_to_num(rho)))
+        finite = np.isfinite(rho)
+        z = np.arctanh(np.clip(rho[finite], -0.999, 0.999))
+        z_sum[finite] += weight * z
+        w_sum[finite] += weight
+        signs.append(np.where(finite, np.sign(rho), 0))
         n_batches += 1
     if not n_batches:
         return None, 0, None
-    combined = np.tanh(z_sum / w_sum)
+    combined = np.full(n_genes_total, np.nan)
+    valid = w_sum > 0
+    combined[valid] = np.tanh(z_sum[valid] / w_sum[valid])
     signs = np.vstack(signs)
     direction = np.sign(combined)
     informative = (signs != 0).sum(axis=0)
@@ -615,6 +622,11 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     agreement of cell-type ages within each sample) and ``query`` (new object with ``<key>_index``,
     ``<key>_age``, ``<key>_age_low``, ``<key>_age_high`` in obs). Parts that do not apply are
     ``None``.
+
+    ``age_low`` and ``age_high`` use the 90% split-conformal quantile of absolute
+    held-out errors. These bounds are neither standard errors nor independent confidence
+    intervals. The ``beyond_intervals`` flags and inverse-width weighted sample summaries
+    are descriptive diagnostics only and do not establish statistical significance.
 
     Examples
     --------
@@ -985,7 +997,19 @@ def _within_spearman(validation):
 
 
 def _consistency(estimates):
-    """Per sample: pairwise cell-type age differences vs intervals, weighted sample age."""
+    """Describe within-sample agreement between cell-type ages.
+
+    In ``estimates``, ``age_low`` and ``age_high`` use the 90% split-conformal quantile
+    of absolute held-out errors, not standard errors or independent confidence intervals.
+    In ``pairs``, ``beyond_intervals`` flags absolute differences exceeding the sum of
+    the two half-widths. If either width is nonfinite, the flag is ``None`` and does
+    not contribute to ``n_pairs_beyond_intervals``.
+
+    In ``samples``, only cell types with finite, positive ``age_high - age_low``
+    contribute to the inverse-width weighted mean and SD. With no valid widths, ``age``
+    is the unweighted mean of available ages. With fewer than two valid widths,
+    ``age_weighted_sd`` is NaN. Flags and weights are descriptive, not significance tests.
+    """
     usable = estimates[estimates['age'].notna()]
     pairs, samples = [], []
     for sample, part in usable.groupby('sample', sort=False):

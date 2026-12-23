@@ -136,6 +136,10 @@ def compare_marker_sets(query, reference, *, background, adjusted_p_value_cutoff
     reason), ``'parameters'`` (thresholds and formula notes) and ``'diagnostics'``
     (``group_counts``, ``pairs``, estimated working MiB and budgets).
 
+    ``composite_score`` is an equal-weight ranking heuristic, not a calibrated probability
+    or an inferential statistic. Round each component to three decimal places, then round
+    their mean to three decimal places. Report all three components alongside the score.
+
     Examples
     --------
     >>> from sctidy.annotation.marker_similarity import compare_marker_sets
