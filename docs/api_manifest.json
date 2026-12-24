@@ -4230,6 +4230,7 @@
           "run_scanpy_umap": "self, *, neighbors_key=None, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False",
           "run_seurat_umap": "self, *, reduction='pca', dims=None, n_neighbors=30, n_components=2, metric='cosine', n_epochs=None, learning_rate=1.0, min_dist=0.3, spread=1.0, set_op_mix_ratio=1.0, local_connectivity=1, repulsion_strength=1.0, negative_sample_rate=5, a=None, b=None, random_seed=42, reduction_name='umap', overwrite=False, inplace=False",
           "rerun_umap": "self, *, random_seed=None, umap_key='umap', key_added=None, min_dist=None, spread=None, overwrite=False, inplace=False",
+          "plot_topic_regulatory_map": "self, *, state_column, topics_key='topic_activity', edges, state_topics, cloud_states=None, topic_tags=None, reduction='umap', score_cutoff=0.25, n_top_cells=5000, min_node_distance=None, topic_colors=None, state_colors=None, ring_colors=None, cloud_colors=None, point_size=0.35, point_alpha=0.22, cloud_size=0.45, cloud_alpha=0.14, node_size=175, source_node_size=245, row_titles=None, panel_labels=None, show_legend=True, title=None, figsize=None, show=True, save=None, dpi=300",
           "plot_embedding": "self, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, color_values=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
           "plot_feature": "self, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
           "plot_qc_overview": "self, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
@@ -4460,6 +4461,9 @@
       ],
       "plotting.palettes": [
         "get_colors"
+      ],
+      "plotting.topic_regulatory_map": [
+        "plot_topic_regulatory_map"
       ],
       "plotting.visualization": [
         "plot_embedding",
@@ -6154,6 +6158,44 @@
       "palettes": "palettes()",
       "preview_palette": "preview_palette(n, palette=None, *, rev=False, **kwargs)",
       "get_colors": "get_colors(data, column, *, palette='hue', rev=False, levels=None)"
+    }
+  },
+  "plotting.topic_regulatory_map": {
+    "public": {
+      "plot_topic_regulatory_map": "data, *, state_column, topics_key='topic_activity', edges, state_topics, cloud_states=None, topic_tags=None, reduction='umap', score_cutoff=0.25, n_top_cells=5000, min_node_distance=None, topic_colors=None, state_colors=None, ring_colors=None, cloud_colors=None, point_size=0.35, point_alpha=0.22, cloud_size=0.45, cloud_alpha=0.14, node_size=175, source_node_size=245, row_titles=None, panel_labels=None, show_legend=True, title=None, figsize=None, show=True, save=None, dpi=300"
+    },
+    "private": [
+      "_real_values",
+      "_real",
+      "_colors",
+      "_mix"
+    ],
+    "internal_from_imports": {
+      "core._api_utils": [
+        "accepts_sctidy_object",
+        "resolve_reduction"
+      ],
+      "core._boundary": [
+        "sctidy_io"
+      ],
+      "core._threads": [
+        "single_threaded"
+      ],
+      "plotting._palette_data": [
+        "TOPIC_REGULATORY_CLOUD_COLORS",
+        "TOPIC_REGULATORY_PALETTE",
+        "TOPIC_REGULATORY_RING_COLORS",
+        "TOPIC_REGULATORY_STATE_COLORS"
+      ],
+      "plotting.embedding_plotting": [
+        "_embedding_xy"
+      ],
+      "plotting.visualization": [
+        "_start"
+      ]
+    },
+    "top_level_functions": {
+      "plot_topic_regulatory_map": "plot_topic_regulatory_map(data, *, state_column, topics_key='topic_activity', edges, state_topics, cloud_states=None, topic_tags=None, reduction='umap', score_cutoff=0.25, n_top_cells=5000, min_node_distance=None, topic_colors=None, state_colors=None, ring_colors=None, cloud_colors=None, point_size=0.35, point_alpha=0.22, cloud_size=0.45, cloud_alpha=0.14, node_size=175, source_node_size=245, row_titles=None, panel_labels=None, show_legend=True, title=None, figsize=None, show=True, save=None, dpi=300)"
     }
   },
   "plotting.visualization": {

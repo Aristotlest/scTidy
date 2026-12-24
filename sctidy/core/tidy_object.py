@@ -10760,6 +10760,108 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
+    def plot_topic_regulatory_map(self, *, state_column, topics_key='topic_activity', edges, state_topics,
+            cloud_states=None, topic_tags=None, reduction='umap', score_cutoff=0.25, n_top_cells=5000,
+            min_node_distance=None, topic_colors=None, state_colors=None, ring_colors=None, cloud_colors=None,
+            point_size=0.35, point_alpha=0.22, cloud_size=0.45, cloud_alpha=0.14, node_size=175,
+            source_node_size=245, row_titles=None, panel_labels=None, show_legend=True, title=None,
+            figsize=None, show=True, save=None, dpi=300):
+        """Topic regulatory map of this object with TAP/TRS rows and per-state topic legends.
+
+        Method form of plot_topic_regulatory_map applied to this object.
+
+        Parameters
+        ----------
+        state_column : required
+            Existing ``obs`` column with string or string-categorical state labels.
+        topics_key : default 'topic_activity'
+            Key in ``obsm`` holding an ``obs``-aligned pandas DataFrame of finite real topic
+            activities with unique non-empty string columns.
+        edges : required
+            ``pandas.DataFrame`` with columns ``source_topic``, ``target_topic``, ``sig_TAP``,
+            ``TAP_scaled``, ``sig_TRS``, ``TRS_scaled``: known topic names, no duplicate pairs,
+            binary ``sig_*`` flags and finite real scores.
+        state_topics : required
+            Non-empty mapping from observed state labels to ordered topic lists; topics must be
+            disjoint across states.
+        cloud_states : default None
+            Optional mapping from states to observed label lists drawn as the per-panel cloud;
+            defaults to the state's own cells.
+        topic_tags : default None
+            Optional mapping from topic to ``{label: colour}`` or a sequence of ``(label, colour)``
+            pairs; labels must be unique per topic.
+        reduction : default 'umap'
+            Embedding name resolved in ``obsm`` (``'umap'`` reads ``obsm['X_umap']``; ndarray,
+            sparse or index-aligned DataFrame).
+        score_cutoff : default 0.25
+            Finite real cutoff in [0, 1); edges must exceed it and the width scale is ``(score -
+            cutoff) / (1 - cutoff)``.
+        n_top_cells : default 5000
+            Positive integer number of top-activity cells whose median defines each topic node.
+        min_node_distance : default None
+            Non-negative finite minimum node separation in embedding units; ``None`` uses 5% of the
+            smaller padded axis span.
+        topic_colors : default None
+            Optional mapping from topic name to Matplotlib colour; defaults fill topics in state
+            order then unassigned topics from ``TOPIC_REGULATORY_PALETTE``.
+        state_colors : default None
+            Optional mapping from state to Matplotlib colour (at most 4 states with defaults); also
+            derives ring and cloud shades when those are omitted.
+        ring_colors : default None
+            Optional mapping from state to source-node ring colour; ``None`` uses
+            ``TOPIC_REGULATORY_RING_COLORS`` or a darkened ``state_colors``.
+        cloud_colors : default None
+            Optional mapping from state to cloud colour; ``None`` uses
+            ``TOPIC_REGULATORY_CLOUD_COLORS`` or a lightened ``state_colors``.
+        point_size : default 0.35
+            Positive finite background point size.
+        point_alpha : default 0.22
+            Background point alpha in [0, 1].
+        cloud_size : default 0.45
+            Positive finite cloud point size.
+        cloud_alpha : default 0.14
+            Cloud point alpha in [0, 1].
+        node_size : default 175
+            Positive finite marker size of non-source topic nodes.
+        source_node_size : default 245
+            Positive finite marker size of source-state topic nodes.
+        row_titles : default None
+            Two strings (an empty or ``None`` entry hides that title); ``None`` uses the TAP and
+            TRS titles.
+        panel_labels : default None
+            Two strings such as ``('b', 'd')`` drawn at the upper left of each row.
+        show_legend : default True
+            Bool; draw the nested per-state topic legend below the panels.
+        title : default None
+            Optional figure title string.
+        figsize : default None
+            Positive finite ``(width, height)`` tuple in inches; ``None`` keeps the (14.5, 8.2)
+            default.
+        show : default True
+            Display once after optional export.
+        save : default None
+            Matplotlib image path (PNG, PDF, SVG) or ``None`` to skip export.
+        dpi : default 300
+            Positive finite export resolution in dots per inch.
+
+        Returns
+        -------
+        ``matplotlib.figure.Figure`` (as ``plot_topic_regulatory_map``).
+
+        Examples
+        --------
+        >>> fig = obj.plot_topic_regulatory_map(state_column='cell_state', edges=edges, state_topics=groups, show=False)
+        """
+        from sctidy.plotting.topic_regulatory_map import plot_topic_regulatory_map
+        return plot_topic_regulatory_map(self, state_column=state_column, topics_key=topics_key, edges=edges,
+            state_topics=state_topics, cloud_states=cloud_states, topic_tags=topic_tags, reduction=reduction,
+            score_cutoff=score_cutoff, n_top_cells=n_top_cells, min_node_distance=min_node_distance,
+            topic_colors=topic_colors, state_colors=state_colors, ring_colors=ring_colors, cloud_colors=cloud_colors,
+            point_size=point_size, point_alpha=point_alpha, cloud_size=cloud_size, cloud_alpha=cloud_alpha,
+            node_size=node_size, source_node_size=source_node_size, row_titles=row_titles, panel_labels=panel_labels,
+            show_legend=show_legend, title=title, figsize=figsize, show=show, save=save, dpi=dpi)
+
+    @single_threaded
     def plot_embedding(self, *, reduction='umap', color=None, components=(0, 1), palette=None,
                        na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None,
                        color_values=None, title=None, axis_labels=True, legend_position='right',

@@ -2616,6 +2616,24 @@ fig = obj.plot_qc_overview()
 fig = obj.plot_qc_overview(show=False, save='figure.png')
 ```
 
+##### `sctidy_object.plot_topic_regulatory_map`
+
+```python
+sctidy_object.plot_topic_regulatory_map(*, state_column, topics_key='topic_activity', edges, state_topics, cloud_states=None, topic_tags=None, reduction='umap', score_cutoff=0.25, n_top_cells=5000, min_node_distance=None, topic_colors=None, state_colors=None, ring_colors=None, cloud_colors=None, point_size=0.35, point_alpha=0.22, cloud_size=0.45, cloud_alpha=0.14, node_size=175, source_node_size=245, row_titles=None, panel_labels=None, show_legend=True, title=None, figsize=None, show=True, save=None, dpi=300)
+```
+
+Topic regulatory map of this object with TAP/TRS rows and per-state topic legends.
+
+Delegates to `sctidy.plotting.topic_regulatory_map.plot_topic_regulatory_map`.
+
+**Returns:** `matplotlib.figure.Figure` (as `plot_topic_regulatory_map`).
+
+**Example:**
+
+```python
+fig = obj.plot_topic_regulatory_map(state_column='cell_state', edges=edges, state_topics=groups, show=False)
+```
+
 ##### `sctidy_object.run_samples_clustering`
 
 ```python
@@ -12853,6 +12871,63 @@ Build a `{label: '#RRGGBB'}` dict for an `obs` column, ready to pass to a plotti
 ```python
 from sctidy.plotting.palettes import get_colors
 colors = get_colors(adata, 'celltype', palette='Set1')
+```
+
+### `sctidy.plotting.topic_regulatory_map`
+
+Two-row Topic Activation Potential (TAP) / Topic Repression Score (TRS) regulatory maps in the style of the 2026 Nature glioblastoma-plasticity figure: one facet column per cell state, a light-grey embedding background, state-specific clouds, numbered topic nodes at the median of each topic's strongest cells, TAP activation arrows (top row), cross-state TRS repression T-bars (bottom row) and nested per-state topic legends. The article palette is recorded in `sctidy.plotting._palette_data` (`TOPIC_REGULATORY_TOPIC_COLORS`, `TOPIC_REGULATORY_PALETTE`, `TOPIC_REGULATORY_STATE_COLORS`, `TOPIC_REGULATORY_RING_COLORS`, `TOPIC_REGULATORY_CLOUD_COLORS`, `TOPIC_REGULATORY_TAG_COLORS`) and exposed project-wide as the named palette `'topic_regulatory'` for `sctidy_palette` and `get_colors` (15 exact anchors for up to 15 groups, then equally spaced linear sRGB interpolation above 15; no extra keyword arguments).
+
+#### `plot_topic_regulatory_map`
+
+```python
+plot_topic_regulatory_map(data, *, state_column, topics_key='topic_activity', edges, state_topics, cloud_states=None, topic_tags=None, reduction='umap', score_cutoff=0.25, n_top_cells=5000, min_node_distance=None, topic_colors=None, state_colors=None, ring_colors=None, cloud_colors=None, point_size=0.35, point_alpha=0.22, cloud_size=0.45, cloud_alpha=0.14, node_size=175, source_node_size=245, row_titles=None, panel_labels=None, show_legend=True, title=None, figsize=None, show=True, save=None, dpi=300)
+```
+
+Draws two rows of embedding panels (TAP above, TRS below) with one column per state from `state_topics`. Each panel repeats the same light-grey embedding background, overlays a state-specific cloud when `cloud_states` gives its labels, and places every topic node at the median coordinate of that topic's `n_top_cells` highest-activity cells (non-finite coordinates or activities are excluded). Overlapping nodes are separated to at least `min_node_distance`. Top-row arrows keep edges whose source topic belongs to the state, with `sig_TAP == 1`, `TAP_scaled > score_cutoff` and a different target topic; bottom-row T-bars keep edges whose source topic belongs to the state, with `sig_TRS == 1`, `TRS_scaled > score_cutoff` and a target topic outside the state. Arrow width and head size scale with the score above `score_cutoff`; mutual edges curve apart. Source-state nodes are enlarged with a dark ring. Colours default to the article palette per state and topic order; the optional legend draws one rounded nested box per state with topic nodes and tag outlines.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | In-memory AnnData or `sctidy_object`. |
+| `state_column` | — | Existing `obs` column with string or string-categorical state labels. |
+| `topics_key` | `'topic_activity'` | Key in `obsm` holding an `obs`-aligned pandas DataFrame of finite real topic activities with unique non-empty string columns. |
+| `edges` | — | `pandas.DataFrame` with columns `source_topic`, `target_topic`, `sig_TAP`, `TAP_scaled`, `sig_TRS`, `TRS_scaled`: known topic names, no duplicate pairs, binary `sig_*` flags and finite real scores. |
+| `state_topics` | — | Non-empty mapping from observed state labels to ordered topic lists; topics must be disjoint across states. |
+| `cloud_states` | `None` | Optional mapping from states to observed label lists drawn as the per-panel cloud; defaults to the state's own cells. |
+| `topic_tags` | `None` | Optional mapping from topic to `{label: colour}` or a sequence of `(label, colour)` pairs; labels must be unique per topic. |
+| `reduction` | `'umap'` | Embedding name resolved in `obsm` (`'umap'` reads `obsm['X_umap']`; ndarray, sparse or index-aligned DataFrame). |
+| `score_cutoff` | `0.25` | Finite real cutoff in [0, 1); edges must exceed it and the width scale is `(score - cutoff) / (1 - cutoff)`. |
+| `n_top_cells` | `5000` | Positive integer number of top-activity cells whose median defines each topic node. |
+| `min_node_distance` | `None` | Non-negative finite minimum node separation in embedding units; `None` uses 5% of the smaller padded axis span. |
+| `topic_colors` | `None` | Optional mapping from topic name to Matplotlib colour; defaults fill topics in state order then unassigned topics from `TOPIC_REGULATORY_PALETTE`. |
+| `state_colors` | `None` | Optional mapping from state to Matplotlib colour (at most 4 states with defaults); also derives ring and cloud shades when those are omitted. |
+| `ring_colors` | `None` | Optional mapping from state to source-node ring colour; `None` uses `TOPIC_REGULATORY_RING_COLORS` or a darkened `state_colors`. |
+| `cloud_colors` | `None` | Optional mapping from state to cloud colour; `None` uses `TOPIC_REGULATORY_CLOUD_COLORS` or a lightened `state_colors`. |
+| `point_size` | `0.35` | Positive finite background point size. |
+| `point_alpha` | `0.22` | Background point alpha in [0, 1]. |
+| `cloud_size` | `0.45` | Positive finite cloud point size. |
+| `cloud_alpha` | `0.14` | Cloud point alpha in [0, 1]. |
+| `node_size` | `175` | Positive finite marker size of non-source topic nodes. |
+| `source_node_size` | `245` | Positive finite marker size of source-state topic nodes. |
+| `row_titles` | `None` | Two strings (an empty or `None` entry hides that title); `None` uses the TAP and TRS titles. |
+| `panel_labels` | `None` | Two strings such as `('b', 'd')` drawn at the upper left of each row. |
+| `show_legend` | `True` | Bool; draw the nested per-state topic legend below the panels. |
+| `title` | `None` | Optional figure title string. |
+| `figsize` | `None` | Positive finite `(width, height)` tuple in inches; `None` keeps the (14.5, 8.2) default. |
+| `show` | `True` | Display once after optional export. |
+| `save` | `None` | Matplotlib image path (PNG, PDF, SVG) or `None` to skip export. |
+| `dpi` | `300` | Positive finite export resolution in dots per inch. |
+
+**Returns:** Matplotlib `Figure` (ends the chain).
+
+**Example:**
+
+```python
+from sctidy.plotting.topic_regulatory_map import plot_topic_regulatory_map
+fig = plot_topic_regulatory_map(adata, state_column='cell_state', topics_key='topic_activity',
+                                edges=edges, state_topics=groups, cloud_states=clouds,
+                                topic_tags=tags, panel_labels=('b', 'd'),
+                                show=False, save='topic_regulatory_map.png')
+fig = obj.plot_topic_regulatory_map(state_column='cell_state', edges=edges, state_topics=groups, show=False)
 ```
 
 ### `sctidy.plotting.visualization`
