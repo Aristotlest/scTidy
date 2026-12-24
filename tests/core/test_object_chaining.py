@@ -41,6 +41,15 @@ FORWARDED = {
     'add_ucell_score': 'pp.ucell_scoring', 'run_diffusion_map': 'pp.dimensionality',
 }
 
+#: Method forms not recognised by the same-type guard below: the module function returns a result
+#: dict (``estimate_maturity``) or a new wrapper built from another object
+#: (``build_maturity_reference``); signatures and argument forwarding are still checked.
+FORWARDED_OTHER = {
+    'estimate_maturity': 'stats.maturity',
+    'build_maturity_reference': 'stats.maturity_reference',
+}
+FORWARDED_METHODS = {**FORWARDED, **FORWARDED_OTHER}
+
 #: Public functions that take an object first and return the same type but deliberately have no
 #: method form; reach them with ``obj.pipe(f, ...)`` (or the dict method).
 NO_METHOD = {
@@ -68,10 +77,10 @@ def _obj():
 
 # ------------------------------------------------------------------ method forms
 def _delegate(name):
-    return getattr(importlib.import_module(f'sctidy.{FORWARDED[name]}'), name)
+    return getattr(importlib.import_module(f'sctidy.{FORWARDED_METHODS[name]}'), name)
 
 
-@pytest.mark.parametrize('name', sorted(FORWARDED))
+@pytest.mark.parametrize('name', sorted(FORWARDED_METHODS))
 def test_method_form_has_the_function_signature(name):
     function = list(inspect.signature(_delegate(name)).parameters.values())[1:]
     method = list(inspect.signature(getattr(sctidy_object, name)).parameters.values())[1:]
@@ -79,14 +88,14 @@ def test_method_form_has_the_function_signature(name):
         [(p.name, p.kind, p.default) for p in function]
 
 
-@pytest.mark.parametrize('name', sorted(FORWARDED))
+@pytest.mark.parametrize('name', sorted(FORWARDED_METHODS))
 def test_method_form_forwards_every_argument_unchanged(name):
     obj = _obj()
     params = list(inspect.signature(_delegate(name)).parameters.values())[1:]
     sentinels = {p.name: object() for p in params}
     args = [sentinels[p.name] for p in params if p.kind is p.POSITIONAL_OR_KEYWORD]
     kwargs = {p.name: sentinels[p.name] for p in params if p.kind is p.KEYWORD_ONLY}
-    module = importlib.import_module(f'sctidy.{FORWARDED[name]}')
+    module = importlib.import_module(f'sctidy.{FORWARDED_METHODS[name]}')
     with patch.object(module, name, return_value=obj) as backend:
         assert getattr(obj, name)(*args, **kwargs) is obj
     assert backend.call_args.args == (obj, *args)
@@ -95,7 +104,7 @@ def test_method_form_forwards_every_argument_unchanged(name):
 
 def test_method_forms_record_the_module_function_in_methods_text():
     from sctidy.core.history import _delegate as history_delegate
-    for name in FORWARDED:
+    for name in FORWARDED_METHODS:
         assert history_delegate('sctidy.core.tidy_object', f'sctidy_object.{name}') == name
 
 

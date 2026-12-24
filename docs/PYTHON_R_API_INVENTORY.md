@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **242** modules and **788** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **255** modules and **826** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -609,7 +609,7 @@ map_query(anchor_set, reference=None, *, umap_key='X_umap', k_weight=50, sd_weig
 Source: [annotation/annotated_heatmap.py](../sctidy/annotation/annotated_heatmap.py); package module.
 
 ```python
-plot_annotated_heatmap(data, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12)
+plot_annotated_heatmap(data, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 ### `annotation/aucell_thresholds.py`
@@ -724,6 +724,14 @@ summarize_reference_mapping(predictions)
 evaluate_reference_mapping(data, *, donor_column, label_column, genes, source=None, expression_scale=None, n_components, k, random_seed, max_dense_bytes, train_donors, calibration_donors, evaluation_donors, thresholds, max_empirical_error, withheld_label=None, batch_size=256)
 ```
 
+### `annotation/reference_similarity.py`
+
+Source: [annotation/reference_similarity.py](../sctidy/annotation/reference_similarity.py); package module.
+
+```python
+plot_reference_similarity(similarity, *, query_order=None, reference_order=None, highlight_best=True, annotate=True, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
+```
+
 ### `annotation/singler.py`
 
 Source: [annotation/singler.py](../sctidy/annotation/singler.py); package module.
@@ -758,9 +766,9 @@ Source: [clustering/clustree_plotting.py](../sctidy/clustering/clustree_plotting
 
 ```python
 prepare_clustree_overlay(data, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None)
-plot_clustree_overlay(prepared, *, point_alpha=0.5, point_size=1, prop_filter=0.05, label_nodes=True, label_size=3, node_size_range=(3, 9), edge_width=0.5, title='Clustering resolution overlay', base_size=12, stretch=True)
+plot_clustree_overlay(prepared, *, point_alpha=0.5, point_size=1, prop_filter=0.05, label_nodes=True, label_size=3, node_size_range=(3, 9), edge_width=0.5, title='Clustering resolution overlay', base_size=12, stretch=True, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 prepare_clustree(data, *, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0)
-plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11)
+plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 ### `clustering/graph_clusters.py`
@@ -863,7 +871,7 @@ Source: [communication/cellphonedb.py](../sctidy/communication/cellphonedb.py); 
 ```python
 run_cellphonedb_statistical(data, *, source=None, groupby=None, species=None, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, max_memory_bytes=None)
 tidy_cellphonedb_interactions(significant_means, *, separator='|')
-plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None)
+plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 ### `communication/nichenet.py`
@@ -1095,6 +1103,7 @@ Source: [core/_sources.py](../sctidy/core/_sources.py); private module (internal
 registered_kind(adata, source)
 sources_of_kind(adata, kind)
 resolve_source(adata, source, kind, *, strict=False)
+resolve_feature_source(adata, feature, source=None)
 ```
 
 ### `core/_species.py`
@@ -1307,12 +1316,13 @@ Source: [core/single_cell.py](../sctidy/core/single_cell.py); package module.
 get_metadata(data, *, columns=None)
 get_features(data, *, columns=None)
 get_embedding(data, key)
-get_expression(data, *, source, obs_ids=None, feature_ids=None, order='original', copy=True)
-fetch_data(data, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000)
+get_expression(data, *, source, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False)
+fetch_data(data, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, invert=False)
 subset_by_ids(data, *, obs_ids=None, feature_ids=None)
 set_metadata(data, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)
 map_annotations(data, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False)
 transfer_annotations(parent, child, *, columns, overwrite=False, inplace=False)
+set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False)
 ```
 
 Class (not a top-level function): `Expression`
@@ -1343,6 +1353,7 @@ Class (not a top-level function): `sctidy_dict`
   "methods": {
     "keys": "self",
     "pick_sub_dict": "self, keys, *, missing='error'",
+    "drop_sub_dict": "self, keys, *, missing='error'",
     "map": "self, function, /, *args, **kwargs",
     "tidy_records": "self, path=None, *, keys=None",
     "write_h5ad": "self, directory, *, overwrite=False, **kwargs",
@@ -1383,7 +1394,7 @@ Class (not a top-level function): `sctidy_object`
     "select": "self, *columns, drop=None, inplace=False",
     "select_features": "self, *columns, drop=None, inplace=False",
     "mutate": "self, /, *, by=None, inplace=False, **columns",
-    "subset": "self, cells=None, features=None, *, drop_levels=False, inplace=False",
+    "subset": "self, cells=None, features=None, *, drop_levels=False, invert=False, inplace=False",
     "fetch": "self, variables, *, source=None, layer=None, max_values=1000000",
     "count": "self, *columns, prop=False, sort=False, name='n', drop_unused=True",
     "group_by": "self, *columns, drop_unused=True",
@@ -1401,8 +1412,8 @@ Class (not a top-level function): `sctidy_object`
     "write_h5ad": "self, filename, **kwargs",
     "update_h5ad": "self, filename, *, check_matrices=True",
     "validate": "self, strict=False",
-    "expression": "self, source=None, obs_ids=None, feature_ids=None, copy=True",
-    "embedding": "self, name=None",
+    "set_embedding": "self, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False",
+    "get_embedding": "self, name=None",
     "preprocess_monocle3_cds": "self, *, source=None, method='PCA', n_dims=50, normalization_method='log', use_genes=None, scaling=True, random_seed=2016, output_key=None, size_factor_column='monocle3_size_factor', result_key='monocle3_preprocessing', inplace=False",
     "align_monocle3_cds": "self, *, reduction, alignment_group=None, alignment_k=20, residual_model_formula_str=None, batch_order=None, output_key='X_monocle3_aligned', result_key='monocle3_alignment', inplace=False",
     "reduce_monocle3_dimension": "self, *, reduction, output_key='X_monocle3_umap', result_key='monocle3_umap', n_neighbors=15, min_dist=0.1, metric='cosine', n_dims=2, random_seed=2016, inplace=False",
@@ -1417,11 +1428,11 @@ Class (not a top-level function): `sctidy_object`
     "set_species": "self, species, *, inplace=False",
     "get_species": "self",
     "set_default_source": "self, source, *, inplace=False",
-    "summarize_celltype_state_expression": "self, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000",
-    "summarize_state_expression": "self, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000",
+    "summarize_celltype_state_expression": "self, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False",
+    "summarize_state_expression": "self, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False",
     "summarize_cluster_transitions": "self, *, prefix='scanpy_leiden_res_', reduction='umap', dims=(0, 1), sample_column=None, leave_one_out=False",
-    "plot_clustree_overlay": "self, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None, **plot_options",
-    "plot_clustree": "self, *, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11",
+    "plot_clustree_overlay": "self, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None, title='Clustering resolution overlay', axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300, **plot_options",
+    "plot_clustree": "self, *, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
     "prepare_umap": "self, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None",
     "prepare_dotplot": "self, *, source=None, cell_type_column=None, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None",
     "prepare_sc_violin": "self, *, source=None, features, groupby=None, group_order=None, facet_column=None",
@@ -1429,11 +1440,12 @@ Class (not a top-level function): `sctidy_object`
     "prepare_clustree_overlay": "self, *, prefix='seurat_leiden_igraph_res_', reduction='umap', components=(0, 1), library_column=None, resolutions=None",
     "prepare_clustree": "self, *, prefix='seurat_leiden_igraph_res_', resolutions=None, prop_filter=0.1, count_filter=0",
     "prepare_cell_type_percentage": "self, groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None",
-    "plot_umap": "self, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None",
-    "plot_dotplot": "self, *, source=None, cell_type_column=None, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF')",
-    "plot_sc_violin": "self, *, source=None, features, groupby=None, group_order=None, facet_column=None, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None",
-    "plot_spatial": "self, *, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None",
-    "plot_cell_type_percentage": "self, groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3",
+    "get_colors": "self, column, *, palette='hue', rev=False, levels=None",
+    "plot_umap": "self, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None, title=None, figsize=None, show=True, save=None, dpi=300",
+    "plot_dotplot": "self, *, source=None, cell_type_column=None, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'), axis_labels=True, figsize=None, show=True, save=None, dpi=300",
+    "plot_sc_violin": "self, *, source=None, features, groupby=None, group_order=None, facet_column=None, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
+    "plot_spatial": "self, *, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position=None, figsize=None, show=True, save=None, dpi=300",
+    "plot_cell_type_percentage": "self, groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3, axis_labels=True, figsize=None, show=True, save=None, dpi=300",
     "transfer_cell_labels": "self, source, *, columns, overwrite=True, unmatched='keep', source_only='error', missing_labels='error', inplace=False, output_column=None, fallback_column=None",
     "predict_cell_labels": "self, reference, *, label_column, reference_source, query_source, same_scale, scale_description, features=None, n_components=30, n_neighbors=15, min_support=None, min_score_margin=None, max_dense_bytes=268435456, random_seed=42",
     "find_transfer_anchors": "self, reference, *, features=None, reference_source=None, query_source, normalization_method='LogNormalize', reduction='pcaproject', n_pcs=30, k_anchor=5, k_score=30, k_filter=None, l2_norm=True, nn_method='exact', approx_pca=False, sct_key='sct', max_dense_bytes=268435456",
@@ -1447,14 +1459,14 @@ Class (not a top-level function): `sctidy_object`
     "run_harmony": "self, *, batch_column, reduction='pca', key_added='X_pca_harmony', random_seed=0, theta=None, lamb=None, sigma=0.1, n_clusters=None, max_iter_harmony=10, max_iter_kmeans=20, epsilon_harmony=None, epsilon_cluster=1e-05, backend='harmonypy', overwrite=False, inplace=False",
     "run_seurat_integration": "self, *, source=None, batch_column, method='cca', reduction='pca', features=None, dims=30, k_anchor=5, k_score=30, k_filter=None, max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100, sd_weight=1.0, reference=None, sample_tree=None, preserve_order=False, weight_reduction=None, normalization_method='LogNormalize', nn_method='exact', key_added=None, overwrite=False, inplace=False, max_dense_bytes=4294967296, scale_source=None",
     "run_sctransform": "self, *, source=None, library_column=None, n_cells=5000, n_genes=2000, min_cells=5, n_top_genes=3000, variable_features_rv_th=1.3, clip_range=None, do_correct_umi=True, do_center=True, do_scale=False, vars_to_regress=None, conserve_memory=False, residual_features=None, return_only_var_genes=True, random_seed=1448145, key_added='sct', max_dense_bytes=4294967296, chunk_size=None, inplace=False, overwrite=False",
-    "prepare_velocity_input": "self, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False",
+    "prepare_velocity_input": "self, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False, invert=False",
     "add_velocity_layers_from_loom": "self, loom_files, *, sample_column='sample_id', gene_attribute='Gene', var_column=None, layers=('spliced', 'unspliced'), min_cell_fraction=0.9, overwrite=False",
     "run_velocity": "self, *, method='scvelo', n_jobs=1, random_seed=42, min_shared_counts=20, n_top_genes=2000, n_pcs=30, n_neighbors=30, dynamical=False, counts_source='layer:counts', velocity_data=None, spliced_source=None, unspliced_source=None, barcode_map=None, cell_policy='exact', gene_policy='exact', add_metrics=True, overwrite=False, inplace=False",
-    "plot_rna_velocity": "self, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0",
-    "plot_velocity_result": "self, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm'",
+    "plot_rna_velocity": "self, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0, point_size=None, point_alpha=None, color_values=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
+    "plot_velocity_result": "self, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm', point_size=None, point_alpha=None, title=None, axis_labels=True, legend_position='right', show=True, save=None, dpi=300",
     "run_cellrank_transition": "self, *, expression_source='layer:Ms', velocity_source='layer:velocity', neighbors_key='neighbors', backward=False, n_jobs=1, random_seed=42, transition_key='cellrank_transition', overwrite=False, inplace=False",
     "run_cellrank_fate": "self, *, terminal_states, transition_key=None, n_jobs=1, overwrite=False, inplace=False",
-    "plot_cellrank_result": "self",
+    "plot_cellrank_result": "self, *, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
     "annotate_sc_features": "self, *, species=None, from_type='auto', strip_ensembl_version=True, qc_feature_sets=None, overwrite=False, inplace=False",
     "calculate_qc": "self, *, source=None, overwrite=False, inplace=False",
     "calculate_gene_qc": "self, *, source=None, overwrite=False, inplace=False",
@@ -1480,6 +1492,62 @@ Class (not a top-level function): `sctidy_object`
     "compare_pseudotime_composition_bin_sensitivity": "self, *, pseudotime_column=None, groupby, sample_column=None, bin_candidates=None, min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40, auto_merge=True, group_order=None",
     "apply_pseudotime_composition_bins": "self, *, binning, pseudotime_column=None, groupby, sample_column=None, group_order=None",
     "calculate_gene_score_correlation": "self, gene_vec1, gene_vec2, *, score_names=('score1', 'score2'), source='X', groupby=None, sample_column=None, correlation_method='spearman', max_rank=1500, facet_column=None",
+    "find_conserved_markers": "self, *, source=None, groupby=None, group, grouping_column, reference=None, test='wilcox', features=None, logfc_threshold=0.1, min_pct=0.01, min_diff_pct=float('-inf'), only_pos=False, max_cells_per_ident=None, random_seed=1, min_cells_group=3, pseudocount=1.0, base=2.0, gene_symbol_column=None",
+    "score_markers": "self, *, source=None, groupby=None, features=None",
+    "summarize_marker_consistency": "self, *, source=None, groupby=None, sample_column, markers, min_cells=3, leave_one_out=False",
+    "evaluate_reference_mapping": "self, *, donor_column, label_column, genes, source=None, expression_scale=None, n_components, k, random_seed, max_dense_bytes, train_donors, calibration_donors, evaluation_donors, thresholds, max_empirical_error, withheld_label=None, batch_size=256",
+    "infer_cellchat_communication": "self, *, source=None, groupby=None, species=None, resource, n_boot=100, random_seed=1, aggregator='triMean', kh=0.5, hill_n=1, threshold=0.05, max_memory_bytes=512 * 1024 ** 2, population_size=True, min_cells_per_group=None",
+    "infer_cellchat_native": "self, *, selection, source=None, groupby=None, species=None, **kwargs",
+    "run_cellphonedb_statistical": "self, *, source=None, groupby=None, species=None, counts_data, database_zip, n_permutations=1000, threshold=0.1, p_value_cutoff=0.05, n_jobs=1, random_seed=42, max_memory_bytes=None",
+    "get_expressed_genes": "self, *, source=None, groupby=None, cell_type, pct=0.1",
+    "generate_info_tables": "self, *, source=None, groupby=None, senders_oi, receivers_oi, lr_network_filtered, condition_column=None, condition_oi=None, condition_reference=None, scenario='case_control'",
+    "convert_gene_ids_to_symbol": "self, *, species=None, gene_column=None, from_type='auto', ambiguous='keep', db_path=None, inplace=False, reference_policy='error', gene_symbol_column=None",
+    "genes_on_chromosomes": "self, chromosomes, *, column='chromosome'",
+    "update_gene_symbols": "self, *, species=None, reference_policy='error'",
+    "get_metadata": "self, *, columns=None",
+    "get_features": "self, *, columns=None",
+    "get_expression": "self, *, source, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False",
+    "fetch_data": "self, *, obs_columns=None, feature_ids=None, source=None, embeddings=None, max_values=1000000, invert=False",
+    "subset_by_ids": "self, *, obs_ids=None, feature_ids=None",
+    "feature_cv": "self, *, source, feature_ids=None, max_values=1000000, invert=False",
+    "remove_doublets_scdblfinder": "self, *, source=None, library_column, unassessed='keep', expected_doublet_rate=None, doublet_rate_sd=None, cluster_column=None, n_features=1352, n_components=20, n_artificial=None, n_iter=3, min_cells=30, random_seed=42, overwrite=False",
+    "preview_qc_mad": "self, *, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, min_diff='auto'",
+    "filter_qc_mad": "self, *, qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, return_table=True, fixed_thresholds=None, overwrite=False, inplace=False, min_diff='auto'",
+    "run_qc_report": "self, *, sample_name='sample', qc_columns=None, batch_column='sample_id', n_mads=4, directions=None, log_columns=None, scatter_x=None, scatter_y=None, facet_column=None, fixed_thresholds=None, overwrite=False, min_diff='auto'",
+    "spatial_autocorrelation": "self, *, source=None, graph_key, library_column=None, features, n_permutations, random_seed",
+    "summarize_spatial_neighborhoods": "self, *, graph_key, library_column=None, annotation_column=None",
+    "spatial_neighborhood_enrichment": "self, *, graph_key, library_column=None, annotation_column=None, n_permutations, random_seed, exchangeability_strata=None, type_pairs=None, missing='fixed', max_memory_bytes=256 * 1024 ** 2",
+    "sctransform_glmgampoi": "self, *, source=None, library_column, predictors, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296",
+    "sctransform_v2": "self, *, source=None, library_column, covariates, random_seed, min_cells=5, sctransform_version='0.4.3', n_cells=2000, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296",
+    "sctransform_glmgampoi_offset": "self, *, source=None, library_column, covariates, random_seed, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296",
+    "sctransform_nb_offset": "self, *, source=None, library_column, covariates, random_seed, min_cells=5",
+    "sctransform_nb": "self, *, source=None, library_column, covariates, random_seed, min_cells=5",
+    "sctransform_nb_theta_given": "self, *, source=None, library_column, predictors, covariates, random_seed, theta_given, min_cells=5, n_cells=None, n_genes=2000, theta_regularization='od_factor', bw_adjust=3, min_variance='umi_median', res_clip_range=None, scale_factor=None, nonreg_predictors=(), do_regularize=True, exclude_poisson=True, residual_type='pearson', return_corrected_umi=True, as_is=False, do_round=True, do_pos=True, gmean_eps=1, use_geometric_mean=True, use_geometric_mean_offset=False, fix_intercept=False, fix_slope=False, batch_column=None, max_dense_bytes=4294967296",
+    "find_spatially_variable_features": "self, *, source=None, features, coordinate_key='spatial', library_column=None, library, units, r_metric=5.0, n_features=2000, max_pairs=2000000",
+    "run_pseudobulk_de": "self, *, source=None, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby='group', categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False, leave_one_out=False",
+    "run_milo_da": "self, *, sample_column, design, nhoods_key='nhoods', model_contrasts=None, solver='pydeseq2', reml=True, max_iter=50, tol=1e-05",
+    "annotate_milo_nhoods": "self, *, groupby=None, nhoods_key='nhoods'",
+    "annotate_milo_nhoods_continuous": "self, *, value_column, nhoods_key='nhoods'",
+    "run_pseudobulk_design_de": "self, *, source=None, group, condition, biological_unit, design_mode, design, contrast, sample_column='sample_id', groupby='group', min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False",
+    "sketch_data": "self, *, source=None, n_cells=5000, method='LeverageScore', features=None, layer_column=None, random_seed=123",
+    "sketch_data_by_group": "self, *, source=None, groupby=None, n_cells=1000, method='Uniform', features=None, layer_column=None, min_cells_per_group=10, random_seed=123",
+    "quick_cor_test": "self, *, source=None, response, groupby=None, cor_cutoff=None, top_prop=0.01, min_pct=0.1, min_cells=100",
+    "run_pls": "self, *, source, response, features=None, n_comps=20, method='plsr'",
+    "find_sm_nn": "self, *, reduction, landmarks, dims=None, k_nn=20, l2_norm=True",
+    "find_mm_nn": "self, *, reductions, landmarks, dims=None, k_nn=20, knn_range=200, l2_norm=True, fix_wnn_weights=None",
+    "generate_sample_object": "self, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None",
+    "prepare_sample_object": "self, *, source=None, response, variable_features, modality='multi', reduction='pca', n_dims=30, add_hvg=True, groupby_cor_test=None, sketch_training=True, groupby_sketch=None, n_cells_per_group=1000, training_sketch_method='Uniform', n_cells_landmark=2000, landmark_sketch_method='LeverageScore', n_comps=10, k_nn=5, knn_range=200, l2_norm=True, fix_wnn_weights=(0.5, 0.5), training_cells=None, landmark_cells=None",
+    "run_sample_differential_abundance": "self, *, sample_column, groupby=None, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False",
+    "run_trajectory_de": "self, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False, invert=False",
+    "run_monocle2_trajectory": "self, *, source=None, cell_type_column=None, target_cells=None, fraction=None, balance_samples=False, sample_column=None, rng='numpy', min_cells_expressed=20, min_mean_counts=0.1, ordering_genes=None, min_expression=0.1, min_cells=10, lower_detection_limit=0.5, dispersion_min_cells=1, remove_outliers=True, count_mode='integer', relative_expression=True, pseudocount=1.0, scaling=True, dimensions=2, n_principal_points=None, max_iter=20, sigma=0.001, lambda_value=None, gamma=10.0, tol=0.001, random_seed=42, root_cell=None, root_state=None, reverse=False, max_memory_bytes=1073741824, mean_expression_cutoff=0.1, dispersion_threshold_multiplier=1.0, max_variable_genes_for_de_test=2000, adjusted_p_value_cutoff=0.05, normalization_method='log', residual_formula=None, asympt_disp=None, extra_pois=None",
+    "find_monocle3_gene_modules": "self, *, preprocessing_key='monocle3_preprocessing', k=20, umap_n_neighbors=15, umap_metric='cosine', umap_min_dist=0.1, resolution=None, leiden_iter=1, partition_adjusted_p_value_cutoff=0.05, random_seed=2016, inplace=False, result_key='monocle3_gene_modules'",
+    "aggregate_monocle3_gene_expression": "self, gene_groups, cell_groups, *, source=None, size_factor_column='monocle3_size_factor', normalization_method='log', pseudocount=1.0, gene_agg_fun='sum', cell_agg_fun='mean', scale_agg_values=True, min_agg_value=-3.0, max_agg_value=3.0, max_dense_bytes=256 * 1024 ** 2",
+    "compute_monocle3_graph_weights": "self, *, reduction, neighbor_graph='knn', k=25",
+    "run_monocle3_graph_test": "self, *, source=None, reduction, neighbor_graph='knn', k=25, method='Moran_I', alternative='greater', size_factor_column='monocle3_size_factor', expression_transform='log10'",
+    "fit_monocle3_models": "self, model_formula_str, *, source, expression_family='quasipoisson', size_factor_column='monocle3_size_factor', use_size_factors=None, offset=None, nb_size=None, inflation_formula_str='~ 1', max_iter=300, tol=1e-08",
+    "trajectory_sample_statistics": "self, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864, invert=False",
+    "remove_ambient_rna": "self, raw=None, *, method='soupx', source='layer:counts', counts_source=False, cluster_column=None, contamination=None, cluster_resolution=0.5, cluster_dims=30, n_top_genes=2000, round_to_int=True, random_seed=42, soup_range=(0, 100), recompute_qc=True, species=None, estimate_arguments=None, decontx_arguments=None, overwrite=False",
+    "run_samples_integration": "self, *, source=None, route=None, batch_column='sample_id', n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, random_seed=42, max_dense_bytes=20000000000, overwrite=False, inplace=False, **removed",
     "get_history": "self",
     "tidy_records": "self, path=None, *, keys=None",
     "methods_text": "self",
@@ -1505,7 +1573,8 @@ Class (not a top-level function): `sctidy_object`
     "train_celltypist": "self, *, label_column, source=None, features=None, check_expression=True, with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000, n_epochs=10, balance_cell_type=False, feature_selection=False, top_genes=300, random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296",
     "run_celltypist": "self, model, *, source=None, mode='best match', p_threshold=0.5, majority_voting=False, groupby=None, min_prop=0.0, return_type='query', key_added='celltypist', overwrite=False, inplace=False",
     "consensus_labels": "self, columns, *, hierarchy, min_agree=None, abstain=None, return_type='query', key_added='consensus', overwrite=False, inplace=False",
-    "estimate_maturity": "self, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False",
+    "estimate_maturity": "self, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False",
+    "build_maturity_reference": "self, *, donor_column, age_column=None, donor_ages=None, cell_type_column=None, dataset_column=None, cell_type_map=None, min_cells=20, min_donors=3, species=None, level='cell_type', age_unit='days', source=None",
     "run_slingshot": "self, *, groupby=None, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False",
     "set_metadata": "self, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
     "map_annotations": "self, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False",
@@ -1526,13 +1595,12 @@ Class (not a top-level function): `sctidy_object`
     "run_scanpy_umap": "self, *, neighbors_key=None, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False",
     "run_seurat_umap": "self, *, reduction='pca', dims=None, n_neighbors=30, n_components=2, metric='cosine', n_epochs=None, learning_rate=1.0, min_dist=0.3, spread=1.0, set_op_mix_ratio=1.0, local_connectivity=1, repulsion_strength=1.0, negative_sample_rate=5, a=None, b=None, random_seed=42, reduction_name='umap', overwrite=False, inplace=False",
     "rerun_umap": "self, *, random_seed=None, umap_key='umap', key_added=None, min_dist=None, spread=None, overwrite=False, inplace=False",
-    "plot_embedding": "self, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None",
-    "plot_feature": "self, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None",
-    "plot_qc_overview": "self, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5",
-    "plot_annotated_heatmap": "self, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12",
+    "plot_embedding": "self, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, color_values=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
+    "plot_feature": "self, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
+    "plot_qc_overview": "self, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
+    "plot_annotated_heatmap": "self, *, features, sort_by, source, annotation_columns=None, annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4', 'white', '#d73027'), cluster_rows=False, cluster_columns=False, show_column_names=False, row_font_size=12, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
     "plot_expression_violin": "self, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None",
     "summarize_expression": "self, *, source, features, groupby=None, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False",
-    "generate_sample_object": "self, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None",
     "aggregate_pseudobulk": "self, *, sample_column, groupby=None, source=None, samples=None, groups=None, min_cells=1, missing='error'",
     "summarize_composition": "self, *, sample_column, groupby=None, samples=None, groups=None, denominator='all', missing='error'",
     "run_samples_clustering": "self, *, route=None, reduction='pca_harmony', dims=30, resolutions=None, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, random_seed=42, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, cluster_method=None, leiden_method=None, overwrite=False, inplace=False",
@@ -1579,7 +1647,7 @@ arrange(data, /, *keys, na_position='last', inplace=False)
 select(data, /, *columns, drop=None, inplace=False)
 select_features(data, /, *columns, drop=None, inplace=False)
 mutate(data, /, *, by=None, inplace=False, **columns)
-subset(data, /, cells=None, features=None, *, drop_levels=False, inplace=False)
+subset(data, /, cells=None, features=None, *, drop_levels=False, invert=False, inplace=False)
 fetch(data, /, variables, *, source=None, layer=None, max_values=1000000)
 count(data, /, *columns, prop=False, sort=False, name='n', drop_unused=True)
 group_by(data, /, *columns, drop_unused=True)
@@ -1825,6 +1893,18 @@ read_visium_hd(path, *, sample_id, bin_size=None, library_id=None, tissue_only=F
 read_stereoseq(path, *, sample_id, bin_size, library_id=None, lattice_pitch=None, lattice_pitch_unit=None, origin='unknown', y_direction='unknown') -> 'sctidy_object'
 ```
 
+### `plotting/_palette_data.py`
+
+Source: [plotting/_palette_data.py](../sctidy/plotting/_palette_data.py); private module (internal implementation).
+
+No public top-level function definitions.
+
+### `plotting/_plot_common.py`
+
+Source: [plotting/_plot_common.py](../sctidy/plotting/_plot_common.py); private module (internal implementation).
+
+No public top-level function definitions.
+
 ### `plotting/_plotnine_compat.py`
 
 Source: [plotting/_plotnine_compat.py](../sctidy/plotting/_plotnine_compat.py); private module (internal implementation).
@@ -1873,7 +1953,7 @@ Source: [plotting/dotplot.py](../sctidy/plotting/dotplot.py); package module.
 
 ```python
 prepare_dotplot(data, *, source=None, cell_type_column=None, features=None, additional_features=None, group_order=None, input_scale='log1p', scale=True, scale_min=0, scale_max=2.5, sort_by_percent=True, facet_column=None, feature_label=None)
-plot_dotplot(table, *, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'))
+plot_dotplot(table, *, point_size=10, legend_position='right', x_axis_text_angle=45, x_axis_text_size=12, y_axis_text_size=12, strip_text_size=11.7, title=None, color_values=('#D3D3D3', '#0000FF'), axis_labels=True, figsize=None, show=True, save=None, dpi=300)
 ```
 
 ### `plotting/embedding_plotting.py`
@@ -1882,7 +1962,7 @@ Source: [plotting/embedding_plotting.py](../sctidy/plotting/embedding_plotting.p
 
 ```python
 prepare_umap(data, *, reduction='umap', cell_type_column=None, features=None, source=None, split_by=None, split_levels=None, filter_unassigned=False, order=True, facet_column=None)
-plot_umap(prepared, *, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None)
+plot_umap(prepared, *, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None, title=None, figsize=None, show=True, save=None, dpi=300)
 ```
 
 ### `plotting/expression_violin.py`
@@ -1894,8 +1974,20 @@ prepare_bulk_violin(expression_data, sample_metadata, features, comparisons, *, 
 plot_bulk_violin(prepared)
 prepare_sc_violin(data, *, source=None, features, groupby=None, group_order=None, facet_column=None)
 compare_sc_violin_groups(table, *, comparisons)
-plot_sc_violin(table, *, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None)
+plot_sc_violin(table, *, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 plot_expression_violin(data, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)
+```
+
+### `plotting/palettes.py`
+
+Source: [plotting/palettes.py](../sctidy/plotting/palettes.py); package module.
+
+```python
+hue_pal(n, *, c=100, l=65, h=(15, 375), h_start=0, direction=1)
+sctidy_palette(n, palette='hue', *, rev=False, **kwargs)
+palettes()
+preview_palette(n, palette=None, *, rev=False, **kwargs)
+get_colors(data, column, *, palette='hue', rev=False, levels=None)
 ```
 
 ### `plotting/visualization.py`
@@ -1904,10 +1996,10 @@ Source: [plotting/visualization.py](../sctidy/plotting/visualization.py); packag
 
 ```python
 summarize_expression(data, *, source, features, groupby=None, groups=None, expression_threshold=0.0, missing_groups='error', statistics=None, sample_column=None, nonzero_only=False)
-plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None)
-plot_feature(data, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None)
+plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, color_values=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
+plot_feature(data, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 plot_expression_summary(summary, *, feature, groupby=None)
-plot_composition(summary, *, sample_order=None, group_order=None, color_values=None, title=None, legend_position='right')
+plot_composition(summary, *, sample_order=None, group_order=None, color_values=None, title=None, legend_position='right', axis_labels=True, figsize=None, show=True, save=None, dpi=300)
 ```
 
 ### `pp/_cell_cycle_mouse_data.py`
@@ -1961,7 +2053,7 @@ score_emt_ks(expression, signature, *, observation_unit, expression_scale, ks_me
 Source: [pp/feature_statistics.py](../sctidy/pp/feature_statistics.py); package module.
 
 ```python
-feature_cv(data, *, source, feature_ids=None, max_values=1000000)
+feature_cv(data, *, source, feature_ids=None, max_values=1000000, invert=False)
 ```
 
 ### `pp/features.py`
@@ -2103,7 +2195,7 @@ Source: [qc/plotting.py](../sctidy/qc/plotting.py); package module.
 prepare_qc_plots(metadata, qc_table=None)
 plot_qc_scatter(table, *, x='nCount_RNA', y='nFeature_RNA', point_size=0.8, point_alpha=0.7, facet_column=None)
 plot_qc_metrics(table, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), batch_column='sample_id', plot_type='violin', facet_n_columns=None, point_size=0.2, point_alpha=0.7, random_seed=0, facet_column=None, raw_limits=None)
-plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5)
+plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 ### `qc/sample_split.py`
@@ -2349,6 +2441,155 @@ analyze_pyscenic_modules(auc, metadata, *, cell_type_column='celltype', sample_c
 select_pyscenic_candidates(table, *, min_delta_auc=0, min_rss=None, min_consistency=None, min_comparable_samples=2, min_nearest_group_gap=None, group_specificity='above_rest')
 ```
 
+### `resources/__main__.py`
+
+Source: [resources/__main__.py](../sctidy/resources/__main__.py); private module (internal implementation).
+
+No public top-level function definitions.
+
+### `resources/_api.py`
+
+Source: [resources/_api.py](../sctidy/resources/_api.py); private module (internal implementation).
+
+```python
+fetch_resource(resource_id, *, species=None, cache_dir=None, verify=True, force=False, progress=None, timeout=READ_TIMEOUT, retries=MAX_RETRIES)
+resolve_resource(resource_id, *, species=None, cache_dir=None, path=None, verify=True, allow_download=False)
+verify_resource(resource_id, *, species=None, cache_dir=None, path=None, full=False)
+list_resources(*, species=None, kind=None)
+load_resources()
+resource_status(resource_id=None, *, cache_dir=None)
+prune_cache(resource_id=None, *, keep=2, cache_dir=None, dry_run=True)
+```
+
+### `resources/_cache.py`
+
+Source: [resources/_cache.py](../sctidy/resources/_cache.py); private module (internal implementation).
+
+```python
+cache_root(cache_dir=None) -> Path
+resource_dir(resource_id: str, version: str, cache_dir=None) -> Path
+file_path(resource_id: str, version: str, filename: str, cache_dir=None) -> Path
+sidecar_path(target: Path) -> Path
+now_iso() -> str
+read_sidecar(target: Path) -> dict | None
+write_sidecar(target: Path, record: dict) -> None
+is_complete(target: Path) -> bool
+make_sidecar(*, resource_id, version, filename, source_url, sha256, md5, size, license_value)
+```
+
+### `resources/_cli.py`
+
+Source: [resources/_cli.py](../sctidy/resources/_cli.py); private module (internal implementation).
+
+```python
+build_parser() -> argparse.ArgumentParser
+main(argv=None) -> int
+```
+
+### `resources/_download.py`
+
+Source: [resources/_download.py](../sctidy/resources/_download.py); private module (internal implementation).
+
+```python
+offline_enabled() -> bool
+check_url_scheme(url: str) -> str
+download_url(url, dest, *, sha256=None, md5=None, size=None, progress=None, timeout=None, retries=MAX_RETRIES, verify=True, force=False, cache_dir=None)
+```
+
+### `resources/_errors.py`
+
+Source: [resources/_errors.py](../sctidy/resources/_errors.py); private module (internal implementation).
+
+No public top-level function definitions.
+
+Class (not a top-level function): `ResourceError`
+
+```text
+{
+  "kind": "class",
+  "constructor": null,
+  "methods": {},
+  "props": []
+}
+```
+
+Class (not a top-level function): `ResourceNotFoundError`
+
+```text
+{
+  "kind": "class",
+  "constructor": null,
+  "methods": {},
+  "props": []
+}
+```
+
+Class (not a top-level function): `ResourceLicenseError`
+
+```text
+{
+  "kind": "class",
+  "constructor": null,
+  "methods": {},
+  "props": []
+}
+```
+
+Class (not a top-level function): `ResourceChecksumError`
+
+```text
+{
+  "kind": "class",
+  "constructor": null,
+  "methods": {},
+  "props": []
+}
+```
+
+Class (not a top-level function): `OfflineError`
+
+```text
+{
+  "kind": "class",
+  "constructor": null,
+  "methods": {},
+  "props": []
+}
+```
+
+### `resources/_manifest.py`
+
+Source: [resources/_manifest.py](../sctidy/resources/_manifest.py); private module (internal implementation).
+
+```python
+load_manifest_text(text: str) -> dict
+load_manifest() -> dict
+get_entry(resource_id: str) -> dict
+entry_files(entry: dict, species: str | None) -> list
+```
+
+Class (not a top-level function): `ResourceManifestError`
+
+```text
+{
+  "kind": "class",
+  "constructor": null,
+  "methods": {},
+  "props": []
+}
+```
+
+### `resources/_verify.py`
+
+Source: [resources/_verify.py](../sctidy/resources/_verify.py); private module (internal implementation).
+
+```python
+sha256_file(path, *, chunk_size=1 << 20)
+md5_file(path, *, chunk_size=1 << 20)
+verified_sha256(path, *, cache_dir=None, full=False)
+check_file(path, *, sha256=None, md5=None, size=None, cache_dir=None, full=False)
+```
+
 ### `spatial/analysis.py`
 
 Source: [spatial/analysis.py](../sctidy/spatial/analysis.py); package module.
@@ -2412,7 +2653,7 @@ Source: [spatial/spatial_plots.py](../sctidy/spatial/spatial_plots.py); package 
 
 ```python
 prepare_spatial(data, *, coordinate_key=None, coordinate_columns=None, cell_type_column=None, features=None, source=None, split_by=None, max_cell_count=200000, random_seed=42, order=False, library_column=None, image_mapping=None, facet_column=None, visium=None)
-plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None)
+plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position=None, figsize=None, show=True, save=None, dpi=300)
 ```
 
 ### `spatial/variable_features.py`
@@ -2495,7 +2736,7 @@ Source: [stats/composition_plotting.py](../sctidy/stats/composition_plotting.py)
 
 ```python
 prepare_cell_type_percentage(metadata, groupby='sample_id', cell_type_column='celltype', *, group_order=None, cell_type_order=None, facet_column=None)
-plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3)
+plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, show_line=True, bar_width=0.6, legend_position='right', title=None, y_axis_title_size=13, y_axis_text_size=11.7, x_axis_text_size=12, x_axis_text_angle=30, value_size=3, axis_labels=True, figsize=None, show=True, save=None, dpi=300)
 ```
 
 ### `stats/differential_expression.py`
@@ -2511,8 +2752,8 @@ run_pseudobulk_de(data, *, source=None, group, condition, biological_unit, refer
 Source: [stats/expression_comparison.py](../sctidy/stats/expression_comparison.py); package module.
 
 ```python
-summarize_celltype_state_expression(data, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000)
-summarize_state_expression(data, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000)
+summarize_celltype_state_expression(data, *, source, group_1, group_2, cell_type_column=None, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False)
+summarize_state_expression(data, *, source, state_values, state_column, sample_column, expression_scale, normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False)
 ```
 
 ### `stats/fgsea_gsea.py`
@@ -2565,7 +2806,7 @@ compare_score_conditions(scores, *, sample_metadata, condition, biological_unit,
 Source: [stats/maturity.py](../sctidy/stats/maturity.py); package module.
 
 ```python
-estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)
+estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)
 ```
 
 ### `stats/maturity_plotting.py`
@@ -2574,6 +2815,14 @@ Source: [stats/maturity_plotting.py](../sctidy/stats/maturity_plotting.py); pack
 
 ```python
 plot_maturity(result, *, kind='calibration', n_top_genes=20)
+```
+
+### `stats/maturity_reference.py`
+
+Source: [stats/maturity_reference.py](../sctidy/stats/maturity_reference.py); package module.
+
+```python
+build_maturity_reference(reference, *, donor_column, age_column=None, donor_ages=None, cell_type_column=None, dataset_column=None, cell_type_map=None, min_cells=20, min_donors=3, species=None, level='cell_type', age_unit='days', source=None)
 ```
 
 ### `stats/milo.py`
@@ -2706,7 +2955,7 @@ Source: [trajectory/cellrank_analysis.py](../sctidy/trajectory/cellrank_analysis
 ```python
 run_cellrank_transition(data: Data, *, expression_source='layer:Ms', velocity_source='layer:velocity', neighbors_key='neighbors', backward=False, n_jobs=1, random_seed=42, transition_key='cellrank_transition', overwrite=False, inplace=False) -> Data
 run_cellrank_fate(data: Data, *, terminal_states, transition_key=None, n_jobs=1, overwrite=False, inplace=False) -> Data
-plot_cellrank_result(data)
+plot_cellrank_result(data, *, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
 ### `trajectory/ddrtree.py`
@@ -2722,7 +2971,7 @@ ddrtree(x, *, dimensions=2, n_centers=None, max_iter=20, sigma=0.001, lambda_val
 Source: [trajectory/differential_expression.py](../sctidy/trajectory/differential_expression.py); package module.
 
 ```python
-run_trajectory_de(data, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False)
+run_trajectory_de(data, *, trajectory_column, counts_source=None, data_source=None, latent_columns=None, cells=None, features=None, log2_fc_cutoff=0.0, quantile_breaks=(1 / 3, 2 / 3), min_pct=0.1, min_count=10, pseudocount=1.0, complete_results=False, invert=False)
 ```
 
 ### `trajectory/inputs.py`
@@ -3030,7 +3279,7 @@ plot_monocle2_pseudotime_composition_breakpoints(prepared, *, color_column='cell
 Source: [trajectory/sample_statistics.py](../sctidy/trajectory/sample_statistics.py); package module.
 
 ```python
-trajectory_sample_statistics(data, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864)
+trajectory_sample_statistics(data, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864, invert=False)
 ```
 
 ### `trajectory/slingshot.py`
@@ -3047,9 +3296,9 @@ Source: [trajectory/velocity_analysis.py](../sctidy/trajectory/velocity_analysis
 
 ```python
 run_velocity(data, *, method='scvelo', n_jobs=1, random_seed=42, min_shared_counts=20, n_top_genes=2000, n_pcs=30, n_neighbors=30, dynamical=False, counts_source='layer:counts', velocity_data=None, spliced_source=None, unspliced_source=None, barcode_map=None, cell_policy='exact', gene_policy='exact', add_metrics=True, overwrite=False, inplace=False)
-prepare_velocity_input(data, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False)
-plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0)
-plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm')
+prepare_velocity_input(data, velocity_data, *, source, spliced_source, unspliced_source, obs_ids=None, feature_ids=None, barcode_map=None, cell_policy='exact', gene_policy='exact', overwrite=False, inplace=False, invert=False)
+plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0, point_size=None, point_alpha=None, color_values=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
+plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm', point_size=None, point_alpha=None, title=None, axis_labels=True, legend_position='right', show=True, save=None, dpi=300)
 run_velocity_batch(datasets, *, method='scvelo', annotation_column=None, n_jobs=1, random_seed=42, min_shared_counts=20, n_top_genes=2000, n_pcs=30, n_neighbors=30, dynamical=False, counts_source='layer:counts', add_metrics=True, overwrite=False, output_h5ad=None)
 ```
 

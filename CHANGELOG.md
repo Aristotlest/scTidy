@@ -21,6 +21,26 @@
   (`$SCTIDY_CACHE_DIR`, default `~/.cache/sctidy`); license-gated databases are never fetched
   automatically. `download_nichenet_prior` and the GO annotation search path now use the
   resource layer, and the GO snapshot ships in the package data directory.
+- `estimate_maturity(..., level='cell_type'|'sample'|'both')`: `'sample'` fits one whole-sample
+  clock (all cell types summed per query sample and reference donor), `'both'` returns the
+  cell-type result plus `sample_level` (the whole-sample `estimates`, `signatures`,
+  `calibration` and `validation`; the `query` object also gets `<key>_sample_*` obs columns).
+  The whole-sample age reflects cell composition as well as cell-type maturity and must be read
+  beside the cell-type ages; `sample_level` is a fitted clock, not an average of cell-type ages.
+- `build_maturity_reference(reference, *, donor_column, age_column=None, donor_ages=None,
+  cell_type_column=None, dataset_column=None, cell_type_map=None, min_cells=20, min_donors=3,
+  species=None, level='cell_type', age_unit='days', source=None)`
+  (`sctidy.stats.maturity_reference`, top-level export and `sctidy_object` method) builds the
+  per-(dataset, donor, cell type) pseudobulk count reference (or per-donor units at
+  `level='sample'`) with donor ages; `estimate_maturity(reference=...)` accepts it directly and
+  uses its `obs['n_cells']` for `min_cells`.
+- `plot_maturity(kind='samples')` draws one row per sample with the cell-type ages and the
+  whole-sample clock and interval.
+- `plot_reference_similarity(similarity, *, query_order=None, reference_order=None,
+  highlight_best=True, annotate=True, title=None, axis_labels=True, legend_position='right',
+  figsize=None, show=True, save=None, dpi=300)` (`sctidy.annotation.reference_similarity`,
+  top-level export) draws a supplied query x reference similarity table as an annotated
+  heatmap; it computes nothing.
 
 ## 0.8.0
 

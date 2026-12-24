@@ -1823,6 +1823,24 @@
       "evaluate_reference_mapping": "evaluate_reference_mapping(data, *, donor_column, label_column, genes, source=None, expression_scale=None, n_components, k, random_seed, max_dense_bytes, train_donors, calibration_donors, evaluation_donors, thresholds, max_empirical_error, withheld_label=None, batch_size=256)"
     }
   },
+  "annotation.reference_similarity": {
+    "public": {
+      "plot_reference_similarity": "similarity, *, query_order=None, reference_order=None, highlight_best=True, annotate=True, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300"
+    },
+    "private": [
+      "_ordered",
+      "_similarity_table",
+      "_symmetric_limit"
+    ],
+    "internal_from_imports": {
+      "plotting._plot_common": [
+        "_plot_output"
+      ]
+    },
+    "top_level_functions": {
+      "plot_reference_similarity": "plot_reference_similarity(similarity, *, query_order=None, reference_order=None, highlight_best=True, annotate=True, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)"
+    }
+  },
   "annotation.singler": {
     "public": {
       "run_singler": "data, reference, *, label_column, source=None, reference_source=None, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456"
@@ -2769,7 +2787,11 @@
       "_convert",
       "__getattr__"
     ],
-    "internal_from_imports": {},
+    "internal_from_imports": {
+      "plotting._plotnine_compat": [
+        "_plot_display"
+      ]
+    },
     "top_level_functions": {
       "unlimited_save": "unlimited_save(result)"
     }
@@ -3649,9 +3671,21 @@
       "_display_width",
       "_pad",
       "_box_chars",
+      "_ShownHandle",
+      "_owned_shown",
+      "_shown_entries",
+      "_cell_key",
+      "_drop_stale_clear_callbacks",
+      "_release_handle",
       "_clear_shown",
+      "_writable_shown_marker",
+      "_remember_shown",
+      "_inherit_shown",
+      "_plot_children",
       "_printed_here",
       "_suppressing_call",
+      "_display_shell",
+      "_active_displayhook",
       "_note_shown"
     ],
     "internal_from_imports": {},
@@ -4152,7 +4186,8 @@
           "train_celltypist": "self, *, label_column, source=None, features=None, check_expression=True, with_mean=True, C=1.0, solver=None, max_iter=None, use_SGD=False, alpha=0.0001, mini_batch=False, batch_number=100, batch_size=1000, n_epochs=10, balance_cell_type=False, feature_selection=False, top_genes=300, random_state=0, n_jobs=None, details='', max_dense_bytes=4294967296",
           "run_celltypist": "self, model, *, source=None, mode='best match', p_threshold=0.5, majority_voting=False, groupby=None, min_prop=0.0, return_type='query', key_added='celltypist', overwrite=False, inplace=False",
           "consensus_labels": "self, columns, *, hierarchy, min_agree=None, abstain=None, return_type='query', key_added='consensus', overwrite=False, inplace=False",
-          "estimate_maturity": "self, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False",
+          "estimate_maturity": "self, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False",
+          "build_maturity_reference": "self, *, donor_column, age_column=None, donor_ages=None, cell_type_column=None, dataset_column=None, cell_type_map=None, min_cells=20, min_donors=3, species=None, level='cell_type', age_unit='days', source=None",
           "run_slingshot": "self, *, groupby=None, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False",
           "set_metadata": "self, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
           "map_annotations": "self, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False",
@@ -4521,6 +4556,9 @@
       ],
       "stats.maturity": [
         "estimate_maturity"
+      ],
+      "stats.maturity_reference": [
+        "build_maturity_reference"
       ],
       "stats.milo": [
         "annotate_milo_nhoods",
@@ -5685,6 +5723,7 @@
       "_finite",
       "_pair",
       "_destination",
+      "_show_figures",
       "_plot_output",
       "_colors",
       "_discrete_colors",
@@ -5692,7 +5731,9 @@
     ],
     "internal_from_imports": {
       "core.object_display": [
-        "_note_shown"
+        "_active_displayhook",
+        "_note_shown",
+        "_plot_children"
       ]
     },
     "top_level_functions": {}
@@ -5705,12 +5746,17 @@
       "theme_sctidy": "base_size=11, *, frame=True, grid=False"
     },
     "private": [
+      "_return_offsets",
+      "_native_layout_completion",
+      "_plot_display",
       "_titled_stack_class",
       "_preserved_facet",
       "_plot_output_options"
     ],
     "internal_from_imports": {
       "core.object_display": [
+        "_active_displayhook",
+        "_inherit_shown",
         "_note_shown"
       ]
     },
@@ -8621,6 +8667,7 @@
         "sctidy_object"
       ],
       "plotting._plotnine_compat": [
+        "_plot_display",
         "_plot_output_options"
       ],
       "plotting._rplot_scales": [
@@ -9300,7 +9347,7 @@
   },
   "stats.maturity": {
     "public": {
-      "estimate_maturity": "data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False"
+      "estimate_maturity": "data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False"
     },
     "private": [
       "_warn",
@@ -9316,6 +9363,7 @@
       "_gene_list",
       "_signature_table",
       "_signature_for",
+      "_is_pseudobulk_reference",
       "_unit_counts",
       "_log_cpm",
       "_rank_columns",
@@ -9331,6 +9379,7 @@
       "_Clock",
       "_clock_genes",
       "_conformal",
+      "_estimate_units",
       "_within_spearman",
       "_consistency"
     ],
@@ -9369,7 +9418,7 @@
       ]
     },
     "top_level_functions": {
-      "estimate_maturity": "estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)"
+      "estimate_maturity": "estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)"
     }
   },
   "stats.maturity_plotting": {
@@ -9380,6 +9429,9 @@
       "_table",
       "_calibration",
       "_estimates",
+      "_has_age",
+      "_result_level",
+      "_samples",
       "_genes"
     ],
     "internal_from_imports": {
@@ -9393,6 +9445,46 @@
     },
     "top_level_functions": {
       "plot_maturity": "plot_maturity(result, *, kind='calibration', n_top_genes=20)"
+    }
+  },
+  "stats.maturity_reference": {
+    "public": {
+      "build_maturity_reference": "reference, *, donor_column, age_column=None, donor_ages=None, cell_type_column=None, dataset_column=None, cell_type_map=None, min_cells=20, min_donors=3, species=None, level='cell_type', age_unit='days', source=None"
+    },
+    "private": [
+      "_unwrap",
+      "_dataset_items",
+      "_column_spec",
+      "_cell_type_maps",
+      "_obs_strings",
+      "_parse_donor_ages",
+      "_donor_ages_for"
+    ],
+    "internal_from_imports": {
+      "core._boundary": [
+        "sctidy_io"
+      ],
+      "core._threads": [
+        "single_threaded"
+      ],
+      "core.gene_symbol_update": [
+        "update_gene_symbols"
+      ],
+      "core.single_cell": [
+        "_shared_copy",
+        "_validate"
+      ],
+      "stats.maturity": [
+        "_int",
+        "_parse_ages",
+        "_strip_gene_versions"
+      ],
+      "stats.sample_analysis": [
+        "aggregate_pseudobulk"
+      ]
+    },
+    "top_level_functions": {
+      "build_maturity_reference": "build_maturity_reference(reference, *, donor_column, age_column=None, donor_ages=None, cell_type_column=None, dataset_column=None, cell_type_map=None, min_cells=20, min_donors=3, species=None, level='cell_type', age_unit='days', source=None)"
     }
   },
   "stats.milo": {
@@ -11475,6 +11567,9 @@
       ],
       "core.tidy_object": [
         "sctidy_object"
+      ],
+      "plotting._plot_common": [
+        "_show_figures"
       ],
       "plotting.palettes": [
         "get_colors"

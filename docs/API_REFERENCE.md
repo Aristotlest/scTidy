@@ -1291,10 +1291,16 @@ the query projected onto that UMAP (ProjectUMAP algorithm in umap-learn; not uwo
 also a `sctidy_object` method) scores query sample x cell type pseudobulks with stage gene
 signatures (UCell z against expression-matched random sets; a ranking index) and, with a
 reference of known donor ages, predicts age with a per-cell-type elastic-net clock whose error
-and 90% conformal interval come from leave-one-dataset-out refits. `plot_maturity` draws the
-calibration, estimates or clock genes. Ages describe transcriptome resemblance to the reference;
-study offsets dominate the error. Fetal-kidney validation and method choice:
-[MATURITY.md](MATURITY.md).
+and 90% conformal interval come from leave-one-dataset-out refits. `level` selects cell-type
+units, whole-sample units or both (`sample_level`: a fitted clock, not an average of cell-type
+ages; the whole-sample age reflects cell composition as well as cell-type maturity).
+`build_maturity_reference` builds the per-(dataset, donor, cell type) pseudobulk reference that
+`estimate_maturity` accepts directly. `plot_maturity` draws the calibration, estimates,
+per-sample ages (`kind='samples'`: cell-type ages beside the whole-sample age) or clock genes.
+`plot_reference_similarity(dataframe, ...)` (`sctidy.annotation.reference_similarity`) draws a
+supplied query x reference similarity table as an annotated heatmap; it computes nothing. Ages
+describe transcriptome resemblance to the reference; study offsets dominate the error.
+Fetal-kidney validation and method choice: [MATURITY.md](MATURITY.md).
 
 ## fastMNN batch correction (batches 9, 11)
 

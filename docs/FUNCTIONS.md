@@ -4439,7 +4439,7 @@ obj = obj.consensus_labels(['singler_labels', 'celltypist_labels'], hierarchy=tr
 ##### `sctidy_object.estimate_maturity`
 
 ```python
-sctidy_object.estimate_maturity(*, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)
+sctidy_object.estimate_maturity(*, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)
 ```
 
 Delegates to `sctidy.stats.maturity.estimate_maturity`.
@@ -4448,6 +4448,24 @@ Delegates to `sctidy.stats.maturity.estimate_maturity`.
 
 ```python
 maturity = organoids.estimate_maturity(reference=fetal, sample_column='sample', cell_type_column='cell_type', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type')
+```
+
+##### `sctidy_object.build_maturity_reference`
+
+```python
+sctidy_object.build_maturity_reference(*, donor_column, age_column=None, donor_ages=None, cell_type_column=None, dataset_column=None, cell_type_map=None, min_cells=20, min_donors=3, species=None, level='cell_type', age_unit='days', source=None)
+```
+
+Method form of `build_maturity_reference` applied to this object as the single-cell reference.
+
+Delegates to `sctidy.stats.maturity_reference.build_maturity_reference`.
+
+**Returns:** `sctidy_object` wrapping the pseudobulk reference `AnnData` (as `build_maturity_reference`).
+
+**Example:**
+
+```python
+ref = obj.build_maturity_reference(donor_column='donor', age_column='pf_day', cell_type_column='cell_type', dataset_column='dataset')
 ```
 
 ##### `sctidy_object.run_slingshot`
@@ -11638,6 +11656,41 @@ from sctidy.annotation.reference_mapping_validation import evaluate_reference_ma
 evaluation = evaluate_reference_mapping(adata, donor_column='sample', label_column='celltype', genes=list(adata.var_names[adata.var['highly_variable']]), source='layer:lognorm', expression_scale='log_normalized', n_components=20, k=15, random_seed=0, max_dense_bytes=2**28, train_donors=['D1', 'D2', 'D3'], calibration_donors=['D4'], evaluation_donors=['D5', 'D6'], thresholds=[{'min_support': None, 'max_distance': None}, {'min_support': 0.6, 'max_distance': None}], max_empirical_error=0.05)
 ```
 
+### `sctidy.annotation.reference_similarity`
+
+#### `plot_reference_similarity`
+
+```python
+plot_reference_similarity(similarity, *, query_order=None, reference_order=None, highlight_best=True, annotate=True, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
+```
+
+Heatmap of query cell types against reference cell types: a supplied DataFrame (for example Spearman correlations) drawn as a native matplotlib figure; nothing is computed here (no similarity, scaling or ordering of values beyond the requested row/column order). Colour limits are symmetric around 0 and come from the displayed values, rounded outwards to 0.1; missing values are grey without text; the axis titles are the names of the table's index and columns when set.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `similarity` | — | `pandas.DataFrame` (query cell types as rows, reference cell types as columns) with numeric values, for example Spearman correlations; values are not assumed to lie in [-1, 1]. Missing values are drawn grey without text. Never modified. |
+| `query_order` | `None` | Sequence of row names to draw, in this order; a subset is allowed and unknown or duplicate names raise `ValueError`. `None` keeps the table order. |
+| `reference_order` | `None` | Sequence of column names to draw, as `query_order`. |
+| `highlight_best` | `True` | Bool; draw a black box on the highest value of each row among the displayed columns (the first displayed column wins a tie; a row without values gets no box). |
+| `annotate` | `True` | Bool; write each value in its cell with two decimals. |
+| `title` | `None` | String heading; `None` draws no heading. |
+| `axis_labels` | `True` | Set `False` to hide axis labels, tick marks and tick text. |
+| `legend_position` | `'right'` | Colour bar side: one of right, left, top, bottom or none. |
+| `figsize` | `None` | Positive finite `(width, height)` tuple in inches; `None` scales the figure with the number of rows and columns. |
+| `show` | `True` | Display once after optional export. |
+| `save` | `None` | Matplotlib image path (PNG, PDF, SVG); `None` skips export. |
+| `dpi` | `300` | Positive finite export resolution in dots per inch. |
+
+**Returns:** `matplotlib.figure.Figure` (heatmap on the axes labelled `'reference_similarity'`).
+
+**Example:**
+
+```python
+from sctidy.annotation.reference_similarity import plot_reference_similarity
+fig = plot_reference_similarity(similarity)
+fig = plot_reference_similarity(similarity, query_order=['T cell', 'B cell'], show=False, save='similarity.png')
+```
+
 ### `sctidy.annotation.cnv`
 
 Copy-number variation inference and heterogeneity scores through a vendored infercnvpy 0.6.1 backend (`tl.infercnv`, `cnv_score`, `ithgex`, `ithcna`); chunks are processed serially. Each function returns a same-type copy by default and writes only its named outputs.
@@ -15592,25 +15645,26 @@ Maturity index and developmental age of query samples (for example organoids) fr
 #### `estimate_maturity`
 
 ```python
-estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)
+estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)
 ```
 
-Cells are summed into pseudobulk units (query sample x cell type, reference donor x cell type; units below `min_cells` are dropped) and converted to log1p(CPM). The **index** (every mode) scores each signature stage with UCell on the unit's gene ranks as a z-score against `n_bootstrap` expression-matched random gene sets; two stages give z(late) - z(early), more stages the positive-z-weighted mean stage value. With a **reference**, a per-cell-type elastic-net clock (`l1_ratio` 0.5, genes standardised by their reference mean and SD, penalty chosen by cross-validation over reference datasets, or donors with fewer than 3 datasets) gives the **age**, clipped to the reference age range. Its features are the given signature genes, or all genes with mean CPM >= 10 in the reference minus `exclude_genes`; the genes with non-zero weight become the signature (`late` positive, `early` negative). The whole fit is repeated leaving out each reference dataset; the interval is the 90% conformal quantile of the held-out absolute errors, and `calibration` reports the held-out MAE beside `baseline_mae` (always predicting the training mean age), warning when it is not at least 10% lower. Ages describe resemblance to the reference transcriptome; offsets between studies dominate the error, so differences within one study are more reliable than absolute ages. The inputs are not modified.
+Cells are summed into pseudobulk units (query sample x cell type, reference donor x cell type; units below `min_cells` are dropped) and converted to log1p(CPM). The **index** (every mode) scores each signature stage with UCell on the unit's gene ranks as a z-score against `n_bootstrap` expression-matched random gene sets; two stages give z(late) - z(early), more stages the positive-z-weighted mean stage value. With a **reference**, a per-cell-type elastic-net clock (`l1_ratio` 0.5, genes standardised by their reference mean and SD, penalty chosen by cross-validation over reference datasets, or donors with fewer than 3 datasets) gives the **age**, clipped to the reference age range. Its features are the given signature genes, or all genes with mean CPM >= 10 in the reference minus `exclude_genes`; the genes with non-zero weight become the signature (`late` positive, `early` negative). The whole fit is repeated leaving out each reference dataset; the interval is the 90% conformal quantile of the held-out absolute errors, and `calibration` reports the held-out MAE beside `baseline_mae` (always predicting the training mean age), warning when it is not at least 10% lower. Ages describe resemblance to the reference transcriptome; offsets between studies dominate the error, so differences within one study are more reliable than absolute ages. `level` selects the units: `'cell_type'` (default, sample x cell type), `'sample'` (one whole-sample unit per sample and per reference donor, all cell types summed) or `'both'` (the cell-type result plus `sample_level`). The whole-sample age reflects cell composition as well as the maturity of each cell type, so it must be read beside the cell-type ages; `sample_level` is a fitted clock, not an average of cell-type ages. A pseudobulk reference from `build_maturity_reference` is accepted directly and its `obs['n_cells']` gives each unit's cell count for `min_cells`. The inputs are not modified.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | Query `AnnData` or `sctidy_object` with counts. |
 | `signatures` | `None` | `{stage: genes}`, UCell-style `{name: ['A+', 'B-']}`, `{cell_type: {stage: genes}}` or a table with `gene` and `stage` (optional `sign`, `cell_type`, `stage_value`), such as the `signatures` table of an earlier result. Ensembl versions are removed. |
-| `reference` | `None` | Reference `AnnData` or `sctidy_object` with counts and donor ages. At least one of `signatures` and `reference` is required. |
+| `reference` | `None` | Reference `AnnData` or `sctidy_object` with counts and donor ages; a pseudobulk reference from `build_maturity_reference` is accepted directly (its `obs['n_cells']` is the cell count per unit for `min_cells`). At least one of `signatures` and `reference` is required. |
 | `source` | `None` | Query counts (`'X'`, `'raw'`, `'layer:<key>'`); `None` takes the registered counts source. |
 | `sample_column` | `None` | Query obs column of samples; `None` treats all cells as one sample. |
-| `cell_type_column` | `None` | Query obs column of cell types; `None` treats all cells as one type. Cells with a missing type are ignored. |
+| `cell_type_column` | `None` | Query obs column of cell types; `None` treats all cells as one type. Cells with a missing type are ignored, except in whole-sample units (`level`). |
 | `reference_source` | `None` | Reference counts, as `source`. |
 | `reference_age_column` | `None` | Reference obs column of donor ages (numbers, or week+day strings such as `'12+3'`); required with `reference`. |
 | `reference_donor_column` | `None` | Reference obs column of donors; required with `reference`. |
 | `reference_batch_column` | `None` | Reference obs column of datasets: cross-validation folds, validation and `reference_rho`. |
 | `reference_cell_type_column` | `None` | Reference obs column of cell types; set together with `cell_type_column`. |
 | `cell_type_map` | `None` | `{query cell type: reference cell type}`; unlisted types keep their name. |
+| `level` | `'cell_type'` | Units to fit: `'cell_type'` (query sample x cell type and reference donor x cell type), `'sample'` (one unit per query sample and per reference donor, all cell types summed, `cell_type` is `'all'`; signatures naming a cell type raise unless general or `'all'`), or `'both'` (the cell-type result plus `'sample_level'`). The whole-sample age reflects cell composition as well as the maturity of each cell type, so read it beside the cell-type ages; `sample_level` is a fitted clock, not an average of cell-type ages. |
 | `age_unit` | `'days'` | Unit of the ages (`'days'` or `'weeks'` for week+day strings). |
 | `exclude_genes` | `'default'` | Genes never used as clock features: `'default'` (sex-linked, mitochondrial, ribosomal, cell-cycle and `MATURITY_STRESS_GENES`), `None` or a list of IDs. |
 | `min_cells` | `20` | Minimum cells per unit. |
@@ -15620,13 +15674,14 @@ Cells are summed into pseudobulk units (query sample x cell type, reference dono
 | `key_added` | `'maturity'` | Prefix of the obs columns of `query` and key in `uns['sctidy']['maturity']`. |
 | `overwrite` | `False` | Bool. Replace existing results under `key_added`. |
 
-**Returns:** dict with `estimates` (per query unit: counts, `coverage`, `score_<stage>`, `index`, `dominant_stage`; with a reference `age`, `age_low`, `age_high`, `extrapolated`, `note`), `signatures` (genes per cell type and stage with `sign`, `present`, clock `weight`, `reference_rho`; reusable as `signatures=`), `calibration` (per cell type: reference units and ages, candidate and clock genes, penalty, `mae`, `baseline_mae`, `median_error`, Spearman overall and within held-out datasets, interval half-width and scope), `validation` (held-out reference units), `consistency` (`pairs`, `samples`: agreement of cell-type ages within each sample) and `query` (new object with `<key>_index`, `<key>_age`, `<key>_age_low`, `<key>_age_high` in obs). Parts that do not apply are `None`. `age_low` and `age_high` use the 90% split-conformal quantile of absolute held-out errors; these bounds are neither standard errors nor independent confidence intervals. The `beyond_intervals` flags and inverse-width weighted sample summaries are descriptive diagnostics only and do not establish statistical significance.
+**Returns:** dict with `estimates` (per query unit: counts, `coverage`, `score_<stage>`, `index`, `dominant_stage`; with a reference `age`, `age_low`, `age_high`, `extrapolated`, `note`), `signatures` (genes per cell type and stage with `sign`, `present`, clock `weight`, `reference_rho`; reusable as `signatures=`), `calibration` (per cell type: reference units and ages, candidate and clock genes, penalty, `mae`, `baseline_mae`, `median_error`, Spearman overall and within held-out datasets, interval half-width and scope), `validation` (held-out reference units), `consistency` (`pairs`, `samples`: agreement of cell-type ages within each sample; `None` at `level='sample'`), `query` (new object with `<key>_index`, `<key>_age`, `<key>_age_low`, `<key>_age_high` in obs) and, for `level='both'`, `sample_level` (a dict with the whole-sample `estimates`, `signatures`, `calibration` and `validation`, plus `level='sample'`; the `query` object also gets `<key>_sample_*` obs columns). Parts that do not apply are `None`. The whole-sample age is a fitted clock, not an average of cell-type ages, and reflects cell composition as well as cell-type maturity. `age_low` and `age_high` use the 90% split-conformal quantile of absolute held-out errors; these bounds are neither standard errors nor independent confidence intervals. The `beyond_intervals` flags and inverse-width weighted sample summaries are descriptive diagnostics only and do not establish statistical significance.
 
 **Example:**
 
 ```python
 from sctidy.stats.maturity import estimate_maturity
 maturity = estimate_maturity(organoids, reference=fetal, sample_column='sample', cell_type_column='cell_type', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type')
+both = estimate_maturity(organoids, reference=fetal_ref, sample_column='sample', cell_type_column='cell_type', reference_age_column='age', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type', level='both')
 ```
 
 ### `sctidy.stats.maturity_plotting`
@@ -15637,12 +15692,12 @@ maturity = estimate_maturity(organoids, reference=fetal, sample_column='sample',
 plot_maturity(result, *, kind='calibration', n_top_genes=20)
 ```
 
-Plots an `estimate_maturity` result: `'calibration'` (held-out reference units, estimate vs true age with the identity line, one panel per cell type labelled with MAE and baseline MAE), `'estimates'` (query age with its interval per sample, clipped units in red, or the index without a reference) or `'genes'` (clock genes with the largest absolute weight per cell type).
+Plots an `estimate_maturity` result: `'calibration'` (held-out reference units, estimate vs true age with the identity line, one panel per cell type labelled with MAE and baseline MAE), `'estimates'` (query age with its interval per sample, clipped units in red, or the index without a reference), `'samples'` (one row per sample, first sample at the top, cell-type ages as small coloured points with deterministic vertical offsets, clipped ages hollow, and the whole-sample clock as a large dark point with its horizontal interval from `result['sample_level']` or from `estimates` for a `level='sample'` result; a `level='cell_type'` result shows only the cell-type points, no average is computed) or `'genes'` (clock genes with the largest absolute weight per cell type).
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `result` | — | The dict returned by `estimate_maturity`. |
-| `kind` | `'calibration'` | `'calibration'`, `'estimates'` or `'genes'`; `'calibration'` and `'genes'` need a reference result. |
+| `kind` | `'calibration'` | `'calibration'`, `'estimates'`, `'samples'` or `'genes'`; `'calibration'`, `'samples'` and `'genes'` need a reference result. |
 | `n_top_genes` | `20` | Genes per cell type for `kind='genes'`. |
 
 **Returns:** plotnine ggplot object (not drawn).
@@ -15651,7 +15706,43 @@ Plots an `estimate_maturity` result: `'calibration'` (held-out reference units, 
 
 ```python
 from sctidy.stats.maturity_plotting import plot_maturity
-plot = plot_maturity(maturity, kind='estimates')
+plot = plot_maturity(maturity, kind='samples')
+```
+
+### `sctidy.stats.maturity_reference`
+
+#### `build_maturity_reference`
+
+```python
+build_maturity_reference(reference, *, donor_column, age_column=None, donor_ages=None, cell_type_column=None, dataset_column=None, cell_type_map=None, min_cells=20, min_donors=3, species=None, level='cell_type', age_unit='days', source=None)
+```
+
+Build a pseudobulk maturity reference from a single-cell reference with donor ages: cells of each dataset are summed into per-(donor, cell type) pseudobulk counts (`level='sample'`: one unit per donor, all cells summed), and each unit records donor, cell type, dataset, age, cell count and count total so the result can be passed directly as `reference` to `estimate_maturity` (with `reference_source=None` and its default `min_cells`, which uses the recorded `n_cells`). Genes are harmonised with `update_gene_symbols` when `species` is given, Ensembl version suffixes are removed (columns merged by summing), and the result keeps the genes shared by all datasets in the order of the first dataset. Units with fewer than `min_cells` cells are dropped; every retained cell type must have at least `min_donors` donors (distinct dataset x donor) and at least 3 distinct ages, as the age clock requires.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `reference` | — | Single-cell reference `AnnData`, `sctidy_object`, or a non-empty mapping `{dataset_name: AnnData or sctidy_object}` (key order is the dataset order) with raw counts. Inputs are not modified. |
+| `donor_column` | — | `obs` column of donors (non-empty strings; missing values raise `ValueError`); or a `{dataset: column}` mapping when there are several datasets. |
+| `age_column` | `None` | `obs` column of donor ages (numbers, or week+day strings such as `'12+3'`); give exactly one of `age_column` and `donor_ages`. Every cell of a donor must carry the same finite age. |
+| `donor_ages` | `None` | Ages instead of an obs column: a pandas DataFrame with columns `donor` and `age` (optional `dataset`) or a mapping `{donor: age}`. Without a `dataset` column the donor key applies to every dataset that has that donor. Extra rows are ignored; every (dataset, donor) in the reference needs an age. |
+| `cell_type_column` | `None` | `obs` column of cell types; required at `level='cell_type'`. Cells with a missing type are dropped. A `{dataset: column}` mapping is accepted with several datasets. |
+| `dataset_column` | `None` | For a single object, `obs` column whose values name datasets (`None` gives the single dataset `'reference'`). Must be `None` for a mapping input. |
+| `cell_type_map` | `None` | `{raw: mapped}` applied to all datasets, or `{dataset: {raw: mapped}}`; do not mix the two forms. Labels absent from the map are unchanged; raw labels mapped to the same name are merged (counts and cells summed). Ignored at `level='sample'`. |
+| `min_cells` | `20` | Positive non-bool integer; units with fewer cells are dropped. |
+| `min_donors` | `3` | Non-bool integer >= 3; donors (distinct dataset x donor) required for each cell type (also at least 3 distinct ages). |
+| `species` | `None` | `'human'`, `'mouse'` or `None`; when given, outdated gene symbols in the pseudobulk `var_names` are renamed with `update_gene_symbols`. |
+| `level` | `'cell_type'` | `'cell_type'` (donor x cell type units) or `'sample'` (one unit per donor with `cell_type` `'all'`; `cell_type_column` and `cell_type_map` are ignored and all cells count). |
+| `age_unit` | `'days'` | `'days'` or `'weeks'`; unit of the recorded ages (week+day strings are converted to it). |
+| `source` | `None` | Count source passed to `aggregate_pseudobulk`: `'X'`, `'raw'` or `'layer:<key>'`; `None` takes the counts source registered on each object. |
+
+**Returns:** `sctidy_object` wrapping an `AnnData` with CSR int64 counts `X` on the shared genes, one row per (dataset, donor, cell type) unit named `f'{dataset}|{donor}|{cell_type}'`, and `obs` columns `donor, cell_type, dataset, age, n_cells, total_counts`. `uns['sctidy']` registers `X` as counts and stores `uns['sctidy']['maturity_reference']` with `kind` `'sctidy_maturity_reference_v1'`, the parameters, `n_units`, `n_genes` and the `datasets` and `summary` tables.
+
+**Example:**
+
+```python
+from sctidy.stats.maturity_reference import build_maturity_reference
+fetal_ref = build_maturity_reference(fetal, donor_column='donor', age_column='pf_day', cell_type_column='cell_type', dataset_column='dataset')
+maturity = organoids.estimate_maturity(reference=fetal_ref, sample_column='sample', cell_type_column='cell_type', reference_age_column='age', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type')
 ```
 
 ### `sctidy.trajectory.pseudotime_composition`

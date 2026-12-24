@@ -2,19 +2,26 @@
 
 `estimate_maturity` places query samples (for example organoids) on a developmental axis, either
 from stage gene signatures, from a reference whose donors have known ages (for example fetal
-tissue), or from both. `plot_maturity` draws its results.
+tissue), or from both. `plot_maturity` draws its results. `build_maturity_reference` turns a
+multi-dataset single-cell reference with donor ages into the pseudobulk reference that
+`estimate_maturity` consumes directly.
 
 ```python
 estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None,
                   cell_type_column=None, reference_source=None, reference_age_column=None,
                   reference_donor_column=None, reference_batch_column=None,
-                  reference_cell_type_column=None, cell_type_map=None, age_unit='days',
-                  exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200,
-                  random_seed=0, key_added='maturity', overwrite=False)
-plot_maturity(result, *, kind='calibration', n_top_genes=20)   # 'calibration', 'estimates', 'genes'
+                  reference_cell_type_column=None, cell_type_map=None, level='cell_type',
+                  age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
+                  n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)
+plot_maturity(result, *, kind='calibration', n_top_genes=20)   # 'calibration', 'estimates', 'samples', 'genes'
+build_maturity_reference(reference, *, donor_column, age_column=None, donor_ages=None,
+                         cell_type_column=None, dataset_column=None, cell_type_map=None,
+                         min_cells=20, min_donors=3, species=None, level='cell_type',
+                         age_unit='days', source=None)
 ```
 
-Also available as `sctidy_object.estimate_maturity(...)` and from the top-level `sctidy` namespace.
+Also available as `sctidy_object.estimate_maturity(...)`,
+`sctidy_object.build_maturity_reference(...)` and from the top-level `sctidy` namespace.
 
 ## Usage
 
@@ -38,18 +45,58 @@ st.estimate_maturity(organoids, signatures={'early': early_genes, 'late': late_g
 # Reuse the derived clock genes as a signature on another query.
 st.estimate_maturity(other, signatures=res['signatures'], sample_column='sample',
                      cell_type_column='cell_type')
+
+# Whole-sample maturity (all cell types summed) beside the cell-type ages.
+both = st.estimate_maturity(
+    organoids, reference=fetal_ref,
+    sample_column='sample', cell_type_column='cell_type',
+    reference_age_column='age', reference_donor_column='donor',
+    reference_batch_column='dataset', reference_cell_type_column='cell_type',
+    level='both')
+both['sample_level']['estimates']   # one row per sample: the whole-sample clock
+st.plot_maturity(both, kind='samples')   # cell-type ages and whole-sample age per sample
 ```
 
 Both inputs need raw counts. Ensembl version suffixes are stripped before genes are matched.
 Ages may be numbers in `age_unit` or week+day strings such as `'12+3'`; each donor must have one
 age.
 
+## Building the pseudobulk reference
+
+`build_maturity_reference` sums a single-cell reference (one `AnnData` with a dataset `obs`
+column, or a mapping `{dataset_name: AnnData}`) into one pseudobulk count row per
+(dataset, donor, cell type) with `level='cell_type'`, or per donor with `level='sample'`
+(`cell_type` is then `'all'`). Each unit records `donor, cell_type, dataset, age, n_cells,
+total_counts`; `min_cells` drops units with fewer cells, and every retained cell type needs at
+least `min_donors` donors (distinct dataset x donor) and 3 distinct ages. Ages come from an
+`obs` column or from `donor_ages` (a DataFrame with `donor` and `age`, optional `dataset`, or a
+mapping `{donor: age}`); `cell_type_map` merges raw labels (for example stage-merged level 2:
+`PT_precursor`/`PT_mature` to `proximal`) and sums their counts and cells. Genes are harmonised
+with `update_gene_symbols` when `species` is given, Ensembl versions are removed, and the
+result keeps the genes shared by all datasets. The result is accepted directly by
+`estimate_maturity(reference=...)` with `reference_source=None`: its `obs['n_cells']` gives the
+cell count per unit for the reference `min_cells` filter.
+
+```python
+fetal_ref = st.build_maturity_reference(
+    fetal_cells, donor_column='donor', age_column='pf_day',
+    cell_type_column='level2_label', dataset_column='dataset',
+    cell_type_map={'PT_precursor': 'proximal', 'PT_mature': 'proximal',
+                   'podocyte_precursor': 'podocyte', 'podocyte_mature': 'podocyte'})
+```
+
 ## Method
 
 1. **Units.** Counts are summed per query sample x cell type and per reference donor x cell type;
    units with fewer than `min_cells` cells are dropped. Values are log1p(CPM) on the genes shared
    by query and reference. Units are not downsampled to a common depth; in the fetal-kidney
-   validation, thinning to the smallest library made every estimator worse.
+   validation, thinning to the smallest library made every estimator worse. `level` selects the
+   units: `'cell_type'` (the default above), `'sample'` (one unit per query sample and per
+   reference donor with all cell types summed, `cell_type` is `'all'`) or `'both'` (the
+   cell-type result in the usual keys plus `sample_level`, the whole-sample result). The
+   whole-sample age reflects cell composition as well as the maturity of each cell type, so it
+   must be read beside the cell-type ages; `sample_level` is a fitted clock, not an average of
+   cell-type ages.
 2. **Index (every mode).** Each stage's gene set is scored with UCell on the unit's gene ranks and
    expressed as a z-score against `n_bootstrap` random gene sets matched in expression (24 bins).
    Two stages give z(late) - z(early); three or more give the mean stage value weighted by positive
@@ -84,7 +131,8 @@ agree within the solver tolerance (`tests/stats/test_maturity_r_oracle.py`).
 | `signatures` | `cell_type`, `stage`, `stage_value`, `sign`, `gene`, `present`, clock `weight` (per reference SD), `reference_rho` (Fisher-combined Spearman with age over datasets with >= 4 donors and >= 3 ages, weighted by n − 3 only where the gene has finite rho; NaN if none qualify); accepted back as `signatures=` |
 | `calibration` | per cell type: reference units, datasets, age range, candidate and clock genes, penalty `alpha`, validation basis, `mae`, `baseline_mae`, `median_error`, Spearman overall and within held-out datasets, `interval_half_width`, `interval_scope` |
 | `validation` | held-out reference units: `held_out`, `dataset`, `donor`, `age`, `age_estimate`, `error`, `baseline_error`, `extrapolated` |
-| `consistency` | `{'pairs', 'samples'}`: age differences between cell types of one sample and whether their absolute values exceed the sum of the two half-widths (`beyond_intervals`); inverse-width weighted sample age |
+| `consistency` | `{'pairs', 'samples'}`: age differences between cell types of one sample and whether their absolute values exceed the sum of the two half-widths (`beyond_intervals`); inverse-width weighted sample age; `None` at `level='sample'` |
+| `sample_level` | only at `level='both'`: dict with the whole-sample `estimates`, `signatures`, `calibration` and `validation` (a fitted clock, not an average of the cell-type ages); the `query` object also gets `<key>_sample_*` obs columns |
 | `query` | new object with obs `<key>_index` and, with a reference, `<key>_age`, `<key>_age_low`, `<key>_age_high`; matrices shared read-only |
 
 `age_low` and `age_high` use the 90% split-conformal quantile of absolute held-out errors.
