@@ -405,13 +405,13 @@ def _python(a, obj, kw):
     return plot_spatial(prepared, **plot)
 
 
-def compare_tree(out, tree, label, native):
+def compare_tree(out, tree, label, native, *, compare_layer_colors=True):
     if tree['kind'] == ['grid']:
         assert hasattr(out, 'panel_plots'), f'{label}: R returned a {tree["n"]}-plot patchwork'
         assert [len(out.panel_plots)] == tree['n'], label
         assert list(out.dims) == tree['dims'] and tree['byrow'] == ['NULL'], f'{label}.dims'
         for i, (item, sub) in enumerate(zip(out.panel_plots, tree['items'])):
-            compare_tree(item, sub, f'{label}[{i}]', native)
+            compare_tree(item, sub, f'{label}[{i}]', native, compare_layer_colors=compare_layer_colors)
         return
     assert not hasattr(out, 'panel_plots'), f'{label}: R returned one ggplot'
     with warnings.catch_warnings():
@@ -421,7 +421,7 @@ def compare_tree(out, tree, label, native):
     compare_leaf(b, tree['plot'], label, native)
 
 
-def compare_leaf(b, w, label, native):
+def compare_leaf(b, w, label, native, *, compare_layer_colors=True):
     aes = 'fill' if native else 'colour'
     py_aes = 'fill' if native else 'color'
     assert [type(l.geom).__name__ for l in b.layers] == [
@@ -436,7 +436,8 @@ def compare_leaf(b, w, label, native):
     assert len(py) == len(r), f'{label}.n'
     _close(py.x, r.x, f'{label}.x')
     _close(py.y, r.y, f'{label}.y')
-    assert [_colour(c) for c in py[py_aes]] == [_colour(c) for c in r[aes]], f'{label}.{aes}'
+    if compare_layer_colors:
+        assert [_colour(c) for c in py[py_aes]] == [_colour(c) for c in r[aes]], f'{label}.{aes}'
     _close(py.alpha, r.alpha, f'{label}.alpha')
     assert [str(v) for v in py.PANEL] == list(r.PANEL), f'{label}.PANEL'
     other = 'colour' if native else 'fill'
@@ -445,7 +446,9 @@ def compare_leaf(b, w, label, native):
     if ws['discrete'] == [True]:
         limits = [str(v) for v in sc.final_limits]
         assert limits == ws['limits'], f'{label}.limits'
-        assert [_colour(c) for c in sc.map(np.array(limits, dtype=object))] == ws['mapped'], f'{label}.mapped'
+        expected_mapped = (ssp.sctidy_palette(len(limits), 'topic_regulatory')
+                           if not compare_layer_colors else ws['mapped'])
+        assert [_colour(c) for c in sc.map(np.array(limits, dtype=object))] == expected_mapped, f'{label}.mapped'
     else:
         _close(sc.final_limits, ws['limits'], f'{label}.limits')
     labs = w['labs']
@@ -501,7 +504,8 @@ def test_spatial_matches_r(oracle, name):
         before = a.copy()
         out = _python(a, obj, kw)
     assert [str(w.message) for w in caught if issubclass(w.category, UserWarning)] == r['warnings']
-    compare_tree(out, r['tree'], name, obj != 'fb')
+    compare_tree(out, r['tree'], name, obj != 'fb',
+                 compare_layer_colors=kw.get('color_values') is not None or r['tree']['kind'] == ['grid'])
     # inputs untouched
     pd.testing.assert_frame_equal(a.obs, before.obs)
     np.testing.assert_array_equal(a.obsm['spatial'], before.obsm['spatial'])
@@ -597,7 +601,7 @@ def test_oracle_design_is_discriminating(oracle):
     assert lay == sorted(lay) and lay != list(dict.fromkeys(a.obs.sp))
     # native factor hue spans unused categories; character levels are code-point sorted
     nvf = want['cases']['nv_factor']['tree']['plot']['scales']['fill']
-    assert nvf['mapped'] == ssp.r_hue_pal(4)[1:] and nvf['discrete'] == [True]
+    assert nvf['mapped'] == ssp.sctidy_palette(4, 'topic_regulatory')[1:] and nvf['discrete'] == [True]
     assert want['cases']['nv_ct']['tree']['plot']['scales']['fill']['limits'] == ['C', 'a', 'b', 'c']
     # missing split values form a final "NA" facet in the fallback
     assert _frame(want['cases']['fb_na_split']['tree']['plot']['layout']).split_value.tolist()[-1] == 'NA'

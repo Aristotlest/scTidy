@@ -160,11 +160,11 @@ class OverlayTests(unittest.TestCase):
         # Colours are fixed per resolution: the Dark 3 slots among all three columns, not the
         # two-colour palette the object holding only those columns gets.
         from matplotlib.colors import to_hex
-        from sctidy.plotting._rplot_scales import r_hcl_colors
+        from sctidy.plotting.palettes import sctidy_palette
         full = prepare_clustree_overlay(a, prefix='r')['resolutions'].set_index('label').color
-        self.assertEqual(full.tolist(), list(r_hcl_colors(3, 'Dark 3')))
+        self.assertEqual(full.tolist(), sctidy_palette(3, 'topic_regulatory'))
         self.assertEqual(got['resolutions'].color.tolist(), full[['0.1', '0.3']].tolist())
-        self.assertEqual(expected['resolutions'].color.tolist(), list(r_hcl_colors(2, 'Dark 3')))
+        self.assertEqual(expected['resolutions'].color.tolist(), sctidy_palette(2, 'topic_regulatory'))
         self.assertNotEqual(expected['resolutions'].color.tolist(), got['resolutions'].color.tolist())
         fig = plot_clustree_overlay(got, label_nodes=False).draw()
         fig.canvas.draw()

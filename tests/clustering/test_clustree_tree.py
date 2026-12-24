@@ -135,7 +135,7 @@ def test_resolution_colours_are_fixed_across_selections():
     from sctidy.plotting._rplot_scales import r_hue_pal
     a = _adata(_case('noisy'))
     full = prepare_clustree(a, prefix='res_')['resolutions'].set_index('label').color
-    assert full.tolist() == list(r_hue_pal(6))
+    assert full.tolist() == sctidy_palette(6, 'topic_regulatory')
     sub = prepare_clustree(a, prefix='res_', resolutions=[0.4, 1.5])
     assert sub['resolutions'].color.tolist() == full[['0.4', '1.5']].tolist()
     fig = plot_clustree(sub).draw()
@@ -150,7 +150,7 @@ def test_resolution_colours_are_fixed_across_selections():
     fig.canvas.draw()
     points = [c for c in fig.axes[0].collections if type(c).__name__ == 'PathCollection']
     assert {to_hex(c, keep_alpha=False) for coll in points for c in coll.get_facecolor()} == {
-        c.lower() for c in r_hue_pal(2)}
+        c.lower() for c in sctidy_palette(2, 'topic_regulatory')}
     plt.close(fig)
 
 

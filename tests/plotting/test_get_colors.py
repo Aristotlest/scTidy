@@ -38,6 +38,13 @@ def test_default_hue_mapping_and_order():
     assert all(HEX.match(c) for c in colors.values())
 
 
+def test_explicit_topic_regulatory_palette_and_expansion():
+    adata = _adata({'celltype': [f'g{i}' for i in range(18)]})
+    colors = get_colors(adata, 'celltype', palette='topic_regulatory')
+    assert list(colors.values()) == sctidy_palette(18, 'topic_regulatory')
+    assert len(set(colors.values())) == 18
+
+
 def test_palette_set1_and_over_limit():
     adata = _string_adata()
     colors = get_colors(adata, 'celltype', palette='Set1')

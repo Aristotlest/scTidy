@@ -250,8 +250,8 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
         title=None, figsize=None, show=True, save=None, dpi=300):
     """Plot prepared coordinates with R plot_umap's layers and scales.
 
-    Categorical: default ggplot hue palette, or color_values (named: partial,
-    defaults hue over all levels; unnamed: first n), median labels (adjustText
+    Categorical: default topic_regulatory palette, or color_values (named: partial,
+    defaults topic_regulatory over all levels; unnamed: first n), median labels (adjustText
     text instead of ggrepel boxes) unless the reduction is 'spatial', and
     count/percent annotations. Continuous: R Lab-interpolated viridis(256) or
     expression_colors gradient; expression_range sets limits with squish.
@@ -271,8 +271,8 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
     point_alpha : default 0.6
         Point alpha in (0, 1].
     color_values : default None
-        Categorical only: mapping category -> colour (partial; others use the default hue) or a
-        sequence with at least one colour per level.
+        Categorical only: mapping category -> colour (partial; others use the default
+        ``topic_regulatory`` palette) or a sequence with at least one colour per level.
     expression_range : default None
         Continuous only: finite increasing ``(low, high)`` colour limits; out-of-range values are
         squished.
@@ -352,7 +352,8 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
     from matplotlib import patheffects
     from sctidy.plotting._plotnine_compat import theme_sctidy
     from mizani.bounds import squish
-    from sctidy.plotting._rplot_scales import R_GREY50, R_VIRIDIS_256, r_hue_pal, scale_color_r_gradientn
+    from sctidy.plotting._rplot_scales import R_GREY50, R_VIRIDIS_256, scale_color_r_gradientn
+    from sctidy.plotting.palettes import sctidy_palette
     n_invalid=int(prepared.get('n_invalid',0))
     if n_invalid:
         # R plot_umap message; ggplot2-style "Removed n rows".
@@ -377,13 +378,13 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
     else:
         if expression_range is not None or expression_colors is not None:raise ValueError('expression colors require a continuous feature')
         if color_values is None:
-            # ggplot2 default discrete hue over the levels present in the drawn data.
+            # Use topic_regulatory over the levels present in the drawn data.
             present=[x for x in frame.ColorValue.cat.categories if (frame.ColorValue==x).any()]
-            p=p+scale_color_manual(values=dict(zip(present,r_hue_pal(len(present)))))
+            p=p+scale_color_manual(values=dict(zip(present,sctidy_palette(len(present), 'topic_regulatory'))))
         else:
-            # R .resolve_umap_colors: hue defaults over all factor levels.
+            # Named partial mappings fall back to topic_regulatory over all factor levels.
             levels=list(frame.ColorValue.cat.categories)
-            defaults=dict(zip(levels,r_hue_pal(len(levels))))
+            defaults=dict(zip(levels,sctidy_palette(len(levels), 'topic_regulatory')))
             if isinstance(color_values,Mapping):
                 _colors(list(color_values.values()))
                 if not set(color_values)&set(levels):raise ValueError('no palette names match categories')

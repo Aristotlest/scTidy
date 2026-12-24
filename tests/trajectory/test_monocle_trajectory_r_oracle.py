@@ -73,6 +73,7 @@ from sctidy.trajectory.pseudotime_composition import (
     select_pseudotime_composition_bins,
 )
 from sctidy.plotting._rplot_scales import r_hue_pal
+from sctidy.plotting.palettes import sctidy_palette
 
 RSCRIPT = _paths.RSCRIPT
 SRC = _paths.r_script('run_monocle_trajectory.R')
@@ -502,11 +503,12 @@ def test_monocle2_end_to_end_at_r_ddrtree_stop(m2):
 
 
 # ---------------------------------------------------------------- monocle2 plots
-def _check_monocle2_plot(b, w, label, *, labs=True):
+def _check_monocle2_plot(b, w, label, *, labs=True, compare_colors=True):
     assert len(b.layers) == len(w['layers']), label
     sizes = {i: True for i, l in enumerate(b.layers) if type(l.geom).__name__ == 'geom_text'}
     for i in range(len(b.layers)):
-        _check_layer(_layer(b, i), w['layers'][i], f'{label}.layer{i}', text_size=i in sizes)
+        _check_layer(_layer(b, i), w['layers'][i], f'{label}.layer{i}', text_size=i in sizes,
+                     skip=() if compare_colors else ('colour',))
     _check_ranges(b, w, label)
     if labs:
         assert (b.labels.x, b.labels.y, b.labels.color) == (w['labs']['x'][0], w['labs']['y'][0], w['labs']['colour'][0])
@@ -514,7 +516,7 @@ def _check_monocle2_plot(b, w, label, *, labs=True):
 
 def test_monocle2_stacked_celltype_panels(m2):
     w = m2['want']['plots']
-    hue = r_hue_pal(3)
+    topic = sctidy_palette(3, 'topic_regulatory')
     for case, kw in [('stacked_default', {}),
                      ('stacked_named', dict(facet_order=['C', 'A'], color_values=dict(zip('ABC', TYPE_COLOURS)))),
                      ('stacked_unnamed', dict(color_values=TYPE_COLOURS))]:
@@ -540,9 +542,10 @@ def test_monocle2_stacked_celltype_panels(m2):
                 assert py_colour == r_colour == {dict(zip('ABC', TYPE_COLOURS))[levels[-1]]}
             else:
                 # Deviation (a): R paints every focal panel with the first colour.
-                first = TYPE_COLOURS[0] if case == 'stacked_unnamed' else hue[0]
-                assert r_colour == {first}
-                expected = (TYPE_COLOURS if case == 'stacked_unnamed' else hue)[i]
+                first = TYPE_COLOURS[0] if case == 'stacked_unnamed' else topic[0]
+                if case == 'stacked_unnamed':
+                    assert r_colour == {first}
+                expected = (TYPE_COLOURS if case == 'stacked_unnamed' else topic)[i]
                 assert py_colour == {expected}
         if case == 'stacked_default':
             # Character celltype: R unique() order of the cds cells.
@@ -560,7 +563,9 @@ def test_monocle2_facet_grid_point_order_and_gradient(m2):
     p = plot_monocle2_trajectory(m2['prepared'], 'celltype', facet_by_color_column=False, facet_column='batch',
                                  color_order=['C', 'A', 'B'], facet_order=['b2', 'b1'])
     b = _built(p)
-    _check_monocle2_plot(b, w['facet_grid'], 'facet_grid')
+    _check_monocle2_plot(b, w['facet_grid'], 'facet_grid', compare_colors=False)
+    assert list(b.scales.get_scales('color').map(b.scales.get_scales('color').final_limits)) == \
+        sctidy_palette(len(b.scales.get_scales('color').final_limits), 'topic_regulatory')
     lay, rlay = b.layout.layout, _frame(w['facet_grid']['layout'])
     assert [str(v) for v in lay.PANEL] == rlay.PANEL.tolist()
     assert lay.ROW.astype(str).tolist() == rlay.ROW.tolist() and lay._facet.astype(str).tolist() == rlay.batch.tolist()
@@ -577,7 +582,7 @@ def test_monocle2_facet_grid_point_order_and_gradient(m2):
     _check_monocle2_plot(b, w['pseudotime'], 'pseudotime')
 
     b = _built(plot_monocle_trajectory(m2['prepared'], method='monocle2', color_column='State'))
-    _check_monocle2_plot(b, w['dispatch_state'], 'dispatch_state')
+    _check_monocle2_plot(b, w['dispatch_state'], 'dispatch_state', compare_colors=False)
 
 
 def test_monocle2_plot_errors(m2):
@@ -707,11 +712,12 @@ def _m3_prepared(m3, with_pseudotime=True):
     return prepare_monocle_trajectory(coords, meta)
 
 
-def _check_m3(b, w, label):
+def _check_m3(b, w, label, *, compare_colors=True):
     assert len(b.layers) == len(w['layers']), (label, len(b.layers), len(w['layers']))
     for i in range(len(b.layers)):
         _check_layer(_layer(b, i), w['layers'][i], f'{label}.layer{i}',
-                     text_size=type(b.layers[i].geom).__name__ == 'geom_text')
+                     text_size=type(b.layers[i].geom).__name__ == 'geom_text',
+                     skip=() if compare_colors else ('colour',))
     _check_ranges(b, w, label)
     # R labels axes 'UMAP 1'; the package uses lowercase 'umap_1'.
     want = tuple(w['labs'][k][0].lower().replace(' ', '_') for k in ('x', 'y'))
@@ -731,14 +737,18 @@ def test_monocle3_plots(m3):
     }
     for name, kw in cases.items():
         b = _built(plot_monocle3_trajectory(prepared, **kw))
-        _check_m3(b, w['plots'][name], name)
+        _check_m3(b, w['plots'][name], name, compare_colors=kw.get('color_values') is not None or name == 'pseudotime')
+        if name in ('default', 'principal'):
+            scale = b.scales.get_scales('color')
+            levels = list(scale.final_limits)
+            assert list(scale.map(levels)) == sctidy_palette(len(levels), 'topic_regulatory')
         if name == 'styled':
             lay, rlay = b.layout.layout, _frame(w['plots'][name]['layout'])
             assert lay.ROW.astype(str).tolist() == rlay.ROW.tolist()
             assert lay.COL.astype(str).tolist() == rlay.COL.tolist()
             assert lay._facet.astype(str).tolist() == rlay.batch.tolist()
     b = _built(plot_monocle_trajectory(prepared, method='monocle3'))
-    _check_m3(b, w['plots']['dispatch'], 'dispatch')
+    _check_m3(b, w['plots']['dispatch'], 'dispatch', compare_colors=False)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         plot_monocle3_trajectory(prepared, facet_column='nope')

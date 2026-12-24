@@ -35,7 +35,7 @@ def plot_pyscenic_sample_diagnostics(sample_summary, *, regulon_names=None,
     line (one ``geom_hline`` row per point, R ``gray50``) is the unweighted
     mean of the finite sample means, not a cell-weighted mean. Conditions
     come from a unique sample-indexed ``sample_metadata`` table; colour uses
-    ``scales::hue_pal()`` and shape R pch 16, 17, 15, 3, 7, 8 (max 6 levels).
+    ``topic_regulatory`` by default and shape R pch 16, 17, 15, 3, 7, 8 (max 6 levels).
     No hypothesis tests, cell aggregation, candidate selection or file writes.
     ``facet_column`` (R .plot_facet) names one categorical sample_summary
     column holding the cell-metadata stratum each sample mean was aggregated
@@ -171,7 +171,8 @@ def plot_pyscenic_sample_diagnostics(sample_summary, *, regulon_names=None,
     frame = frame.reset_index(drop=True)
     from plotnine import (ggplot, aes, geom_point, geom_hline, facet_wrap, labs, theme_bw,
                           theme, element_text, scale_color_manual, scale_shape_manual)
-    from sctidy.plotting._rplot_scales import R_GREY50, r_hue_pal
+    from sctidy.plotting._rplot_scales import R_GREY50
+    from sctidy.plotting.palettes import sctidy_palette
     plot = ggplot(frame, aes('sample_id', 'mean_auc'))
     if show_mean_line:
         plot += geom_hline(aes(yintercept='group_mean_auc'), linetype='dashed', color=R_GREY50, size=0.4)
@@ -179,7 +180,7 @@ def plot_pyscenic_sample_diagnostics(sample_summary, *, regulon_names=None,
     if conditions:
         mapping['color'] = 'condition_0'
         hue = frame.condition_0.cat.categories.tolist()
-        plot += scale_color_manual(values=dict(zip(hue, r_hue_pal(len(hue)))), breaks=hue)
+        plot += scale_color_manual(values=dict(zip(hue, sctidy_palette(len(hue), 'topic_regulatory'))), breaks=hue)
     if len(conditions) == 2:
         mapping['shape'] = 'condition_1'
         shapes = frame.condition_1.cat.categories.tolist()

@@ -21,7 +21,7 @@ from sctidy.plotting.visualization import _coordinates
 from sctidy._utils.checks import _real
 from sctidy._utils.tidy_table import _rows_by_code
 from sctidy.clustering.cluster_plots import _overlaps
-from sctidy.plotting._rplot_scales import r_hcl_colors
+from sctidy.plotting.palettes import sctidy_palette
 from sctidy.core._api_utils import parse_resolution
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
@@ -240,7 +240,7 @@ def prepare_clustree_overlay(data, *, prefix='seurat_leiden_igraph_res_', reduct
     xy = _coordinates(a, reduction, components)
     columns, resolutions, res_labels, (slots, available) = _resolution_columns(a.obs, prefix,
                                                                               resolutions)
-    colours = np.asarray(r_hcl_colors(available, 'Dark 3'), dtype=object)[slots]
+    colours = np.asarray(sctidy_palette(available, 'topic_regulatory'), dtype=object)[slots]
     matrix = _cluster_matrix(a.obs, columns)
     cells = pd.DataFrame({'cell_id': a.obs_names.to_numpy(copy=True), 'x': xy[:, 0], 'y': xy[:, 1]})
     nodes, edges = [], []
@@ -380,7 +380,7 @@ def plot_clustree_overlay(prepared, *, point_alpha=.5, point_size=1,
     reduction, components = result['reduction'], result['components']
     levels = list(result['resolutions'].label)
     colours = dict(zip(levels, _resolution_colours(result['resolutions'],
-                                                   lambda n: r_hcl_colors(n, 'Dark 3'))))
+                                                   lambda n: sctidy_palette(n, 'topic_regulatory'))))
     by_value = dict(zip(result['resolutions'].resolution, levels))
     nodes = result['nodes'].copy()
     nodes['resolution_label'] = pd.Categorical(nodes.resolution_label, categories=levels)
@@ -484,8 +484,7 @@ def prepare_clustree(data, *, prefix='seurat_leiden_igraph_res_', resolutions=No
         raise ValueError('count_filter must be in [0, number of cells]')
     columns, resolutions, res_labels, (slots, available) = _resolution_columns(a.obs, prefix,
                                                                               resolutions)
-    from sctidy.plotting._rplot_scales import r_hue_pal
-    colours = np.asarray(r_hue_pal(available), dtype=object)[slots]
+    colours = np.asarray(sctidy_palette(available, 'topic_regulatory'), dtype=object)[slots]
     nodes, edges = [], []
     previous, previous_offset = None, 0
     for level, (column, resolution, res_label, (codes, labels)) in enumerate(
@@ -636,7 +635,7 @@ def plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_w
 
     Layers follow ``clustree::clustree`` defaults: edges (colour = overlap ``n``
     on viridis, alpha = incoming proportion in [0, 1], arrows capped before the
-    nodes), nodes (fill = resolution with the ggplot2 hue palette, size =
+    nodes), nodes (fill = resolution with the ``topic_regulatory`` palette, size =
     cell count) and the cluster label in each node, on ggraph's
     ``theme_graph`` (blank axes, no grid). Node colour by metadata
     (``node_colour``/``node_label`` aggregates) and the ``'sugiyama'`` layout
@@ -711,9 +710,9 @@ def plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_w
     from plotnine import (ggplot, aes, geom_point, geom_text, arrow, scale_size_continuous,
         scale_alpha_continuous, scale_fill_manual, scale_y_continuous, theme_bw, theme,
         element_blank, element_rect, element_line, element_text, labs)
-    from sctidy.plotting._rplot_scales import R_VIRIDIS_256, r_hue_pal, scale_color_r_gradientn
+    from sctidy.plotting._rplot_scales import R_VIRIDIS_256, scale_color_r_gradientn
     levels = list(prepared['resolutions'].label)
-    colours = dict(zip(levels, _resolution_colours(prepared['resolutions'], r_hue_pal)))
+    colours = dict(zip(levels, _resolution_colours(prepared['resolutions'], lambda n: sctidy_palette(n, 'topic_regulatory'))))
     prefix = prepared['prefix']
     nodes = prepared['nodes'].copy()
     nodes['resolution_label'] = pd.Categorical(nodes.resolution_label, categories=levels)

@@ -28,6 +28,7 @@ from anndata import AnnData
 
 from sctidy.plotting import expression_violin as ev
 from sctidy.plotting._rplot_scales import r_color_ramp_palette, r_hcl_colors, r_hue_pal
+from sctidy.plotting.palettes import sctidy_palette
 
 RSCRIPT = _paths.RSCRIPT
 R_SOURCE = _paths.r_script('plot_expression_violin.R')
@@ -543,7 +544,19 @@ def _check_case(kind, kw, adata, bulk, w, label):
     if ncol is not None:
         assert ncol == w['ncol'][0], (label, ncol)
     assert len(plots) == len(w['plots']), label
-    for i, (p, wp) in enumerate(zip(plots, w['plots'])):
+    for i, (p, raw_wp) in enumerate(zip(plots, w['plots'])):
+        wp = copy.deepcopy(raw_wp)
+        if kw.get('color_values') is None:
+            limits = list(wp['fill']['limits'])
+            old = list(wp['fill']['colours'])
+            new = sctidy_palette(len(limits), 'topic_regulatory')
+            by_old = {str(before).upper(): after for before, after in zip(old, new)}
+            wp['fill']['colours'] = new
+            for layer in wp['layers']:
+                if layer is None or 'fill' not in layer['values']:
+                    continue
+                layer['values']['fill'] = [by_old.get(str(value).upper(), value)
+                                           for value in layer['values']['fill']]
         _check_plot(p, wp, f'{label}[{i}]')
 
 
@@ -586,7 +599,7 @@ def test_oracle_design_is_discriminating(oracle):
     one = want['one_gene']['plots'][0]
     # A one-cell group keeps its x slot but loses its violin and fill level.
     assert 'DC' in one['xlabels'][0] and 'DC' not in one['fill']['limits']
-    assert one['fill']['colours'] == r_hue_pal(4)
+    assert one['fill']['colours'] == sctidy_palette(4, 'topic_regulatory')
     # ggplot2 4.0 violin quantile rows are present.
     assert set(_frame(one['layers'][0])['quantile']) == {'NA', '0.25', '0.5', '0.75'}
     # A constant comparison (G3: Mono vs NK, all zero) uses R 4.6's exact test under
@@ -596,7 +609,7 @@ def test_oracle_design_is_discriminating(oracle):
     assert list(row.p_value.astype(float)) == [1.0]
     # Bulk keeps colour per group under group_order; facets default to hcl Dark 3.
     assert want['bulk_log']['plots'][0]['fill']['limits'] == ['C', 'A', 'B']
-    assert want['facet_no_tests']['plots'][0]['fill']['colours'] == r_hcl_colors(5, 'Dark 3')
+    assert want['facet_no_tests']['plots'][0]['fill']['colours'] == sctidy_palette(5, 'topic_regulatory')
     labels = list(_frame(want['bulk_log']['stats']).label)
     assert any(x.startswith('P=<1e-04') or '; BH=' in x for x in labels)
     assert {'Gene not found', 'Constant; test NA', 'Insufficient samples; test NA'} <= set(labels)

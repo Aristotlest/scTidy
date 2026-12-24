@@ -30,9 +30,8 @@ def plot_monocle2_gene_trends(expression, cell_metadata, feature_metadata, gene_
     follow feature-table then cell order and gene facets are sorted by name
     (R ``facet_wrap`` on a character column; codepoint = R C-locale order).
 
-    Points are coloured by State with ``scales::hue_pal(c = 100, l = 60)`` at
-    alpha 0.9 by default and curves (``trend_mode='by_state'``) with
-    ``hue_pal(c = 150, l = 45)``; user colours are R colour names or hex.
+    Points and curves are coloured by State with the ``topic_regulatory`` palette
+    by default; point alpha is 0.9. User colours are R colour names or hex.
     ``loess`` is ggplot2 ``geom_smooth(method = "loess", span = 0.75)`` (the
     cloess code via scikit-misc, R ``stats::loess`` defaults); ``gam`` fits the
     Gaussian ``s(x, bs = "cs", k = gam_k)`` REML model natively (``_gam_cs``;
@@ -230,13 +229,14 @@ def plot_monocle2_gene_trends(expression, cell_metadata, feature_metadata, gene_
     if (coverage < minimum).any():
         raise ValueError(f'{smooth_method.upper()} requires at least {minimum} distinct pseudotimes per fitted gene/state group')
 
-    from sctidy.plotting._rplot_scales import r_alpha, r_col2hex, r_hue_pal_cl
+    from sctidy.plotting._rplot_scales import r_alpha, r_col2hex
+    from sctidy.plotting.palettes import sctidy_palette
     point_palette = _palette(point_colors, states, 'point_colors')
     if point_palette is None:
-        point_palette = dict(zip(states, r_alpha(r_hue_pal_cl(len(states), c=100., l=60.), 0.9)))
+        point_palette = dict(zip(states, r_alpha(sctidy_palette(len(states), 'topic_regulatory'), 0.9)))
     line_palette = _palette(line_colors, states, 'line_colors')
     if line_palette is None:
-        line_palette = dict(zip(states, r_hue_pal_cl(len(states), c=150., l=45.)))
+        line_palette = dict(zip(states, sctidy_palette(len(states), 'topic_regulatory')))
     try:
         overall_curve_color = r_col2hex(overall_curve_color)
     except ValueError as exc:

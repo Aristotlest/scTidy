@@ -10,6 +10,8 @@ notebook or terminal. The generators return lists of uppercase ``#RRGGBB`` strin
 - :func:`sctidy_palette`: one entry point for the mainstream palettes:
 
   * ``hue`` (aliases ``ggplot``, ``ggplot2``, ``scales``);
+  * ``topic_regulatory`` (15 recorded anchor colours; deterministic equally spaced linear sRGB
+    interpolation when more than 15 colours are requested);
   * the viridisLite family (``viridis``, ``plasma``, ``magma``, ``inferno``,
     ``cividis``, ``rocket``, ``mako``, ``turbo``), reproducing
     ``viridisLite::viridis(n, option)`` exactly: the 256-colour map is
@@ -32,8 +34,10 @@ case-insensitive prefixes ``viridis:``, ``brewer:`` and ``hcl:`` (for example
 ``'Spectral'`` is the RColorBrewer palette); :func:`palettes` lists the
 canonical names, including namespaced ``hcl:`` entries for shadowed
 ``hcl.pals`` names. Fixed-size palettes (RColorBrewer and ``tab*``) raise
-``ValueError`` when ``n`` exceeds their number of colours; hue, viridis and
-``hcl.pals`` palettes accept any ``n >= 1``. ``rev=True`` reverses the final
+``ValueError`` when ``n`` exceeds their number of colours; hue, viridis,
+``hcl.pals`` and ``topic_regulatory`` accept any ``n >= 0``. The named
+``topic_regulatory`` palette returns its 15 recorded anchors for ``n <= 15``
+and uses deterministic equally spaced linear sRGB interpolation for ``n > 15``. ``rev=True`` reverses the final
 list for every family.
 
 Checked against the reference R environment by
@@ -326,8 +330,7 @@ def _resolve_palette(n, palette, kwargs):
         return _brewer_colors(n, _BREWER_NAMES[low])
     if low == 'topic_regulatory':
         _no_kwargs('topic_regulatory')
-        if n > len(TOPIC_REGULATORY_PALETTE): raise ValueError(f'palette topic_regulatory has at most 15 colours (requested n={n})')
-        return list(TOPIC_REGULATORY_PALETTE[:n])
+        return _topic_regulatory_colors(n)
     if low in TAB_COLORS:
         _no_kwargs('matplotlib')
         return _tab_colors(n, low)
@@ -340,6 +343,21 @@ def _resolve_palette(n, palette, kwargs):
     return r_hcl_pal_colors(n, hcl_name)
 
 
+def _topic_regulatory_colors(n):
+    """Return anchor colours or their deterministic equally spaced sRGB interpolation."""
+    anchors = TOPIC_REGULATORY_PALETTE
+    if n <= len(anchors):
+        return list(anchors[:n])
+    rgb = np.asarray([[int(color[i:i + 2], 16) for i in (1, 3, 5)]
+                      for color in anchors], dtype=float) / 255.0
+    positions = np.linspace(0.0, 1.0, n)
+    knots = np.linspace(0.0, 1.0, len(anchors))
+    channels = np.column_stack([np.interp(positions, knots, rgb[:, channel])
+                                for channel in range(3)])
+    return ['#' + ''.join(f'{int(np.rint(255 * value)):02X}' for value in row)
+            for row in channels]
+
+
 def sctidy_palette(n, palette='hue', *, rev=False, **kwargs):
     """Generate ``n`` colours from a mainstream R/Python palette.
 
@@ -348,7 +366,8 @@ def sctidy_palette(n, palette='hue', *, rev=False, **kwargs):
     n : required
         Non-negative integer number of colours; ``0`` returns ``[]``.
     palette : default 'hue'
-        Palette name: ``'hue'`` (aliases ``'ggplot'``, ``'ggplot2'``, ``'scales'``); viridisLite
+        Palette name: ``'hue'`` (aliases ``'ggplot'``, ``'ggplot2'``, ``'scales'``);
+        ``'topic_regulatory'`` (15 exact anchors, linear sRGB interpolation above 15); viridisLite
         options ``'viridis'``, ``'plasma'``, ``'magma'``, ``'inferno'``, ``'cividis'``,
         ``'rocket'``, ``'mako'``, ``'turbo'``; any RColorBrewer palette (``'Set1'``, ``'Blues'``,
         ``'Spectral'``, ...); any ``grDevices::hcl.pals()`` palette (``'Dark 3'``, ``'Red-Blue'``,
@@ -449,8 +468,9 @@ def preview_palette(n, palette=None, *, rev=False, **kwargs):
         Non-negative integer colour count, a single ``#RRGGBB`` string or an iterable of such
         strings. Zero gives an empty preview.
     palette : default None
-        Palette name accepted by ``sctidy_palette``. Defaults to ``'hue'`` for counts. Leave as
-        ``None`` for supplied colours.
+        Palette name accepted by ``sctidy_palette``. Defaults to ``'hue'`` for counts.
+        ``'topic_regulatory'`` expands above 15 by equally spaced linear sRGB interpolation. Leave
+        as ``None`` for supplied colours.
     rev : default False
         Reverse the display order without changing the input.
     **kwargs
@@ -530,8 +550,9 @@ def get_colors(data, column, *, palette='hue', rev=False, levels=None):
     in that order. The ``dict`` keeps insertion order and can be passed straight to
     a plotting function's ``color_values=``. Continuous numeric columns are
     rejected (colour them with ``plot_umap(features=...)`` or ``expression_colors``);
-    a finite palette (e.g. ``'Set1'``) raises the usual ``ValueError`` when the
-    labels outnumber it. ``levels`` pins a full ordered label set so the colours
+    ``'topic_regulatory'`` preserves its 15 exact anchors and interpolates in linear sRGB for
+    larger groups. A finite palette (e.g. ``'Set1'``) raises the usual ``ValueError`` when labels
+    outnumber it. ``levels`` pins a full ordered label set so the colours
     stay fixed across data subsets.
 
     Parameters
@@ -541,8 +562,8 @@ def get_colors(data, column, *, palette='hue', rev=False, levels=None):
     column : required
         Name of a discrete ``obs`` column (string, categorical or boolean).
     palette : default 'hue'
-        Palette name passed to ``sctidy_palette`` (``'hue'`` has no size limit; fixed-size palettes
-        raise above their maximum).
+        Palette name passed to ``sctidy_palette`` (``'hue'`` and ``'topic_regulatory'`` expand to
+        any size; fixed-size palettes raise above their maximum).
     rev : default False
         Bool; reverse the palette before assigning colours.
     levels : default None

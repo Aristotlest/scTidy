@@ -134,3 +134,8 @@ find_all_markers(data, *, source, groupby=None, route='seurat', features=None, g
 ```python
 set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False)
 ```
+
+## Default discrete palette
+
+Across plotting functions, automatically assigned discrete/group colours default to `topic_regulatory`. Continuous colour maps (including viridis) and semantic/special-purpose colours (outlier, up/down/NS, clipped, frozen/NS and grey backgrounds) are unchanged. Explicit user-provided colours remain effective.
+

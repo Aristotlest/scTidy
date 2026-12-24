@@ -16,6 +16,7 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy.plotting.visualization import _start, _requests, _obs_column, _labels
+from sctidy.plotting.palettes import sctidy_palette
 from sctidy._utils.checks import _real
 from sctidy.core.single_cell import _source, _select
 from sctidy._utils.checks import _positive_int
@@ -24,7 +25,6 @@ from sctidy.plotting._rplot_scales import (
     R_VIRIDIS_256,
     r_colour_ramp,
     r_color_ramp_palette,
-    r_hue_pal,
     r_rescale,
     scale_color_r_gradientn,
 )
@@ -109,7 +109,7 @@ def _resolve_colors(color_values, levels):
                           + ', '.join(unmatched) + '. Plotted categories: ' + ', '.join(levels)
                           + '. Categories without an explicit color will use default colors.',
                           UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
-        palette = dict(zip(levels, r_hue_pal(len(levels))))
+        palette = dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory')))
         palette.update({k: v for k, v in zip(names, values) if k in levels})
         return palette
     values = _colors(color_values, 'color_values')
@@ -725,7 +725,7 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
     Metadata-coordinate fallback (R branch without a Seurat image): points in
     R's sampled order (``order = TRUE`` then stably sorts features), missing/
     blank categories and nonfinite coordinates/features dropped, categorical
-    colour levels in first-appearance order with ``scales::hue_pal`` defaults
+    colour levels in first-appearance order with the ``topic_regulatory`` defaults
     (named ``color_values`` may be partial, with R's warning), continuous
     colours ``viridis_pal()(256)`` or ``expression_colors`` through R's Lab
     ``colour_ramp`` (limits = data range, or ``expression_range`` with squish),
@@ -745,7 +745,7 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
     Native image path (``prepare_spatial(..., visium=...)``): Seurat
     ``SpatialDimPlot``/``SpatialFeaturePlot`` (crop = TRUE). Spot centres are
     scaled image pixels with y reversed, the library image spans x [0, width],
-    y [-height, 0]; fill = ``hue_pal`` (factor: all categories; character:
+    y [-height, 0]; fill = ``topic_regulatory`` (factor: all categories; character:
     sorted present labels) or ``color_values`` resolved over the sampled
     categories, features ``SpatialColors(100)`` over the panel (min, max)
     with the legend on top. ``split_by`` gives one plot per split value in
@@ -754,7 +754,7 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
     Seurat with crop = FALSE (Seurat 6.0.1): panels follow the facet levels
     present, each spans the whole image (spots at their image-relative
     position), categories share one named palette (``color_values`` or
-    ``hue_pal`` over all sampled categories), features share limits
+    ``topic_regulatory`` over all sampled categories), features share limits
     (``expression_range`` or the sampled range) on ``viridis_pal()(256)`` or
     ``expression_colors`` with squish. With several features R passes the facet
     column as a plain ``split_by`` (crop = TRUE, first-appearance order). Leave
@@ -903,7 +903,7 @@ def _plot_fallback(prepared, panel, *, size, alpha, color_values, limits, gradie
         labels = data['ColorValue'].astype(object)
         levels = prepared.get('_shared_levels') or list(dict.fromkeys(labels))   # factor(levels = unique(x))
         data['ColorValue'] = pd.Categorical(labels, categories=levels)
-        palette = _resolve_colors(color_values, levels) or dict(zip(levels, r_hue_pal(len(levels))))
+        palette = _resolve_colors(color_values, levels) or dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory')))
     p = ggplot(data, aes('x', 'y', color='ColorValue'))
     if image is not None:
         p += _image_layer(image, extent)
@@ -952,8 +952,8 @@ def _plot_visium(prepared, panel, color_values, title, *, facet=False, limits=No
         else:
             category_levels = sorted(present)
         cols = _resolve_colors(color_values, category_levels)
-        if facet and cols is None:               # setNames(hue_pal()(n), category_levels)
-            cols = dict(zip(category_levels, r_hue_pal(len(category_levels))))
+        if facet and cols is None:               # setNames(topic_regulatory(n), category_levels)
+            cols = dict(zip(category_levels, sctidy_palette(len(category_levels), 'topic_regulatory')))
     elif facet and limits is None:               # range(FetchData(sampled object)), finite values
         values = panel['df'].loc[panel['df'].sampled, 'ColorValue'].to_numpy(dtype=float)
         values = values[np.isfinite(values)]
@@ -991,7 +991,7 @@ def _plot_visium(prepared, panel, color_values, title, *, facet=False, limits=No
                 limits_ = [v for v in levels if v in set(labels)]
             else:
                 levels = limits_ = sorted(set(labels))                      # factor(): sorted labels
-            palette = dict(zip(levels, r_hue_pal(len(levels)))) if cols is None else cols
+            palette = dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory'))) if cols is None else cols
             data['ColorValue'] = pd.Categorical(labels, categories=limits_)
             fill = scale_fill_manual(values={k: palette[k] for k in limits_}, limits=limits_, name=name,
                                      na_value=_R_GREY50)

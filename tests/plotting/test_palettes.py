@@ -1,10 +1,12 @@
 """Unit tests for sctidy.plotting.palettes (no R required)."""
 import re
 
+import numpy as np
+
 import pytest
 
 from sctidy.plotting import palettes as palette_module
-from sctidy.plotting._palette_data import BREWER_TABLES, TAB_COLORS
+from sctidy.plotting._palette_data import BREWER_TABLES, TAB_COLORS, TOPIC_REGULATORY_PALETTE
 from sctidy.plotting._rplot_scales import R_HCL_PALS, R_VIRIDIS_256, r_hcl_pal_colors, r_hue_pal
 from sctidy.plotting.palettes import hue_pal, palettes, preview_palette, sctidy_palette
 
@@ -49,7 +51,7 @@ def test_hue_pal_validation():
 
 
 def test_sctidy_palette_returns_list_of_hex():
-    for name in ('hue', 'viridis', 'Set1', 'Dark 3', 'tab10'):
+    for name in ('hue', 'viridis', 'Set1', 'Dark 3', 'tab10', 'topic_regulatory'):
         got = sctidy_palette(5, name)
         assert isinstance(got, list)
         assert len(got) == 5
@@ -65,6 +67,33 @@ def test_sctidy_palette_length_follows_n():
     for opt in VIRIDIS_FAMILY:
         for n in (1, 2, 3, 7, 30, 256, 300):
             assert len(sctidy_palette(n, opt)) == n
+
+
+def _linear_srgb_reference(n):
+    anchors = np.asarray([[int(c[i:i + 2], 16) for i in (1, 3, 5)]
+                          for c in TOPIC_REGULATORY_PALETTE], dtype=float)
+    targets = np.linspace(0.0, 1.0, n)
+    knots = np.linspace(0.0, 1.0, len(anchors))
+    return ['#' + ''.join(f'{int(np.rint(v)):02X}' for v in row)
+            for row in np.column_stack([np.interp(targets, knots, anchors[:, j]) for j in range(3)])]
+
+
+def test_topic_regulatory_palette_extends_by_linear_srgb_interpolation():
+    from sctidy.plotting.palettes import get_colors
+    assert sctidy_palette(0, 'topic_regulatory') == []
+    assert sctidy_palette(15, 'topic_regulatory') == list(TOPIC_REGULATORY_PALETTE)
+    for n in (16, 20):
+        colors = sctidy_palette(n, 'topic_regulatory')
+        assert len(colors) == n and len(set(colors)) == n
+        assert all(HEX.fullmatch(c) for c in colors)
+        assert colors == _linear_srgb_reference(n)
+        assert sctidy_palette(n, 'topic_regulatory', rev=True) == colors[::-1]
+    # get_colors uses the requested palette and supports the same expanded count.
+    import anndata as ad
+    import pandas as pd
+    data = ad.AnnData(np.zeros((20, 1)), obs=pd.DataFrame({'group': [f'g{i}' for i in range(20)]}))
+    assert list(get_colors(data, 'group', palette='topic_regulatory').values()) == \
+        sctidy_palette(20, 'topic_regulatory')
 
 
 def test_aliases_and_case_insensitivity():
