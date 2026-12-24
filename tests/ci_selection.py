@@ -39,6 +39,9 @@ Run locally with ``python -B -m pytest $(python tests/ci_selection.py)``.
 """
 CI_TEST_FILES = [
     'tests/test_matrix_consistency.py',
+    'tests/annotation/test_reference_similarity.py',
+    'tests/core/test_set_embedding.py',
+    'tests/stats/test_maturity_reference.py',
     'tests/qc/test_ambient_rna_auto.py',
     'tests/qc/test_ambient_rna_cleanroom.py',
     'tests/core/test_analysis_history.py',
@@ -438,6 +441,8 @@ CI_EXCLUDED = {
     'tests/stats/test_edger_ql_port.py': SLOW,
     'tests/stats/test_enrichment_gene_symbols.py': SLOW,
     'tests/plotting/test_expression_violin.py': SLOW,
+    'tests/plotting/test_plotting_conventions_batch1.py': SLOW,
+    'tests/plotting/test_plotting_conventions_batch2.py': SLOW,
     'tests/plotting/test_expression_violin_facet.py': SLOW,
     'tests/stats/test_fgsea_gsea_oracle.py': SLOW,
     'tests/test_functions_doc_sync.py': SLOW,

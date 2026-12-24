@@ -598,7 +598,7 @@ def _r_curve(enc, by_state):
     return _sorted_curve(df, key)
 
 
-def _check_curve(py, r, label, gam):
+def _check_curve(py, r, label, gam, colour_map=None):
     assert len(py) == len(r), (label, len(py), len(r))
     assert py._p.tolist() == r._p.tolist() and py._k.tolist() == r._k.tolist(), label
     _close(py.x, r.x, label + '.x')
@@ -612,6 +612,8 @@ def _check_curve(py, r, label, gam):
     else:
         _close(py.y, y_r, label + '.y')
     colours_r = [_hex(c) for c in r.colour]
+    if colour_map:
+        colours_r = [colour_map.get(c, c) for c in colours_r]
     assert [_hex(c) for c in py.color] == colours_r, label
     _close(py['size'], r.linewidth, label + '.linewidth')
 
@@ -626,6 +628,21 @@ def test_trend_layers_match_r(trends_oracle, name):
     b = _built(p)
     states = _states(kw)
     by_state = kw.get('trend_mode') == 'by_state'
+    from sctidy.plotting._rplot_scales import r_alpha, r_hue_pal_cl
+    from sctidy.plotting.palettes import sctidy_palette
+    n_states = len(states)
+    if kw.get('point_colors') is None:
+        r_points = [_hex(c) for c in r_alpha(r_hue_pal_cl(n_states, c=100, l=60), 0.9)]
+        py_points = [_hex(c) for c in r_alpha(sctidy_palette(n_states, 'topic_regulatory'), 0.9)]
+        point_map = dict(zip(r_points, py_points))
+    else:
+        point_map = {}
+    if kw.get('line_colors') is None:
+        r_lines = [_hex(c) for c in r_hue_pal_cl(n_states, c=150, l=45)]
+        py_lines = [_hex(c) for c in sctidy_palette(n_states, 'topic_regulatory')]
+        line_map = dict(zip(r_lines, py_lines))
+    else:
+        line_map = {}
     gam = kw.get('smooth_method') == 'gam'
     outline = kw.get('show_curve_outline', True)
     # Layers: R [point, outline?, curves]; Python splits by_state curves per State.
@@ -651,7 +668,9 @@ def test_trend_layers_match_r(trends_oracle, name):
     assert pts.PANEL.astype(int).tolist() == pts_r.PANEL.astype(int).tolist()
     for c in ('x', 'y', 'size', 'alpha'):
         _close(pts[c], pts_r[c], f'{name}.points.{c}')
-    assert [_hex(c) for c in pts.color] == [_hex(c) for c in pts_r[colour_col]], name
+    expected_pts = [_hex(c) for c in pts_r[colour_col]]
+    expected_pts = [point_map.get(c, c) for c in expected_pts]
+    assert [_hex(c) for c in pts.color] == expected_pts, name
     assert str(p.layers[0].show_legend).upper() == r['show_legend'][0]
     # Curves.
     layers = b.layers[1:]
@@ -659,14 +678,14 @@ def test_trend_layers_match_r(trends_oracle, name):
         o_r = _r_curve(r['layers'][1], by_state)
         o_py = layers[0].data
         key = (o_py.group.astype(int).to_numpy() if by_state else np.zeros(len(o_py), dtype=int))
-        _check_curve(_sorted_curve(o_py, key), o_r, f'{name}.outline', gam)
+        _check_curve(_sorted_curve(o_py, key), o_r, f'{name}.outline', gam, line_map)
         layers = layers[1:]
     c_r = _r_curve(r['layers'][-1], by_state)
     parts = []
     for k, layer in enumerate(layers):
         parts.append(_sorted_curve(layer.data, np.full(len(layer.data), k + 1 if by_state else 0)))
     c_py = _sorted_curve(pd.concat(parts, ignore_index=True), pd.concat(parts, ignore_index=True)._k.to_numpy())
-    _check_curve(c_py, c_r, f'{name}.curves', gam)
+    _check_curve(c_py, c_r, f'{name}.curves', gam, line_map)
     # Scales, ranges, labels, theme.
     point_scale = next(s for s in r['colour_scales'] if s['aesthetics'][0] in ('colour', 'colour_ggnewscale_1')
                        and s['name'][0].endswith('(points)'))
@@ -674,7 +693,8 @@ def test_trend_layers_match_r(trends_oracle, name):
     assert scale.name == point_scale['name'][0]
     assert point_scale['limits'] == states
     got = scale.map(pd.Series(point_scale['limits']))
-    assert [_hex(c) for c in got] == [_hex(c) for c in point_scale['colours']]
+    r_scale = [_hex(c) for c in point_scale['colours']]
+    assert [_hex(c) for c in got] == [point_map.get(c, c) for c in r_scale]
     assert b.facet.free['y'] == r['free_y'][0]
     for i, pp in enumerate(b.layout.panel_params):
         _close(pp.x.range, r['xrange'][i], f'{name}.xrange{i}')

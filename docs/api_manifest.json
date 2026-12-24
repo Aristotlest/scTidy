@@ -2791,7 +2791,7 @@
       "__getattr__"
     ],
     "internal_from_imports": {
-      "plotting._plotnine_compat": [
+      "core._plot_display": [
         "_plot_display"
       ]
     },
@@ -3087,6 +3087,22 @@
       "method_name": "method_name(verb)",
       "register": "register()"
     }
+  },
+  "core._plot_display": {
+    "public": {},
+    "private": [
+      "_return_offsets",
+      "_native_layout_completion",
+      "_plot_display"
+    ],
+    "internal_from_imports": {
+      "core.object_display": [
+        "_active_displayhook",
+        "_inherit_shown",
+        "_note_shown"
+      ]
+    },
+    "top_level_functions": {}
   },
   "core._sex_genes_data": {
     "public": {},
@@ -3841,7 +3857,7 @@
       "set_metadata": "data, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
       "map_annotations": "data, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False",
       "transfer_annotations": "parent, child, *, columns, overwrite=False, inplace=False",
-      "set_embedding": "data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False"
+      "set_embedding": "data: Data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False"
     },
     "private": [
       "_ids",
@@ -3884,6 +3900,9 @@
         "_copy_metadata",
         "_metadata_columns"
       ],
+      "_utils.typing": [
+        "Data"
+      ],
       "core._adata_utils": [
         "_warn_downstream"
       ],
@@ -3921,7 +3940,7 @@
       "set_metadata": "set_metadata(data, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)",
       "map_annotations": "map_annotations(data, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False)",
       "transfer_annotations": "transfer_annotations(parent, child, *, columns, overwrite=False, inplace=False)",
-      "set_embedding": "set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False)"
+      "set_embedding": "set_embedding(data: Data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False) -> Data"
     }
   },
   "core.tidy_dict": {
@@ -5749,17 +5768,12 @@
       "theme_sctidy": "base_size=11, *, frame=True, grid=False"
     },
     "private": [
-      "_return_offsets",
-      "_native_layout_completion",
-      "_plot_display",
       "_titled_stack_class",
       "_preserved_facet",
       "_plot_output_options"
     ],
     "internal_from_imports": {
       "core.object_display": [
-        "_active_displayhook",
-        "_inherit_shown",
         "_note_shown"
       ]
     },
@@ -8665,6 +8679,9 @@
       "core._boundary": [
         "sctidy_io"
       ],
+      "core._plot_display": [
+        "_plot_display"
+      ],
       "core._sources": [
         "LOG1P",
         "resolve_source"
@@ -8683,7 +8700,6 @@
         "sctidy_object"
       ],
       "plotting._plotnine_compat": [
-        "_plot_display",
         "_plot_output_options"
       ],
       "plotting._rplot_scales": [

@@ -107,6 +107,8 @@ select = ["E9", "F63", "F7", "F82", "F401", "F841", "F811"]
 "tests/**" = ["F401", "F841", "F811"]
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = [".git", ".worktrees", "backups", "validation", "internal", "build", "dist", ".venv"]
 markers = [
   "ci: fast synthetic subset run in CI (see .github/workflows/ci.yml and tests/ci_selection.py)",
   "r_oracle: compares against R through an external Rscript (auto-skipped when R/oracle sources are unavailable or SCTIDY_SKIP_R_ORACLES=1)",

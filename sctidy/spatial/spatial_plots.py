@@ -568,7 +568,7 @@ def _spatial_composition(rows):
     from plotnine._utils import to_inches
 
     # Our width-aware save bypasses the usual scTidy plot subclass.
-    from sctidy.plotting._plotnine_compat import _plot_display
+    from sctidy.core._plot_display import _plot_display
 
     @_plot_display(default_copy=True)
     class SpatialComposition(Stack):

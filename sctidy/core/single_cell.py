@@ -8,6 +8,7 @@ import csv
 import os
 from pathlib import Path
 from sctidy._utils.paths import PACKAGE_DIR
+from sctidy._utils.typing import Data
 from typing import NamedTuple, Any
 import warnings
 
@@ -878,7 +879,7 @@ def _check_embedding_destination(adata, key, overwrite):
 
 @sctidy_io(wrap='input')
 @single_threaded
-def set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False):
+def set_embedding(data: Data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False) -> Data:
     """Import finite two-dimensional coordinates into ``obsm`` without recomputing them.
 
     DataFrames and CSV files use unique, exact, case-sensitive column names.

@@ -303,7 +303,7 @@ def test_velocity_display_save(result, tmp_path, monkeypatch):
     assert not ax.get_legend().get_frame_on()
     points = ax.collections[0]
     assert points.get_alpha() == .6 and points.get_sizes()[0] == 12
-    expected = get_colors(result, 'cell_type') | custom
+    expected = get_colors(result, 'cell_type', palette='topic_regulatory') | custom
     assert custom == {'A': '#ff0000'}
     assert [matplotlib.colors.to_hex(x) for x in points.get_facecolors()] == [
         expected[k].lower() for k in result.obs.cell_type]
@@ -347,7 +347,7 @@ def test_velocity_boolean_palette_and_cleanup(result, tmp_path):
     from sctidy.plotting.palettes import get_colors
     a = result.copy()
     a.obs['flag'] = a.obs.cell_type == 'A'
-    palette = get_colors(a, 'flag')
+    palette = get_colors(a, 'flag', palette='topic_regulatory')
     for values in (None, palette, list(palette.values())):
         ax = plot_rna_velocity(a, color='flag', plot='umap', show=False, color_values=values)
         assert [t.get_text() for t in ax.legend_.texts] == list(palette)

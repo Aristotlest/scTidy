@@ -27,6 +27,8 @@ import pandas as pd
 import pytest
 
 from sctidy.clustering.clustree_plotting import plot_clustree_overlay, prepare_clustree_overlay
+from sctidy.plotting._rplot_scales import r_hcl_colors
+from sctidy.plotting.palettes import sctidy_palette
 
 RSCRIPT = _paths.RSCRIPT
 R_SCRIPT = _paths.r_script('plot_clustree_overlay.R')
@@ -210,6 +212,20 @@ def _frame(enc):
 R_NAMED = {'black': '#000000', 'grey75': '#BFBFBF', 'grey70': '#B3B3B3', 'white': '#FFFFFF'}
 
 
+def _topic_from_r(w):
+    """Map R hcl Dark 3 default colours to the scTidy topic_regulatory palette by level order."""
+    n = len(w['limits']['colour'])
+    r_default = [c.upper() for c in r_hcl_colors(n, 'Dark 3')]
+    topic = [c.upper() for c in sctidy_palette(n, 'topic_regulatory')]
+    return dict(zip(r_default, topic)), set(r_default)
+
+
+def _translate(colours, mapping, allowed, tag):
+    values = [_colour(c) for c in colours]
+    assert set(values) <= allowed | {'#000000', '#FFFFFF', '#BFBFBF', '#ADADAD', 'NA'}, tag
+    return [mapping.get(v, v) for v in values]
+
+
 def _colour(v):
     if v is None or (not isinstance(v, str) and pd.isna(v)) or v == 'NA':
         return 'NA'
@@ -278,8 +294,9 @@ def compare(b, w, label, *, skip_edge_colour=False):
             _close(py['size'], r['size'], f'{tag}.size')
             _close(py['stroke'], r['stroke'], f'{tag}.stroke')
             _close(py['alpha'], r['alpha'], f'{tag}.alpha')
-            assert [_colour(c) for c in py.color] == [_colour(c) for c in r.colour], f'{tag}.colour'
-            assert [_colour(c) for c in py.fill] == [_colour(c) for c in r.fill], f'{tag}.fill'
+            mapping, allowed = _topic_from_r(w)
+            assert [_colour(c) for c in py.color] == _translate(r.colour, mapping, allowed, f'{tag}.colour'), f'{tag}.colour'
+            assert [_colour(c) for c in py.fill] == _translate(r.fill, mapping, allowed, f'{tag}.fill'), f'{tag}.fill'
             # R shape 16 (solid) / 21 (filled, black border) are both plotnine 'o'; the fill
             # column (NA for 16) distinguishes them and is compared above.
             assert set(r['shape']) <= {'16', '21'} and set(py['shape']) == {'o'}, f'{tag}.shape'
@@ -287,7 +304,8 @@ def compare(b, w, label, *, skip_edge_colour=False):
             _close(py['size'], r['linewidth'], f'{tag}.linewidth')
             _close(py['alpha'], r['alpha'], f'{tag}.alpha')
             if not skip_edge_colour:
-                assert [_colour(c) for c in py.color] == [_colour(c) for c in r.colour], f'{tag}.colour'
+                mapping, allowed = _topic_from_r(w)
+                assert [_colour(c) for c in py.color] == _translate(r.colour, mapping, allowed, f'{tag}.colour'), f'{tag}.colour'
             arrow = layer.geom.params['arrow']
             want = w['arrows'][i]
             _close([arrow.length * 72.27], [want[0]], f'{tag}.arrow')
@@ -361,10 +379,14 @@ def test_clustree_r_bug_edge_colour_relabel(oracle):
     compare(b, w, 'bug', skip_edge_colour=True)
     # Layer order: background, nodes 0.3, edges -> 0.3, nodes 0.2, edges -> 0.2 (empty), ...
     assert len(_frame(w['layers'][4])) == 0 and len(_frame(w['layers'][2])) > 0
-    r_colours = {_colour(c) for c in _frame(w['layers'][2]).colour}
+    mapping, allowed = _topic_from_r(w)
+    r_colours = {mapping.get(_colour(c), _colour(c)) for c in _frame(w['layers'][2]).colour}
     py_colours = {_colour(c) for c in b.layers[2].data.color}
-    level_colours = dict(zip(['0.1', '0.2', '0.3'], w['limits']['colour']))
-    fill = {lv: _colour(_frame(w['layers'][j]).fill[0]) for lv, j in [('0.3', 1), ('0.2', 3), ('0.1', 5)]}
+    level_colours = dict(zip(['0.1', '0.2', '0.3'],
+                             [mapping.get(_colour(c), _colour(c)) for c in w['limits']['colour']]))
+    fill = {lv: mapping.get(_colour(_frame(w['layers'][j]).fill[0]), _colour(_frame(w['layers'][j]).fill[0]))
+            for lv, j in [('0.3', 1), ('0.2', 3), ('0.1', 5)]}
+    assert {_colour(_frame(w['layers'][j]).fill[0]) for j in (1, 3, 5)} <= allowed
     assert r_colours == {fill['0.1']}          # R: edges 0.2 -> 0.3 drawn in the 0.1 colour
     assert py_colours == {fill['0.2']}         # Python: true source resolution 0.2
     assert set(level_colours) == {'0.1', '0.2', '0.3'}

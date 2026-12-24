@@ -45,6 +45,8 @@ from sctidy.regulon.auc_plotting import plot_pyscenic_auc, prepare_pyscenic_auc
 
 AUC_PLOT = ('legend_limits', 'color_palette', 'show_row_names', 'row_name_size', 'group_label_size')
 from sctidy.regulon.module_plotting import plot_pyscenic_modules, prepare_pyscenic_modules_heatmap
+from sctidy.plotting._rplot_scales import r_hue_pal
+from sctidy.plotting.palettes import sctidy_palette
 from sctidy.regulon.plotting import R_SHAPE_PCH, _PCH_MARKER, plot_pyscenic_sample_diagnostics
 from sctidy.regulon.specificity import summarize_pyscenic_auc
 
@@ -638,6 +640,14 @@ def test_sample_diagnostics_matches_r(oracle, name):
     assert data.n_cells_valid.astype(str).tolist() == rd.n_cells.tolist(), f'{name}.data.n_cells'
     if kw.get('show_mean_line', True):
         _close(data.group_mean_auc, rd.group_mean_auc, f'{name}.data.group_mean_auc')
+    conds = kw.get('condition_columns') or []
+    colour_map = {}
+    if conds:
+        breaks = list(w['colour']['breaks'])
+        r_hue = [_r_colour(c) for c in r_hue_pal(len(breaks))]
+        topic = [_hex(c) for c in sctidy_palette(len(breaks), 'topic_regulatory')]
+        assert [_r_colour(c) for c in w['colour']['values']] == r_hue, f'{name}.colour.r_palette'
+        colour_map = dict(zip(r_hue, topic))
     geoms = list(w['geoms'])
     assert [type(layer.geom).__name__ for layer in b.layers] == [
         {'GeomHline': 'geom_hline', 'GeomPoint': 'geom_point'}[g] for g in geoms], name
@@ -656,7 +666,8 @@ def test_sample_diagnostics_matches_r(oracle, name):
         else:
             _close(py.x, r.x, f'{name}.point.x')
             _close(py.y, r.y, f'{name}.point.y')
-            assert [_hex(c) for c in py.color] == [_r_colour(c) for c in r.colour], f'{name}.point.colour'
+            expected_colour = [colour_map.get(_r_colour(c), _r_colour(c)) for c in r.colour]
+            assert [_hex(c) for c in py.color] == expected_colour, f'{name}.point.colour'
             assert py['shape'].tolist() == [_MARKER[int(float(s))] for s in r['shape']], f'{name}.point.shape'
             _close(py['size'], r['size'], f'{name}.point.size')
             _close(py.alpha, r.alpha, f'{name}.point.alpha')
@@ -669,7 +680,7 @@ def test_sample_diagnostics_matches_r(oracle, name):
         assert breaks == w[key]['breaks'], f'{name}.{key}.breaks'
         mapped = list(sc.map(breaks))
         if aes == 'color':
-            assert [_hex(c) for c in mapped] == [_r_colour(c) for c in w[key]['values']], f'{name}.colour.values'
+            assert [_hex(c) for c in mapped] == [_hex(c) for c in sctidy_palette(len(breaks), 'topic_regulatory')], f'{name}.colour.values'
         else:
             assert mapped == [_MARKER[int(float(s))] for s in w[key]['values']], f'{name}.shape.values'
     labs = {k: (v[0] if v else None) for k, v in w['labs'].items()}
@@ -680,7 +691,6 @@ def test_sample_diagnostics_matches_r(oracle, name):
     else:   # R keeps the dashed-line subtitle without a line (R defect, not copied).
         assert labs['subtitle'] == 'Points = sample means; dashed line = group mean across samples'
         assert p.labels.get('subtitle', None) == 'Points = sample means'
-    conds = kw.get('condition_columns') or []
     if conds:
         assert p.labels.get('color', None) == labs['colour'] == conds[0], name
     if len(conds) == 2:

@@ -544,8 +544,35 @@ def test_annotated_heatmap_matches_complexheatmap(heatmap_oracle, case):
     assert list(body.index) == ref['rows'] and list(body.columns) == ref['cols']
     assert (data['body_hex'] == body.to_numpy(dtype=object)).all()
     assert list(data['annotations']) == list(ref['ann'])
+    from sctidy.plotting._rplot_scales import r_hue_pal
+    from sctidy.plotting.palettes import sctidy_palette
+    from sctidy.plotting._rplot_scales import r_col2hex
+    kw = HEATMAP_CASES[case]
+    cols = kw.get('annotation_columns')
+    names = [cols] if isinstance(cols, str) else list(cols or [])
+    ac = kw.get('annotation_colors')
+    explicit = (set(ac) if isinstance(ac, dict)
+                else set(names[:len(ac)]) if isinstance(ac, list) and ac else set())
     for name, hexes in ref['ann'].items():
-        assert list(data['annotations'][name]['hex']) == hexes, name
+        got = list(data['annotations'][name]['hex'])
+        if name not in explicit and data['annotations'][name]['legend']['kind'] == 'discrete':
+            legend = data['annotations'][name]['legend']
+            levels = legend['levels']
+            topic = [r_col2hex(c).upper() for c in sctidy_palette(len(levels), 'topic_regulatory')]
+            assert [r_col2hex(legend['colors'][lv]).upper() for lv in levels] == topic, name
+            r_hex = [r_col2hex(c).upper() for c in hexes]
+            distinct = list(dict.fromkeys(r_hex))
+            for n in range(1, len(levels) + 8):
+                pal = [r_col2hex(c).upper() for c in r_hue_pal(n)]
+                if set(distinct) <= set(pal):
+                    break
+            else:
+                raise AssertionError(f'{name}: R colours are not a hue palette: {distinct}')
+            mapping = {pal[i]: topic[i] for i in range(len(levels))}
+            assert set(distinct) <= set(mapping), (name, distinct)
+            assert got == [mapping[c] for c in r_hex], name
+        else:
+            assert got == hexes, name
     if case == 'A':
         r_warn = (directory / 'A_warnings.txt').read_text()
         assert 'absent' in r_warn and any('absent' in str(w.message) for w in caught)

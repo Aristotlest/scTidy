@@ -10590,7 +10590,7 @@ adata = transfer_annotations(adata, t_cells, columns=['subcluster_scanpy_leiden_
 #### `set_embedding`
 
 ```python
-set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False)
+set_embedding(data: Data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False)
 ```
 
 Import finite real coordinates into `obsm` without recomputing UMAP or changing the cell axis. A nonempty `(n_obs, 2)` ndarray is positional.

@@ -109,7 +109,7 @@ def _compose_class(base):
 def _subclass(base, make):
     cls = _CLASSES.get(base)
     if cls is None:
-        from sctidy.plotting._plotnine_compat import _plot_display
+        from sctidy.core._plot_display import _plot_display
         cls = _CLASSES[base] = _plot_display(make(base), default_copy=True)
         # Picklable by reference (sctidy.core._figures.<name>) for plotnine's own classes; the
         # local plot classes of scTidy modules were not picklable before either.

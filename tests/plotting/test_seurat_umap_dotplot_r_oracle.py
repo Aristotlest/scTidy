@@ -379,6 +379,36 @@ def _py_umap(a, kw):
     return prepared, _quiet(plot_umap, prepared, **plot)
 
 
+def _umap_colour_map(prepared, w, kw):
+    """Translate R's default hue palette for UMAP categories to scTidy's topic palette."""
+    from sctidy.plotting._rplot_scales import r_hue_pal
+    from sctidy.plotting.palettes import sctidy_palette
+    frame = prepared['df']
+    drawn = frame.loc[frame.selected]
+    r_levels = [str(x) for x in w['colour_limits']]
+    r_default = [_colour(c) for c in r_hue_pal(len(r_levels))]
+    cv = kw.get('color_values')
+    if cv is None:
+        present = [x for x in frame.ColorValue.cat.categories if (drawn.ColorValue == x).any()]
+        assert [str(x) for x in present] == r_levels, 'R legend levels'
+        py_default = [_colour(c) for c in sctidy_palette(len(present), 'topic_regulatory')]
+        return dict(zip(r_default, py_default)), set(r_default)
+    levels_all = list(frame.ColorValue.cat.categories)
+    topic = [_colour(c) for c in sctidy_palette(len(levels_all), 'topic_regulatory')]
+    mapping = {}
+    for x in r_levels:
+        i = [str(y) for y in levels_all].index(x)
+        if isinstance(cv, dict):
+            r_hex = _colour(cv[x]) if x in cv else r_default[i]
+            py_hex = _colour(cv[x]) if x in cv else topic[i]
+        else:
+            r_hex = py_hex = _colour(cv[i])
+        mapping[r_hex] = py_hex
+        if x not in (cv if isinstance(cv, dict) else ()):
+            assert r_hex == r_default[i] or not isinstance(cv, dict)
+    return mapping, set(r_default)
+
+
 def _check_umap_plot(p, prepared, w, kw, label, split_order=None):
     """Compare one single-panel-set UMAP plot with R ggplot_build output.
 
@@ -387,6 +417,7 @@ def _check_umap_plot(p, prepared, w, kw, label, split_order=None):
     """
     b = _built(p)
     continuous = prepared['continuous']
+    colour_map = _umap_colour_map(prepared, w, kw)[0] if not continuous else {}
     # Layer count / order: points, [median labels], [count text].
     n_r = len(w['layers'])
     assert len(b.layers) == n_r, label
@@ -407,7 +438,8 @@ def _check_umap_plot(p, prepared, w, kw, label, split_order=None):
         pp = pts[pts.PANEL.astype(str) == to_py[panel]]
         _close(pp.x, rp.x, f'{label}.points.x[{panel}]')
         _close(pp.y, rp.y, f'{label}.points.y[{panel}]')
-        assert [_colour(c) for c in pp.color] == [_colour(c) for c in rp.colour], f'{label}.colour[{panel}]'
+        want = [colour_map.get(_colour(c), _colour(c)) for c in rp.colour]
+        assert [_colour(c) for c in pp.color] == want, f'{label}.colour[{panel}]'
         _close(pp['size'], rp['size'], f'{label}.size')
         _close(pp.alpha, rp.alpha, f'{label}.alpha')
     assert len(pts) == len(pts_r), label

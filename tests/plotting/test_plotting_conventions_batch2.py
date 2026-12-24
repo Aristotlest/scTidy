@@ -564,7 +564,7 @@ def test_plain_python_show_does_not_inspect_return_values(monkeypatch):
 def test_plot_display_preserves_slots_and_optional_draw_signature(monkeypatch):
     from copy import copy
     from inspect import signature
-    from sctidy.plotting import _plotnine_compat as compat
+    from sctidy.core import _plot_display as display_mod
 
     class Base:
         __slots__ = ('__payload',)
@@ -575,11 +575,11 @@ def test_plot_display_preserves_slots_and_optional_draw_signature(monkeypatch):
         def draw(self, show=False, /, *, extra=None):
             return self.__payload, extra
 
-    @compat._plot_display(default_copy=True)
+    @display_mod._plot_display(default_copy=True)
     class Plot(Base):
         __slots__ = ('unused',)
 
-    @compat._plot_display
+    @display_mod._plot_display
     class NoDraw:
         def __new__(cls, value):
             result = super().__new__(cls)
@@ -597,8 +597,8 @@ def test_plot_display_preserves_slots_and_optional_draw_signature(monkeypatch):
     assert duplicate.value is original.value
 
     events = []
-    monkeypatch.setattr(compat, '_active_displayhook', lambda: object())
-    monkeypatch.setattr(compat, '_note_shown', lambda fig, **kw: events.append(fig))
+    monkeypatch.setattr(display_mod, '_active_displayhook', lambda: object())
+    monkeypatch.setattr(display_mod, '_note_shown', lambda fig, **kw: events.append(fig))
     value = []
     plot = Plot(value)
     duplicate = copy(plot)
@@ -614,19 +614,19 @@ def test_plot_display_preserves_slots_and_optional_draw_signature(monkeypatch):
 
 
 def test_plot_display_tracks_show_forwarded_through_kwargs(monkeypatch):
-    from sctidy.plotting import _plotnine_compat as compat
+    from sctidy.core import _plot_display as display_mod
 
     calls, shown, recorded = [], [], []
     figure = Figure()
-    monkeypatch.setattr(compat, '_active_displayhook', lambda: object())
-    monkeypatch.setattr(compat, '_note_shown', lambda *args, **kwargs: recorded.append((args, kwargs)))
+    monkeypatch.setattr(display_mod, '_active_displayhook', lambda: object())
+    monkeypatch.setattr(display_mod, '_note_shown', lambda *args, **kwargs: recorded.append((args, kwargs)))
 
     def render(*, show=False, extra):
         if show:
             shown.append(figure)
         return figure
 
-    @compat._plot_display
+    @display_mod._plot_display
     class Plot:
         def draw(self, **options):
             calls.append(options.copy())
