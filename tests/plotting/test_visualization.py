@@ -529,6 +529,22 @@ class PlotTests(unittest.TestCase):
         ax = self.embedding(color='all'); self.check_offsets(ax)
         self.assertEqual(len(ax.figure.axes), 1)
 
+    def test_discrete_default_uses_topic_regulatory_and_custom_mapping_wins(self):
+        from sctidy.plotting.palettes import sctidy_palette
+        ax = self.embedding(color='cluster')
+        ax.figure.canvas.draw()
+        expected = [to_rgba(c)[:3] for c in sctidy_palette(2, 'topic_regulatory')]
+        # Fixture cells are ordered b, b, a, a; declared levels are a, b.
+        np.testing.assert_allclose(ax.collections[0].get_facecolors()[:, :3],
+                                   [expected[1]] * 2 + [expected[0]] * 2)
+        custom = {'a': '#123456', 'b': '#ABCDEF'}
+        before = custom.copy()
+        ax = self.embedding(color='cluster', color_values=custom)
+        ax.figure.canvas.draw()
+        self.assertEqual(custom, before)
+        np.testing.assert_allclose(ax.collections[0].get_facecolors()[:, :3],
+                                   [to_rgba(custom['b'])[:3]] * 2 + [to_rgba(custom['a'])[:3]] * 2)
+
     def test_palette_colors_and_no_uns_use(self):
         ax = self.embedding(color='cluster', palette={'a': '#000000', 'b': 'yellow'})
         ax.figure.canvas.draw()

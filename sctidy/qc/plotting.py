@@ -566,7 +566,7 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
     from functools import reduce
     from sctidy.qc.filtering import _r_native
     from scipy import stats
-    from plotnine import (ggplot, aes, geom_histogram, geom_density, geom_vline, geom_hline,
+    from plotnine import (ggplot, aes, geom_histogram, geom_density, geom_vline, geom_hline, scale_color_manual,
                           geom_point, geom_abline, coord_cartesian, scale_x_continuous,
                           scale_y_continuous, theme, theme_classic, labs, after_stat)
     a = _r_native(data)
@@ -607,6 +607,8 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
     if batch_column is not None:
         batch = obs[batch_column].astype(str).to_numpy()
         batch_levels = list(pd.unique(batch))
+        from sctidy.plotting.palettes import sctidy_palette
+        batch_colors = dict(zip(batch_levels, sctidy_palette(len(batch_levels), 'topic_regulatory')))
 
     def axis_label(column):
         if column in log_columns:
@@ -657,7 +659,7 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
         else:
             df['batch'] = pd.Categorical(batch, categories=batch_levels)
             p = (ggplot(df, aes('value', color='batch')) + geom_density(size=.7, na_rm=True)
-                 + labs(color=batch_column))
+                 + labs(color=batch_column) + scale_color_manual(values=batch_colors, limits=batch_levels, drop=False))
         valid = ~np.isnan(values)
         subtitle = f'n = {int(valid.sum())}'
         if len(th):
@@ -738,6 +740,7 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
                 continue
             if by_batch:
                 p = p + geom(lines, aes(**{key: 'v'}, color='batch'), linetype='dashed', size=.5)
+                p = p + scale_color_manual(values=batch_colors, limits=batch_levels, drop=False)
             else:
                 p = p + geom(lines, aes(**{key: 'v'}), color=_CUT_COLOR, linetype='dashed', size=.5)
         p = p + coord_cartesian(xlim=metric_limits.get(x), ylim=metric_limits.get(y))

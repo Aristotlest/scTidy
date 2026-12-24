@@ -414,7 +414,8 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
 
     Bool columns are discrete 'True'/'False'; categorical levels must be strings.
     Legends contain observed categories in declaration order, then unique NA label.
-    Palette dicts must match observed labels exactly; uns palettes are never used.
+    Discrete colours default to ``topic_regulatory``; palette dicts must match observed labels
+    exactly and uns palettes are never used.
 
     Parameters
     ----------
@@ -429,7 +430,7 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
         Two distinct zero-based integer components.
     palette : default None
         Dict whose keys exactly match the observed discrete labels; only for discrete ``color``
-        (default ``tab20``; ``uns`` palettes are never used).
+        (default ``topic_regulatory``; ``uns`` palettes are never used).
     na_color : default '#bdbdbd'
         Valid Matplotlib colour for missing values.
     point_size : default 8.0
@@ -439,8 +440,8 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
     ax : default None
         Optional Matplotlib ``Axes`` to draw on; otherwise a new figure is created.
     color_values : default None
-        Partial observed-label mapping (tab20 fills gaps) or one color per observed category in
-        order. Excludes palette and continuous data.
+        Partial observed-label mapping (``topic_regulatory`` fills gaps) or one color per observed
+        category in order. Excludes palette and continuous data.
     title : default None
         String heading. None preserves the default.
     axis_labels : default True
@@ -492,8 +493,8 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
                 mpl.colors.to_rgba(v)
             colors = {v: palette[v] for v in levels}
         else:
-            cm = mpl.colormaps['tab20']
-            colors = {v: cm(i % cm.N) for i, v in enumerate(levels)}
+            from sctidy.plotting.palettes import sctidy_palette
+            colors = dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory')))
     if (continuous or series is None) and palette is not None:
         raise ValueError('palette is only supported for discrete obs color')
     from sctidy.plotting._plot_common import _plot_output, _discrete_colors
@@ -805,8 +806,10 @@ def plot_composition(summary, *, sample_order=None, group_order=None,
             + labs(x='Sample', y='Proportion', title=title)
             + theme_minimal()
             + theme(legend_position=legend_position))
-    if palette is not None:
-        plot = plot + scale_fill_manual(values=palette, drop=False)
+    if palette is None:
+        from sctidy.plotting.palettes import sctidy_palette
+        palette = dict(zip(group_levels, sctidy_palette(len(group_levels), 'topic_regulatory')))
+    plot = plot + scale_fill_manual(values=palette, drop=False)
     return finish(plot)
 
 

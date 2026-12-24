@@ -151,13 +151,17 @@ def plot_pyscenic_auc_by_group(prepared, *, warning_label='Narrow activity distr
     >>> plots = plot_pyscenic_auc_by_group(prepared)
     """
     if not isinstance(warning_label,str):raise ValueError('warning_label must be a string')
-    from plotnine import ggplot,aes,geom_boxplot,labs,theme_bw,theme,element_text,geom_hline,annotate
+    from plotnine import ggplot,aes,geom_boxplot,labs,theme_bw,theme,element_text,geom_hline,annotate,scale_fill_manual
     faceted='facet_value' in prepared['df'].columns
     plots={}
     for row in prepared['diagnostics'].itertuples(index=False):
         frame=prepared['df'].loc[prepared['df'].regulon_name.eq(row.regulon_name)].copy()
+        groups = list(frame.cell_group.cat.categories) if isinstance(frame.cell_group.dtype, pd.CategoricalDtype) else list(pd.unique(frame.cell_group))
+        from sctidy.plotting.palettes import sctidy_palette
+        palette = dict(zip(groups, sctidy_palette(len(groups), 'topic_regulatory')))
         p=(ggplot(frame,aes('cell_group','auc',fill='cell_group'))
            +geom_boxplot(alpha=.7,outlier_size=1,na_rm=True)
+           +scale_fill_manual(values=palette, limits=groups, drop=False)
            +labs(title=row.regulon_name,x=None,y='AUC value',fill=None)
            +theme_bw(base_size=14)+theme(legend_position='none',
                axis_text_x=element_text(rotation=45,ha='right'),plot_title=element_text(ha='center',weight='bold')))

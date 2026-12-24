@@ -6,7 +6,7 @@ cells are ordered by ``sort.by`` (R ``order``), the body colours come from
 ``circlize::colorRamp2(hm.limit, hm.colors)`` (0.4.18, CIE LAB interpolation
 through colorspace 2.1.4's C conversion, end colours saturate), numeric
 annotation bars use ``colorRamp2(c(min, median, max), colours)`` and
-categorical bars ``scales::hue_pal()`` per level.  Optional clustering follows
+categorical bars ``topic_regulatory`` per level.  Optional clustering follows
 ComplexHeatmap 2.30.0 defaults (``hclust(dist(x), "complete")`` then
 ``reorder(dendrogram, -rowMeans / -colMeans, mean)``).  No R at runtime; see
 docs/SEURAT6_SAMPLE_LEVEL.md for the mapping, deviations and boundaries.
@@ -21,7 +21,8 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy._r.hclust import r_dist, r_hclust
-from sctidy.plotting._rplot_scales import r_col2hex, r_hue_pal
+from sctidy.plotting._rplot_scales import r_col2hex
+from sctidy.plotting.palettes import sctidy_palette
 from sctidy.core.single_cell import _source
 from sctidy.core._adata_utils import _selected_csr_columns, _selected_csr_dense
 from sctidy.core._boundary import sctidy_io
@@ -308,7 +309,7 @@ def _annotation_spec(series, name, colours):
         levels = sorted(set(labels[~missing]), key=lambda s: s.encode('utf-8'))
     if not levels:
         raise ValueError(f'annotation column {name!r} has no non-missing values')
-    cols = r_hue_pal(len(levels)) if colours is None else colours
+    cols = sctidy_palette(len(levels), 'topic_regulatory') if colours is None else colours
     if isinstance(cols, (str, Mapping)) or len(cols) < len(levels):
         raise ValueError(f"anno.colors for the categorical variable '{name}' must supply at least "
                          f'{len(levels)} colors (one per level).')
@@ -474,7 +475,7 @@ def plot_annotated_heatmap(data, *, features, sort_by, source, annotation_column
     annotation_colors : mapping or sequence, optional
         R ``anno.colors``: a mapping keyed by annotation column, or a sequence
         matched positionally (one entry per column).  ``None`` entries use the
-        defaults (blue-white-red for numeric, ``scales::hue_pal()`` for
+        defaults (blue-white-red for numeric, ``topic_regulatory`` for
         categorical).  Categorical colours are assigned to levels by position.
     limits, colors : sequence
         R ``hm.limit`` / ``hm.colors``: breakpoints and colours of the body

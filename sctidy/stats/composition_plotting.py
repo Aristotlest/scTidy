@@ -148,15 +148,15 @@ def _complete(frame, groups, types):
 def _resolve_colors(color_values, levels):
     """R .resolve_cell_type_colors(): full level -> colour dict.
 
-    None -> scales::hue_pal() over all levels. A dict (named R vector)
-    overrides matching levels and keeps hue_pal colours for the rest
+    None -> ``topic_regulatory`` over all levels. A dict (named R vector)
+    overrides matching levels and keeps ``topic_regulatory`` colours for the rest
     (unmatched names warn; no match raises). A sequence (unnamed vector) must
     hold at least one colour per level; the first len(levels) are used.
     Colour validity uses matplotlib's colour parser (R col2rgb names that
     matplotlib cannot draw, e.g. 'grey50', are rejected).
     """
-    from sctidy.plotting._rplot_scales import r_hue_pal
-    defaults = dict(zip(levels, r_hue_pal(len(levels))))
+    from sctidy.plotting.palettes import sctidy_palette
+    defaults = dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory')))
     if color_values is None:
         return defaults
     if isinstance(color_values, pd.Series):
@@ -232,7 +232,7 @@ def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, s
     group, optional labels ``'%.1f%% (n=%d)'`` (faceted: newline before
     ``(n=``) for percentage > 0 at the stack centre, size 3 mm. Fill is
     scale_fill_manual over all cell-type levels (R colour resolution, default
-    scales::hue_pal), legend 'Cell Type' reversed; y is 0-100 with 25% breaks,
+    topic_regulatory), legend 'Cell Type' reversed; y is 0-100 with 25% breaks,
     '%' labels and no expansion. Displays the ggplot by default and saves only on request.
 
     Unlike R, a stack whose long-double cumulative sum ends a hair above 100
@@ -243,7 +243,7 @@ def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, s
     prepared : required
         Dict returned by ``prepare_cell_type_percentage``.
     color_values : default None
-        ``None`` (``scales::hue_pal()`` over all cell types), a dict overriding matching cell types
+        ``None`` (``topic_regulatory`` over all cell types), a dict overriding matching cell types
         (unmatched names warn; no match raises), or a sequence with at least one colour per cell
         type (the first ones are used). Colours must be valid matplotlib colours.
     show_value : default True

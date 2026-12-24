@@ -778,7 +778,7 @@ def _velocity_color_options(work, column, values=None, cmap=None, limits=None):
 
     if cmap is not None or limits is not None:
         raise ValueError('expression_colors and expression_range require continuous color')
-    palette = get_colors(work, column)
+    palette = get_colors(work, column, palette='topic_regulatory')
     if isinstance(values, Mapping):
         palette.update({k: values[k] for k in palette if k in values})
     elif values is not None:

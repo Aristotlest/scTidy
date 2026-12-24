@@ -593,9 +593,8 @@ def prepare_bulk_violin(expression_data, sample_metadata, features, comparisons,
     As in R, stats and df carry ``facet`` (the panel label: the feature, or
     ``"feature (actual)"`` for an alias), labels are
     ``"P=<format.pval>; BH=<format.pval>"`` (``digits = 2, eps = 1e-4``) and
-    the default palette is ``colorRampPalette(c("#4C78A8", "#E45756",
-    "#59A14F"))`` over the comparison groups in comparison order (faceted:
-    ``hcl.colors(n, "Dark 3")`` over the final group order).
+    the default palette is ``topic_regulatory`` over the comparison groups in comparison order
+    and over the final group order for faceted plots.
 
     Parameters
     ----------
@@ -797,11 +796,11 @@ def prepare_bulk_violin(expression_data, sample_metadata, features, comparisons,
     positions = {g: i + 1 for i, g in enumerate(groups)}
     stats['label_x'] = (stats.group1.map(positions) + stats.group2.map(positions)) / 2
     if facet_column is None:
-        from sctidy.plotting._rplot_scales import r_color_ramp_palette
-        default = dict(zip(union, r_color_ramp_palette(['#4C78A8', '#E45756', '#59A14F'], len(union))))
+        from sctidy.plotting.palettes import sctidy_palette
+        default = dict(zip(union, sctidy_palette(len(union), 'topic_regulatory')))
     else:
-        from sctidy.plotting._rplot_scales import r_hcl_colors
-        default = dict(zip(groups, r_hcl_colors(len(groups), 'Dark 3')))
+        from sctidy.plotting.palettes import sctidy_palette
+        default = dict(zip(groups, sctidy_palette(len(groups), 'topic_regulatory')))
     palette = _palette(color_values, groups, default)
     result = {'stats': stats, 'df': long_df, 'sample_metadata': _detach(meta),
               'palette': palette, 'log_transform': bool(log_transform),
@@ -1125,8 +1124,8 @@ def _plot_seurat_faceted(table, stats, *, point_size, offset, plot_n_columns, ra
     groups = list(table.group.cat.categories)
     facets = list(table.facet_value.cat.categories)
     features = list(table.feature.cat.categories)
-    from sctidy.plotting._rplot_scales import r_hcl_colors
-    palette = _palette(color_values, groups, dict(zip(groups, r_hcl_colors(len(groups), 'Dark 3'))))
+    from sctidy.plotting.palettes import sctidy_palette
+    palette = _palette(color_values, groups, dict(zip(groups, sctidy_palette(len(groups), 'topic_regulatory'))))
     if stats is None or not len(stats):
         ann = pd.DataFrame(columns=_FACET_R_COLUMNS)
     else:
@@ -1160,13 +1159,13 @@ def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
     width-scaled violin (only groups with >= 2 values), grey30 jitter, a black
     narrow boxplot, white median points, comparison brackets at
     ``max + i * 0.08 * range`` and ``"p_fdr = ..."`` labels, y title
-    ``Exp_<feature>`` and no x title. Default fill is ``scales::hue_pal()`` over
+    ``Exp_<feature>`` and no x title. Default fill is ``topic_regulatory`` over
     the groups that keep a violin; ``color_values`` is resolved against the
     first feature's groups (R ``apply_colors``) and applied to every plot.
 
     Faceted tables draw one plot per feature with an inner
     ``facet_wrap(~facet_value, ncol=facet_n_columns, drop=False)`` and default
-    ``hcl.colors(n, "Dark 3")`` fill over all groups.
+    ``topic_regulatory`` fill over all groups.
 
     Parameters
     ----------
@@ -1185,7 +1184,7 @@ def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
         Non-negative 32-bit integer seed for the jitter.
     color_values : default None
         Mapping group -> colour or a colour sequence, resolved against the first feature's groups;
-        ``None`` uses the ggplot hue palette (faceted: ``hcl.colors(n, "Dark 3")``).
+        ``None`` uses the ``topic_regulatory`` palette.
     facet_n_columns : default None
         Positive integer facet panels per row for faceted tables.
     title : default None
@@ -1258,7 +1257,7 @@ def _plot_seurat_feature(table, feature, ann, *, point_size, offset, random_seed
     from plotnine import (aes, geom_boxplot, geom_point, geom_segment, geom_text, stat_summary,
                           position_jitter, scale_fill_manual, theme_bw, theme, element_blank,
                           element_text, labs)
-    from sctidy.plotting._rplot_scales import r_hue_pal
+    from sctidy.plotting.palettes import sctidy_palette
     levels = _feature_levels(table, feature)
     frame = table.loc[table.selected & table.feature.astype(object).eq(feature)].copy()
     frame['group'] = pd.Categorical(frame.group.astype(object), categories=levels, ordered=True)
@@ -1274,7 +1273,7 @@ def _plot_seurat_feature(table, feature, ann, *, point_size, offset, random_seed
     counts = frame.group.value_counts()
     limits = [g for g in levels if counts.get(g, 0) >= 2]
     if palette is None:
-        fill = dict(zip(limits, r_hue_pal(len(limits))))
+        fill = dict(zip(limits, sctidy_palette(len(limits), 'topic_regulatory')))
     else:
         fill = palette
         limits = [g for g in limits if g in fill]
@@ -1361,10 +1360,8 @@ def plot_expression_violin(data, features, groupby=None, comparisons=None, *,
     ``feature_aliases`` explicitly maps requested to actual bulk feature IDs.
     ``random_seed=42`` controls local plot jitter, not global RNG state.
     ``color_values`` maps groups to colors (extra names allowed) or is a color
-    sequence following final group order; None keeps R's backend defaults
-    (cells: ``scales::hue_pal()`` over violin groups; bulk:
-    ``colorRampPalette(c("#4C78A8", "#E45756", "#59A14F"))`` over the
-    comparison groups in comparison order; faceted: ``hcl.colors(n, "Dark 3")``).
+    sequence following final group order; None uses ``topic_regulatory``
+    (``topic_regulatory`` over violin groups, bulk comparison groups, and faceted groups).
 
     Bulk tests give each sample one observation, never inferred cell replicates;
     BH covers all requested features x comparisons, retaining NA hypotheses.

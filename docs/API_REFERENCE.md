@@ -1477,3 +1477,8 @@ Dense cells-by-genes input and explicit unique exact TF IDs; in-package Arboreto
 ## Patient-aware trajectory statistics
 
 `trajectory_sample_statistics.trajectory_sample_statistics` provides explicit continuous-score Gaussian OLS with frozen pseudotime splines, covariates and biological donor-cluster CR1 inference. Branch main effects are nuisance; joint spline interactions test trend differences. Cell-weighted, conditional on estimated pseudotime; not NB/VGAM or a trajectory-uncertainty model. Full contract: [TRAJECTORY_SAMPLE_STATISTICS.md](TRAJECTORY_SAMPLE_STATISTICS.md).
+
+## Plotting colour defaults
+
+All plotting functions use the named `topic_regulatory` palette for automatically assigned discrete/group colours. Continuous colormaps (including viridis) and semantic/special-purpose colours (outlier, up/down/NS, clipped, frozen/NS, grey backgrounds and similar) are unchanged. Explicit user-provided colour mappings and palettes continue to take precedence.
+

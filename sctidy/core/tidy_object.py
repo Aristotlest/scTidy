@@ -2188,8 +2188,8 @@ class sctidy_object:
         column : required
             Name of a discrete ``obs`` column (string, categorical or boolean).
         palette : default 'hue'
-            Palette name passed to ``sctidy_palette`` (``'hue'`` has no size limit; fixed-size
-            palettes raise above their maximum).
+            Palette name passed to ``sctidy_palette`` (``'hue'`` and ``'topic_regulatory'`` expand
+            to any size; fixed-size palettes raise above their maximum).
         rev : default False
             Bool; reverse the palette before assigning colours.
         levels : default None
@@ -2263,8 +2263,8 @@ class sctidy_object:
         point_alpha : default 0.6
             Point alpha in (0, 1].
         color_values : default None
-            Categorical only: mapping category -> colour (partial; others use the default hue) or a
-            sequence with at least one colour per level.
+            Categorical only: mapping category -> colour (partial; others use the default
+            ``topic_regulatory`` palette) or a sequence with at least one colour per level.
         expression_range : default None
             Continuous only: finite increasing ``(low, high)`` colour limits; out-of-range values
             are squished.
@@ -2474,7 +2474,7 @@ class sctidy_object:
             Non-negative 32-bit integer seed for the jitter.
         color_values : default None
             Mapping group -> colour or a colour sequence, resolved against the first feature's
-            groups; ``None`` uses the ggplot hue palette (faceted: ``hcl.colors(n, "Dark 3")``).
+            groups; ``None`` uses the ``topic_regulatory`` palette.
         facet_n_columns : default None
             Positive integer facet panels per row for faceted tables.
         title : default None
@@ -2673,7 +2673,7 @@ class sctidy_object:
             Optional existing column of non-missing, non-blank labels used as facets; levels follow
             category order for categoricals, otherwise first appearance.
         color_values : default None
-            ``None`` (``scales::hue_pal()`` over all cell types), a dict overriding matching cell
+            ``None`` (``topic_regulatory`` over all cell types), a dict overriding matching cell
             types (unmatched names warn; no match raises), or a sequence with at least one colour
             per cell type (the first ones are used). Colours must be valid matplotlib colours.
         show_value : default True
@@ -10780,7 +10780,7 @@ class sctidy_object:
             Two distinct zero-based integer components.
         palette : default None
             Dict whose keys exactly match the observed discrete labels; only for discrete ``color``
-            (default ``tab20``; ``uns`` palettes are never used).
+            (default ``topic_regulatory``; ``uns`` palettes are never used).
         na_color : default '#bdbdbd'
             Valid Matplotlib colour for missing values.
         point_size : default 8.0
@@ -10790,8 +10790,8 @@ class sctidy_object:
         ax : default None
             Optional Matplotlib ``Axes`` to draw on; otherwise a new figure is created.
         color_values : default None
-            Partial observed-label mapping (tab20 fills gaps) or one color per observed category in
-            order. Excludes palette and continuous data.
+            Partial observed-label mapping (``topic_regulatory`` fills gaps) or one color per
+            observed category in order. Excludes palette and continuous data.
         title : default None
             String heading. None preserves the default.
         axis_labels : default True
@@ -11008,9 +11008,9 @@ class sctidy_object:
             level; missing values are grey.
         annotation_colors : default None
             R ``anno.colors``: a mapping keyed by annotation column or a sequence with one entry
-            per column; ``None`` entries use defaults (blue-white-red numeric,
-            ``scales::hue_pal()`` categorical). Numeric columns need three colours; categorical
-            colours are assigned to levels by position. Requires ``annotation_columns``.
+            per column; ``None`` entries use defaults (blue-white-red numeric, ``topic_regulatory``
+            categorical). Numeric columns need three colours; categorical colours are assigned to
+            levels by position. Requires ``annotation_columns``.
         limits : default (-2, 0, 2)
             Finite numeric body colour breakpoints (R ``hm.limit``); same length as ``colors``, at
             least two distinct values.

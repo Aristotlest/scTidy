@@ -1205,8 +1205,10 @@
         "_plot_output"
       ],
       "plotting._rplot_scales": [
-        "r_col2hex",
-        "r_hue_pal"
+        "r_col2hex"
+      ],
+      "plotting.palettes": [
+        "sctidy_palette"
       ]
     },
     "top_level_functions": {
@@ -1981,9 +1983,10 @@
       ],
       "plotting._rplot_scales": [
         "R_VIRIDIS_256",
-        "r_hcl_colors",
-        "r_hue_pal",
         "scale_color_r_gradientn"
+      ],
+      "plotting.palettes": [
+        "sctidy_palette"
       ],
       "plotting.visualization": [
         "_coordinates"
@@ -5936,8 +5939,10 @@
         "R_GREY50",
         "R_VIRIDIS_256",
         "icu_numeric_sort",
-        "r_hue_pal",
         "scale_color_r_gradientn"
+      ],
+      "plotting.palettes": [
+        "sctidy_palette"
       ],
       "plotting.visualization": [
         "_column",
@@ -6057,10 +6062,8 @@
         "_plot_output_options",
         "free_facet_wrap"
       ],
-      "plotting._rplot_scales": [
-        "r_color_ramp_palette",
-        "r_hcl_colors",
-        "r_hue_pal"
+      "plotting.palettes": [
+        "sctidy_palette"
       ],
       "plotting.visualization": [
         "_column",
@@ -6102,6 +6105,7 @@
       "_tab_colors",
       "_unknown_palette",
       "_resolve_palette",
+      "_topic_regulatory_colors",
       "_PalettePreview",
       "_category_levels"
     ],
@@ -6112,6 +6116,7 @@
       "plotting._palette_data": [
         "BREWER_TABLES",
         "TAB_COLORS",
+        "TOPIC_REGULATORY_PALETTE",
         "VIRIDIS_TABLES"
       ],
       "plotting._rplot_scales": [
@@ -6205,6 +6210,9 @@
       ],
       "plotting._plotnine_compat": [
         "_plot_output_options"
+      ],
+      "plotting.palettes": [
+        "sctidy_palette"
       ]
     },
     "top_level_functions": {
@@ -7277,6 +7285,9 @@
         "_plot_output_options",
         "free_facet_wrap"
       ],
+      "plotting.palettes": [
+        "sctidy_palette"
+      ],
       "qc.filtering": [
         "_missing_batch",
         "_r_fixed_thresholds",
@@ -7798,6 +7809,9 @@
       "core.plot_data": [
         "_plot_data_decorator"
       ],
+      "plotting.palettes": [
+        "sctidy_palette"
+      ],
       "regulon.regulon_io": [
         "_auc"
       ]
@@ -7902,8 +7916,10 @@
         "single_threaded"
       ],
       "plotting._rplot_scales": [
-        "R_GREY50",
-        "r_hue_pal"
+        "R_GREY50"
+      ],
+      "plotting.palettes": [
+        "sctidy_palette"
       ]
     },
     "top_level_functions": {
@@ -8674,12 +8690,14 @@
         "R_VIRIDIS_256",
         "r_color_ramp_palette",
         "r_colour_ramp",
-        "r_hue_pal",
         "r_rescale",
         "scale_color_r_gradientn"
       ],
       "plotting.embedding_plotting": [
         "_facet_values"
+      ],
+      "plotting.palettes": [
+        "sctidy_palette"
       ],
       "plotting.visualization": [
         "_labels",
@@ -9005,12 +9023,12 @@
         "_plot_output_options",
         "theme_sctidy"
       ],
-      "plotting._rplot_scales": [
-        "r_hue_pal"
-      ],
       "plotting.embedding_plotting": [
         "_colors",
         "_facet_values"
+      ],
+      "plotting.palettes": [
+        "sctidy_palette"
       ]
     },
     "top_level_functions": {
@@ -10689,8 +10707,10 @@
       "plotting._rplot_scales": [
         "r_alpha",
         "r_col2hex",
-        "r_hue_pal_cl",
         "r_seq_length_out"
+      ],
+      "plotting.palettes": [
+        "sctidy_palette"
       ]
     },
     "top_level_functions": {
@@ -11294,8 +11314,10 @@
       ],
       "plotting._rplot_scales": [
         "R_PLASMA_256",
-        "r_hue_pal",
         "scale_color_r_gradientn"
+      ],
+      "plotting.palettes": [
+        "sctidy_palette"
       ]
     },
     "top_level_functions": {

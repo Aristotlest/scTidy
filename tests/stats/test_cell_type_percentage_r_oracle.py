@@ -387,8 +387,8 @@ def test_oracle_design_is_discriminating(oracle):
     assert '1.2% (n=1)' in labels
     assert np.isnan(_floats(_frame(d['layers'][0]).ymax)).sum() == 3      # R defect present in S3
     assert np.isnan(_floats(_frame(d['layers'][1]).yend)).sum() == 1
-    # Default fill is scales::hue_pal (not plotnine/mizani defaults).
-    from sctidy.plotting._rplot_scales import r_hue_pal
-    assert d['fill']['colours'] == r_hue_pal(len(TYPES))
+    # Default fill follows the project-wide topic_regulatory discrete palette.
+    from sctidy.plotting.palettes import sctidy_palette
+    assert d['fill']['colours'] == sctidy_palette(len(TYPES), 'topic_regulatory')
     # Whitespace-only labels are valid R categories.
     assert '  ' in want['cases']['space_label']['fill']['breaks']
