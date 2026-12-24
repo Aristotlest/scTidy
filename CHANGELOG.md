@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 ### Added
 
@@ -41,6 +41,15 @@
   figsize=None, show=True, save=None, dpi=300)` (`sctidy.annotation.reference_similarity`,
   top-level export) draws a supplied query x reference similarity table as an annotated
   heatmap; it computes nothing.
+
+### Changed
+
+- Default discrete palette of the plotting functions: automatically assigned group colours
+  (clusters, states, cell types, samples, batches and facet groups) now follow
+  `sctidy_palette(n, 'topic_regulatory')` in place of the previous R hue, `hcl.colors` and
+  `tab20` defaults, through `get_colors` as well. Continuous colour maps and semantic colours are
+  unchanged, and explicit colour arguments keep precedence. Plots that do not pass colours
+  explicitly can differ in colour from earlier releases.
 
 ## 0.8.0
 

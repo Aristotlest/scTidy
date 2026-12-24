@@ -14,7 +14,7 @@ handles all samples of a study, plots come with their data, and every step is
 recorded for the Methods section: see
 [What scTidy adds for everyday analysis](docs/EASE_OF_USE.md).
 
-> Status: v0.8.0 (current release, [PyPI](https://pypi.org/project/sctidy/)). Linux, Python 3.12. The validation
+> Status: v0.9.0 (current release, [PyPI](https://pypi.org/project/sctidy/)). Linux, Python 3.12. The validation
 > numbers and figures below refer to release 0.6.1, the release the benchmark archive in
 > [docs/benchmark_results/v0.6.1](docs/benchmark_results/v0.6.1) is tied to.
 

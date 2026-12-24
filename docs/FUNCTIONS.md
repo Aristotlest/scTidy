@@ -12733,7 +12733,7 @@ fig = plot_cell_type_percentage(prepared, show_value=False, show=False, save='fi
 
 ### `sctidy.plotting.palettes`
 
-R-compatible colour palettes: `scales::hue_pal()(n)`, the named `topic_regulatory` palette (15 anchors, linearly interpolated in sRGB above 15), the viridisLite family, RColorBrewer palettes, `grDevices::hcl.pals()` palettes and matplotlib categorical palettes, each returning a list of `n` uppercase `#RRGGBB` strings. Checked colour by colour against R by `tests/plotting/test_palettes_r_oracle.py`.
+R-compatible colour palettes: `scales::hue_pal()(n)`, the named `topic_regulatory` palette (15 exact anchors for up to 15 groups, then deterministic equally spaced linear sRGB interpolation), the viridisLite family, RColorBrewer palettes, `grDevices::hcl.pals()` palettes and matplotlib categorical palettes, each returning a list of `n` uppercase `#RRGGBB` strings. Plotting functions use `topic_regulatory` for default discrete group colours; continuous scales and semantic colours remain unchanged. Checked colour by colour against R by `tests/plotting/test_palettes_r_oracle.py`.
 
 #### `hue_pal`
 
@@ -12768,7 +12768,7 @@ colors = hue_pal(6, c=50, l=50, h=(0, 360), h_start=30, direction=-1)
 sctidy_palette(n, palette='hue', *, rev=False, **kwargs)
 ```
 
-Main palette entry point. Palette names are case-insensitive and resolve in the order hue aliases, viridis family, RColorBrewer, `hcl.pals`, matplotlib; a family can be forced with the prefixes `viridis:`, `brewer:` and `hcl:` (for example `'hcl:Spectral'`). Fixed-size palettes raise `ValueError` above their maximum number of colours; hue, viridis and `hcl.pals` palettes accept any `n >= 1`.
+Main palette entry point. Palette names are case-insensitive and resolve in the order hue aliases, viridis family, RColorBrewer, `hcl.pals`, matplotlib; a family can be forced with the prefixes `viridis:`, `brewer:` and `hcl:` (for example `'hcl:Spectral'`). Fixed-size palettes raise `ValueError` above their maximum number of colours; hue, viridis, `hcl.pals` and `topic_regulatory` accept any `n >= 0`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |

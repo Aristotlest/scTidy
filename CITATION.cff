@@ -12,8 +12,8 @@ abstract: >-
 type: software
 authors:
   - name: scTidy contributors
-version: 0.8.0
-date-released: 2026-12-19
+version: 0.9.0
+date-released: 2026-12-24
 license: GPL-3.0-or-later
 repository-code: https://github.com/Aristotlest/scTidy
 url: https://github.com/Aristotlest/scTidy
