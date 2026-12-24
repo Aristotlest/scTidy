@@ -132,7 +132,7 @@ def test_plot_layers_scales_and_options():
 
 def test_resolution_colours_are_fixed_across_selections():
     from matplotlib.colors import to_hex
-    from sctidy.plotting._rplot_scales import r_hue_pal
+    from sctidy.plotting.palettes import sctidy_palette
     a = _adata(_case('noisy'))
     full = prepare_clustree(a, prefix='res_')['resolutions'].set_index('label').color
     assert full.tolist() == sctidy_palette(6, 'topic_regulatory')
