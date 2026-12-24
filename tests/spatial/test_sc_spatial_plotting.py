@@ -100,13 +100,18 @@ def test_multifeature_split_common_scale_and_clipping(data):
 
 
 def test_palette(data):
+    from sctidy.plotting.palettes import sctidy_palette
+
     p = prep(data, cell_type_column='group', split_by='split')
     q = plot(p, y_direction='up', color_values={'b': '#ff0000'})
     render(q)
     mapped = q.scales.get_scales('color').map(['a', 'b'])
     assert mapped[1] == '#ff0000' and mapped[0] != '#ff0000'
     q2 = plot(p, y_direction='up')
-    assert q2.scales.get_scales('color').map(['a'])[0] == mapped[0]
+    levels = list(q2.data.ColorValue.cat.categories)
+    defaults = sctidy_palette(len(levels), 'topic_regulatory')
+    assert list(q2.scales.get_scales('color').map(levels)) == defaults
+    assert mapped[0] == defaults[levels.index('a')]
     for bad in ({'z': 'red'}, {'a': 'notacolor'}, ['red'], {'': 'red'}, 'red', []):
         with pytest.raises(ValueError):
             plot(p, y_direction='up', color_values=bad)

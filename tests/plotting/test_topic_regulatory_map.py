@@ -309,15 +309,34 @@ def test_method_form_matches_module_and_chains():
 
 
 def test_named_palette_registration():
-    from sctidy.plotting.palettes import palettes, get_colors
+    import re
+
     import pytest
-    names=palettes(); assert 'topic_regulatory' in names and names==sorted(set(names))
-    p16=sctidy_palette(15,'topic_regulatory'); assert p16==list(TOPIC_REGULATORY_PALETTE)
-    with pytest.raises(ValueError):
-        sctidy_palette(16,'topic_regulatory')
-    assert sctidy_palette(3,'topic_regulatory',rev=True)==list(TOPIC_REGULATORY_PALETTE[:3])[::-1]
+    from sctidy.plotting.palettes import get_colors, palettes
+
+    names = palettes()
+    assert 'topic_regulatory' in names and names == sorted(set(names))
+    anchors = list(TOPIC_REGULATORY_PALETTE)
+    for n in range(16):
+        assert sctidy_palette(n, 'topic_regulatory') == anchors[:n]
+        assert sctidy_palette(n, 'topic_regulatory', rev=True) == anchors[:n][::-1]
+
+    # Recompute each channel from the adjacent anchors using integer weights.
+    rgb = [bytes.fromhex(color[1:]) for color in anchors]
+    for n in (16, 20):
+        colors = sctidy_palette(n, 'topic_regulatory')
+        assert len(colors) == len(set(colors)) == n
+        assert all(re.fullmatch(r'#[0-9A-F]{6}', color) for color in colors)
+        for i, color in enumerate(colors[:-1]):
+            left, weight = divmod(i * 14, n - 1)
+            channels = [round((a * (n - 1 - weight) + b * weight) / (n - 1))
+                        for a, b in zip(rgb[left], rgb[left + 1])]
+            assert color == '#' + bytes(channels).hex().upper()
+        assert colors[-1] == anchors[-1]
+
     with pytest.raises(TypeError):
-        sctidy_palette(3,'topic_regulatory',direction=-1)
-    a=ad.AnnData(np.zeros((15,1)),obs=pd.DataFrame({'t':[str(i) for i in range(15)]},index=[f'c{i}' for i in range(15)]))
-    cols=get_colors(a,'t',palette='topic_regulatory')
-    assert len(cols)==15
+        sctidy_palette(3, 'topic_regulatory', direction=-1)
+    obs = pd.DataFrame({'t': [str(i) for i in range(15)]}, index=[f'c{i}' for i in range(15)])
+    a = ad.AnnData(np.zeros((15, 1)), obs=obs)
+    cols = get_colors(a, 't', palette='topic_regulatory')
+    assert list(cols.values()) == anchors

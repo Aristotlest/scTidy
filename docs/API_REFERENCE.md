@@ -938,7 +938,7 @@ Axis names are like `X_umap 1`, `X_umap 2`. color is an obs column name only: no
 string object/stringdtype/categorical are discrete; numeric categorical and mixed object are rejected explicitly.
 Continuous plots keep the original obs order and all points; NA is grey and not part of the colour bar; the colour bar is labelled with the color column name. An all-NA grey plot does not invent a colour bar range.
 In discrete plots the legend shows only observed categories, in declared/observed order; NA appears once as Missing (if that clashes with a real label, <NA> is used and disambiguation continues dynamically).
-palette=None uses Matplotlib tab20; a dict must **cover the observed labels exactly, with no extras**; each colour is validated, and the uns palette is never read or written. Continuous plots/plots without color reject palette.
+`palette=None` uses `topic_regulatory`. A partial `color_values` mapping overrides only the supplied labels. A `palette` dict must **cover the observed labels exactly, with no extras**; each colour is validated, and the uns palette is never read or written. Continuous plots/plots without color reject palette.
 A feature plot reads exactly one feature; the title is the ID and the colour bar is like `geneA (layer:lognorm)`. Zero/constant values work normally; NaN is grey and separate, not in the colour bar; all-NaN builds no colour bar.
 
 The dotplot reuses the same summary: the x axis is the feature request order, and the y axis from top to bottom is the declared/requested group order; colour = mean, without z-score;

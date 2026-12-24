@@ -779,8 +779,8 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
     point_alpha : default 0.8
         Point opacity in (0, 1]; must stay at default on the Visium path.
     color_values : default None
-        Categorical colours: named (possibly partial) mapping or unnamed per-level list. Rejected
-        for feature plots.
+        Categorical colours: named (possibly partial) mapping or unnamed per-level list.
+        ``topic_regulatory`` supplies defaults and fills gaps. Rejected for feature plots.
     expression_range : default None
         Two finite increasing numbers used as continuous colour limits (values squished). Feature
         plots only; on the native Visium image path rejected unless one plot is faceted.

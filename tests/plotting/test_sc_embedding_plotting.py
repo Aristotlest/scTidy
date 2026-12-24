@@ -44,6 +44,25 @@ def test_selection_and_continuous_order_sources():
     assert list(panels['feature_panels'])==['gene']
 
 
+def test_umap_expanded_palette_and_partial_override():
+    from sctidy.plotting.palettes import sctidy_palette
+
+    labels = [f'g{i}' for i in range(1, 19)]
+    obs = pd.DataFrame({'group': labels[::-1]}, index=labels)
+    a = AnnData(np.zeros((18, 1)), obs=obs)
+    a.obsm['X_umap'] = np.arange(36, dtype=float).reshape(18, 2)
+    prepared = prepare(a, cell_type_column='group')
+    expected = sctidy_palette(18, 'topic_regulatory')
+    assert len(set(expected)) == 18
+    default = plot(prepared, show=False)
+    assert list(default.scales.get_scales('color').map(labels)) == expected
+
+    override = {'g2': '#123456'}
+    custom = plot(prepared, color_values=override, show=False)
+    assert list(custom.scales.get_scales('color').map(labels)) == [expected[0], '#123456', *expected[2:]]
+    assert override == {'g2': '#123456'}
+
+
 def test_split_categorical_partial_palette_counts_draw_save():
     n=prepare(data(),cell_type_column='celltype',split_by='patient')
     before=n['df'].copy(deep=True)

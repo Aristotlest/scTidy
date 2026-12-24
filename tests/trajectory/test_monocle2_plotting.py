@@ -34,6 +34,25 @@ def test_pseudotime_trends_modes_and_real_render():
     overall.draw()
 
 
+def test_state_palette_defaults_and_overrides():
+    from sctidy.plotting._rplot_scales import r_alpha
+    from sctidy.plotting.palettes import sctidy_palette
+
+    states = ['2', '1']
+    args = (*fixture(), ['A'], states)
+    defaults = sctidy_palette(2, 'topic_regulatory')
+    points = {'1': '#123456', '2': '#ABCDEF'}
+    lines = ['#124578', '#234567']
+    for options, expected_points, expected_lines in [
+        ({}, r_alpha(defaults, 0.9), defaults),
+        (dict(point_colors=points, line_colors=lines), ['#ABCDEF', '#123456'], lines),
+    ]:
+        plot = plot_monocle2_gene_trends(*args, trend_mode='by_state', show_curve_outline=False,
+                                         **options)
+        assert list(plot.scales.get_scales('color').map(states)) == expected_points
+        assert [layer.geom.aes_params['color'] for layer in plot.layers[1:]] == expected_lines
+
+
 def test_true_loess_linear_oracle():
     expr, meta, features = fixture()
     for j, cell in enumerate(meta.cell_id):

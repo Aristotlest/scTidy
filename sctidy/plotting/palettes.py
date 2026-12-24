@@ -36,9 +36,10 @@ canonical names, including namespaced ``hcl:`` entries for shadowed
 ``hcl.pals`` names. Fixed-size palettes (RColorBrewer and ``tab*``) raise
 ``ValueError`` when ``n`` exceeds their number of colours; hue, viridis,
 ``hcl.pals`` and ``topic_regulatory`` accept any ``n >= 0``. The named
-``topic_regulatory`` palette returns its 15 recorded anchors for ``n <= 15``
-and uses deterministic equally spaced linear sRGB interpolation for ``n > 15``. ``rev=True`` reverses the final
-list for every family.
+``topic_regulatory`` palette returns the first ``n`` of its 15 recorded anchors
+for ``n <= 15``. For ``n > 15`` it samples ``n`` equally spaced positions by
+linear interpolation of the sRGB channels across all 15 anchors. ``rev=True``
+reverses the final list for every family.
 
 Checked against the reference R environment by
 tests/plotting/test_palettes_r_oracle.py.
@@ -367,11 +368,12 @@ def sctidy_palette(n, palette='hue', *, rev=False, **kwargs):
         Non-negative integer number of colours; ``0`` returns ``[]``.
     palette : default 'hue'
         Palette name: ``'hue'`` (aliases ``'ggplot'``, ``'ggplot2'``, ``'scales'``);
-        ``'topic_regulatory'`` (15 exact anchors, linear sRGB interpolation above 15); viridisLite
-        options ``'viridis'``, ``'plasma'``, ``'magma'``, ``'inferno'``, ``'cividis'``,
-        ``'rocket'``, ``'mako'``, ``'turbo'``; any RColorBrewer palette (``'Set1'``, ``'Blues'``,
-        ``'Spectral'``, ...); any ``grDevices::hcl.pals()`` palette (``'Dark 3'``, ``'Red-Blue'``,
-        ...); or matplotlib ``'tab10'``, ``'tab20'``, ``'tab20b'``, ``'tab20c'``.
+        ``'topic_regulatory'`` (first ``n`` of 15 anchors for ``n <= 15``, equally spaced linear
+        sRGB interpolation above 15); viridisLite options ``'viridis'``, ``'plasma'``, ``'magma'``,
+        ``'inferno'``, ``'cividis'``, ``'rocket'``, ``'mako'``, ``'turbo'``; any RColorBrewer
+        palette (``'Set1'``, ``'Blues'``, ``'Spectral'``, ...); any ``grDevices::hcl.pals()``
+        palette (``'Dark 3'``, ``'Red-Blue'``, ...); or matplotlib ``'tab10'``, ``'tab20'``,
+        ``'tab20b'``, ``'tab20c'``.
     rev : default False
         Bool; reverse the returned list for any family.
     **kwargs
@@ -549,9 +551,8 @@ def get_colors(data, column, *, palette='hue', rev=False, levels=None):
     values, and assigns ``sctidy_palette(len(labels), palette, rev=rev)`` colours
     in that order. The ``dict`` keeps insertion order and can be passed straight to
     a plotting function's ``color_values=``. Continuous numeric columns are
-    rejected (colour them with ``plot_umap(features=...)`` or ``expression_colors``);
-    ``'topic_regulatory'`` preserves its 15 exact anchors and interpolates in linear sRGB for
-    larger groups. A finite palette (e.g. ``'Set1'``) raises the usual ``ValueError`` when labels
+    rejected (colour them with ``plot_umap(features=...)`` or ``expression_colors``).
+    A finite palette (e.g. ``'Set1'``) raises the usual ``ValueError`` when labels
     outnumber it. ``levels`` pins a full ordered label set so the colours
     stay fixed across data subsets.
 
@@ -562,8 +563,10 @@ def get_colors(data, column, *, palette='hue', rev=False, levels=None):
     column : required
         Name of a discrete ``obs`` column (string, categorical or boolean).
     palette : default 'hue'
-        Palette name passed to ``sctidy_palette`` (``'hue'`` and ``'topic_regulatory'`` expand to
-        any size; fixed-size palettes raise above their maximum).
+        Palette name passed to ``sctidy_palette``. The default is ``'hue'``. Use
+        ``'topic_regulatory'`` for the plotting default: the first ``n`` of 15 anchors, then
+        equally spaced linear sRGB interpolation for ``n > 15``. Fixed-size palettes raise above
+        their maximum.
     rev : default False
         Bool; reverse the palette before assigning colours.
     levels : default None

@@ -2187,8 +2187,10 @@ class sctidy_object:
         column : required
             Name of a discrete ``obs`` column (string, categorical or boolean).
         palette : default 'hue'
-            Palette name passed to ``sctidy_palette`` (``'hue'`` and ``'topic_regulatory'`` expand
-            to any size; fixed-size palettes raise above their maximum).
+            Palette name passed to ``sctidy_palette``. The default is ``'hue'``. Use
+            ``'topic_regulatory'`` for the plotting default: the first ``n`` of 15 anchors, then
+            equally spaced linear sRGB interpolation for ``n > 15``. Fixed-size palettes raise
+            above their maximum.
         rev : default False
             Bool; reverse the palette before assigning colours.
         levels : default None
@@ -2583,7 +2585,7 @@ class sctidy_object:
             Point opacity in (0, 1]; must stay at default on the Visium path.
         color_values : default None
             Categorical colours: named (possibly partial) mapping or unnamed per-level list.
-            Rejected for feature plots.
+            ``topic_regulatory`` supplies defaults and fills gaps. Rejected for feature plots.
         expression_range : default None
             Two finite increasing numbers used as continuous colour limits (values squished).
             Feature plots only; on the native Visium image path rejected unless one plot is

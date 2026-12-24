@@ -2314,7 +2314,7 @@ Delegates to `sctidy.plotting.palettes.get_colors`.
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `column` | — | Name of a discrete `obs` column (string, categorical or boolean). |
-| `palette` | `'hue'` | Palette name passed to `sctidy_palette` (`'hue'` and `'topic_regulatory'` expand to any size; fixed-size palettes raise above their maximum). |
+| `palette` | `'hue'` | Palette name passed to `sctidy_palette`. The default is `'hue'`. Use `'topic_regulatory'` for the plotting default: the first `n` of 15 anchors, then equally spaced linear sRGB interpolation for `n > 15`. Fixed-size palettes raise above their maximum. |
 | `rev` | `False` | Bool; reverse the palette before assigning colours. |
 | `levels` | `None` | Optional complete ordered label sequence (unique, non-missing, non-empty). Colours follow this order and the full set is returned even when the data holds only a subset; every observed non-missing label must appear in it, otherwise `ValueError`. |
 
@@ -2452,7 +2452,7 @@ Delegates to `sctidy.spatial.spatial_plots.prepare_spatial`.
 | `y_direction` | `None` | `'up'` (as R) or `'down'` (reverses y); required on the coordinate fallback path; must be unset for Visium and image-mapped preparations. |
 | `point_size` | `1` | Positive point size (drawn as `point_size / 5`); must stay at default on the Visium path. |
 | `point_alpha` | `0.8` | Point opacity in (0, 1]; must stay at default on the Visium path. |
-| `color_values` | `None` | Categorical colours: named (possibly partial) mapping or unnamed per-level list. Rejected for feature plots. |
+| `color_values` | `None` | Categorical colours: named (possibly partial) mapping or unnamed per-level list. `topic_regulatory` supplies defaults and fills gaps. Rejected for feature plots. |
 | `expression_range` | `None` | Two finite increasing numbers used as continuous colour limits (values squished). Feature plots only; on the native Visium image path rejected unless one plot is faceted. |
 | `expression_colors` | `None` | At least two colours for the continuous gradient instead of viridis. Feature plots only; on the native Visium image path rejected unless one plot is faceted. |
 | `plot_n_columns` | `None` | Positive integer number of columns when several plots are wrapped; default `min(4, n)`. |
@@ -12791,7 +12791,7 @@ Main palette entry point. Palette names are case-insensitive and resolve in the 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `n` | — | Non-negative integer number of colours; `0` returns `[]`. |
-| `palette` | `'hue'` | Palette name: `'hue'` (aliases `'ggplot'`, `'ggplot2'`, `'scales'`); `'topic_regulatory'` (15 exact anchors, linear sRGB interpolation above 15); viridisLite options `'viridis'`, `'plasma'`, `'magma'`, `'inferno'`, `'cividis'`, `'rocket'`, `'mako'`, `'turbo'`; any RColorBrewer palette (`'Set1'`, `'Blues'`, `'Spectral'`, ...); any `grDevices::hcl.pals()` palette (`'Dark 3'`, `'Red-Blue'`, ...); or matplotlib `'tab10'`, `'tab20'`, `'tab20b'`, `'tab20c'`. |
+| `palette` | `'hue'` | Palette name: `'hue'` (aliases `'ggplot'`, `'ggplot2'`, `'scales'`); `'topic_regulatory'` (first `n` of 15 anchors for `n <= 15`, equally spaced linear sRGB interpolation above 15); viridisLite options `'viridis'`, `'plasma'`, `'magma'`, `'inferno'`, `'cividis'`, `'rocket'`, `'mako'`, `'turbo'`; any RColorBrewer palette (`'Set1'`, `'Blues'`, `'Spectral'`, ...); any `grDevices::hcl.pals()` palette (`'Dark 3'`, `'Red-Blue'`, ...); or matplotlib `'tab10'`, `'tab20'`, `'tab20b'`, `'tab20c'`. |
 | `rev` | `False` | Bool; reverse the returned list for any family. |
 | `**kwargs` | — | Hue palette only: passed to `hue_pal` (`c`, `l`, `h`, `h_start`, `direction`). Other families reject keyword arguments. |
 
@@ -12860,7 +12860,7 @@ Build a `{label: '#RRGGBB'}` dict for an `obs` column, ready to pass to a plotti
 | --- | --- | --- |
 | `data` | — | AnnData or `sctidy_object` holding the column in `obs`. |
 | `column` | — | Name of a discrete `obs` column (string, categorical or boolean). |
-| `palette` | `'hue'` | Palette name passed to `sctidy_palette` (`'hue'` and `'topic_regulatory'` expand to any size; fixed-size palettes raise above their maximum). |
+| `palette` | `'hue'` | Palette name passed to `sctidy_palette`. The default is `'hue'`. Use `'topic_regulatory'` for the plotting default: the first `n` of 15 anchors, then equally spaced linear sRGB interpolation for `n > 15`. Fixed-size palettes raise above their maximum. |
 | `rev` | `False` | Bool; reverse the palette before assigning colours. |
 | `levels` | `None` | Optional complete ordered label sequence (unique, non-missing, non-empty). Colours follow this order and the full set is returned even when the data holds only a subset; every observed non-missing label must appear in it, otherwise `ValueError`. |
 
@@ -14356,8 +14356,8 @@ Plots expression of selected genes (one panel per gene, sorted by name) against 
 | `line_width` | `1.3` | Finite non-negative curve width. |
 | `show_curve_outline` | `True` | Boolean; draw a white outline beneath curves. |
 | `show_point_legend` | `True` | Boolean; show the point colour legend. |
-| `point_colors` | `None` | State point colours: mapping State -> colour, or a sequence as long as `state_values` (R colour names or hex). `None` uses `hue_pal(c=100, l=60)` with alpha 0.9. |
-| `line_colors` | `None` | State curve colours for `'by_state'`, same forms; `None` uses `hue_pal(c=150, l=45)`. |
+| `point_colors` | `None` | State point colours: mapping State -> colour, or a sequence as long as `state_values` (R colour names or hex). `None` uses `topic_regulatory` with alpha 0.9. |
+| `line_colors` | `None` | State curve colours for `'by_state'`, same forms; `None` uses `topic_regulatory`. |
 | `overall_curve_color` | `'red'` | Colour of the overall curve (R colour name or hex). |
 | `cell_id_column` | `'cell_id'` | Column of `cell_metadata` with unique, non-missing cell IDs matching expression columns. |
 | `pseudotime_column` | `'Pseudotime'` | Column of `cell_metadata` with pseudotime. |
@@ -18101,7 +18101,7 @@ prepared = prepare_spatial(spatial, coordinate_key='spatial', features=['IFIT1',
 plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position=None, figsize=None, show=True, save=None, dpi=300)
 ```
 
-Draws a prepared result as a plotnine plot following R `plot_spatial` (points with `coord_fixed` and `theme_void`, `scales::hue_pal` categorical colours or viridis continuous colours, one plot per feature wrapped in a grid). Displays once by default; `save` optionally exports one image before display. Use `show=False` to suppress display.
+Draws a prepared result as a plotnine plot following R `plot_spatial` (points with `coord_fixed` and `theme_void`, `topic_regulatory` categorical colours or viridis continuous colours, one plot per feature wrapped in a grid). Displays once by default; `save` optionally exports one image before display. Use `show=False` to suppress display.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -18109,7 +18109,7 @@ Draws a prepared result as a plotnine plot following R `plot_spatial` (points wi
 | `y_direction` | `None` | `'up'` (as R) or `'down'` (reverses y); required on the coordinate fallback path; must be unset for Visium and image-mapped preparations. |
 | `point_size` | `1` | Positive point size (drawn as `point_size / 5`); must stay at default on the Visium path. |
 | `point_alpha` | `0.8` | Point opacity in (0, 1]; must stay at default on the Visium path. |
-| `color_values` | `None` | Categorical colours: named (possibly partial) mapping or unnamed per-level list. Rejected for feature plots. |
+| `color_values` | `None` | Categorical colours: named (possibly partial) mapping or unnamed per-level list. `topic_regulatory` supplies defaults and fills gaps. Rejected for feature plots. |
 | `expression_range` | `None` | Two finite increasing numbers used as continuous colour limits (values squished). Feature plots only; on the native Visium image path rejected unless one plot is faceted. |
 | `expression_colors` | `None` | At least two colours for the continuous gradient instead of viridis. Feature plots only; on the native Visium image path rejected unless one plot is faceted. |
 | `plot_n_columns` | `None` | Positive integer number of columns when several plots are wrapped; default `min(4, n)`. |

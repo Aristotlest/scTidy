@@ -141,3 +141,5 @@ set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, i
 
 Across plotting functions, automatically assigned discrete/group colours default to `topic_regulatory`. Continuous colour maps (including viridis) and semantic/special-purpose colours (outlier, up/down/NS, clipped, frozen/NS and grey backgrounds) are unchanged. Explicit user-provided colours remain effective.
 
+For up to 15 groups, plots take the first `n` anchors in order. For more groups, they sample `n` equally spaced colours by linear interpolation of the sRGB channels across all 15 anchors. The standalone `sctidy_palette` and `get_colors` helpers still default to `'hue'`; pass `palette='topic_regulatory'` to match the plotting palette. To reuse a previous palette, supply `sctidy_palette(n, 'hue')` or `sctidy_palette(n, 'Dark 3')` in category order where a colour sequence is accepted.
+

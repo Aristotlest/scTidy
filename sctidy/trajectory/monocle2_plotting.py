@@ -87,9 +87,9 @@ def plot_monocle2_gene_trends(expression, cell_metadata, feature_metadata, gene_
         Boolean; show the point colour legend.
     point_colors : default None
         State point colours: mapping State -> colour, or a sequence as long as ``state_values`` (R
-        colour names or hex). ``None`` uses ``hue_pal(c=100, l=60)`` with alpha 0.9.
+        colour names or hex). ``None`` uses ``topic_regulatory`` with alpha 0.9.
     line_colors : default None
-        State curve colours for ``'by_state'``, same forms; ``None`` uses ``hue_pal(c=150, l=45)``.
+        State curve colours for ``'by_state'``, same forms; ``None`` uses ``topic_regulatory``.
     overall_curve_color : default 'red'
         Colour of the overall curve (R colour name or hex).
     cell_id_column : default 'cell_id'
