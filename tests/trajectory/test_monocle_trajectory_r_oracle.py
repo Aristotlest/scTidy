@@ -606,7 +606,7 @@ def _check_table(py, enc, label):
             assert ['NA' if pd.isna(x) else str(x) for x in v] == r[col].tolist(), f'{label}.{col}'
 
 
-def _check_breakpoints(got, w, label):
+def _check_breakpoints(got, w, label, *, compare_colors=True):
     assert list(got) == w['names']
     _check_table(got['composition_table'], w['composition'], f'{label}.composition')
     _check_table(got['boundary_table'], w['boundary'], f'{label}.boundary')
@@ -617,7 +617,12 @@ def _check_breakpoints(got, w, label):
         assert len(b.layers) == len(rw['layers']), (label, part)
         for i in range(len(b.layers)):
             _check_layer(_layer(b, i), rw['layers'][i], f'{label}.{part}.layer{i}',
-                         text_size=type(b.layers[i].geom).__name__ == 'geom_text')
+                         text_size=type(b.layers[i].geom).__name__ == 'geom_text',
+                         skip=() if compare_colors else ('colour',))
+        if not compare_colors:
+            scale = b.scales.get_scales('color')
+            levels = list(scale.final_limits)
+            assert list(scale.map(levels)) == sctidy_palette(len(levels), 'topic_regulatory'), f'{label}.{part}'
         _check_ranges(b, rw, f'{label}.{part}')
         assert len(b.layout.layout) == len(rw['layout']['values']['PANEL'])
         if part == 'comp':
@@ -631,7 +636,7 @@ def test_breakpoints_auto_styled_and_replay(m2):
     w = m2['want']['breakpoints']
     prepared = m2['prepared']
     auto = plot_monocle2_pseudotime_composition_breakpoints(prepared, **CANDIDATES)
-    _check_breakpoints(auto, w['auto'], 'auto')
+    _check_breakpoints(auto, w['auto'], 'auto', compare_colors=False)
     assert 'marker_cell_id' in auto['boundary_table'] and len(auto['boundary_table']) >= 2
     styled = plot_monocle2_pseudotime_composition_breakpoints(
         prepared, color_order=['C', 'B', 'A'], color_values=TYPE_COLOURS, facet_column='batch',
@@ -642,7 +647,7 @@ def test_breakpoints_auto_styled_and_replay(m2):
                                                   min_cells_candidates=CANDIDATES['min_cells_candidates'])
     replay = plot_monocle2_pseudotime_composition_breakpoints(prepared, binning=selected['binning'],
                                                               mark_boundary_cells=False)
-    _check_breakpoints(replay, w['replay'], 'replay')
+    _check_breakpoints(replay, w['replay'], 'replay', compare_colors=False)
 
 
 def test_breakpoint_errors(m2):

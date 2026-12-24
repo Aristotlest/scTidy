@@ -504,7 +504,7 @@ def plot_monocle3_trajectory(prepared, color_column='celltype', *, facet_column=
     >>> from sctidy.trajectory.monocle_trajectory_plotting import plot_monocle3_trajectory
     >>> fig = plot_monocle3_trajectory(prepared_plot, 'celltype', label_branch_points=True)
     """
-    from plotnine import ggplot, aes, geom_point, geom_segment, geom_text, labs, theme, scale_color_manual
+    from plotnine import ggplot, aes, geom_point, geom_segment, geom_text, labs, theme
     from sctidy.plotting._plotnine_compat import free_facet_wrap, theme_sctidy
     from sctidy._utils.checks import _real
     prepared = _as_prepared(prepared)
@@ -545,18 +545,6 @@ def plot_monocle3_trajectory(prepared, color_column='celltype', *, facet_column=
     p = ggplot(frame, aes('x', 'y'))
     p += geom_point(color='#000000', size=1.5 * size, stroke=size / 2, na_rm=True)
     p += geom_point(aes(color='_color'), size=size, stroke=size / 2, na_rm=True)
-    if not pseudotime:
-        from sctidy.plotting.palettes import sctidy_palette
-        levels = list(frame['_color'].cat.categories)
-        if color_values is None:
-            palette = dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory')))
-        elif isinstance(color_values, dict):
-            palette = dict(color_values)
-        else:
-            if len(color_values) < len(levels):
-                raise ValueError('color_values must contain at least one color per level')
-            palette = dict(zip(levels, color_values))
-        p += scale_color_manual(values=palette, limits=levels)
     if show:
         p += geom_segment(prepared['segments'], aes('x', 'y', xend='xend', yend='yend'), inherit_aes=False,
                           color=graph_colour, size=float(trajectory_graph_segment_size), linetype='solid')

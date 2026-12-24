@@ -244,6 +244,21 @@ def _close_squished(got, exp, label):
     np.testing.assert_array_equal(got[over], 100., err_msg=label)
 
 
+def _expected_fill(breaks, color_values):
+    """Python fill colours for breaks: topic_regulatory defaults with explicit overrides."""
+    from sctidy.plotting.palettes import sctidy_palette
+    expected = list(sctidy_palette(len(breaks), 'topic_regulatory'))
+    if color_values is None:
+        return expected
+    if isinstance(color_values, dict):
+        for i, label in enumerate(breaks):
+            if label in color_values:
+                expected[i] = _hex(color_values[label])
+        return expected
+    values = [color_values] if isinstance(color_values, str) else list(color_values)
+    return [_hex(v) for v in values[:len(breaks)]]
+
+
 def _order(df, keys):
     df = df.copy()
     sort = []
@@ -298,17 +313,23 @@ def _check(meta, kw, w, label):
     b = _built(p)
     geoms = list(w['geoms'])
     assert [_geom(layer) for layer in b.layers] == geoms, label
+    fill = w['fill']
+    expected_fill = _expected_fill(fill['breaks'], kw.get('color_values'))
+    r_rank = {_hex(c): i for i, c in enumerate(fill['colours'])}
+    py_rank = {col: i for i, col in enumerate(expected_fill)}
     for i, geom in enumerate(geoms):
         # Row order and internal group ids are not plot semantics; rows are
-        # matched by panel, x and fill (bars) or panel, x, y (segments, text).
+        # matched by panel, x and stack rank (bars) or panel, x, y (segments, text).
         r = _frame(w['layers'][i])
         py = b.layers[i].data.copy()
         py['PANEL'] = py.PANEL.astype(str)
         assert len(py) == len(r), f'{label}.{geom}.rows'
         if geom == 'GeomCol':
             py['fill'] = [_hex(v) for v in py.fill]
-            r = _order(r, ['PANEL', 'x', 'fill'])
-            py = _order(py, ['PANEL', 'x', 'fill'])
+            r['_rank'] = [r_rank[_hex(v)] for v in r.fill]
+            py['_rank'] = [py_rank[c] for c in py.fill]
+            r = _order(r, ['PANEL', 'x', '_rank'])
+            py = _order(py, ['PANEL', 'x', '_rank'])
         else:
             r = _order(r, ['PANEL', 'x', 'y'])
             py = _order(py, ['PANEL', 'x', 'y'])
@@ -318,7 +339,7 @@ def _check(meta, kw, w, label):
                 _close(py[c], r[c], f'{label}.bars.{c}')
             for c in ('ymin', 'ymax'):
                 _close_squished(py[c], r[c], f'{label}.bars.{c}')
-            assert py.fill.tolist() == list(r.fill), f'{label}.bars.fill'
+            assert py.fill.tolist() == [expected_fill[r_rank[_hex(v)]] for v in r.fill], f'{label}.bars.fill'
             assert {_hex(v) for v in py.color} == {'#000000'} and set(r.colour) == {'black'}
         elif geom == 'GeomSegment':
             for c in ('x', 'xend', 'y'):
@@ -348,10 +369,9 @@ def _check(meta, kw, w, label):
         assert list(pp.y.labels) == w['ylabels'][i], (label, i)
         _close(pp.y.range, w['yrange'][i], f'{label}.yrange')
     # 3. Fill legend and labels.
-    fill = w['fill']
     sc = b.scales.get_scales('fill')
     assert list(sc.get_breaks()) == fill['breaks'], label
-    assert [_hex(v) for v in sc.map(fill['breaks'])] == fill['colours'], label
+    assert [_hex(v) for v in sc.map(fill['breaks'])] == expected_fill, label
     assert sc.name == fill['title'][0] == 'Cell Type'
     assert sc.guide.reverse is True and fill['reverse'] == [True]
     labs = w['labs']
@@ -387,8 +407,8 @@ def test_oracle_design_is_discriminating(oracle):
     assert '1.2% (n=1)' in labels
     assert np.isnan(_floats(_frame(d['layers'][0]).ymax)).sum() == 3      # R defect present in S3
     assert np.isnan(_floats(_frame(d['layers'][1]).yend)).sum() == 1
-    # Default fill follows the project-wide topic_regulatory discrete palette.
-    from sctidy.plotting.palettes import sctidy_palette
-    assert d['fill']['colours'] == sctidy_palette(len(TYPES), 'topic_regulatory')
+    # Default fill is scales::hue_pal (not plotnine/mizani defaults).
+    from sctidy.plotting._rplot_scales import r_hue_pal
+    assert d['fill']['colours'] == r_hue_pal(len(TYPES))
     # Whitespace-only labels are valid R categories.
     assert '  ' in want['cases']['space_label']['fill']['breaks']

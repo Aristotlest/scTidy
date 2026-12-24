@@ -405,23 +405,59 @@ def _python(a, obj, kw):
     return plot_spatial(prepared, **plot)
 
 
-def compare_tree(out, tree, label, native, *, compare_layer_colors=True):
+def _palette_domain(a, kw, native, limits):
+    """Category levels whose order assigns the default palette (production rule)."""
+    col = kw.get('cell_type_column')
+    if not native or col is None:
+        return limits
+    series = a.obs[col]
+    factor = isinstance(series.dtype, pd.CategoricalDtype)
+    if 'facet_column' not in kw and kw.get('color_values') is None:
+        return list(series.cat.categories) if factor else limits
+    mask = np.ones(len(series), dtype=bool)
+    maximum = kw.get('max_cell_count', 200000)
+    if len(series) > maximum:
+        mask[:] = False
+        from sctidy._r.random import _r_sample
+        mask[_r_sample(len(series), maximum, kw.get('random_seed', 42))] = True
+    present = set(pd.Series(series.astype(object).to_numpy()[mask]).dropna())
+    if factor:
+        return [v for v in series.cat.categories if v in present]
+    return sorted(present)
+
+
+def _expected_colours(limits, color_values, domain=None):
+    """Python default palette (topic_regulatory over domain) with explicit overrides."""
+    from sctidy.plotting.palettes import sctidy_palette
+    domain = list(limits if domain is None else domain)
+    palette = dict(zip(domain, sctidy_palette(len(domain), 'topic_regulatory')))
+    if color_values is not None:
+        if isinstance(color_values, dict):
+            palette.update({k: _colour(v) for k, v in color_values.items() if k in palette})
+        else:
+            values = [color_values] if isinstance(color_values, str) else list(color_values)
+            palette.update({k: _colour(v) for k, v in zip(domain, values)})
+    return [palette.get(level) for level in limits]
+
+
+def compare_tree(out, tree, label, native, *, color_values=None, domain=None):
     if tree['kind'] == ['grid']:
         assert hasattr(out, 'panel_plots'), f'{label}: R returned a {tree["n"]}-plot patchwork'
         assert [len(out.panel_plots)] == tree['n'], label
         assert list(out.dims) == tree['dims'] and tree['byrow'] == ['NULL'], f'{label}.dims'
         for i, (item, sub) in enumerate(zip(out.panel_plots, tree['items'])):
-            compare_tree(item, sub, f'{label}[{i}]', native, compare_layer_colors=compare_layer_colors)
+            compare_tree(item, sub, f'{label}[{i}]', native, color_values=color_values,
+                         domain=domain)
         return
     assert not hasattr(out, 'panel_plots'), f'{label}: R returned one ggplot'
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         b = copy.deepcopy(out)
         b._build()
-    compare_leaf(b, tree['plot'], label, native)
+    compare_leaf(b, tree['plot'], label, native, color_values=color_values, domain=domain)
 
 
-def compare_leaf(b, w, label, native, *, compare_layer_colors=True):
+def compare_leaf(b, w, label, native, *, color_values=None, domain=None):
     aes = 'fill' if native else 'colour'
     py_aes = 'fill' if native else 'color'
     assert [type(l.geom).__name__ for l in b.layers] == [
@@ -436,20 +472,29 @@ def compare_leaf(b, w, label, native, *, compare_layer_colors=True):
     assert len(py) == len(r), f'{label}.n'
     _close(py.x, r.x, f'{label}.x')
     _close(py.y, r.y, f'{label}.y')
-    if compare_layer_colors:
-        assert [_colour(c) for c in py[py_aes]] == [_colour(c) for c in r[aes]], f'{label}.{aes}'
     _close(py.alpha, r.alpha, f'{label}.alpha')
     assert [str(v) for v in py.PANEL] == list(r.PANEL), f'{label}.PANEL'
     other = 'colour' if native else 'fill'
     assert w['scales'][other] == ['NULL'], label
     sc, ws = b.scales.get_scales(py_aes), w['scales'][aes]
+    py_cols = [_colour(c) for c in py[py_aes]]
+    r_cols = [_colour(c) for c in r[aes]]
     if ws['discrete'] == [True]:
         limits = [str(v) for v in sc.final_limits]
         assert limits == ws['limits'], f'{label}.limits'
-        expected_mapped = (ssp.sctidy_palette(len(limits), 'topic_regulatory')
-                           if not compare_layer_colors else ws['mapped'])
-        assert [_colour(c) for c in sc.map(np.array(limits, dtype=object))] == expected_mapped, f'{label}.mapped'
+        expected_mapped = _expected_colours(limits, color_values,
+                                            domain=limits if domain is None else domain)
+        actual_mapped = [_colour(c) for c in sc.map(np.array(limits, dtype=object))]
+        assert actual_mapped == expected_mapped, (
+            f'{label}.mapped: got {actual_mapped}, expected {expected_mapped}, '
+            f'limits={limits}, domain={domain}, r_mapped={[_colour(c) for c in ws["mapped"]]}')
+        # Layer colours follow R's level -> colour mapping, translated to the Python palette.
+        translation = {}
+        for r_col, py_col in zip(ws['mapped'], expected_mapped):
+            translation.setdefault(_colour(r_col), py_col)
+        assert py_cols == [translation.get(c, c) for c in r_cols], f'{label}.{aes}'
     else:
+        assert py_cols == r_cols, f'{label}.{aes}'
         _close(sc.final_limits, ws['limits'], f'{label}.limits')
     labs = w['labs']
     assert (b.labels.title if b.labels.title is not None else 'NULL') == labs['title'][0], f'{label}.title'
@@ -504,8 +549,9 @@ def test_spatial_matches_r(oracle, name):
         before = a.copy()
         out = _python(a, obj, kw)
     assert [str(w.message) for w in caught if issubclass(w.category, UserWarning)] == r['warnings']
-    compare_tree(out, r['tree'], name, obj != 'fb',
-                 compare_layer_colors=kw.get('color_values') is not None or r['tree']['kind'] == ['grid'])
+    native = obj != 'fb'
+    domain = _palette_domain(a, kw, native, None)
+    compare_tree(out, r['tree'], name, native, color_values=kw.get('color_values'), domain=domain)
     # inputs untouched
     pd.testing.assert_frame_equal(a.obs, before.obs)
     np.testing.assert_array_equal(a.obsm['spatial'], before.obsm['spatial'])
@@ -555,8 +601,9 @@ def test_r_sampler_palettes_and_grid_dims(oracle):
         assert (ssp._r_sample(n, size, seed) + 1).tolist() == aux['samples'][key], key
     assert list(ssp._spatial_colors_100()) == aux['spatial_colors']
     assert [c + 'FF' for c in ssp.R_VIRIDIS_256] == aux['viridis']
+    from sctidy.plotting._rplot_scales import r_hue_pal
     for n, hue in enumerate(aux['hue'], start=1):
-        assert ssp.r_hue_pal(n) == hue, n
+        assert r_hue_pal(n) == hue, n
     from plotnine.facets.facet_wrap import wrap_dims
     assert [list(wrap_dims(n)) for n in range(1, 21)] == aux['wrap']
     for n, row in enumerate(aux['wrap_ncol'], start=1):
@@ -601,7 +648,8 @@ def test_oracle_design_is_discriminating(oracle):
     assert lay == sorted(lay) and lay != list(dict.fromkeys(a.obs.sp))
     # native factor hue spans unused categories; character levels are code-point sorted
     nvf = want['cases']['nv_factor']['tree']['plot']['scales']['fill']
-    assert nvf['mapped'] == ssp.sctidy_palette(4, 'topic_regulatory')[1:] and nvf['discrete'] == [True]
+    from sctidy.plotting._rplot_scales import r_hue_pal
+    assert nvf['mapped'] == r_hue_pal(4)[1:] and nvf['discrete'] == [True]
     assert want['cases']['nv_ct']['tree']['plot']['scales']['fill']['limits'] == ['C', 'a', 'b', 'c']
     # missing split values form a final "NA" facet in the fallback
     assert _frame(want['cases']['fb_na_split']['tree']['plot']['layout']).split_value.tolist()[-1] == 'NA'
