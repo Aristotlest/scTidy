@@ -39,6 +39,8 @@ FORWARDED = {
     'map_annotations': 'core.single_cell', 'build_spatial_neighbors': 'spatial.analysis',
     'build_banksy_matrix': 'spatial.banksy', 'build_niche_assay': 'spatial.niche',
     'add_ucell_score': 'pp.ucell_scoring', 'run_diffusion_map': 'pp.dimensionality',
+    'estimate_maturity': 'stats.maturity',
+    'build_maturity_reference': 'stats.maturity_reference',
 }
 
 #: Public functions that take an object first and return the same type but deliberately have no

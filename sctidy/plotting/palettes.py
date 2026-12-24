@@ -47,7 +47,7 @@ from itertools import batched
 
 import numpy as np
 
-from sctidy.plotting._palette_data import BREWER_TABLES, TAB_COLORS, VIRIDIS_TABLES
+from sctidy.plotting._palette_data import BREWER_TABLES, TAB_COLORS, VIRIDIS_TABLES, TOPIC_REGULATORY_PALETTE
 from sctidy.plotting._rplot_scales import (
     R_HCL_PALS,
     R_PLASMA_256,
@@ -324,6 +324,10 @@ def _resolve_palette(n, palette, kwargs):
     if low in _BREWER_NAMES:
         _no_kwargs('RColorBrewer')
         return _brewer_colors(n, _BREWER_NAMES[low])
+    if low == 'topic_regulatory':
+        _no_kwargs('topic_regulatory')
+        if n > len(TOPIC_REGULATORY_PALETTE): raise ValueError(f'palette topic_regulatory has at most 15 colours (requested n={n})')
+        return list(TOPIC_REGULATORY_PALETTE[:n])
     if low in TAB_COLORS:
         _no_kwargs('matplotlib')
         return _tab_colors(n, low)
@@ -395,7 +399,7 @@ def palettes():
     >>> from sctidy.plotting.palettes import palettes
     >>> names = palettes()
     """
-    names = {'hue', *_VIRIDIS_OPTIONS, *TAB_COLORS, *_BREWER_NAMES.values()}
+    names = {'hue', *_VIRIDIS_OPTIONS, *TAB_COLORS, 'topic_regulatory', *_BREWER_NAMES.values()}
     shadowed = set(_HCL_SHADOWED)
     names.update(name for name in R_HCL_PALS if name not in shadowed)
     names.update(f'hcl:{name}' for name in _HCL_SHADOWED)

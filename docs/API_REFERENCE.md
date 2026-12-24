@@ -5,7 +5,7 @@
 `axis_labels=False` hides axis titles, tick text and tick marks. The clustree resolution axis still requires `show_axis=True`. `legend_position` accepts right, left, top, bottom or none and moves only visible guides, including the last QC batch guide. `plot_spatial(legend_position=None)` keeps continuous Visium legends at the top and categorical or fallback legends on the right. Explicit `'right'` moves visible Visium legends to the right. UMAP retains its top legend default. `title` adds one heading above the whole multi-panel UMAP without replacing feature titles. For violins it applies to single panels only. See [FUNCTIONS.md](FUNCTIONS.md) for individual signatures and other plotting modules.
 
 
-`plot_embedding`, `plot_feature`, `plot_cellrank_result`, `plot_annotated_heatmap` and `plot_cellphonedb_interactions` display once after optional export. Use `show=False` to suppress display. `save` takes an image path except for CellRank, which writes `terminal_states.png` and `fate_probabilities.png` in a directory. `dpi` defaults to 300 for export. `figsize` overrides the default in inches. `axis_labels=False` hides axis text and ticks. `legend_position` accepts right, left, top, bottom or none where a legend or colorbar exists. `title` accepts text or, for CellRank, titles keyed by figure name. Embedding `color_values` supports partial categorical mappings or ordered colors. Feature `expression_colors` overrides `cmap` and `expression_range` clips only the display.
+`plot_embedding`, `plot_feature`, `plot_topic_regulatory_map`, `plot_cellrank_result`, `plot_annotated_heatmap` and `plot_cellphonedb_interactions` display once after optional export. Use `show=False` to suppress display. `save` takes an image path except for CellRank, which writes `terminal_states.png` and `fate_probabilities.png` in a directory. `dpi` defaults to 300 for export. `figsize` overrides the default in inches. `axis_labels=False` hides axis text and ticks. `legend_position` accepts right, left, top, bottom or none where a legend or colorbar exists. `title` accepts text or, for CellRank, titles keyed by figure name. Embedding `color_values` supports partial categorical mappings or ordered colors. Feature `expression_colors` overrides `cmap` and `expression_range` clips only the display.
 
 Cross-cutting behaviour of selected interfaces (defaults, inplace/overwrite, verbs, routes). Public
 signatures are defined by the AST-generated [manifest](api_manifest.json); every public function is
@@ -854,6 +854,14 @@ plot_feature(adata, *, reduction='umap', source=None, feature, components=(0, 1)
 ```
 
 Native matplotlib.axes.Axes; returns the caller's ax (same identity) or the Axes of a new figure; preserves AnnData and displays once after optional saving.
+
+### `topic_regulatory_map`
+
+```python
+plot_topic_regulatory_map(adata, *, state_column, topics_key='topic_activity', edges, state_topics, cloud_states=None, topic_tags=None, reduction='umap', score_cutoff=0.25, n_top_cells=5000, min_node_distance=None, topic_colors=None, state_colors=None, ring_colors=None, cloud_colors=None, point_size=0.35, point_alpha=0.22, cloud_size=0.45, cloud_alpha=0.14, node_size=175, source_node_size=245, row_titles=None, panel_labels=None, show_legend=True, title=None, figsize=None, show=True, save=None, dpi=300)
+```
+
+Native matplotlib Figure with two rows (TAP/TRS) and one column per state; returns a new Figure, preserves AnnData and displays once after optional saving. Topic activity comes only from an obs-aligned DataFrame in obsm and edges from an explicit table; no activity, score or edge is computed here. The palette is recorded in `sctidy.plotting._palette_data` and available as the named palette `'topic_regulatory'` (`sctidy_palette(n, 'topic_regulatory')`, `get_colors(data, column, palette='topic_regulatory')`; at most 15 colours).
 
 ## pp/dimensionality.py: outputs, validation and write contract
 

@@ -9478,6 +9478,7 @@ class sctidy_object:
                           source=None, sample_column=None, cell_type_column=None,
                           reference_source=None, reference_age_column=None, reference_donor_column=None,
                           reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None,
+                          level='cell_type',
                           age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
                           n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False):
         """Maturity index and developmental age of this object's samples from gene signatures
@@ -9520,6 +9521,14 @@ class sctidy_object:
             Reference obs column of cell types; set together with ``cell_type_column``.
         cell_type_map : default None
             ``{query cell type: reference cell type}``; unlisted types keep their name.
+        level : default 'cell_type'
+            Units to fit: ``'cell_type'`` (query sample x cell type and reference donor x cell type),
+            ``'sample'`` (one unit per query sample and per reference donor, all cell types summed,
+            ``cell_type`` is ``'all'``; signatures naming a cell type raise unless general or
+            ``'all'``), or ``'both'`` (the cell-type result plus ``'sample_level'``). The
+            whole-sample age reflects cell composition as well as the maturity of each cell type,
+            so read it beside the cell-type ages; ``sample_level`` is a fitted clock, not an
+            average of cell-type ages.
         age_unit : default 'days'
             Unit of the ages (``'days'`` or ``'weeks'`` for week+day strings).
         exclude_genes : default 'default'
@@ -9548,9 +9557,15 @@ class sctidy_object:
         ``calibration`` (per cell type: reference units and ages, candidate and clock genes,
         penalty, ``mae``, ``baseline_mae``, ``median_error``, Spearman overall and within held-out
         datasets, interval half-width and scope), ``validation`` (held-out reference units),
-        ``consistency`` (``pairs``, ``samples``: agreement of cell-type ages within each sample)
-        and ``query`` (new object with ``<key>_index``, ``<key>_age``, ``<key>_age_low``,
-        ``<key>_age_high`` in obs). Parts that do not apply are ``None``. ``age_low`` and
+        ``consistency`` (``pairs``, ``samples``: agreement of cell-type ages within each sample;
+        ``None`` at ``level='sample'``) and ``query`` (new object with ``<key>_index``,
+        ``<key>_age``, ``<key>_age_low``, ``<key>_age_high`` in obs) and, for ``level='both'``,
+        ``sample_level`` (a dict with the whole-sample ``estimates``, ``signatures``,
+        ``calibration`` and ``validation``; it is a fitted clock, not an average of the cell-type
+        ages, and the ``query`` object also gets ``<key>_sample_index``, ``<key>_sample_age``,
+        ``<key>_sample_age_low`` and ``<key>_sample_age_high`` in obs). At ``level='sample'`` the
+        main keys hold the whole-sample clock and ``consistency`` is ``None``. Parts that do not
+        apply are ``None``. ``age_low`` and
         ``age_high`` use the 90% split-conformal quantile of absolute held-out errors; these bounds
         are neither standard errors nor independent confidence intervals. The ``beyond_intervals``
         flags and inverse-width weighted sample summaries are descriptive diagnostics only and do
@@ -9567,9 +9582,68 @@ class sctidy_object:
             reference_source=reference_source, reference_age_column=reference_age_column,
             reference_donor_column=reference_donor_column, reference_batch_column=reference_batch_column,
             reference_cell_type_column=reference_cell_type_column, cell_type_map=cell_type_map,
+            level=level,
             age_unit=age_unit, exclude_genes=exclude_genes, min_cells=min_cells,
             min_coverage=min_coverage, n_bootstrap=n_bootstrap, random_seed=random_seed,
             key_added=key_added, overwrite=overwrite)
+
+    def build_maturity_reference(self, *, donor_column, age_column=None, donor_ages=None,
+                                 cell_type_column=None, dataset_column=None, cell_type_map=None,
+                                 min_cells=20, min_donors=3, species=None, level='cell_type',
+                                 age_unit='days', source=None):
+        """Build a pseudobulk maturity reference from this single-cell reference with donor ages.
+
+        Method form of ``sctidy.stats.maturity_reference.build_maturity_reference`` applied to
+        this object. This object is not modified; a new ``sctidy_object`` holds per-(dataset,
+        donor, cell type) pseudobulk counts with donor ages, accepted directly by
+        ``estimate_maturity(reference=...)``.
+
+        Parameters
+        ----------
+        donor_column : required
+            ``obs`` column of donors (non-empty strings); or a ``{dataset: column}`` mapping
+            with several datasets.
+        age_column : default None
+            ``obs`` column of donor ages (numbers or week+day strings); give exactly one of
+            ``age_column`` and ``donor_ages``.
+        donor_ages : default None
+            Ages instead of an obs column: DataFrame with ``donor`` and ``age`` (optional
+            ``dataset``) or mapping ``{donor: age}``.
+        cell_type_column : default None
+            ``obs`` column of cell types; required at ``level='cell_type'``.
+        dataset_column : default None
+            ``obs`` column naming datasets (``None`` gives ``'reference'``).
+        cell_type_map : default None
+            ``{raw: mapped}`` or ``{dataset: {raw: mapped}}``; mapped labels are merged.
+        min_cells : default 20
+            Positive non-bool integer; units with fewer cells are dropped.
+        min_donors : default 3
+            Non-bool integer >= 3; donors required for each cell type (also >= 3 distinct ages).
+        species : default None
+            ``'human'``, ``'mouse'`` or ``None``; when given, outdated gene symbols are
+            renamed with ``update_gene_symbols``.
+        level : default 'cell_type'
+            ``'cell_type'`` (donor x cell type units) or ``'sample'`` (one unit per donor,
+            ``cell_type`` ``'all'``).
+        age_unit : default 'days'
+            ``'days'`` or ``'weeks'``.
+        source : default None
+            Count source; ``None`` takes the registered counts source.
+
+        Returns
+        -------
+        ``sctidy_object`` with the pseudobulk reference (see the module function).
+
+        Examples
+        --------
+        >>> fetal_ref = fetal.build_maturity_reference(donor_column='donor', age_column='pf_day', cell_type_column='cell_type', dataset_column='dataset')
+        """
+        from sctidy.stats.maturity_reference import build_maturity_reference
+        return build_maturity_reference(
+            self, donor_column=donor_column, age_column=age_column, donor_ages=donor_ages,
+            cell_type_column=cell_type_column, dataset_column=dataset_column,
+            cell_type_map=cell_type_map, min_cells=min_cells, min_donors=min_donors,
+            species=species, level=level, age_unit=age_unit, source=source)
 
     @single_threaded
     def run_slingshot(self, *, groupby=None, reduction, start_cluster=None, end_clusters=None,
@@ -10673,6 +10747,108 @@ class sctidy_object:
         result = rerun_umap(self, random_seed=random_seed, umap_key=umap_key, key_added=key_added,
                             min_dist=min_dist, spread=spread, overwrite=overwrite, inplace=inplace)
         return self if inplace else result
+
+    @single_threaded
+    def plot_topic_regulatory_map(self, *, state_column, topics_key='topic_activity', edges, state_topics,
+            cloud_states=None, topic_tags=None, reduction='umap', score_cutoff=0.25, n_top_cells=5000,
+            min_node_distance=None, topic_colors=None, state_colors=None, ring_colors=None, cloud_colors=None,
+            point_size=0.35, point_alpha=0.22, cloud_size=0.45, cloud_alpha=0.14, node_size=175,
+            source_node_size=245, row_titles=None, panel_labels=None, show_legend=True, title=None,
+            figsize=None, show=True, save=None, dpi=300):
+        """Topic regulatory map of this object with TAP/TRS rows and per-state topic legends.
+
+        Method form of plot_topic_regulatory_map applied to this object.
+
+        Parameters
+        ----------
+        state_column : required
+            Existing ``obs`` column with string or string-categorical state labels.
+        topics_key : default 'topic_activity'
+            Key in ``obsm`` holding an ``obs``-aligned pandas DataFrame of finite real topic
+            activities with unique non-empty string columns.
+        edges : required
+            ``pandas.DataFrame`` with columns ``source_topic``, ``target_topic``, ``sig_TAP``,
+            ``TAP_scaled``, ``sig_TRS``, ``TRS_scaled``: known topic names, no duplicate pairs,
+            binary ``sig_*`` flags and finite real scores.
+        state_topics : required
+            Non-empty mapping from observed state labels to ordered topic lists; topics must be
+            disjoint across states.
+        cloud_states : default None
+            Optional mapping from states to observed label lists drawn as the per-panel cloud;
+            defaults to the state's own cells.
+        topic_tags : default None
+            Optional mapping from topic to ``{label: colour}`` or a sequence of ``(label, colour)``
+            pairs; labels must be unique per topic.
+        reduction : default 'umap'
+            Embedding name resolved in ``obsm`` (``'umap'`` reads ``obsm['X_umap']``; ndarray,
+            sparse or index-aligned DataFrame).
+        score_cutoff : default 0.25
+            Finite real cutoff in [0, 1); edges must exceed it and the width scale is ``(score -
+            cutoff) / (1 - cutoff)``.
+        n_top_cells : default 5000
+            Positive integer number of top-activity cells whose median defines each topic node.
+        min_node_distance : default None
+            Non-negative finite minimum node separation in embedding units; ``None`` uses 5% of the
+            smaller padded axis span.
+        topic_colors : default None
+            Optional mapping from topic name to Matplotlib colour; defaults fill topics in state
+            order then unassigned topics from ``TOPIC_REGULATORY_PALETTE``.
+        state_colors : default None
+            Optional mapping from state to Matplotlib colour (at most 4 states with defaults); also
+            derives ring and cloud shades when those are omitted.
+        ring_colors : default None
+            Optional mapping from state to source-node ring colour; ``None`` uses
+            ``TOPIC_REGULATORY_RING_COLORS`` or a darkened ``state_colors``.
+        cloud_colors : default None
+            Optional mapping from state to cloud colour; ``None`` uses
+            ``TOPIC_REGULATORY_CLOUD_COLORS`` or a lightened ``state_colors``.
+        point_size : default 0.35
+            Positive finite background point size.
+        point_alpha : default 0.22
+            Background point alpha in [0, 1].
+        cloud_size : default 0.45
+            Positive finite cloud point size.
+        cloud_alpha : default 0.14
+            Cloud point alpha in [0, 1].
+        node_size : default 175
+            Positive finite marker size of non-source topic nodes.
+        source_node_size : default 245
+            Positive finite marker size of source-state topic nodes.
+        row_titles : default None
+            Two strings (an empty or ``None`` entry hides that title); ``None`` uses the TAP and
+            TRS titles.
+        panel_labels : default None
+            Two strings such as ``('b', 'd')`` drawn at the upper left of each row.
+        show_legend : default True
+            Bool; draw the nested per-state topic legend below the panels.
+        title : default None
+            Optional figure title string.
+        figsize : default None
+            Positive finite ``(width, height)`` tuple in inches; ``None`` keeps the (14.5, 8.2)
+            default.
+        show : default True
+            Display once after optional export.
+        save : default None
+            Matplotlib image path (PNG, PDF, SVG) or ``None`` to skip export.
+        dpi : default 300
+            Positive finite export resolution in dots per inch.
+
+        Returns
+        -------
+        ``matplotlib.figure.Figure`` (as ``plot_topic_regulatory_map``).
+
+        Examples
+        --------
+        >>> fig = obj.plot_topic_regulatory_map(state_column='cell_state', edges=edges, state_topics=groups, show=False)
+        """
+        from sctidy.plotting.topic_regulatory_map import plot_topic_regulatory_map
+        return plot_topic_regulatory_map(self, state_column=state_column, topics_key=topics_key, edges=edges,
+            state_topics=state_topics, cloud_states=cloud_states, topic_tags=topic_tags, reduction=reduction,
+            score_cutoff=score_cutoff, n_top_cells=n_top_cells, min_node_distance=min_node_distance,
+            topic_colors=topic_colors, state_colors=state_colors, ring_colors=ring_colors, cloud_colors=cloud_colors,
+            point_size=point_size, point_alpha=point_alpha, cloud_size=cloud_size, cloud_alpha=cloud_alpha,
+            node_size=node_size, source_node_size=source_node_size, row_titles=row_titles, panel_labels=panel_labels,
+            show_legend=show_legend, title=title, figsize=figsize, show=show, save=save, dpi=dpi)
 
     @single_threaded
     def plot_embedding(self, *, reduction='umap', color=None, components=(0, 1), palette=None,

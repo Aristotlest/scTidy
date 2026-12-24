@@ -2,7 +2,10 @@
 aged reference (``estimate_maturity``); no file output and no plotting.
 
 Units are pseudobulk sums (sample x cell type in the query, donor x cell type in the
-reference). Signatures give a relative index (UCell ranks against expression-matched
+reference; ``level='sample'`` sums all cells per sample/donor, ``level='both'`` fits both,
+and the whole-sample age reflects cell composition as well as the maturity of each cell type,
+so it must be read beside the cell-type ages; ``sample_level`` is a fitted clock, not an
+average of cell-type ages). Signatures give a relative index (UCell ranks against expression-matched
 random gene sets). With a reference, an elastic-net age clock per cell type maps
 reference-standardised log1p(CPM) to age; intervals come from leave-one-dataset-out
 errors on the reference.
@@ -53,6 +56,7 @@ MATURITY_STRESS_GENES = (
     'PPP1R15A', 'SOCS3', 'HSPA1A', 'HSPA1B', 'HSPA6', 'HSPA8', 'HSPB1', 'HSPH1', 'HSP90AA1',
     'HSP90AB1', 'DNAJA1', 'DNAJB1', 'BAG3')
 
+_LEVELS = ('cell_type', 'sample', 'both')
 _REFERENCE_ARGS = ('reference_source', 'reference_age_column', 'reference_donor_column',
                    'reference_batch_column', 'reference_cell_type_column', 'cell_type_map')
 
@@ -253,9 +257,39 @@ def _signature_for(table, cell_type):
 
 # --------------------------------------------------------------------------- units
 
-def _unit_counts(adata, source, sample_labels, type_labels, min_cells):
-    """Pseudobulk counts per (sample, cell type) with >= min_cells cells."""
+def _is_pseudobulk_reference(reference):
+    """True when ``reference`` was built by ``build_maturity_reference``."""
+    adata = getattr(reference, 'adata', reference)
+    uns = getattr(adata, 'uns', None)
+    if not isinstance(uns, Mapping):
+        return False
+    root = uns.get('sctidy')
+    if not isinstance(root, Mapping):
+        return False
+    record = root.get('maturity_reference')
+    return isinstance(record, Mapping) and record.get('kind') == 'sctidy_maturity_reference_v1'
+
+
+def _unit_counts(adata, source, sample_labels, type_labels, min_cells, unit_cells=None):
+    """Pseudobulk counts per (sample, cell type) with >= min_cells cells.
+
+    ``unit_cells`` gives per-row cell counts (e.g. ``obs['n_cells']`` of a pseudobulk
+    reference) instead of counting rows.
+    """
     from sctidy.core._adata_utils import _counts
+    weights = None
+    if unit_cells is not None:
+        weights = np.asarray(unit_cells)
+        if weights.ndim != 1 or len(weights) != adata.n_obs:
+            raise ValueError('unit_cells must be a 1-D array with one value per obs row')
+        if weights.dtype == bool or not np.issubdtype(weights.dtype, np.number):
+            raise ValueError('unit_cells must be non-negative integers')
+        if (not np.isfinite(weights).all() or (weights < 0).any()
+                or (weights != np.floor(weights)).any()):
+            raise ValueError('unit_cells must be non-negative integers')
+        if weights.size and weights.max() > np.iinfo(np.int64).max:
+            raise ValueError('unit_cells must be representable in int64')
+        weights = weights.astype(np.int64)
     counts, var = _counts(adata, source, copy=False)
     genes = _strip_gene_versions(var.index)
     if pd.Index(genes).has_duplicates:
@@ -270,7 +304,11 @@ def _unit_counts(adata, source, sample_labels, type_labels, min_cells):
     frame = pd.DataFrame({'sample': sample_labels[keep], 'cell_type': type_labels[keep]})
     codes = frame.groupby(['sample', 'cell_type'], sort=False).ngroup().to_numpy()
     units = frame.drop_duplicates().reset_index(drop=True)
-    n_cells = np.bincount(codes, minlength=len(units))
+    if weights is None:
+        n_cells = np.bincount(codes, minlength=len(units)).astype(np.int64)
+    else:
+        n_cells = np.zeros(len(units), dtype=np.int64)
+        np.add.at(n_cells, codes, weights[keep])
     units['n_cells'] = n_cells
     included = n_cells >= min_cells
     cell_rows = np.flatnonzero(keep)
@@ -516,211 +554,43 @@ def _conformal(errors):
 
 # --------------------------------------------------------------------------- main function
 
-@sctidy_io
-@single_threaded
-def estimate_maturity(data, *, signatures=None, reference=None,
-                      source=None, sample_column=None, cell_type_column=None,
-                      reference_source=None, reference_age_column=None, reference_donor_column=None,
-                      reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None,
-                      age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
-                      n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False):
-    """Maturity index and developmental age of query samples from gene signatures and/or an
-    aged reference.
+def _estimate_units(data, source, q_samples, q_types, mapping, table, reference, reference_source,
+                    donor_keys, per_donor, r_types, *, level, exclude_genes, min_cells, min_coverage,
+                    n_bootstrap, random_seed):
+    """Tables of one level (units, clocks, validation, estimates) and the unit row of each query cell.
 
-    Cells are summed into pseudobulk units: query ``sample_column`` x ``cell_type_column``
-    and reference donor x cell type (units with fewer than ``min_cells`` cells are
-    dropped); values are log1p(CPM) on the genes shared by query and reference.
-
-    - Index (every mode): each stage's gene set is scored with UCell on the unit's gene
-      ranks and turned into a z-score against ``n_bootstrap`` random gene sets matched in
-      expression (24 bins); one stage -> its z, two stages -> z(late) - z(early), more
-      stages -> mean stage value weighted by positive z. The index ranks units; it has no
-      unit of age.
-    - Age (with ``reference``): per cell type, an elastic-net regression (``l1_ratio``
-      0.5) of donor age on the reference units' log1p(CPM), each gene standardised by its
-      reference mean and SD; the penalty is chosen by cross-validation over reference
-      datasets (``reference_batch_column``; donors when there are fewer than 3 datasets),
-      so the clock favours genes whose age trend holds across studies. Features are the
-      given signature genes, or else all genes with mean CPM >= 10 in the reference
-      units minus ``exclude_genes``; the genes with non-zero weight become the signature
-      (``'late'`` positive, ``'early'`` negative weight). Ages are clipped to the
-      reference age range (``extrapolated`` marks clipped units).
-    - Validation and interval: the whole fit (genes, penalty, weights) is repeated with
-      each reference dataset left out (each donor with fewer than 3 datasets) and the
-      held-out units are aged. The interval is age +/- the 90% conformal quantile of the
-      absolute held-out errors, per cell type when it has at least 9 of them, otherwise
-      pooled. ``calibration`` sets the error beside ``baseline_mae`` (always predicting
-      the training mean age): an MAE close to it means the reference does not carry
-      transferable age information for that cell type, and a warning is raised when the
-      MAE is not at least 10% below it.
-
-    Ages describe resemblance to the reference transcriptome, not elapsed time; they are
-    only as valid as the reference ages, cell-type matching and the similarity of the
-    query to the reference studies. Offsets between studies dominate the error, so
-    differences between samples of one study are more reliable than absolute ages.
-
-    Parameters
-    ----------
-    data : required
-        Query ``AnnData`` or ``sctidy_object`` with counts.
-    signatures : default None
-        ``{stage: genes}``, UCell-style ``{name: ['A+', 'B-']}``, ``{cell_type: {stage: genes}}``
-        or a table with ``gene`` and ``stage`` (optional ``sign``, ``cell_type``, ``stage_value``),
-        such as the ``signatures`` table of an earlier result. Ensembl versions are removed.
-    reference : default None
-        Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages. At least one of
-        ``signatures`` and ``reference`` is required.
-    source : default None
-        Query counts (``'X'``, ``'raw'``, ``'layer:<key>'``); ``None`` takes the registered counts
-        source.
-    sample_column : default None
-        Query obs column of samples; ``None`` treats all cells as one sample.
-    cell_type_column : default None
-        Query obs column of cell types; ``None`` treats all cells as one type. Cells with a missing
-        type are ignored.
-    reference_source : default None
-        Reference counts, as ``source``.
-    reference_age_column : default None
-        Reference obs column of donor ages (numbers, or week+day strings such as ``'12+3'``);
-        required with ``reference``.
-    reference_donor_column : default None
-        Reference obs column of donors; required with ``reference``.
-    reference_batch_column : default None
-        Reference obs column of datasets: cross-validation folds, validation and ``reference_rho``.
-    reference_cell_type_column : default None
-        Reference obs column of cell types; set together with ``cell_type_column``.
-    cell_type_map : default None
-        ``{query cell type: reference cell type}``; unlisted types keep their name.
-    age_unit : default 'days'
-        Unit of the ages (``'days'`` or ``'weeks'`` for week+day strings).
-    exclude_genes : default 'default'
-        Genes never used as clock features: ``'default'`` (sex-linked, mitochondrial, ribosomal,
-        cell-cycle and ``MATURITY_STRESS_GENES``), ``None`` or a list of IDs.
-    min_cells : default 20
-        Minimum cells per unit.
-    min_coverage : default 0.5
-        Minimum fraction of each signature stage's genes present; lower raises (harmonise IDs, e.g.
-        with ``update_gene_symbols``).
-    n_bootstrap : default 200
-        Random gene sets per signature set for the index z-scores.
-    random_seed : default 0
-        Seed for the random gene sets.
-    key_added : default 'maturity'
-        Prefix of the obs columns of ``query`` and key in ``uns['sctidy']['maturity']``.
-    overwrite : default False
-        Bool. Replace existing results under ``key_added``.
-
-    Returns
-    -------
-    dict with ``estimates`` (per query unit: counts, ``coverage``, ``score_<stage>``, ``index``,
-    ``dominant_stage``; with a reference ``age``, ``age_low``, ``age_high``, ``extrapolated``,
-    ``note``), ``signatures`` (genes per cell type and stage with ``sign``, ``present``, clock
-    ``weight``, ``reference_rho``; reusable as ``signatures=``), ``calibration`` (per cell type:
-    reference units and ages, candidate and clock genes, penalty, ``mae``, ``baseline_mae``,
-    ``median_error``, Spearman overall and within held-out datasets, interval half-width and
-    scope), ``validation`` (held-out reference units), ``consistency`` (``pairs``, ``samples``:
-    agreement of cell-type ages within each sample) and ``query`` (new object with ``<key>_index``,
-    ``<key>_age``, ``<key>_age_low``, ``<key>_age_high`` in obs). Parts that do not apply are
-    ``None``. ``age_low`` and ``age_high`` use the 90% split-conformal quantile of absolute
-    held-out errors; these bounds are neither standard errors nor independent confidence intervals.
-    The ``beyond_intervals`` flags and inverse-width weighted sample summaries are descriptive
-    diagnostics only and do not establish statistical significance.
-
-    Examples
-    --------
-    >>> from sctidy.stats.maturity import estimate_maturity
-    >>> maturity = estimate_maturity(organoids, reference=fetal, sample_column='sample', cell_type_column='cell_type', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type')
+    ``q_types`` and ``r_types`` are the cell-type labels that define the units (all ``'all'`` at
+    sample level); ``per_donor`` holds age, batch and donor per ``donor_keys`` value.
     """
-    from sctidy.core._sources import COUNTS, resolve_source
-    from sctidy.core.single_cell import _shared_copy, _validate
-
-    # ---- arguments
-    if signatures is None and reference is None:
-        raise ValueError('pass signatures, reference or both')
-    if reference is None:
-        given = [name for name, value in zip(_REFERENCE_ARGS, (
-            reference_source, reference_age_column, reference_donor_column, reference_batch_column,
-            reference_cell_type_column, cell_type_map)) if value is not None]
-        if given:
-            raise ValueError(f'{", ".join(given)} need reference')
-    _validate(data)
-    if data.isbacked:
-        raise ValueError('backed AnnData unsupported; call to_memory() explicitly')
-    if not isinstance(age_unit, str) or not age_unit.strip():
-        raise ValueError('age_unit must be a non-empty string')
-    min_cells = _int(min_cells, 'min_cells', 1)
-    n_bootstrap = _int(n_bootstrap, 'n_bootstrap', 2)
-    min_coverage = _fraction(min_coverage, 'min_coverage')
-    overwrite = _flag(overwrite, 'overwrite')
-    if isinstance(random_seed, (bool, np.bool_)) or not isinstance(random_seed, Integral) or random_seed < 0:
-        raise ValueError('random_seed must be a non-negative integer')
-    if not isinstance(key_added, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', key_added):
-        raise ValueError('key_added must be an identifier-like string')
-    table = None if signatures is None else _signature_table(signatures)
-    _obs_column(data, sample_column, 'sample_column')
-    _obs_column(data, cell_type_column, 'cell_type_column')
     has_reference = reference is not None
-    if has_reference:
-        _validate(reference)
-        if reference.isbacked:
-            raise ValueError('backed reference unsupported; call to_memory() explicitly')
-        _obs_column(reference, reference_age_column, 'reference_age_column', required=True)
-        _obs_column(reference, reference_donor_column, 'reference_donor_column', required=True)
-        _obs_column(reference, reference_batch_column, 'reference_batch_column')
-        _obs_column(reference, reference_cell_type_column, 'reference_cell_type_column')
-        if (reference_cell_type_column is None) != (cell_type_column is None):
-            raise ValueError('set cell_type_column and reference_cell_type_column together')
-        if cell_type_map is not None:
-            if reference_cell_type_column is None:
-                raise ValueError('cell_type_map needs cell_type_column and reference_cell_type_column')
-            if not isinstance(cell_type_map, Mapping) or any(
-                    not isinstance(k, str) or not isinstance(v, str) for k, v in cell_type_map.items()):
-                raise ValueError('cell_type_map must map query cell type names to reference names')
-    names = [f'{key_added}_index'] + ([f'{key_added}_age', f'{key_added}_age_low',
-                                       f'{key_added}_age_high'] if has_reference else [])
-    stored = (data.uns.get('sctidy', {}).get('maturity', {})
-              if isinstance(data.uns.get('sctidy'), Mapping) else {})
-    if not overwrite and (any(n in data.obs for n in names) or key_added in stored):
-        raise ValueError(f'{key_added!r} results already exist in obs/uns; pass overwrite=True '
-                         'or another key_added')
-
+    table = None if table is None else table.copy()     # a 'present' column is added below
     rng_null = np.random.default_rng(random_seed)
+    unit_name = 'sample' if level == 'sample' else 'sample x cell type'
 
     # ---- query units
-    source = resolve_source(data, source, COUNTS)
-    q_samples = (np.full(data.n_obs, 'all', dtype=object) if sample_column is None
-                 else _labels(data.obs[sample_column], 'sample_column', allow_missing=False))
-    q_types = (np.full(data.n_obs, 'all', dtype=object) if cell_type_column is None
-               else _labels(data.obs[cell_type_column], 'cell_type_column', allow_missing=True))
     q_units, q_counts, q_genes, q_dropped, cell_unit = _unit_counts(data, source, q_samples, q_types, min_cells)
     if not len(q_units):
-        raise ValueError(f'no query sample x cell type has >= {min_cells} cells')
+        raise ValueError(f'no query {unit_name} has >= {min_cells} cells')
     if len(q_dropped):
-        _warn(f'{len(q_dropped)} query sample x cell type units with < {min_cells} cells were dropped')
-    mapping = dict(cell_type_map or {})
+        _warn(f'{len(q_dropped)} query {unit_name} units with < {min_cells} cells were dropped')
     q_units['reference_cell_type'] = [mapping.get(t, t) for t in q_units['cell_type']]
 
     # ---- reference units
     if has_reference:
-        reference_source = resolve_source(reference, reference_source, COUNTS)
-        r_obs = reference.obs
-        donors = _labels(r_obs[reference_donor_column], 'reference_donor_column', allow_missing=False)
-        batches = (np.full(reference.n_obs, 'reference', dtype=object) if reference_batch_column is None
-                   else _labels(r_obs[reference_batch_column], 'reference_batch_column', allow_missing=False))
-        donor_keys = np.array([f'{b}\x1f{d}' for b, d in zip(batches, donors)], dtype=object)
-        ages = _parse_ages(r_obs[reference_age_column], age_unit, reference_age_column)
-        if np.isnan(ages).any():
-            raise ValueError(f'{reference_age_column} has missing ages')
-        per_donor = pd.DataFrame({'key': donor_keys, 'age': ages, 'batch': batches, 'donor': donors})
-        if (per_donor.groupby('key')['age'].nunique() > 1).any():
-            raise ValueError(f'each donor needs a single {reference_age_column} value')
-        per_donor = per_donor.drop_duplicates('key').set_index('key')
-        r_types = (np.full(reference.n_obs, 'all', dtype=object) if reference_cell_type_column is None
-                   else _labels(r_obs[reference_cell_type_column], 'reference_cell_type_column',
-                                allow_missing=True))
-        r_units, r_counts, r_genes, _, _ = _unit_counts(reference, reference_source, donor_keys, r_types, min_cells)
+        unit_cells = None
+        if _is_pseudobulk_reference(reference):
+            if 'n_cells' not in reference.obs:
+                raise ValueError("pseudobulk reference needs obs['n_cells']")
+            values = reference.obs['n_cells'].to_numpy()
+            if (values.dtype == bool or not np.issubdtype(values.dtype, np.number)
+                    or not np.isfinite(values).all() or (values <= 0).any()
+                    or (values != np.floor(values)).any()):
+                raise ValueError("pseudobulk reference obs['n_cells'] must be positive integers")
+            unit_cells = values
+        r_units, r_counts, r_genes, _, _ = _unit_counts(reference, reference_source, donor_keys, r_types,
+                                                       min_cells, unit_cells=unit_cells)
         if not len(r_units):
-            raise ValueError(f'no reference donor x cell type has >= {min_cells} cells')
+            raise ValueError(f'no reference {unit_name.replace("sample", "donor")} has >= {min_cells} cells')
         r_units = r_units.rename(columns={'sample': 'key'})
         r_units['age'] = per_donor.loc[r_units['key'], 'age'].to_numpy()
         r_units['dataset'] = per_donor.loc[r_units['key'], 'batch'].to_numpy()
@@ -954,22 +824,276 @@ def estimate_maturity(data, *, signatures=None, reference=None,
             calibration.set_index('cell_type')['interval_half_width']).astype(float)
         estimates['age_low'] = estimates['age'] - half
         estimates['age_high'] = estimates['age'] + half
-        consistency = _consistency(estimates)
+        consistency = None if level == 'sample' else _consistency(estimates)
+    estimates.insert(0, 'unit', [f'{s}|{t}' for s, t in zip(estimates['sample'], estimates['cell_type'])])
+    return {'estimates': estimates, 'signatures': signatures_out, 'calibration': calibration,
+            'validation': validation, 'consistency': consistency}, cell_unit
+
+
+@sctidy_io
+@single_threaded
+def estimate_maturity(data, *, signatures=None, reference=None,
+                      source=None, sample_column=None, cell_type_column=None,
+                      reference_source=None, reference_age_column=None, reference_donor_column=None,
+                      reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None,
+                      level='cell_type',
+                      age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
+                      n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False):
+    """Maturity index and developmental age of query samples from gene signatures and/or an
+    aged reference.
+
+    Cells are summed into pseudobulk units: query ``sample_column`` x ``cell_type_column``
+    and reference donor x cell type (units with fewer than ``min_cells`` cells are
+    dropped); values are log1p(CPM) on the genes shared by query and reference.
+
+    - Index (every mode): each stage's gene set is scored with UCell on the unit's gene
+      ranks and turned into a z-score against ``n_bootstrap`` random gene sets matched in
+      expression (24 bins); one stage -> its z, two stages -> z(late) - z(early), more
+      stages -> mean stage value weighted by positive z. The index ranks units; it has no
+      unit of age.
+    - Age (with ``reference``): per cell type, an elastic-net regression (``l1_ratio``
+      0.5) of donor age on the reference units' log1p(CPM), each gene standardised by its
+      reference mean and SD; the penalty is chosen by cross-validation over reference
+      datasets (``reference_batch_column``; donors when there are fewer than 3 datasets),
+      so the clock favours genes whose age trend holds across studies. Features are the
+      given signature genes, or else all genes with mean CPM >= 10 in the reference
+      units minus ``exclude_genes``; the genes with non-zero weight become the signature
+      (``'late'`` positive, ``'early'`` negative weight). Ages are clipped to the
+      reference age range (``extrapolated`` marks clipped units).
+    - Validation and interval: the whole fit (genes, penalty, weights) is repeated with
+      each reference dataset left out (each donor with fewer than 3 datasets) and the
+      held-out units are aged. The interval is age +/- the 90% conformal quantile of the
+      absolute held-out errors, per cell type when it has at least 9 of them, otherwise
+      pooled. ``calibration`` sets the error beside ``baseline_mae`` (always predicting
+      the training mean age): an MAE close to it means the reference does not carry
+      transferable age information for that cell type, and a warning is raised when the
+      MAE is not at least 10% below it.
+
+    Ages describe resemblance to the reference transcriptome, not elapsed time; they are
+    only as valid as the reference ages, cell-type matching and the similarity of the
+    query to the reference studies. Offsets between studies dominate the error, so
+    differences between samples of one study are more reliable than absolute ages.
+
+    ``level`` selects the units. ``'cell_type'`` (default) uses query sample x cell type and
+    reference donor x cell type units, as above. ``'sample'`` sums all cells of each query
+    sample and each reference donor into one unit (``cell_type`` is ``'all'``, including cells
+    with a missing type) and fits one whole-sample clock; ``cell_type_column``,
+    ``reference_cell_type_column`` and ``cell_type_map`` are then ignored for the units, and
+    signatures naming a cell type (other than general or ``'all'``) raise ``ValueError``.
+    ``'both'`` returns the ``'cell_type'`` result in the usual keys plus ``'sample_level'``
+    (the whole-sample ``estimates``, ``signatures``, ``calibration`` and ``validation``), and
+    requires ``cell_type_column`` (and ``reference_cell_type_column`` with a reference). The
+    whole-sample age reflects cell composition as well as the maturity of each cell type, so
+    it must be read beside the cell-type ages; ``sample_level`` is a fitted clock, not an
+    average of cell-type ages.
+
+    Parameters
+    ----------
+    data : required
+        Query ``AnnData`` or ``sctidy_object`` with counts.
+    signatures : default None
+        ``{stage: genes}``, UCell-style ``{name: ['A+', 'B-']}``, ``{cell_type: {stage: genes}}``
+        or a table with ``gene`` and ``stage`` (optional ``sign``, ``cell_type``, ``stage_value``),
+        such as the ``signatures`` table of an earlier result. Ensembl versions are removed.
+    reference : default None
+        Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages. A pseudobulk
+        reference from ``build_maturity_reference`` is accepted directly and its
+        ``obs['n_cells']`` gives each unit's cell count for ``min_cells``. At least one of
+        ``signatures`` and ``reference`` is required.
+    source : default None
+        Query counts (``'X'``, ``'raw'``, ``'layer:<key>'``); ``None`` takes the registered counts
+        source.
+    sample_column : default None
+        Query obs column of samples; ``None`` treats all cells as one sample.
+    cell_type_column : default None
+        Query obs column of cell types; ``None`` treats all cells as one type. Cells with a missing
+        type are ignored, except in whole-sample units (``level``).
+    reference_source : default None
+        Reference counts, as ``source``.
+    reference_age_column : default None
+        Reference obs column of donor ages (numbers, or week+day strings such as ``'12+3'``);
+        required with ``reference``.
+    reference_donor_column : default None
+        Reference obs column of donors; required with ``reference``.
+    reference_batch_column : default None
+        Reference obs column of datasets: cross-validation folds, validation and ``reference_rho``.
+    reference_cell_type_column : default None
+        Reference obs column of cell types; set together with ``cell_type_column``.
+    cell_type_map : default None
+        ``{query cell type: reference cell type}``; unlisted types keep their name.
+    level : default 'cell_type'
+        Units to fit: ``'cell_type'`` (query sample x cell type and reference donor x cell type),
+        ``'sample'`` (one unit per query sample and per reference donor, all cell types summed,
+        ``cell_type`` is ``'all'``; signatures naming a cell type raise unless general or
+        ``'all'``), or ``'both'`` (the cell-type result plus ``'sample_level'``). The
+        whole-sample age reflects cell composition as well as the maturity of each cell type,
+        so read it beside the cell-type ages; ``sample_level`` is a fitted clock, not an
+        average of cell-type ages.
+    age_unit : default 'days'
+        Unit of the ages (``'days'`` or ``'weeks'`` for week+day strings).
+    exclude_genes : default 'default'
+        Genes never used as clock features: ``'default'`` (sex-linked, mitochondrial, ribosomal,
+        cell-cycle and ``MATURITY_STRESS_GENES``), ``None`` or a list of IDs.
+    min_cells : default 20
+        Minimum cells per unit.
+    min_coverage : default 0.5
+        Minimum fraction of each signature stage's genes present; lower raises (harmonise IDs, e.g.
+        with ``update_gene_symbols``).
+    n_bootstrap : default 200
+        Random gene sets per signature set for the index z-scores.
+    random_seed : default 0
+        Seed for the random gene sets.
+    key_added : default 'maturity'
+        Prefix of the obs columns of ``query`` and key in ``uns['sctidy']['maturity']``.
+    overwrite : default False
+        Bool. Replace existing results under ``key_added``.
+
+    Returns
+    -------
+    dict with ``estimates`` (per query unit: counts, ``coverage``, ``score_<stage>``, ``index``,
+    ``dominant_stage``; with a reference ``age``, ``age_low``, ``age_high``, ``extrapolated``,
+    ``note``), ``signatures`` (genes per cell type and stage with ``sign``, ``present``, clock
+    ``weight``, ``reference_rho``; reusable as ``signatures=``), ``calibration`` (per cell type:
+    reference units and ages, candidate and clock genes, penalty, ``mae``, ``baseline_mae``,
+    ``median_error``, Spearman overall and within held-out datasets, interval half-width and
+    scope), ``validation`` (held-out reference units), ``consistency`` (``pairs``, ``samples``:
+    agreement of cell-type ages within each sample; ``None`` at ``level='sample'``), ``query``
+    (new object with ``<key>_index``, ``<key>_age``, ``<key>_age_low``, ``<key>_age_high`` in
+    obs) and, for ``level='both'``, ``sample_level`` (a dict with the whole-sample
+    ``estimates``, ``signatures``, ``calibration`` and ``validation``; it is a fitted clock,
+    not an average of the cell-type ages, and the ``query`` object also gets
+    ``<key>_sample_index`` and the sample age columns with a reference). Parts that do not
+    apply are ``None``. ``age_low`` and ``age_high`` use the 90% split-conformal quantile of absolute
+    held-out errors; these bounds are neither standard errors nor independent confidence intervals.
+    The ``beyond_intervals`` flags and inverse-width weighted sample summaries are descriptive
+    diagnostics only and do not establish statistical significance.
+
+    Examples
+    --------
+    >>> from sctidy.stats.maturity import estimate_maturity
+    >>> maturity = estimate_maturity(organoids, reference=fetal, sample_column='sample', cell_type_column='cell_type', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type')
+    """
+    from sctidy.core._sources import COUNTS, resolve_source
+    from sctidy.core.single_cell import _shared_copy, _validate
+
+    # ---- arguments
+    if not isinstance(level, str) or level not in _LEVELS:
+        raise ValueError(f'level must be one of {_LEVELS}')
+    if signatures is None and reference is None:
+        raise ValueError('pass signatures, reference or both')
+    if reference is None:
+        given = [name for name, value in zip(_REFERENCE_ARGS, (
+            reference_source, reference_age_column, reference_donor_column, reference_batch_column,
+            reference_cell_type_column, cell_type_map)) if value is not None]
+        if given:
+            raise ValueError(f'{", ".join(given)} need reference')
+    _validate(data)
+    if data.isbacked:
+        raise ValueError('backed AnnData unsupported; call to_memory() explicitly')
+    if not isinstance(age_unit, str) or not age_unit.strip():
+        raise ValueError('age_unit must be a non-empty string')
+    min_cells = _int(min_cells, 'min_cells', 1)
+    n_bootstrap = _int(n_bootstrap, 'n_bootstrap', 2)
+    min_coverage = _fraction(min_coverage, 'min_coverage')
+    overwrite = _flag(overwrite, 'overwrite')
+    if isinstance(random_seed, (bool, np.bool_)) or not isinstance(random_seed, Integral) or random_seed < 0:
+        raise ValueError('random_seed must be a non-negative integer')
+    if not isinstance(key_added, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', key_added):
+        raise ValueError('key_added must be an identifier-like string')
+    table = None if signatures is None else _signature_table(signatures)
+    _obs_column(data, sample_column, 'sample_column')
+    _obs_column(data, cell_type_column, 'cell_type_column')
+    if level == 'both' and cell_type_column is None:
+        raise ValueError("level='both' needs cell_type_column")
+    if level != 'cell_type' and table is not None:
+        named = sorted(set(table['cell_type'].dropna()) - {'all'})
+        if named:
+            raise ValueError(f'signatures name cell types {named}, which level={level!r} cannot use for '
+                             "whole samples; pass signatures without cell types (or for 'all'), or use "
+                             "level='cell_type'")
+    has_reference = reference is not None
+    if has_reference:
+        _validate(reference)
+        if reference.isbacked:
+            raise ValueError('backed reference unsupported; call to_memory() explicitly')
+        _obs_column(reference, reference_age_column, 'reference_age_column', required=True)
+        _obs_column(reference, reference_donor_column, 'reference_donor_column', required=True)
+        _obs_column(reference, reference_batch_column, 'reference_batch_column')
+        _obs_column(reference, reference_cell_type_column, 'reference_cell_type_column')
+        if level != 'sample' and (reference_cell_type_column is None) != (cell_type_column is None):
+            raise ValueError('set cell_type_column and reference_cell_type_column together')
+        if cell_type_map is not None:
+            if level != 'sample' and reference_cell_type_column is None:
+                raise ValueError('cell_type_map needs cell_type_column and reference_cell_type_column')
+            if not isinstance(cell_type_map, Mapping) or any(
+                    not isinstance(k, str) or not isinstance(v, str) for k, v in cell_type_map.items()):
+                raise ValueError('cell_type_map must map query cell type names to reference names')
+    names = [f'{prefix}_{name}'
+             for prefix in [key_added] + ([f'{key_added}_sample'] if level == 'both' else [])
+             for name in (('index', 'age', 'age_low', 'age_high') if has_reference else ('index',))]
+    stored = (data.uns.get('sctidy', {}).get('maturity', {})
+              if isinstance(data.uns.get('sctidy'), Mapping) else {})
+    if not overwrite and (any(n in data.obs for n in names) or key_added in stored):
+        raise ValueError(f'{key_added!r} results already exist in obs/uns; pass overwrite=True '
+                         'or another key_added')
+
+    # ---- labels of query cells and reference cells
+    source = resolve_source(data, source, COUNTS)
+    q_samples = (np.full(data.n_obs, 'all', dtype=object) if sample_column is None
+                 else _labels(data.obs[sample_column], 'sample_column', allow_missing=False))
+    donor_keys = per_donor = None
+    if has_reference:
+        reference_source = resolve_source(reference, reference_source, COUNTS)
+        r_obs = reference.obs
+        donors = _labels(r_obs[reference_donor_column], 'reference_donor_column', allow_missing=False)
+        batches = (np.full(reference.n_obs, 'reference', dtype=object) if reference_batch_column is None
+                   else _labels(r_obs[reference_batch_column], 'reference_batch_column', allow_missing=False))
+        donor_keys = np.array([f'{b}\x1f{d}' for b, d in zip(batches, donors)], dtype=object)
+        ages = _parse_ages(r_obs[reference_age_column], age_unit, reference_age_column)
+        if np.isnan(ages).any():
+            raise ValueError(f'{reference_age_column} has missing ages')
+        per_donor = pd.DataFrame({'key': donor_keys, 'age': ages, 'batch': batches, 'donor': donors})
+        if (per_donor.groupby('key')['age'].nunique() > 1).any():
+            raise ValueError(f'each donor needs a single {reference_age_column} value')
+        per_donor = per_donor.drop_duplicates('key').set_index('key')
+
+    # ---- one independent run per level
+    def run(unit_level):
+        by_type = unit_level == 'cell_type'
+        q_types = (_labels(data.obs[cell_type_column], 'cell_type_column', allow_missing=True)
+                   if by_type and cell_type_column is not None
+                   else np.full(data.n_obs, 'all', dtype=object))
+        r_types = None
+        if has_reference:
+            r_types = (_labels(reference.obs[reference_cell_type_column], 'reference_cell_type_column',
+                               allow_missing=True)
+                       if by_type and reference_cell_type_column is not None
+                       else np.full(reference.n_obs, 'all', dtype=object))
+        return _estimate_units(
+            data, source, q_samples, q_types, dict(cell_type_map or {}) if by_type else {}, table,
+            reference, reference_source, donor_keys, per_donor, r_types, level=unit_level,
+            exclude_genes=exclude_genes, min_cells=min_cells, min_coverage=min_coverage,
+            n_bootstrap=n_bootstrap, random_seed=random_seed)
+
+    result, cell_unit = run('sample' if level == 'sample' else 'cell_type')
+    written = [(key_added, result['estimates'], cell_unit)]
+    if level == 'both':
+        sample_result, sample_unit = run('sample')
+        written.append((f'{key_added}_sample', sample_result['estimates'], sample_unit))
 
     # ---- query object
     query = _shared_copy(data)
-    cell_values = {f'{key_added}_index': estimates['index'].to_numpy(dtype=float)}
-    if has_reference:
-        for name in ('age', 'age_low', 'age_high'):
-            cell_values[f'{key_added}_{name}'] = estimates[name].to_numpy(dtype=float)
-    for name, values in cell_values.items():
-        column = np.full(data.n_obs, np.nan)
-        hit = cell_unit >= 0
-        column[hit] = values[cell_unit[hit]]
-        query.obs[name] = column
+    obs_columns = []
+    for prefix, estimates, unit_of_cell in written:
+        hit = unit_of_cell >= 0
+        for name in ('index', 'age', 'age_low', 'age_high') if has_reference else ('index',):
+            column = np.full(data.n_obs, np.nan)
+            column[hit] = estimates[name].to_numpy(dtype=float)[unit_of_cell[hit]]
+            query.obs[f'{prefix}_{name}'] = column
+            obs_columns.append(f'{prefix}_{name}')
     parameters = {'mode': ('signatures+reference' if has_reference and table is not None else
                            'reference' if has_reference else 'signatures'),
-                  'source': source, 'sample_column': sample_column, 'cell_type_column': cell_type_column,
+                  'level': level, 'source': source, 'sample_column': sample_column, 'cell_type_column': cell_type_column,
                   'reference_source': reference_source, 'reference_age_column': reference_age_column,
                   'reference_donor_column': reference_donor_column,
                   'reference_batch_column': reference_batch_column,
@@ -978,10 +1102,12 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     root = query.uns.setdefault('sctidy', {})
     root.setdefault('maturity', {})[key_added] = {
         'parameters': {k: v for k, v in parameters.items() if v is not None},
-        'obs_columns': list(cell_values)}
-    estimates.insert(0, 'unit', [f'{s}|{t}' for s, t in zip(estimates['sample'], estimates['cell_type'])])
-    return {'estimates': estimates, 'signatures': signatures_out, 'calibration': calibration,
-            'validation': validation, 'consistency': consistency, 'query': query}
+        'obs_columns': obs_columns}
+    if level == 'both':
+        result['sample_level'] = {name: sample_result[name] for name in
+                                  ('estimates', 'signatures', 'calibration', 'validation')}
+    result['query'] = query
+    return result
 
 
 def _within_spearman(validation):

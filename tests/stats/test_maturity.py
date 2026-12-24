@@ -400,3 +400,124 @@ def test_reproducible_with_seed(synthetic):
     a = estimate_maturity(query, reference=ref, **REF_ARGS)['estimates']
     b = estimate_maturity(query, reference=ref, **REF_ARGS)['estimates']
     pd.testing.assert_frame_equal(a, b)
+
+
+# ---------------------------------------------------------------- level argument
+def test_level_default_unchanged(synthetic, reference_result):
+    query, ref, _, _ = synthetic
+    default = estimate_maturity(query, reference=ref, **REF_ARGS)
+    cell = estimate_maturity(query, reference=ref, level='cell_type', **REF_ARGS)
+    assert 'sample_level' not in default
+    pd.testing.assert_frame_equal(default['estimates'], cell['estimates'])
+    assert default['consistency'] is not None
+    params = default['query'].uns['sctidy']['maturity']['maturity']['parameters']
+    assert params['level'] == 'cell_type'
+
+
+def test_level_sample_recovers_planted_ages(synthetic):
+    query, ref, _, _ = synthetic
+    res = estimate_maturity(query, reference=ref, level='sample', **REF_ARGS)
+    est = res['estimates']
+    assert len(est) == 3
+    assert set(est['sample']) == {'s0', 's1', 's2'}
+    assert (est['cell_type'] == 'all').all()
+    assert res['consistency'] is None
+    obs = res['query'].obs
+    for column in ('maturity_index', 'maturity_age', 'maturity_age_low', 'maturity_age_high'):
+        assert column in obs
+    truth = est['sample'].map({'s0': 60, 's1': 90, 's2': 120})
+    assert (est['age'] - truth).abs().max() < 15
+    assert est.set_index('sample').loc[['s0', 's1', 's2'], 'age'].corr(
+        pd.Series({'s0': 60, 's1': 90, 's2': 120}), method='spearman') == 1.0
+    params = res['query'].uns['sctidy']['maturity']['maturity']['parameters']
+    assert params['level'] == 'sample'
+
+
+def test_level_sample_treats_missing_cell_types_as_sample_cells(synthetic):
+    query, ref, _, _ = synthetic
+    nan_query = query.copy()
+    is_s0 = (nan_query.obs['sample'] == 's0').to_numpy()
+    nan_mask = np.zeros(nan_query.n_obs, dtype=bool)
+    for t in TYPES:
+        idx = np.flatnonzero(is_s0 & (nan_query.obs['cell_type'] == t).to_numpy())
+        nan_mask[idx[::3]] = True
+    n_nan = int(nan_mask.sum())
+    assert n_nan > 0
+    not_nan = nan_query.obs['cell_type'].astype(object).copy()
+    not_nan[nan_mask] = np.nan
+    nan_query.obs['cell_type'] = not_nan
+
+    clean = estimate_maturity(query, reference=ref, level='sample', **REF_ARGS)
+    dirty = estimate_maturity(nan_query, reference=ref, level='sample', **REF_ARGS)
+    for key in ('estimates', 'signatures', 'calibration', 'validation'):
+        pd.testing.assert_frame_equal(clean[key], dirty[key])
+    row = dirty['estimates'].set_index('sample').loc['s0']
+    assert row['n_cells'] == int(is_s0.sum())
+
+    args = {**REF_ARGS, 'min_cells': 5}
+    by_type = estimate_maturity(nan_query, reference=ref, level='cell_type', **args)
+    est = by_type['estimates']
+    s0 = est[est['sample'] == 's0']
+    assert int(s0['n_cells'].sum()) == int(is_s0.sum() - n_nan)
+
+
+def test_level_both_matches_separate_runs(synthetic):
+    query, ref, _, _ = synthetic
+    cell = estimate_maturity(query, reference=ref, level='cell_type', **REF_ARGS)
+    sample = estimate_maturity(query, reference=ref, level='sample', **REF_ARGS)
+    both = estimate_maturity(query, reference=ref, level='both', **REF_ARGS)
+    assert 'sample_level' in both
+    assert set(both['sample_level']) == {'estimates', 'signatures', 'calibration', 'validation'}
+    for k in ('estimates', 'signatures', 'calibration', 'validation'):
+        pd.testing.assert_frame_equal(both[k], cell[k])
+        pd.testing.assert_frame_equal(both['sample_level'][k], sample[k])
+    obs = both['query'].obs
+    for prefix in ('maturity', 'maturity_sample'):
+        for name in ('index', 'age', 'age_low', 'age_high'):
+            assert f'{prefix}_{name}' in obs
+    params = both['query'].uns['sctidy']['maturity']['maturity']['parameters']
+    assert params['level'] == 'both'
+
+
+def test_level_errors(synthetic):
+    query, _, _, _ = synthetic
+    sig = {'m': ['G0', 'G1', 'G2']}
+    with pytest.raises(ValueError):
+        estimate_maturity(query, signatures=sig, source='X', level='all')
+    with pytest.raises(ValueError):
+        estimate_maturity(query, signatures=sig, source='X', level=None)
+    with pytest.raises(ValueError, match='cell_type_column'):
+        estimate_maturity(query, signatures=sig, source='X', sample_column='sample', level='both')
+
+
+def test_level_sample_signatures_only(synthetic, reference_result):
+    query, ref, _, _ = synthetic
+    sig = {'early': ['G0', 'G1', 'G2'], 'late': ['G3', 'G4', 'G5']}
+    res = estimate_maturity(query, signatures=sig, source='X', sample_column='sample',
+                            level='sample', n_bootstrap=20)
+    est = res['estimates']
+    assert len(est) == 3 and (est['cell_type'] == 'all').all()
+    assert 'index' in est and 'age' not in est
+    assert res['consistency'] is None
+    assert 'maturity_index' in res['query'].obs
+
+    named = reference_result['signatures']
+    assert set(named['cell_type']) - {'all'}
+    with pytest.raises(ValueError):
+        estimate_maturity(query, signatures=named, source='X', sample_column='sample', level='sample')
+    with pytest.raises(ValueError):
+        estimate_maturity(query, signatures=named, source='X', sample_column='sample',
+                          cell_type_column='cell_type', level='both')
+
+
+def test_level_both_overwrite_and_reproducible(synthetic):
+    query, ref, _, _ = synthetic
+    first = estimate_maturity(query, reference=ref, level='both', **REF_ARGS)
+    with pytest.raises(ValueError, match='maturity'):
+        estimate_maturity(first['query'], reference=ref, level='both', **REF_ARGS)
+    again = estimate_maturity(first['query'], reference=ref, level='both', **REF_ARGS, overwrite=True)
+    pd.testing.assert_frame_equal(again['estimates'], first['estimates'])
+    pd.testing.assert_frame_equal(again['sample_level']['estimates'], first['sample_level']['estimates'])
+    fresh = estimate_maturity(query.copy(), reference=ref, level='both', **REF_ARGS)
+    pd.testing.assert_frame_equal(fresh['estimates'], first['estimates'])
+    pd.testing.assert_frame_equal(fresh['sample_level']['estimates'], first['sample_level']['estimates'])
