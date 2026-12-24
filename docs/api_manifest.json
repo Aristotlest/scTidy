@@ -9499,6 +9499,7 @@
   },
   "stats.maturity_plotting": {
     "public": {
+      "plot_maturity_heatmap": "result, *, cell_type_order=None, sample_order=None, annotate=True, show_calibration=True, title=None, axis_labels=True, figsize=None, show=True, save=None, dpi=300",
       "plot_maturity": "result, *, kind='calibration', n_top_genes=20"
     },
     "private": [
@@ -9508,11 +9509,16 @@
       "_has_age",
       "_result_level",
       "_samples",
-      "_genes"
+      "_genes",
+      "_ordered_names",
+      "_age_unit"
     ],
     "internal_from_imports": {
       "core._threads": [
         "single_threaded"
+      ],
+      "plotting._plot_common": [
+        "_plot_output"
       ],
       "plotting._plotnine_compat": [
         "free_facet_wrap",
@@ -9520,6 +9526,7 @@
       ]
     },
     "top_level_functions": {
+      "plot_maturity_heatmap": "plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True, show_calibration=True, title=None, axis_labels=True, figsize=None, show=True, save=None, dpi=300)",
       "plot_maturity": "plot_maturity(result, *, kind='calibration', n_top_genes=20)"
     }
   },

@@ -11,7 +11,7 @@ import pandas as pd
 from sctidy.core._threads import single_threaded
 from sctidy.plotting._plotnine_compat import free_facet_wrap, theme_sctidy
 
-__all__ = ['plot_maturity']
+__all__ = ['plot_maturity', 'plot_maturity_heatmap']
 
 _KINDS = ('calibration', 'estimates', 'samples', 'genes')
 
@@ -242,6 +242,331 @@ def _genes(result, n_top_genes):
             + free_facet_wrap('~cell_type', ncol=4, scales='free_y')
             + labs(x='Clock weight (age units per reference SD)', y=None, color='Direction')
             + theme_sctidy())
+
+
+def _ordered_names(labels, order, name):
+    labels = [str(label) for label in labels]
+    if order is None:
+        return labels
+    if isinstance(order, (str, bytes)):
+        raise ValueError(f'{name} must be a sequence of names, not a single string')
+    order = [str(value) for value in order]
+    if not order:
+        raise ValueError(f'{name} is empty')
+    available = set(labels)
+    unknown = [value for value in order if value not in available]
+    if unknown:
+        raise ValueError(f'{name} has unknown names: {unknown}')
+    if len(set(order)) != len(order):
+        raise ValueError(f'{name} has duplicate names')
+    return order
+
+
+def _age_unit(result):
+    """Age unit recorded in the result's query ``uns``, defaulting to ``'days'``."""
+    query = result.get('query')
+    try:
+        stored = query.uns.get('sctidy', {}).get('maturity', {})
+        for entry in stored.values():
+            unit = entry.get('parameters', {}).get('age_unit')
+            if isinstance(unit, str) and unit.strip():
+                return unit
+    except Exception:
+        pass
+    return 'days'
+
+
+@single_threaded
+def plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True,
+                          show_calibration=True, title=None, axis_labels=True, figsize=None,
+                          show=True, save=None, dpi=300):
+    """Heatmap of estimated age per sample x cell type.
+
+    Draws the estimated age of every query cell type in every sample as a coloured tile with
+    its calibrated 90% interval and cell count, plus the whole-sample row and the right-hand
+    reference-clock notes when the result has them. Display only: ``result`` is never modified
+    and no file is written unless ``save`` is given.
+
+    Parameters
+    ----------
+    result : required
+        The dict returned by ``estimate_maturity``; it must come from a run with a reference
+        (estimated ages). Never modified.
+    cell_type_order : default None
+        Sequence of row (query cell type) names to draw, in this order; a subset is allowed and
+        unknown or duplicate names raise ``ValueError``. ``None`` keeps the first-appearance order.
+    sample_order : default None
+        Sequence of column (sample) names to draw, as ``cell_type_order``.
+    annotate : default True
+        Bool; write the age, interval and cell count in each tile, and ``n/a`` for missing tiles.
+        ``False`` writes no tile text.
+    show_calibration : default True
+        Bool; draw the right-hand reference-clock note column and the spacer row. ``False`` uses
+        the full width for the heatmap.
+    title : default None
+        String heading; ``None`` draws no heading.
+    axis_labels : default True
+        Set ``False`` to hide axis labels, tick marks and tick text.
+    figsize : default None
+        Positive finite ``(width, height)`` tuple in inches; ``None`` scales the figure with the
+        number of rows and columns.
+    show : default True
+        Display once after optional export.
+    save : default None
+        Matplotlib image path (PNG, PDF, SVG); ``None`` skips export.
+    dpi : default 300
+        Positive finite export resolution in dots per inch.
+
+    Returns
+    -------
+    ``matplotlib.figure.Figure`` (heatmap on the axes labelled ``'maturity_heatmap'``).
+
+    Examples
+    --------
+    >>> from sctidy.stats.maturity_plotting import plot_maturity_heatmap
+    >>> fig = plot_maturity_heatmap(maturity, show=False, save='maturity_heatmap.png')
+    """
+    if not isinstance(result, Mapping) or 'estimates' not in result:
+        raise TypeError('result must be the dict returned by estimate_maturity')
+    for name, value in (('annotate', annotate), ('show_calibration', show_calibration)):
+        if not isinstance(value, bool):
+            raise ValueError(f'{name} must be bool')
+    estimates = result.get('estimates')
+    if not isinstance(estimates, pd.DataFrame):
+        raise ValueError('plot_maturity_heatmap needs estimated ages: run estimate_maturity '
+                         'with a reference')
+    sample_level = result.get('sample_level')
+    sample_estimates = (sample_level.get('estimates')
+                        if isinstance(sample_level, Mapping) else None)
+    level = _result_level(result)
+    if isinstance(sample_estimates, pd.DataFrame):
+        cell_est, whole_est = estimates, sample_estimates
+        cal_cell, cal_whole = result.get('calibration'), sample_level.get('calibration')
+    elif level == 'sample':
+        cell_est, whole_est = None, estimates
+        cal_cell, cal_whole = None, result.get('calibration')
+    elif level == 'cell_type':
+        cell_est, whole_est = estimates, None
+        cal_cell, cal_whole = result.get('calibration'), None
+    elif ('cell_type' in estimates
+          and set(estimates['cell_type'].dropna().astype(str)) <= {'all'}
+          and not estimates['sample'].duplicated().any()):
+        cell_est, whole_est = None, estimates
+        cal_cell, cal_whole = None, result.get('calibration')
+    else:
+        cell_est, whole_est = estimates, None
+        cal_cell, cal_whole = result.get('calibration'), None
+    layers = [table for table in (cell_est, whole_est) if isinstance(table, pd.DataFrame)]
+    if not any(_has_age(table) for table in layers):
+        raise ValueError('plot_maturity_heatmap needs estimated ages: run estimate_maturity '
+                         'with a reference')
+
+    raw_types = (list(dict.fromkeys(cell_est['cell_type'].astype(str)))
+                 if cell_est is not None and 'cell_type' in cell_est else [])
+    types = _ordered_names(raw_types, cell_type_order, 'cell_type_order')
+    raw_samples = []
+    for table in (cell_est, whole_est):
+        if isinstance(table, pd.DataFrame) and 'sample' in table:
+            for value in pd.unique(table['sample']):
+                sample = str(value)
+                if sample not in raw_samples:
+                    raw_samples.append(sample)
+    samples = _ordered_names(raw_samples, sample_order, 'sample_order')
+    unit = _age_unit(result)
+
+    def grid(frame, column, fill=None):
+        if frame is None or not types or column not in frame:
+            return np.full((len(types), len(samples)), np.nan)
+        data = frame.assign(sample=frame['sample'].astype(str),
+                            cell_type=frame['cell_type'].astype(str))
+        if column == 'extrapolated':
+            data = data.assign(extrapolated=data['extrapolated'].astype(float))
+        values = (data.pivot_table(index='cell_type', columns='sample', values=column,
+                                   aggfunc='first')
+                  .reindex(index=types, columns=samples)
+                  .to_numpy(dtype=float, na_value=np.nan))
+        if fill is not None:
+            values = np.where(np.isfinite(values), values, fill)
+        return values
+
+    def whole_row(column, fill=None):
+        if whole_est is None or column not in whole_est:
+            return np.full(len(samples), np.nan)
+        data = whole_est.assign(sample=whole_est['sample'].astype(str))
+        if column == 'extrapolated':
+            data = data.assign(extrapolated=data['extrapolated'].astype(float))
+        values = data.set_index('sample')[column].reindex(samples).to_numpy(
+            dtype=float, na_value=np.nan)
+        if fill is not None:
+            values = np.where(np.isfinite(values), values, fill)
+        return values
+
+    whole = whole_est is not None
+    n_types, n_cols = len(types), len(samples)
+    spacer = show_calibration and whole
+    grids = {}
+    for column, fill in (('age', None), ('age_low', None), ('age_high', None),
+                         ('n_cells', None), ('extrapolated', 0.0)):
+        blocks = [grid(cell_est, column, fill)]
+        if whole:
+            if spacer:
+                blocks.append(np.full((1, n_cols), np.nan))
+            blocks.append(whole_row(column, fill)[None, :])
+        grids[column] = np.vstack(blocks)
+    age, age_low = grids['age'], grids['age_low']
+    age_high, n_cells, extrap = grids['age_high'], grids['n_cells'], grids['extrapolated']
+    n_rows = age.shape[0]
+
+    import matplotlib
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+
+    from sctidy.plotting._plot_common import _plot_output
+
+    with _plot_output(title, axis_labels, 'right', figsize, show, save, dpi) as finish:
+        finite = age[np.isfinite(age)]
+        if finite.size:
+            vmin = np.floor(finite.min() / 5.0) * 5.0
+            vmax = np.ceil(finite.max() / 5.0) * 5.0
+        else:
+            vmin, vmax = 0.0, 5.0
+        if vmin == vmax:
+            vmin -= 2.5
+            vmax += 2.5
+        if figsize is None:
+            rows = n_types + (1 if whole else 0)
+            if show_calibration:
+                figsize = (max(9.6, 1.55 * n_cols + 4.9), 1.4 + 0.56 * rows)
+            else:
+                figsize = (max(5.0, 1.55 * n_cols + 1.5), 1.4 + 0.56 * rows)
+        fig = plt.figure(figsize=figsize, layout='constrained')
+        if show_calibration:
+            gs = fig.add_gridspec(1, 2, width_ratios=[n_cols, 3.7])
+            ax = fig.add_subplot(gs[0, 0], label='maturity_heatmap')
+            ax_note = fig.add_subplot(gs[0, 1], sharey=ax)
+        else:
+            ax = fig.add_subplot(label='maturity_heatmap')
+            ax_note = None
+
+        cmap = matplotlib.colormaps['magma'].copy()
+        cmap.set_bad('lightgrey')
+        mesh = ax.pcolormesh(np.ma.masked_invalid(age), cmap=cmap, vmin=vmin, vmax=vmax,
+                             edgecolors='white', linewidth=0.8)
+        if spacer:
+            ax.add_patch(Rectangle((0, n_types), n_cols, 1, facecolor='white',
+                                   edgecolor='none', zorder=2))
+        ax.set(xlim=(0, n_cols), ylim=(n_rows, 0))
+        ax.set_xticks(np.arange(n_cols) + 0.5, samples, rotation=0, fontsize=10)
+        yticks = list(np.arange(n_types) + 0.5)
+        ylabels = list(types)
+        if whole:
+            yticks.append(n_rows - 0.5)
+            ylabels.append('Whole sample')
+        ax.set_yticks(yticks, ylabels, rotation=0, fontsize=9)
+        ax.set_xlabel('Sample', fontsize=9)
+        ax.set_ylabel('Cell type', fontsize=9)
+        ax.tick_params(length=0)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+
+        if annotate:
+            for i in range(n_rows):
+                if spacer and i == n_types:
+                    continue
+                for j in range(n_cols):
+                    if not np.isfinite(age[i, j]):
+                        ax.text(j + 0.5, i + 0.5, 'n/a', ha='center', va='center',
+                                fontsize=8, color='0.35')
+                        continue
+                    red, green, blue = mesh.cmap(mesh.norm(age[i, j]))[:3]
+                    fg = ('white' if 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5
+                          else '0.1')
+                    dagger = '†' if extrap[i, j] > 0.5 else ''
+                    ax.text(j + 0.5, i + 0.36, f'{age[i, j]:.1f}{dagger}', ha='center',
+                            va='center', fontsize=11.5, fontweight='bold', color=fg)
+                    if np.isfinite(age_low[i, j]) and np.isfinite(age_high[i, j]):
+                        ax.text(j + 0.5, i + 0.62,
+                                f'({age_low[i, j]:.0f}–{age_high[i, j]:.0f})',
+                                ha='center', va='center', fontsize=8, color=fg)
+                    if np.isfinite(n_cells[i, j]):
+                        ax.text(j + 0.5, i + 0.82, f'n={int(n_cells[i, j]):,}', ha='center',
+                                va='center', fontsize=7, color=fg, alpha=0.9)
+
+        if show_calibration:
+            def number(row, column):
+                try:
+                    return float(row[column])
+                except Exception:
+                    return np.nan
+
+            def calibration_line(row):
+                if row is None:
+                    return 'reference calibration n/a'
+                parts = []
+                low, high = number(row, 'age_min'), number(row, 'age_max')
+                if np.isfinite(low) and np.isfinite(high):
+                    parts.append(f'ref {low:.1f}–{high:.1f} {unit}')
+                datasets = number(row, 'n_datasets')
+                if np.isfinite(datasets):
+                    parts.append(f'{int(datasets)} datasets')
+                mae = number(row, 'mae')
+                parts.append(f'held-out MAE {mae:.1f} {unit}' if np.isfinite(mae)
+                             else 'held-out MAE n/a')
+                return ' | '.join(parts)
+
+            def calibration_row(table, cell_type):
+                if not isinstance(table, pd.DataFrame) or not len(table):
+                    return None
+                if 'cell_type' not in table:
+                    return None
+                hits = table.loc[table['cell_type'].astype(str) == str(cell_type)]
+                return None if not len(hits) else hits.iloc[0]
+
+            def note(row_y, clock, row):
+                ax_note.text(0.02, row_y + 0.36, f'clock: {clock}', ha='left', va='center',
+                             fontsize=8.5, color='0.1')
+                ax_note.text(0.02, row_y + 0.68, calibration_line(row), ha='left', va='center',
+                             fontsize=7.5, color='0.35')
+
+            for i, cell_type in enumerate(types):
+                reference = cell_type
+                if cell_est is not None and 'reference_cell_type' in cell_est:
+                    hits = cell_est.loc[cell_est['cell_type'].astype(str) == cell_type,
+                                        'reference_cell_type']
+                    for value in hits:
+                        if pd.notna(value) and str(value).strip():
+                            reference = str(value)
+                            break
+                note(i, reference, calibration_row(cal_cell, reference))
+            if whole:
+                whole_cal = (cal_whole.iloc[0] if isinstance(cal_whole, pd.DataFrame)
+                             and len(cal_whole) else None)
+                note(n_types + 1, 'whole sample (all cells pooled)', whole_cal)
+            ax_note.set_xlim(0, 1)
+            ax_note.set_ylim(n_rows, 0)
+            ax_note.axis('off')
+            cb = fig.colorbar(mesh, ax=ax_note, location='right', shrink=0.55, aspect=18,
+                              pad=0.01, fraction=0.09)
+            cb.set_label(f'Estimated age ({unit})', fontsize=8.5)
+        else:
+            cb = fig.colorbar(mesh, ax=ax, location='right', shrink=0.8,
+                              label=f'Estimated age ({unit})')
+        cb.ax.tick_params(labelsize=8)
+        cb.outline.set_visible(False)
+
+        if annotate:
+            footnote = (f'Tile: estimated age in {unit} (bold), calibrated 90% interval and '
+                        'cells in the unit; † extrapolated at the reference age boundary; grey '
+                        'n/a = no estimate.')
+        else:
+            footnote = f'Tile: estimated age in {unit} (bold); grey n/a = no estimate.'
+        if show_calibration:
+            footnote += ('\nRight: reference clock mapped to the row, its reference age range '
+                         'and datasets, and held-out MAE.')
+        if whole:
+            footnote += ' Bottom row: whole-sample clock pooled over all cells.'
+        fig.supxlabel(footnote, fontsize=7.8, color='0.3')
+        return finish(fig)
 
 
 @single_threaded

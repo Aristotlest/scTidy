@@ -8,7 +8,7 @@ import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 
 from sctidy.stats.maturity import estimate_maturity  # noqa: E402
-from sctidy.stats.maturity_plotting import plot_maturity  # noqa: E402
+from sctidy.stats.maturity_plotting import plot_maturity, plot_maturity_heatmap  # noqa: E402
 from tests.stats.test_maturity import REF_ARGS, _make  # noqa: E402
 
 
@@ -144,3 +144,129 @@ def test_samples_without_any_age_raises(results):
         age=np.nan, age_low=np.nan, age_high=np.nan)}
     with pytest.raises(ValueError, match='age'):
         plot_maturity(bad, kind='samples')
+
+
+def test_heatmap_draws_each_level(level_results):
+    import matplotlib.pyplot as plt
+    from matplotlib.figure import Figure
+
+    for level, res in level_results.items():
+        fig = plot_maturity_heatmap(res, show=False)
+        assert isinstance(fig, Figure)
+        axes = [a for a in fig.axes if a.get_label() == 'maturity_heatmap']
+        assert len(axes) == 1
+        labels = [t.get_text() for t in axes[0].get_yticklabels()]
+        types = list(dict.fromkeys(res['estimates']['cell_type'].astype(str)))
+        if level == 'sample':
+            assert labels == ['Whole sample']
+        elif level == 'both':
+            assert labels == types + ['Whole sample']
+        else:
+            assert labels == types
+            assert 'Whole sample' not in labels
+        plt.close(fig)
+
+
+def test_heatmap_tile_text_and_annotate(level_results):
+    import matplotlib.pyplot as plt
+    import matplotlib.text as mtext
+
+    res = level_results['both']
+    fig = plot_maturity_heatmap(res, show=False)
+    texts = [t.get_text() for t in fig.findobj(mtext.Text)]
+    n_cells = int(res['estimates']['n_cells'].iloc[0])
+    assert any(t.startswith('n=') for t in texts)
+    assert f'n={n_cells:,}' in texts
+    plt.close(fig)
+    fig = plot_maturity_heatmap(res, show=False, annotate=False)
+    texts = [t.get_text() for t in fig.findobj(mtext.Text)]
+    assert not any(t.startswith('n=') for t in texts)
+    assert 'n/a' not in texts
+    plt.close(fig)
+
+
+def test_heatmap_calibration_column(level_results):
+    import matplotlib.pyplot as plt
+    import matplotlib.text as mtext
+
+    res = level_results['both']
+    for show in (True, False):
+        fig = plot_maturity_heatmap(res, show=False, show_calibration=show)
+        texts = [t.get_text() for t in fig.findobj(mtext.Text)]
+        assert any(t.startswith('clock: ') for t in texts) is show
+        assert any('held-out MAE' in t for t in texts) is show
+        plt.close(fig)
+
+
+def test_heatmap_ordering_and_errors(level_results):
+    import matplotlib.pyplot as plt
+
+    res = level_results['both']
+    types = list(dict.fromkeys(res['estimates']['cell_type'].astype(str)))
+    order = types[::-1]
+    fig = plot_maturity_heatmap(res, show=False, cell_type_order=order)
+    ax = [a for a in fig.axes if a.get_label() == 'maturity_heatmap'][0]
+    labels = [t.get_text() for t in ax.get_yticklabels()]
+    assert labels == order + ['Whole sample']
+    plt.close(fig)
+    samples = list(dict.fromkeys(res['estimates']['sample'].astype(str)))
+    sample_order = samples[::-1]
+    fig = plot_maturity_heatmap(res, show=False, sample_order=sample_order)
+    ax = [a for a in fig.axes if a.get_label() == 'maturity_heatmap'][0]
+    assert [t.get_text() for t in ax.get_xticklabels()] == sample_order
+    plt.close(fig)
+    bad_orders = ['A', [], ['ZZZ'], [types[0], types[0]]]
+    for name, base in (('cell_type_order', types), ('sample_order', samples)):
+        for bad in bad_orders:
+            with pytest.raises(ValueError, match=name):
+                plot_maturity_heatmap(res, show=False, **{name: bad})
+
+
+def test_heatmap_argument_errors(results):
+    with pytest.raises(TypeError, match='estimate_maturity'):
+        plot_maturity_heatmap({'x': 1}, show=False)
+    with pytest.raises(ValueError, match='age'):
+        plot_maturity_heatmap(results[1], show=False)
+    for kwargs in ({'annotate': 'yes'}, {'show_calibration': 1},
+                   {'annotate': np.bool_(True)}):
+        with pytest.raises(ValueError, match='bool'):
+            plot_maturity_heatmap(results[0], show=False, **kwargs)
+    for kwargs in ({'figsize': (0, 1)}, {'dpi': 0}):
+        with pytest.raises(ValueError):
+            plot_maturity_heatmap(results[0], show=False, **kwargs)
+    with pytest.raises(ValueError):
+        plot_maturity_heatmap(results[0], show=False, save='x.txt')
+
+
+def test_heatmap_does_not_save_or_modify(level_results, tmp_path, monkeypatch):
+    import matplotlib.pyplot as plt
+
+    res = level_results['both']
+    before = res['estimates'].copy(deep=True)
+    before_whole = res['sample_level']['estimates'].copy(deep=True)
+    columns = list(res['estimates'].columns)
+    whole_columns = list(res['sample_level']['estimates'].columns)
+    monkeypatch.chdir(tmp_path)
+    fig = plot_maturity_heatmap(res, show=False)
+    assert list(tmp_path.iterdir()) == []
+    plt.close(fig)
+    assert res['estimates'].equals(before)
+    assert res['sample_level']['estimates'].equals(before_whole)
+    assert list(res['estimates'].columns) == columns
+    assert list(res['sample_level']['estimates'].columns) == whole_columns
+
+
+def test_heatmap_missing_tile_and_degenerate_range(level_results):
+    import matplotlib.pyplot as plt
+    import matplotlib.text as mtext
+
+    res = level_results['both']
+    dropped = res['estimates'].drop(index=res['estimates'].index[0])
+    fig = plot_maturity_heatmap({**res, 'estimates': dropped}, show=False)
+    texts = [t.get_text() for t in fig.findobj(mtext.Text)]
+    assert 'n/a' in texts
+    plt.close(fig)
+    degenerate = {**res, 'estimates': res['estimates'].assign(
+        age=100.0, age_low=95.0, age_high=105.0)}
+    fig = plot_maturity_heatmap(degenerate, show=False)
+    plt.close(fig)

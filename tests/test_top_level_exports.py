@@ -73,6 +73,7 @@ MAINLINE = {
     'estimate_maturity': 'sctidy.stats.maturity',
     'build_maturity_reference': 'sctidy.stats.maturity_reference',
     'plot_maturity': 'sctidy.stats.maturity_plotting',
+    'plot_maturity_heatmap': 'sctidy.stats.maturity_plotting',
     'plot_reference_similarity': 'sctidy.annotation.reference_similarity',
     'run_pseudobulk_design_de': 'sctidy.stats.pseudobulk_design',
     'run_bulk_deseq2': 'sctidy.stats.bulk_deseq2',

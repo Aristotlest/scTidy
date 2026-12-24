@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **255** modules and **826** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **257** modules and **828** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -1089,6 +1089,12 @@ method_name(verb)
 register()
 ```
 
+### `core/_plot_display.py`
+
+Source: [core/_plot_display.py](../sctidy/core/_plot_display.py); private module (internal implementation).
+
+No public top-level function definitions.
+
 ### `core/_sex_genes_data.py`
 
 Source: [core/_sex_genes_data.py](../sctidy/core/_sex_genes_data.py); private module (internal implementation).
@@ -1322,7 +1328,7 @@ subset_by_ids(data, *, obs_ids=None, feature_ids=None)
 set_metadata(data, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False)
 map_annotations(data, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False)
 transfer_annotations(parent, child, *, columns, overwrite=False, inplace=False)
-set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False)
+set_embedding(data: Data, embedding, *, key='X_umap', columns=None, overwrite=False, inplace=False) -> Data
 ```
 
 Class (not a top-level function): `Expression`
@@ -1595,6 +1601,7 @@ Class (not a top-level function): `sctidy_object`
     "run_scanpy_umap": "self, *, neighbors_key=None, key_added='umap', min_dist=0.5, spread=1.0, n_components=2, random_seed=0, overwrite=False, inplace=False",
     "run_seurat_umap": "self, *, reduction='pca', dims=None, n_neighbors=30, n_components=2, metric='cosine', n_epochs=None, learning_rate=1.0, min_dist=0.3, spread=1.0, set_op_mix_ratio=1.0, local_connectivity=1, repulsion_strength=1.0, negative_sample_rate=5, a=None, b=None, random_seed=42, reduction_name='umap', overwrite=False, inplace=False",
     "rerun_umap": "self, *, random_seed=None, umap_key='umap', key_added=None, min_dist=None, spread=None, overwrite=False, inplace=False",
+    "plot_topic_regulatory_map": "self, *, state_column, topics_key='topic_activity', edges, state_topics, cloud_states=None, topic_tags=None, reduction='umap', score_cutoff=0.25, n_top_cells=5000, min_node_distance=None, topic_colors=None, state_colors=None, ring_colors=None, cloud_colors=None, point_size=0.35, point_alpha=0.22, cloud_size=0.45, cloud_alpha=0.14, node_size=175, source_node_size=245, row_titles=None, panel_labels=None, show_legend=True, title=None, figsize=None, show=True, save=None, dpi=300",
     "plot_embedding": "self, *, reduction='umap', color=None, components=(0, 1), palette=None, na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, color_values=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
     "plot_feature": "self, *, reduction='umap', source=None, feature, components=(0, 1), cmap='viridis', na_color='#bdbdbd', point_size=8.0, point_alpha=0.8, ax=None, feature_label=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
     "plot_qc_overview": "self, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), log_columns=('nFeature_RNA', 'nCount_RNA'), sqrt_columns=('pct_mt',), thresholds=None, batch_column='sample_id', scatter_x='nCount_RNA', scatter_y='nFeature_RNA', color_column='pct_mt', title=None, metric_limits=None, raw_limits=None, bins=50, point_size=0.3, point_alpha=0.5, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300",
@@ -1988,6 +1995,14 @@ sctidy_palette(n, palette='hue', *, rev=False, **kwargs)
 palettes()
 preview_palette(n, palette=None, *, rev=False, **kwargs)
 get_colors(data, column, *, palette='hue', rev=False, levels=None)
+```
+
+### `plotting/topic_regulatory_map.py`
+
+Source: [plotting/topic_regulatory_map.py](../sctidy/plotting/topic_regulatory_map.py); package module.
+
+```python
+plot_topic_regulatory_map(data, *, state_column, topics_key='topic_activity', edges, state_topics, cloud_states=None, topic_tags=None, reduction='umap', score_cutoff=0.25, n_top_cells=5000, min_node_distance=None, topic_colors=None, state_colors=None, ring_colors=None, cloud_colors=None, point_size=0.35, point_alpha=0.22, cloud_size=0.45, cloud_alpha=0.14, node_size=175, source_node_size=245, row_titles=None, panel_labels=None, show_legend=True, title=None, figsize=None, show=True, save=None, dpi=300)
 ```
 
 ### `plotting/visualization.py`
@@ -2814,6 +2829,7 @@ estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_
 Source: [stats/maturity_plotting.py](../sctidy/stats/maturity_plotting.py); package module.
 
 ```python
+plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True, show_calibration=True, title=None, axis_labels=True, figsize=None, show=True, save=None, dpi=300)
 plot_maturity(result, *, kind='calibration', n_top_genes=20)
 ```
 

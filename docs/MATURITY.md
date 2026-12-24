@@ -2,7 +2,8 @@
 
 `estimate_maturity` places query samples (for example organoids) on a developmental axis, either
 from stage gene signatures, from a reference whose donors have known ages (for example fetal
-tissue), or from both. `plot_maturity` draws its results. `build_maturity_reference` turns a
+tissue), or from both. `plot_maturity` draws its results and `plot_maturity_heatmap` draws the
+estimated ages as a sample x cell type heatmap. `build_maturity_reference` turns a
 multi-dataset single-cell reference with donor ages into the pseudobulk reference that
 `estimate_maturity` consumes directly.
 
@@ -14,6 +15,9 @@ estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_
                   age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
                   n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)
 plot_maturity(result, *, kind='calibration', n_top_genes=20)   # 'calibration', 'estimates', 'samples', 'genes'
+plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True,
+                      show_calibration=True, title=None, axis_labels=True, figsize=None,
+                      show=True, save=None, dpi=300)   # sample x cell type age heatmap
 build_maturity_reference(reference, *, donor_column, age_column=None, donor_ages=None,
                          cell_type_column=None, dataset_column=None, cell_type_map=None,
                          min_cells=20, min_donors=3, species=None, level='cell_type',
@@ -55,7 +59,15 @@ both = st.estimate_maturity(
     level='both')
 both['sample_level']['estimates']   # one row per sample: the whole-sample clock
 st.plot_maturity(both, kind='samples')   # cell-type ages and whole-sample age per sample
+st.plot_maturity_heatmap(both, show=False, save='maturity_heatmap.png')
 ```
+
+`plot_maturity_heatmap` draws one tile per sample x cell type with its estimated age,
+calibrated 90% interval and cell count, plus the whole-sample row and the right-hand
+reference-clock note column when the result has them. A `level='both'` result shows the
+whole-sample row and the note column; a `level='sample'` result shows only the whole-sample
+row; a `level='cell_type'` result shows only the cell-type rows. It needs a result from a run
+with a reference (estimated ages) and is display only.
 
 Both inputs need raw counts. Ensembl version suffixes are stripped before genes are matched.
 Ages may be numbers in `age_unit` or week+day strings such as `'12+3'`; each donor must have one

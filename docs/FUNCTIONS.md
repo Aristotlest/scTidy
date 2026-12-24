@@ -15784,6 +15784,37 @@ from sctidy.stats.maturity_plotting import plot_maturity
 plot = plot_maturity(maturity, kind='samples')
 ```
 
+#### `plot_maturity_heatmap`
+
+```python
+plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True, show_calibration=True, title=None, axis_labels=True, figsize=None, show=True, save=None, dpi=300)
+```
+
+Heatmap of estimated age per sample x cell type for an `estimate_maturity` result: every query cell type in every sample is a coloured tile carrying its age, calibrated 90% interval and cell count, together with the whole-sample row and the right-hand reference-clock notes when the result has them. Display only: nothing is computed and the input is never modified; no file is written unless `save` is given.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `result` | — | The dict returned by `estimate_maturity`; it must come from a run with a reference (estimated ages). Never modified. |
+| `cell_type_order` | `None` | Sequence of row (query cell type) names to draw, in this order; a subset is allowed and unknown or duplicate names raise `ValueError`. `None` keeps the first-appearance order. |
+| `sample_order` | `None` | Sequence of column (sample) names to draw, as `cell_type_order`. |
+| `annotate` | `True` | Bool; write the age, interval and cell count in each tile, and `n/a` for missing tiles. `False` writes no tile text. |
+| `show_calibration` | `True` | Bool; draw the right-hand reference-clock note column and the spacer row. `False` uses the full width for the heatmap. |
+| `title` | `None` | String heading; `None` draws no heading. |
+| `axis_labels` | `True` | Set `False` to hide axis labels, tick marks and tick text. |
+| `figsize` | `None` | Positive finite `(width, height)` tuple in inches; `None` scales the figure with the number of rows and columns. |
+| `show` | `True` | Display once after optional export. |
+| `save` | `None` | Matplotlib image path (PNG, PDF, SVG); `None` skips export. |
+| `dpi` | `300` | Positive finite export resolution in dots per inch. |
+
+**Returns:** `matplotlib.figure.Figure` (heatmap on the axes labelled `'maturity_heatmap'`).
+
+**Example:**
+
+```python
+from sctidy.stats.maturity_plotting import plot_maturity_heatmap
+fig = plot_maturity_heatmap(maturity, show=False, save='maturity_heatmap.png')
+```
+
 ### `sctidy.stats.maturity_reference`
 
 #### `build_maturity_reference`

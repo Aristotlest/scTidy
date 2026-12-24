@@ -1307,6 +1307,7 @@ ages; the whole-sample age reflects cell composition as well as cell-type maturi
 `build_maturity_reference` builds the per-(dataset, donor, cell type) pseudobulk reference that
 `estimate_maturity` accepts directly. `plot_maturity` draws the calibration, estimates,
 per-sample ages (`kind='samples'`: cell-type ages beside the whole-sample age) or clock genes.
+`plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True, show_calibration=True, title=None, axis_labels=True, figsize=None, show=True, save=None, dpi=300)` (`sctidy.stats.maturity_plotting`, top-level export) draws the `estimate_maturity` age estimates as a sample x cell type heatmap with calibrated intervals and cell counts per tile; display only.
 `plot_reference_similarity(dataframe, ...)` (`sctidy.annotation.reference_similarity`) draws a
 supplied query x reference similarity table as an annotated heatmap; it computes nothing. Ages
 describe transcriptome resemblance to the reference; study offsets dominate the error.

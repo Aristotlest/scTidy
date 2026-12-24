@@ -41,6 +41,12 @@
   figsize=None, show=True, save=None, dpi=300)` (`sctidy.annotation.reference_similarity`,
   top-level export) draws a supplied query x reference similarity table as an annotated
   heatmap; it computes nothing.
+- `plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True,
+  show_calibration=True, title=None, axis_labels=True, figsize=None, show=True, save=None,
+  dpi=300)` (`sctidy.stats.maturity_plotting`, top-level export) draws the `estimate_maturity`
+  age estimates as a sample x cell type heatmap with calibrated intervals and cell counts per
+  tile, the whole-sample row and the reference-clock note column when present; display only,
+  writes a file only when `save` is given.
 
 ### Changed
 
