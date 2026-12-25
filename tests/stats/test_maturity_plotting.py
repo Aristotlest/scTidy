@@ -270,3 +270,106 @@ def test_heatmap_missing_tile_and_degenerate_range(level_results):
         age=100.0, age_low=95.0, age_high=105.0)}
     fig = plot_maturity_heatmap(degenerate, show=False)
     plt.close(fig)
+
+
+# plot_maturity_by_condition -------------------------------------------------
+
+def test_by_condition_default(results):
+    import matplotlib.pyplot as plt
+    from sctidy.stats.maturity_plotting import plot_maturity_by_condition
+
+    res = results[0]
+    plot = plot_maturity_by_condition(res)
+    assert hasattr(plot, 'draw')
+    estimates = res['estimates']
+    drawn = estimates[estimates['age'].notna()]
+    assert list(plot.data['condition']) == drawn['sample'].astype(str).tolist()
+    assert plot.mapping['x'] == 'condition'
+    assert plot.mapping['y'] == 'age'
+    assert plot.facet is not None
+    figure = plot.draw()
+    assert len(figure.axes) >= 1
+    plt.close(figure)
+
+
+def test_by_condition_mapping_and_columns(results):
+    import pandas as pd
+    from sctidy.stats.maturity_plotting import plot_maturity_by_condition
+
+    res = results[0]
+    estimates = res['estimates']
+    drawn = estimates[estimates['age'].notna()]
+    samples = [str(s) for s in pd.unique(estimates['sample'])]
+    mapping = {s: ('A' if i % 2 == 0 else 'B') for i, s in enumerate(samples)}
+    expected = drawn['sample'].astype(str).map(mapping).tolist()
+
+    plot = plot_maturity_by_condition(res, condition=mapping)
+    assert list(plot.data['condition']) == expected
+    plot = plot_maturity_by_condition(res, condition=pd.Series(mapping))
+    assert list(plot.data['condition']) == expected
+
+    with pytest.raises(KeyError, match=samples[1]):
+        plot_maturity_by_condition(res, condition={samples[0]: 'A'})
+
+    with_cond = {**res, 'estimates': estimates.assign(
+        condition=estimates['sample'].astype(str).map(mapping))}
+    plot = plot_maturity_by_condition(with_cond, condition='condition')
+    assert list(plot.data['condition']) == expected
+
+    with pytest.raises(ValueError, match='nope'):
+        plot_maturity_by_condition(res, condition='nope')
+    with pytest.raises(TypeError, match='condition'):
+        plot_maturity_by_condition(res, condition=123)
+
+
+def test_by_condition_mean_layer(results):
+    from plotnine.geoms import geom_crossbar
+    from sctidy.stats.maturity_plotting import plot_maturity_by_condition
+
+    plot = plot_maturity_by_condition(results[0])
+    layers = [layer for layer in plot.layers if isinstance(layer.geom, geom_crossbar)]
+    assert len(layers) == 1
+    data = plot.data
+    expected = data.groupby(['cell_type', 'condition'], as_index=False)['age'].mean()
+    got = getattr(layers[0], 'data', None)
+    if got is None:
+        got = layers[0]._data
+    assert len(got) == len(expected)
+    merged = expected.merge(got[['cell_type', 'condition', 'age']],
+                            on=['cell_type', 'condition'], suffixes=('_exp', '_got'))
+    assert len(merged) == len(expected)
+    np.testing.assert_allclose(merged['age_exp'].to_numpy(), merged['age_got'].to_numpy())
+
+
+def test_by_condition_errors(results):
+    from sctidy.stats.maturity_plotting import plot_maturity_by_condition
+
+    res = results[0]
+    with pytest.raises(TypeError, match='estimate_maturity'):
+        plot_maturity_by_condition({'x': 1})
+    with pytest.raises(TypeError, match='estimate_maturity'):
+        plot_maturity_by_condition({'estimates': None})
+    nan_age = {**res, 'estimates': res['estimates'].assign(age=np.nan)}
+    with pytest.raises(ValueError, match='age'):
+        plot_maturity_by_condition(nan_age)
+    for ncol in (0, -1, True):
+        with pytest.raises(ValueError, match='ncol'):
+            plot_maturity_by_condition(res, ncol=ncol)
+    for column in ('age', 'sample', 'cell_type'):
+        missing = {**res, 'estimates': res['estimates'].drop(columns=[column])}
+        with pytest.raises(ValueError, match=column):
+            plot_maturity_by_condition(missing)
+
+
+def test_by_condition_no_save_or_modify(results, tmp_path, monkeypatch):
+    from pandas.testing import assert_frame_equal
+    from sctidy.stats.maturity_plotting import plot_maturity_by_condition
+
+    res = results[0]
+    before = res['estimates'].copy(deep=True)
+    columns = list(res['estimates'].columns)
+    monkeypatch.chdir(tmp_path)
+    plot_maturity_by_condition(res)
+    assert list(tmp_path.iterdir()) == []
+    assert_frame_equal(res['estimates'], before)
+    assert list(res['estimates'].columns) == columns

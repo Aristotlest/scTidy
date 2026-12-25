@@ -4,6 +4,29 @@
 
 ### Added
 
+- `annotate_subclusters_by_similarity(data, *, groupby=None, groups, reference, support, ...,
+  default_resolution='stability', ..., state_column=None, subcluster_column=None,
+  score_column=None, inplace=False)` (`sctidy.annotation.subcluster_annotation`, top-level export
+  and `sctidy_object` method): level-3 state annotation of a target cell type from subcluster
+  similarity. The selected cells are reclustered with `rerun_subclustering`, every resolution
+  column is scored with `estimate_reference_similarity` and called with
+  `annotate_by_similarity`, and the default resolution result is written back to the full
+  object as `<target>_state`, `<target>_state_subcluster` and `<target>_state_score` obs columns
+  plus `uns['sctidy']['subcluster_annotation']` (selected resolution, resolution summary,
+  pairwise ARI matrix, per-resolution annotation tables, parameters, reference states). No file
+  is written.
+- `default_resolution='stability'` on `find_subclusters` (new parameter, default `None`) and
+  `rerun_subclustering`: selects the stability-centre column (highest median pairwise adjusted
+  Rand index among the resolution columns; ties go to the later column), sets it as the active
+  identity and records the choice in `uns['sctidy']['subcluster']['resolution_selection']`.
+- `plot_maturity_by_condition(result, *, condition=None, ncol=3)`
+  (`sctidy.stats.maturity_plotting`, top-level export): estimated ages coloured by experimental
+  condition in one facet per cell type with a mean bar per cell type x condition group.
+- `plot_reference_workflow_flowchart(*, panels=None, figsize=(16.0, 10.0), font_size=9.4,
+  title_font_size=10.4, footer=None, show=True, save=None, dpi=300)`
+  (`sctidy.plotting.flowchart`, top-level export): generic method-level four-panel flowchart
+  (reference harmonisation and timepoints, annotation level 1 -> 2 -> 3, maturity estimation,
+  reference similarity) in a two-column layout; custom panels and footer are accepted.
 - `sctidy.plotting.palettes`: R-compatible colour palettes returning a Python list of `n`
   `#RRGGBB` colours. `hue_pal(n, c=100, l=65, h=(15, 375), h_start=0, direction=1)` reproduces
   `scales::hue_pal()(n)`; `sctidy_palette(n, palette='hue', rev=False, **kwargs)` covers the hue

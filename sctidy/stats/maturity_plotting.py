@@ -11,7 +11,7 @@ import pandas as pd
 from sctidy.core._threads import single_threaded
 from sctidy.plotting._plotnine_compat import free_facet_wrap, theme_sctidy
 
-__all__ = ['plot_maturity', 'plot_maturity_heatmap']
+__all__ = ['plot_maturity', 'plot_maturity_by_condition', 'plot_maturity_heatmap']
 
 _KINDS = ('calibration', 'estimates', 'samples', 'genes')
 
@@ -621,3 +621,82 @@ def plot_maturity(result, *, kind='calibration', n_top_genes=20):
     if kind == 'samples':
         return _samples(result)
     return _genes(result, int(n_top_genes))
+
+
+@single_threaded
+def plot_maturity_by_condition(result, *, condition=None, ncol=3):
+    """Compare estimated age across experimental conditions per cell type.
+
+    Points are the estimated age of each query unit, coloured by condition; a wide bar marks
+    the mean age of each cell type x condition group, and each cell type gets its own y-axis
+    panel. Display only: ``result`` is never modified and no file is written.
+
+    Parameters
+    ----------
+    result : required
+        The dict returned by ``estimate_maturity`` with estimated ages; ``result['estimates']``
+        must have ``age``, ``sample`` and ``cell_type`` columns.
+    condition : default None
+        How to label the condition of each sample: ``None`` uses the sample id; a ``Mapping`` or
+        ``pandas.Series`` of ``{sample: condition}`` (a missing sample raises ``KeyError``); or the
+        name of an existing ``estimates`` column (unknown column raises ``ValueError``).
+    ncol : default 3
+        Positive integer; number of facet columns.
+
+    Returns
+    -------
+    plotnine ggplot object (not drawn).
+
+    Examples
+    --------
+    >>> from sctidy.stats.maturity_plotting import plot_maturity_by_condition
+    >>> plot = plot_maturity_by_condition(maturity, condition={'s1': 'control', 's2': 'treated'})
+    """
+    if not isinstance(result, Mapping) or 'estimates' not in result:
+        raise TypeError('result must be the dict returned by estimate_maturity')
+    if (isinstance(ncol, (bool, np.bool_)) or not isinstance(ncol, Integral)
+            or ncol < 1):
+        raise ValueError('ncol must be an integer >= 1')
+    estimates = result.get('estimates')
+    if not isinstance(estimates, pd.DataFrame):
+        raise TypeError('result must be the dict returned by estimate_maturity')
+    for column in ('age', 'sample', 'cell_type'):
+        if column not in estimates:
+            raise ValueError(f'result["estimates"] is missing the {column!r} column')
+    if not (condition is None or isinstance(condition, (str, Mapping, pd.Series))):
+        raise TypeError('condition must be None, a column name, a mapping or a pandas Series')
+    if isinstance(condition, str) and condition not in estimates:
+        raise ValueError(f'condition={condition!r} is not a column of result["estimates"]')
+
+    data = estimates[estimates['age'].notna()].copy()
+    if not len(data):
+        raise ValueError('result has no query unit with an age')
+    if condition is None:
+        x_label = 'Sample'
+        data['condition'] = data['sample'].astype(str)
+    elif isinstance(condition, str):
+        x_label = 'Experimental condition'
+        data['condition'] = data[condition].astype(str)
+    else:
+        x_label = 'Experimental condition'
+        mapping = {str(key): value for key, value in dict(condition).items()}
+        samples = [str(sample) for sample in pd.unique(estimates['sample'])]
+        missing = [sample for sample in samples if sample not in mapping]
+        if missing:
+            raise KeyError(f'condition is missing samples: {missing}')
+        data['condition'] = data['sample'].astype(str).map(mapping).astype(str)
+    data['cell_type'] = data['cell_type'].astype(str)
+    cond_mean = data.groupby(['cell_type', 'condition'], as_index=False)['age'].mean()
+
+    from plotnine import (aes, element_text, facet_wrap, geom_crossbar, geom_point, ggplot,
+                          labs, position_jitter, theme)
+    return (ggplot(data, aes(x='condition', y='age'))
+            + geom_point(aes(color='condition'), size=1.5, alpha=0.85,
+                         position=position_jitter(width=0.12, height=0.0, random_state=0))
+            + geom_crossbar(data=cond_mean,
+                            mapping=aes(x='condition', y='age', ymin='age', ymax='age'),
+                            width=0.45, alpha=0.25, color='#333333')
+            + facet_wrap('~ cell_type', ncol=int(ncol), scales='free_y')
+            + labs(x=x_label, y='Estimated age', color='Condition')
+            + theme_sctidy()
+            + theme(axis_text_x=element_text(rotation=45, ha='right')))

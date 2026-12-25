@@ -10,6 +10,7 @@ import sctidy
 
 MAINLINE = {
     'annotate_by_similarity': 'sctidy.annotation.reference_similarity',
+    'annotate_subclusters_by_similarity': 'sctidy.annotation.subcluster_annotation',
     'similarity_gene_set_sensitivity': 'sctidy.annotation.reference_similarity',
     'estimate_reference_similarity': 'sctidy.annotation.reference_similarity',
     'sctidy_object': 'sctidy.core.tidy_object',
@@ -77,6 +78,8 @@ MAINLINE = {
     'build_maturity_reference': 'sctidy.stats.maturity_reference',
     'plot_maturity': 'sctidy.stats.maturity_plotting',
     'plot_maturity_heatmap': 'sctidy.stats.maturity_plotting',
+    'plot_maturity_by_condition': 'sctidy.stats.maturity_plotting',
+    'plot_reference_workflow_flowchart': 'sctidy.plotting.flowchart',
     'plot_reference_similarity': 'sctidy.annotation.reference_similarity',
     'run_pseudobulk_design_de': 'sctidy.stats.pseudobulk_design',
     'run_bulk_deseq2': 'sctidy.stats.bulk_deseq2',

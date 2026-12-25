@@ -1514,7 +1514,13 @@ def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, s
     cluster_prefix : default None
         Optional prefix prepended to the label columns.
     default_resolution : default None
-        Resolution whose labels become the active identity; ``None`` keeps the last resolution.
+        Active identity to set: ``None`` keeps the last resolution, a positive number selects the
+        resolution column matching that resolution (within 1e-10) and ``'stability'`` selects the
+        stability-centre column (highest median pairwise adjusted Rand index among the resolution
+        columns; ties go to the later column; needs at least three resolutions and at least two
+        clusters). The choice is recorded in
+        ``uns['sctidy']['subcluster']['resolution_selection']`` and in the
+        ``run_samples_clustering`` record.
     umap_min_dist : default None
         As in ``run_samples_clustering``.
     n_neighbors : default None
@@ -1547,6 +1553,13 @@ def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, s
         raise ValueError('rerun_subclustering requires at least four selected cells')
     if route is not None and route not in ('seurat', 'scanpy'):
         raise ValueError("route must be 'seurat', 'scanpy' or None (the workflow's route)")
+    stability = default_resolution == 'stability'
+    if default_resolution is not None and not stability:
+        if (isinstance(default_resolution, str) or isinstance(default_resolution, (bool, np.bool_))
+                or not isinstance(default_resolution, numbers.Real)
+                or not np.isfinite(default_resolution) or default_resolution <= 0):
+            raise ValueError("default_resolution must be None, a positive number or 'stability'")
+        default_resolution = float(default_resolution)
     parent = a.uns.get('sctidy', {}).get('workflows', {}).get('run_samples_integration', {})
     parent = parent if isinstance(parent, dict) else {}
     if batch_column is None:
@@ -1579,15 +1592,37 @@ def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, s
         child, route=route, reduction='pca_harmony', dims=dims, resolutions=resolutions,
         resolution_start=resolution_start, resolution_end=resolution_end,
         resolution_step=resolution_step, random_seed=random_seed, cluster_prefix=cluster_prefix,
-        default_resolution=default_resolution, umap_min_dist=umap_min_dist,
+        default_resolution=None if stability else default_resolution, umap_min_dist=umap_min_dist,
         n_neighbors=n_neighbors, spread=spread, cluster_method=cluster_method,
         leiden_method=leiden_method, inplace=True)
     workflows = child.uns['sctidy']['workflows']
     integration = workflows['run_samples_integration']
     clustering = workflows['run_samples_clustering']
+    columns = list(clustering['cluster_columns'])
+    values = [float(v) for v in clustering['resolutions']]
+    resolution_selection = None
+    idents = clustering['idents']
+    if stability:
+        from sctidy.clustering.subcluster import _stability_selection
+        selected, _, resolution_selection = _stability_selection(
+            child.obs[columns], columns, values, caller='rerun_subclustering')
+        set_idents(child, selected, inplace=True)
+        clustering = {**clustering, 'default_resolution': 'stability',
+                      'default_column': selected, 'idents': selected}
+        child.uns['sctidy']['workflows'] = {
+            **child.uns['sctidy']['workflows'], 'run_samples_clustering': clustering}
+        idents = selected
+    elif default_resolution is not None:
+        matches = [c for v, c in zip(values, columns)
+                   if abs(v - default_resolution) <= 1e-10]
+        resolution_selection = {'method': 'resolution',
+                                'selected': matches[0] if len(matches) == 1 else None,
+                                'selected_resolution': float(default_resolution),
+                                'n_resolutions': len(columns)}
+    extra = {} if resolution_selection is None else {'resolution_selection': resolution_selection}
     return _finish(child, wrapped, mode='rerun', groupby=groupby, groups=groups,
         parent_n_obs=a.n_obs, seed=random_seed, route=integration['route'],
         source=integration['source'], batch_column=batch_column,
-        harmony=integration['harmony'], cluster_columns=list(clustering['cluster_columns']),
-        idents=clustering['idents'], use_rep='X_pca_harmony', umap_key='X_umap',
-        embedding_semantics='fresh_subset_umap', graph_semantics='fresh_subset_graph')
+        harmony=integration['harmony'], cluster_columns=columns,
+        idents=idents, use_rep='X_pca_harmony', umap_key='X_umap',
+        embedding_semantics='fresh_subset_umap', graph_semantics='fresh_subset_graph', **extra)

@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **257** modules and **831** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **259** modules and **834** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -743,6 +743,14 @@ Source: [annotation/singler.py](../sctidy/annotation/singler.py); package module
 run_singler(data, reference, *, label_column, source=None, reference_source=None, groupby=None, de_method='classic', de_n=None, quantile=0.8, fine_tune=True, tune_threshold=0.05, prune=True, aggr_ref=False, features=None, return_type='query', key_added='singler', overwrite=False, inplace=False, max_dense_bytes=268435456)
 ```
 
+### `annotation/subcluster_annotation.py`
+
+Source: [annotation/subcluster_annotation.py](../sctidy/annotation/subcluster_annotation.py); package module.
+
+```python
+annotate_subclusters_by_similarity(data: Data, *, groupby=None, groups, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, state_column=None, subcluster_column=None, score_column=None, inplace=False) -> Data
+```
+
 ### `clustering/cluster_plots.py`
 
 Source: [clustering/cluster_plots.py](../sctidy/clustering/cluster_plots.py); package module.
@@ -799,7 +807,7 @@ No public top-level function definitions.
 Source: [clustering/subcluster.py](../sctidy/clustering/subcluster.py); package module.
 
 ```python
-find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, inplace=False) -> Data
+find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, default_resolution=None, inplace=False) -> Data
 ```
 
 ### `communication/_cellchat_native.py`
@@ -1463,7 +1471,8 @@ Class (not a top-level function): `sctidy_object`
     "split_by_ident": "self, *, source=None, identity_column='sample_id', species=None, keep_metadata_columns=None, preserve_existing_mitochondrial=False, run_qc=False, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'), n_mads=4, directions=('both', 'both', 'higher'), log_columns=('nFeature_RNA', 'nCount_RNA'), return_qc_report=False, min_diff='auto'",
     "rename_cells_to_barcode": "self",
     "remove_cell_prefix": "self, *, prefix=None, identity_column='sample_id'",
-    "find_subclusters": "self, *, groupby=None, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, inplace=False",
+    "find_subclusters": "self, *, groupby=None, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, default_resolution=None, inplace=False",
+    "annotate_subclusters_by_similarity": "self, *, groupby=None, groups, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, state_column=None, subcluster_column=None, score_column=None, inplace=False",
     "rerun_subclustering": "self, *, groupby=None, groups, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution=None, umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000",
     "run_harmony": "self, *, batch_column, reduction='pca', key_added='X_pca_harmony', random_seed=0, theta=None, lamb=None, sigma=0.1, n_clusters=None, max_iter_harmony=10, max_iter_kmeans=20, epsilon_harmony=None, epsilon_cluster=1e-05, backend='harmonypy', overwrite=False, inplace=False",
     "run_seurat_integration": "self, *, source=None, batch_column, method='cca', reduction='pca', features=None, dims=30, k_anchor=5, k_score=30, k_filter=None, max_features=200, l2_norm=True, dims_to_integrate=None, k_weight=100, sd_weight=1.0, reference=None, sample_tree=None, preserve_order=False, weight_reduction=None, normalization_method='LogNormalize', nn_method='exact', key_added=None, overwrite=False, inplace=False, max_dense_bytes=4294967296, scale_source=None",
@@ -1987,6 +1996,14 @@ prepare_sc_violin(data, *, source=None, features, groupby=None, group_order=None
 compare_sc_violin_groups(table, *, comparisons)
 plot_sc_violin(table, *, stats=None, point_size=0.02, plot_n_columns=None, p_value_label_offset=0.03, random_seed=42, color_values=None, facet_n_columns=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 plot_expression_violin(data, features, groupby=None, comparisons=None, *, sample_metadata=None, source=None, group_order=None, plot_n_columns=None, point_size=None, p_value_label_offset=None, random_seed=42, color_values=None, gene_column=None, sample_column=None, log_transform=None, feature_aliases=None, row_names=None, sample_names=None, facet_column=None, facet_n_columns=None)
+```
+
+### `plotting/flowchart.py`
+
+Source: [plotting/flowchart.py](../sctidy/plotting/flowchart.py); package module.
+
+```python
+plot_reference_workflow_flowchart(*, panels=None, figsize=(16.0, 10.0), font_size=9.4, title_font_size=10.4, footer=None, show=True, save=None, dpi=300)
 ```
 
 ### `plotting/palettes.py`
@@ -2835,6 +2852,7 @@ Source: [stats/maturity_plotting.py](../sctidy/stats/maturity_plotting.py); pack
 ```python
 plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True, show_calibration=True, title=None, axis_labels=True, figsize=None, show=True, save=None, dpi=300)
 plot_maturity(result, *, kind='calibration', n_top_genes=20)
+plot_maturity_by_condition(result, *, condition=None, ncol=3)
 ```
 
 ### `stats/maturity_reference.py`

@@ -2942,7 +2942,7 @@ obj = obj.remove_cell_prefix(identity_column='sample')
 ##### `sctidy_object.find_subclusters`
 
 ```python
-sctidy_object.find_subclusters(*, groupby=None, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, inplace=False)
+sctidy_object.find_subclusters(*, groupby=None, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, default_resolution=None, inplace=False)
 ```
 
 Subcluster selected groups on the existing graph; labels cover all cells.
@@ -2961,6 +2961,7 @@ Delegates to `sctidy.clustering.subcluster.find_subclusters`.
 | `cluster_prefix` | `'subcluster'` | Prefix of the label columns. |
 | `random_seed` | `0` | Integer seed shared by all resolutions. |
 | `overwrite` | `False` | Allow replacing existing columns with the same name. |
+| `default_resolution` | `None` | Active identity to set on the returned object: `None` leaves it unchanged, a positive number selects the resolution column matching that resolution (within 1e-10), and `'stability'` selects the stability-centre column (highest median pairwise adjusted Rand index among the resolution columns; ties go to the later column; needs at least three resolution columns and at least two clusters). Recorded in `uns['sctidy']['subcluster']['resolution_selection']`. |
 | `inplace` | `False` | Modify this object instead of returning a new one. |
 
 **Returns:** sctidy_object with all cells and the subcluster label columns.
@@ -2969,6 +2970,24 @@ Delegates to `sctidy.clustering.subcluster.find_subclusters`.
 
 ```python
 obj = obj.find_subclusters(groupby='seurat_leiden_igraph_res_0_5', groups=['3'], resolutions=[0.3, 0.5])
+```
+
+##### `sctidy_object.annotate_subclusters_by_similarity`
+
+```python
+sctidy_object.annotate_subclusters_by_similarity(*, groupby=None, groups, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, state_column=None, subcluster_column=None, score_column=None, inplace=False)
+```
+
+Annotate subclusters of the selected groups against a reference state table and write the result back to the full object.
+
+Delegates to `sctidy.annotation.subcluster_annotation.annotate_subclusters_by_similarity`.
+
+**Returns:** sctidy_object with all cells and the subcluster annotation columns.
+
+**Example:**
+
+```python
+obj = obj.annotate_subclusters_by_similarity(groupby='celltype', groups=['T cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
 ```
 
 ##### `sctidy_object.rerun_subclustering`
@@ -10317,7 +10336,7 @@ Rerun route: the selected cells become a new object and are processed again as t
 | `cluster_method` | `None` | As in `run_samples_clustering`; `None` uses the workflow's choice. |
 | `leiden_method` | `None` | As in `run_samples_clustering`. |
 | `cluster_prefix` | `None` | Optional prefix prepended to the label columns. |
-| `default_resolution` | `None` | Resolution whose labels become the active identity; `None` keeps the last resolution. |
+| `default_resolution` | `None` | Active identity to set: `None` keeps the last resolution, a positive number selects the resolution column matching that resolution (within 1e-10) and `'stability'` selects the stability-centre column (highest median pairwise adjusted Rand index among the resolution columns; ties go to the later column; needs at least three resolutions and at least two clusters). The choice is recorded in `uns['sctidy']['subcluster']['resolution_selection']` and in the `run_samples_clustering` record. |
 | `umap_min_dist` | `None` | As in `run_samples_clustering`. |
 | `n_neighbors` | `None` | As in `run_samples_clustering` (Scanpy route only). |
 | `spread` | `None` | As in `run_samples_clustering` (Scanpy route only). |
@@ -10341,7 +10360,7 @@ Subclustering of selected groups, two functions with fixed result shapes. `find_
 #### `find_subclusters`
 
 ```python
-find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, inplace=False)
+find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=None, cluster_method=None, leiden_method=None, graph_key=None, cluster_prefix='subcluster', random_seed=0, overwrite=False, default_resolution=None, inplace=False)
 ```
 
 Port of Seurat `FindSubCluster`. The selected groups (one joint target population) are clustered with `find_clusters` on the exact induced subgraph of an existing graph; no graph, reduction or UMAP is recomputed. Each label column covers all cells: selected cells get `<target>_<k>`, where `<target>` is the group label (several groups: the labels joined by `'+'`) and `<k>` the subcluster label, and all other cells keep their `groupby` label. Categories follow the `groupby` order with the subclusters in place of the target groups. With `route='seurat'` the subcluster labels equal `find_clusters(route='seurat')` on the induced SNN subgraph, as `FindSubCluster` runs `FindClusters` on `graph[cells, cells]` (tested).
@@ -10359,9 +10378,10 @@ Port of Seurat `FindSubCluster`. The selected groups (one joint target populatio
 | `cluster_prefix` | `'subcluster'` | Prefix of the label columns `<cluster_prefix>_<route>_<cluster_method>_res_<r>`. |
 | `random_seed` | `0` | Integer seed shared by all resolutions (Seurat `FindClusters` `random.seed`, which `FindSubCluster` leaves at 0). |
 | `overwrite` | `False` | Allow replacing existing columns with the same name. |
+| `default_resolution` | `None` | Active identity to set on the returned object: `None` leaves it unchanged, a positive number selects the resolution column matching that resolution (within 1e-10), and `'stability'` selects the stability-centre column (highest median pairwise adjusted Rand index among the resolution columns; ties go to the later column; needs at least three resolution columns and at least two clusters). Recorded in `uns['sctidy']['subcluster']['resolution_selection']`. |
 | `inplace` | `False` | Modify `data` instead of returning a copy. |
 
-**Returns:** Object of the input type with all cells, one categorical label column per resolution, per-column records in `uns['sctidy']['cluster_columns']` (with `subcluster_of`) and the call record in `uns['sctidy']['subcluster']`. A subcluster label that already names another `groupby` group raises.
+**Returns:** Object of the input type with all cells, one categorical label column per resolution, per-column records in `uns['sctidy']['cluster_columns']` (with `subcluster_of`) and the call record in `uns['sctidy']['subcluster']`. When `default_resolution` is given, the selected column also becomes the active identity (`uns['sctidy']['defaults']['idents']`) and the selection is recorded in `uns['sctidy']['subcluster']['resolution_selection']`. A subcluster label that already names another `groupby` group raises.
 
 **Example:**
 
@@ -11824,6 +11844,79 @@ from sctidy.annotation.reference_similarity import similarity_gene_set_sensitivi
 sensitivity = similarity_gene_set_sensitivity(similarity, sizes=(1000, 2000, 4000))
 ```
 
+### `sctidy.annotation.subcluster_annotation`
+
+#### `annotate_subclusters_by_similarity`
+
+```python
+annotate_subclusters_by_similarity(data: Data, *, groupby=None, groups, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, state_column=None, subcluster_column=None, score_column=None, inplace=False)
+```
+
+Level-3 state annotation of a target cell type from subcluster similarity. The selected cells (`groupby`, `groups`) are reintegrated and reclustered with `rerun_subclustering`; every resolution column is scored against the reference state table with `estimate_reference_similarity` and called with `annotate_by_similarity`. The default resolution (`'stability'` by default) is written back to the full object as three obs columns: `<target>_state` (the subcluster's `similarity_call`, or `'uncertain'` when its `call_confidence` is `'weak'`), `<target>_state_subcluster` (the subcluster label) and `<target>_state_score` (per-cell signed margin: rank correlation with the called state minus that with the runner-up state; positive leans towards the call). Non-target cells are missing. The record `uns['sctidy']['subcluster_annotation']` keeps the selected resolution, the resolution summary, the pairwise ARI matrix, the per-resolution annotation tables, the parameters and the reference states. No files are written; the input is not modified unless `inplace=True`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | AnnData or sctidy_object (same type returned). |
+| `groupby` | `None` | Existing obs column holding group labels. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`) and raises when none is recorded. |
+| `groups` | — | Nonempty sequence of unique labels of the target cell type(s); several groups are clustered together as in `rerun_subclustering`. |
+| `reference` | — | Reference pseudobulk unit AnnData, as in `estimate_reference_similarity` (raw counts in `X` or `reference_source`; obs `reference_cell_type_column`, `reference_dataset_column` and `reference_n_cells_column`). |
+| `support` | — | Reference support table, as in `annotate_by_similarity`. |
+| `resolutions` | `None` | Optional explicit sequence of unique positive resolutions; `None` builds the grid from `resolution_start`, `resolution_end` and `resolution_step`. |
+| `source` | `None` | Integer counts source (`'X'`, `'raw'` or `'layer:<key>'`); `None` uses the source of the parent's `run_samples_integration` record, else the registered raw-counts source. |
+| `route` | `None` | `'seurat'` or `'scanpy'` for integration and clustering; `None` follows the workflow. |
+| `batch_column` | `None` | Obs column of batch labels for the HVG consensus and Harmony; `None` uses the parent's `run_samples_integration` batch column, else `'sample_id'`. |
+| `n_top_genes` | `2000` | Integer >= 2; variable features for the reintegration and the similarity gene set. |
+| `exclude_genes` | `None` | As in `run_samples_integration`. |
+| `exclude_sex_genes` | `False` | As in `run_samples_integration`. |
+| `run_cell_cycle` | `False` | As in `run_samples_integration`. |
+| `s_genes` | `None` | As in `run_samples_integration`. |
+| `g2m_genes` | `None` | As in `run_samples_integration`. |
+| `vars_to_regress` | `None` | As in `run_samples_integration`. |
+| `harmony_lambda` | `1.0` | Positive Harmony ridge penalty, or `None` for R harmony's automatic lambda. |
+| `dims` | `30` | Leading `X_pca_harmony` dimensions for the graph and UMAP. |
+| `resolution_start` | `0.1` | First resolution of the grid. |
+| `resolution_end` | `0.9` | Last resolution of the grid. |
+| `resolution_step` | `0.1` | Grid step. |
+| `cluster_method` | `None` | As in `run_samples_clustering`. |
+| `leiden_method` | `None` | As in `run_samples_clustering`. |
+| `cluster_prefix` | `None` | Optional prefix prepended to the subcluster label columns. |
+| `default_resolution` | `'stability'` | Resolution whose labels are annotated and written back: `'stability'` selects the stability-centre column (highest median pairwise adjusted Rand index among the resolution columns), a positive number selects the matching resolution and `None` keeps the last resolution. |
+| `umap_min_dist` | `None` | As in `run_samples_clustering`. |
+| `n_neighbors` | `None` | As in `run_samples_clustering` (Scanpy route only). |
+| `spread` | `None` | As in `run_samples_clustering` (Scanpy route only). |
+| `random_seed` | `42` | Integer in [0, 2**31-1] for PCA, Harmony, graph, clustering and UMAP. |
+| `max_dense_bytes` | `20_000_000_000` | Positive byte limit forwarded to `scale_data`. |
+| `sample_column` | `None` | Obs column of samples for the similarity; `None` uses the resolved `batch_column`. |
+| `reference_source` | `None` | Count source of the reference, as in `estimate_reference_similarity`. |
+| `reference_cell_type_column` | `'cell_type'` | Reference obs column of states. |
+| `reference_dataset_column` | `'dataset'` | Reference obs column of datasets. |
+| `reference_n_cells_column` | `'n_cells'` | Reference obs column of cell counts. |
+| `min_reference_cells` | `20` | Minimum cells per reference unit. |
+| `min_query_cells` | `20` | Minimum cells per query subcluster. |
+| `exclude_technical_genes` | `True` | Bool; drop technical genes from the similarity gene set. |
+| `n_top_matches` | `5` | Number of top matches kept in the similarity result. |
+| `dataset_column` | `None` | Support table column of dataset counts, as in `annotate_by_similarity`. |
+| `lodo_column` | `'lodo_confidence'` | Support table column of leave-one-dataset-out confidence. |
+| `tier_column` | `'support_tier'` | Support table column of support tier. |
+| `compartment_column` | `'compartment'` | Support table column of compartment. |
+| `strong_margin` | `0.02` | Margin at or above which a call is `'strong'`. |
+| `moderate_margin` | `0.01` | Margin at or above which a call is `'moderate'`. |
+| `min_datasets` | `5` | Minimum supporting datasets. |
+| `min_agree` | `0.5` | Minimum sample agreement fraction. |
+| `state_column` | `None` | Output obs column of the state call; `None` derives `<target>_state`. Must be a nonempty name absent from `obs`. |
+| `subcluster_column` | `None` | Output obs column of the subcluster label; `None` derives `<target>_state_subcluster`. Must be a nonempty name absent from `obs` and distinct from the other two columns. |
+| `score_column` | `None` | Output obs column of the per-cell score; `None` derives `<target>_state_score`. Must be a nonempty name absent from `obs` and distinct from the other two columns. |
+| `inplace` | `False` | Modify `data` instead of returning a copy. |
+
+**Returns:** Object of the input type with all cells and the three obs columns (`<target>_state` categorical with the reference states plus `'uncertain'`, `<target>_state_subcluster` categorical in the selected column's category order, `<target>_state_score` float64; non-target cells missing), and `uns['sctidy']['subcluster_annotation']` with `groupby`, `groups`, `target_label`, `state_column`, `subcluster_column`, `score_column`, `selected_column`, `selected_resolution`, `resolution_selection`, `resolution_summary`, `ari_matrix`, `annotations`, `states`, `n_cells`, `n_genes`, `parameters` and `reference`. No files written.
+
+**Example:**
+
+```python
+from sctidy.annotation.subcluster_annotation import annotate_subclusters_by_similarity
+adata = annotate_subclusters_by_similarity(adata, groupby='celltype', groups=['T cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
+```
+
 ### `sctidy.annotation.cnv`
 
 Copy-number variation inference and heterogeneity scores through a vendored infercnvpy 0.6.1 backend (`tl.infercnv`, `cnv_score`, `ithgex`, `ithcna`); chunks are processed serially. Each function returns a same-type copy by default and writes only its named outputs.
@@ -12862,6 +12955,36 @@ from sctidy.stats.composition_plotting import prepare_cell_type_percentage, plot
 prepared = prepare_cell_type_percentage(adata.obs, groupby='sample', cell_type_column='celltype')
 fig = plot_cell_type_percentage(prepared, show_value=False)
 fig = plot_cell_type_percentage(prepared, show_value=False, show=False, save='figure.png')
+```
+
+### `sctidy.plotting.flowchart`
+
+#### `plot_reference_workflow_flowchart`
+
+```python
+plot_reference_workflow_flowchart(*, panels=None, figsize=(16.0, 10.0), font_size=9.4, title_font_size=10.4, footer=None, show=True, save=None, dpi=300)
+```
+
+Generic method-level flowchart of the reference workflow in a two-column layout: reference harmonisation and timepoints, reference annotation level 1 → level 2 → level 3, maturity estimation and reference similarity (four default panels). Each panel is a titled box with numbered, colour-coded steps and arrows. The default wording describes the method only and names no query dataset or sample set. Display only: a file is written only when `save` is given.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `panels` | `None` | Sequence of 2, 4 or 6 panel mappings to draw in a two-column layout, or `None` for the default four method panels. Each mapping needs string `num`, `title` and `subtitle`, a nonempty `boxes` sequence of `(title, body)` string pairs and an optional `color` in `time`/`ref`/`annot`/`mat`/`sim` (default cycle `time`, `ref`, `annot`, `mat`, `sim`); invalid input raises `ValueError`. Never modified. |
+| `figsize` | `(16.0, 10.0)` | Positive finite `(width, height)` tuple in inches; all positions scale with it. |
+| `font_size` | `9.4` | Positive finite base body font size; box text shrinks automatically so the content fits. |
+| `title_font_size` | `10.4` | Positive finite base box-title font size. |
+| `footer` | `None` | Footer string drawn at the bottom; `None` draws the default footer, `''` draws none; other types raise `ValueError`. |
+| `show` | `True` | Display once after optional export. |
+| `save` | `None` | Matplotlib image path (PDF, PNG, SVG); `None` skips export. |
+| `dpi` | `300` | Positive finite export resolution in dots per inch. |
+
+**Returns:** `matplotlib.figure.Figure`.
+
+**Example:**
+
+```python
+from sctidy.plotting.flowchart import plot_reference_workflow_flowchart
+fig = plot_reference_workflow_flowchart(show=False, save='flowchart.pdf')
 ```
 
 ### `sctidy.plotting.palettes`
@@ -15928,6 +16051,29 @@ Heatmap of estimated age per sample x cell type for an `estimate_maturity` resul
 ```python
 from sctidy.stats.maturity_plotting import plot_maturity_heatmap
 fig = plot_maturity_heatmap(maturity, show=False, save='maturity_heatmap.png')
+```
+
+#### `plot_maturity_by_condition`
+
+```python
+plot_maturity_by_condition(result, *, condition=None, ncol=3)
+```
+
+Points of estimated age per query unit coloured by condition, one facet per cell type (free y-axis), with a wide bar at the mean of each cell type x condition group, from an `estimate_maturity` result. Display only: nothing is computed beyond the group means, `result` is never modified and no file is written.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `result` | — | The dict returned by `estimate_maturity` with estimated ages; `result['estimates']` must have `age`, `sample` and `cell_type` columns. |
+| `condition` | `None` | How to label the condition of each sample: `None` uses the sample id; a `Mapping` or `pandas.Series` of `{sample: condition}` (a missing sample raises `KeyError`); or the name of an existing `estimates` column (unknown column raises `ValueError`). |
+| `ncol` | `3` | Positive integer; number of facet columns. |
+
+**Returns:** plotnine ggplot object (not drawn).
+
+**Example:**
+
+```python
+from sctidy.stats.maturity_plotting import plot_maturity_by_condition
+plot = plot_maturity_by_condition(maturity, condition={'s1': 'control', 's2': 'treated'})
 ```
 
 ### `sctidy.stats.maturity_reference`

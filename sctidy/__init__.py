@@ -86,10 +86,13 @@ _LAZY_EXPORTS = {
     'build_maturity_reference': 'sctidy.stats.maturity_reference',
     'plot_maturity': 'sctidy.stats.maturity_plotting',
     'plot_maturity_heatmap': 'sctidy.stats.maturity_plotting',
+    'plot_maturity_by_condition': 'sctidy.stats.maturity_plotting',
+    'plot_reference_workflow_flowchart': 'sctidy.plotting.flowchart',
     'annotate_by_similarity': 'sctidy.annotation.reference_similarity',
     'similarity_gene_set_sensitivity': 'sctidy.annotation.reference_similarity',
     'estimate_reference_similarity': 'sctidy.annotation.reference_similarity',
     'plot_reference_similarity': 'sctidy.annotation.reference_similarity',
+    'annotate_subclusters_by_similarity': 'sctidy.annotation.subcluster_annotation',
     # One-call wrappers (each composes the steps above)
     'set_workflow': 'sctidy.workflows.samples_workflow',
     'get_workflow': 'sctidy.workflows.samples_workflow',
@@ -178,10 +181,13 @@ if TYPE_CHECKING:
     from sctidy.stats.maturity_reference import build_maturity_reference as build_maturity_reference
     from sctidy.stats.maturity_plotting import plot_maturity as plot_maturity
     from sctidy.stats.maturity_plotting import plot_maturity_heatmap as plot_maturity_heatmap
+    from sctidy.stats.maturity_plotting import plot_maturity_by_condition as plot_maturity_by_condition
+    from sctidy.plotting.flowchart import plot_reference_workflow_flowchart as plot_reference_workflow_flowchart
     from sctidy.annotation.reference_similarity import annotate_by_similarity as annotate_by_similarity
     from sctidy.annotation.reference_similarity import similarity_gene_set_sensitivity as similarity_gene_set_sensitivity
     from sctidy.annotation.reference_similarity import estimate_reference_similarity as estimate_reference_similarity
     from sctidy.annotation.reference_similarity import plot_reference_similarity as plot_reference_similarity
+    from sctidy.annotation.subcluster_annotation import annotate_subclusters_by_similarity as annotate_subclusters_by_similarity
     from sctidy.workflows.samples_workflow import set_workflow as set_workflow
     from sctidy.workflows.samples_workflow import get_workflow as get_workflow
     from sctidy.workflows.samples_workflow import run_samples_integration as run_samples_integration

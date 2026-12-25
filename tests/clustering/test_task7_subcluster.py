@@ -303,3 +303,198 @@ class RerunTests(unittest.TestCase):
             warnings.simplefilter('ignore')
             again=rerun_umap(sub)
         np.testing.assert_allclose(again.obsm['X_umap'], sub.obsm['X_umap'], atol=1e-5)
+
+
+def structured():
+    """Two clear subpopulations inside group A, so every resolution finds at least two clusters."""
+    rng = np.random.default_rng(5)
+    n, g = 120, 60
+    X = rng.poisson(0.6, (n, g)).astype(float)
+    X[:40, :15] += rng.poisson(8, (40, 15))
+    X[40:80, 15:30] += rng.poisson(8, (40, 15))
+    X[80:, 30:45] += rng.poisson(6, (40, 15))
+    obs = pd.DataFrame({'main': ['A'] * 80 + ['B'] * 40,
+                        'batch': ['s1'] * 60 + ['s2'] * 60},
+                       index=[f'c{i}' for i in range(n)])
+    a = ad.AnnData(sparse.csr_matrix(X), obs=obs,
+                   var=pd.DataFrame(index=[f'g{i}' for i in range(g)]))
+    a.layers['counts'] = a.X.copy()
+    a.uns['sctidy'] = {'species': 'human', 'sources': {'layer:counts': {'kind': 'counts'}}}
+    S = X @ X.T
+    graph = sparse.csr_matrix((S > np.percentile(S, 90)).astype(float))
+    graph.setdiag(0); graph.eliminate_zeros()
+    a.obsp['given_c'] = graph
+    a.obsp['given_d'] = graph
+    a.uns['given'] = {'connectivities_key': 'given_c', 'distances_key': 'given_d',
+                      'params': {'method': 'umap', 'n_neighbors': 5}}
+    return a
+
+
+class StabilitySelectionTests(unittest.TestCase):
+    """default_resolution='stability' on find_subclusters and rerun_subclustering."""
+
+    def labels(self):
+        c2 = ['0'] * 10 + ['1'] * 10
+        c1 = list(c2); c1[9] = '1'
+        c3 = list(c2); c3[10] = '0'
+        return pd.DataFrame({'c1': c1, 'c2': c2, 'c3': c3})
+
+    def test_stability_helper_picks_median_centre(self):
+        from sklearn.metrics import adjusted_rand_score
+        from sctidy.clustering.subcluster import _stability_selection
+        labels = self.labels()
+        selected, res, record = _stability_selection(
+            labels, ['c1', 'c2', 'c3'], [0.2, 0.4, 0.6], caller='probe')
+        self.assertEqual((selected, res), ('c2', 0.4))
+        self.assertEqual(record['method'], 'stability')
+        self.assertEqual(record['selected'], 'c2')
+        self.assertEqual(record['selected_resolution'], 0.4)
+        self.assertEqual(record['n_resolutions'], 3)
+        ari = record['ari_matrix']
+        self.assertEqual(list(ari.index), ['c1', 'c2', 'c3'])
+        self.assertEqual(list(ari.columns), ['c1', 'c2', 'c3'])
+        self.assertEqual(list(np.diag(ari)), [1.0, 1.0, 1.0])
+        expected = round(float(adjusted_rand_score(labels['c1'], labels['c2'])), 4)
+        self.assertEqual(ari.loc['c1', 'c2'], expected)
+        self.assertEqual(ari.loc['c2', 'c1'], expected)
+        self.assertEqual(record['median_ari']['c2'], expected)
+
+    def test_stability_helper_tie_takes_later_column(self):
+        from sctidy.clustering.subcluster import _stability_selection
+        labels = pd.DataFrame({'c1': ['0', '0', '1', '1'], 'c2': ['0', '0', '1', '1'],
+                               'c3': ['0', '0', '1', '1']})
+        selected, res, record = _stability_selection(
+            labels, ['c1', 'c2', 'c3'], [0.1, 0.2, 0.3], caller='probe')
+        self.assertEqual((selected, res), ('c3', 0.3))
+        self.assertEqual(record['median_ari'], {'c1': 1.0, 'c2': 1.0, 'c3': 1.0})
+
+    def test_stability_helper_errors(self):
+        from sctidy.clustering.subcluster import _stability_selection
+        labels = self.labels()
+        with self.assertRaisesRegex(ValueError, 'at least three'):
+            _stability_selection(labels[['c1', 'c2']], ['c1', 'c2'], [0.1, 0.2], caller='probe')
+        one = pd.DataFrame({'c1': ['0'] * 4, 'c2': ['0'] * 4, 'c3': ['0'] * 4})
+        with self.assertRaisesRegex(ValueError, 'fewer than two clusters'):
+            _stability_selection(one, ['c1', 'c2', 'c3'], [0.1, 0.2, 0.3], caller='probe')
+
+    def test_find_subclusters_stability(self):
+        a = structured()
+        out = api().find_subclusters(a, groupby='main', groups=['A'], resolutions=(.3, .5, .8),
+                                     route='scanpy', graph_key='given',
+                                     default_resolution='stability')
+        record = out.uns['sctidy']['subcluster']
+        selection = record['resolution_selection']
+        keys = record['cluster_keys']
+        self.assertEqual(selection['method'], 'stability')
+        self.assertEqual(selection['selected'], keys[-1])   # identical partitions: tie -> later
+        self.assertEqual(record['idents'], keys[-1])
+        self.assertEqual(out.uns['sctidy']['defaults']['idents'], keys[-1])
+        self.assertEqual(selection['ari_matrix'].shape, (3, 3))
+        self.assertEqual(selection['n_resolutions'], 3)
+        self.assertEqual(pickle.dumps(a) == pickle.dumps(a), True)
+
+    def test_find_subclusters_numeric_and_none(self):
+        a = structured()
+        out = api().find_subclusters(a, groupby='main', groups=['A'], resolutions=(.3, .5, .8),
+                                     route='scanpy', graph_key='given', default_resolution=0.5)
+        record = out.uns['sctidy']['subcluster']
+        self.assertEqual(record['resolution_selection']['method'], 'resolution')
+        self.assertEqual(record['resolution_selection']['selected'], record['cluster_keys'][1])
+        self.assertEqual(out.uns['sctidy']['defaults']['idents'], record['cluster_keys'][1])
+        self.assertEqual(record['idents'], record['cluster_keys'][1])
+        plain = api().find_subclusters(a, groupby='main', groups=['A'], resolutions=(.3, .5, .8),
+                                       route='scanpy', graph_key='given')
+        self.assertNotIn('resolution_selection', plain.uns['sctidy']['subcluster'])
+        self.assertIsNone(plain.uns['sctidy']['subcluster']['idents'])
+        self.assertNotIn('defaults', plain.uns['sctidy'])
+
+    def test_find_subclusters_default_resolution_errors(self):
+        a = structured()
+        base = dict(groupby='main', groups=['A'], route='scanpy', graph_key='given')
+        with self.assertRaisesRegex(ValueError, 'at least three'):
+            api().find_subclusters(a, resolutions=(.3, .5), default_resolution='stability', **base)
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            api().find_subclusters(a, resolutions=(.3, .5, .8), default_resolution=0.45, **base)
+        for bad in ('bogus', 0, -1, True, float('nan'), float('inf')):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'default_resolution'):
+                api().find_subclusters(a, resolutions=(.3, .5, .8), default_resolution=bad, **base)
+
+    def test_find_subclusters_wrapper_and_inplace(self):
+        a = structured()
+        w = sctidy_object(a)
+        out = w.find_subclusters(groupby='main', groups=['A'], resolutions=(.3, .5, .8),
+                                 route='scanpy', graph_key='given', default_resolution='stability')
+        self.assertIsInstance(out, sctidy_object)
+        self.assertEqual(out.adata.uns['sctidy']['defaults']['idents'],
+                         out.adata.uns['sctidy']['subcluster']['idents'])
+        a = structured()
+        same = api().find_subclusters(a, groupby='main', groups=['A'], resolutions=(.3, .5, .8),
+                                      route='scanpy', graph_key='given', default_resolution=0.5,
+                                      inplace=True)
+        self.assertIs(same, a)
+        self.assertEqual(a.uns['sctidy']['defaults']['idents'], 'subcluster_scanpy_leiden_res_0_5')
+
+    def test_rerun_subclustering_stability(self):
+        a = structured(); before = pickle.dumps(a)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            sub = rerun_api().rerun_subclustering(
+                a, groupby='main', groups=['A'], resolutions=(0.3, 0.5, 0.8), batch_column='batch',
+                n_top_genes=30, dims=10, source='layer:counts', default_resolution='stability')
+        record = sub.uns['sctidy']['subcluster']
+        selection = record['resolution_selection']
+        selected = selection['selected']
+        self.assertEqual(selection['method'], 'stability')
+        self.assertEqual(selection['ari_matrix'].shape, (3, 3))
+        self.assertEqual(selected, record['idents'])
+        self.assertEqual(selected, sub.uns['sctidy']['defaults']['idents'])
+        self.assertEqual(selected, selection['selected'])
+        self.assertEqual(selected, sub.obs[selected].astype(str).name)
+        workflow = sub.uns['sctidy']['workflows']['run_samples_clustering']
+        self.assertEqual(workflow['default_resolution'], 'stability')
+        self.assertEqual(workflow['default_column'], selected)
+        self.assertEqual(workflow['idents'], selected)
+        self.assertEqual(pickle.dumps(a), before)
+
+    def test_rerun_subclustering_numeric_and_none(self):
+        a = structured()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            sub = rerun_api().rerun_subclustering(
+                a, groupby='main', groups=['A'], resolutions=(0.3, 0.5, 0.8), batch_column='batch',
+                n_top_genes=30, dims=10, source='layer:counts', default_resolution=0.5)
+            plain = rerun_api().rerun_subclustering(
+                a, groupby='main', groups=['A'], resolutions=(0.3, 0.5, 0.8), batch_column='batch',
+                n_top_genes=30, dims=10, source='layer:counts')
+        record = sub.uns['sctidy']['subcluster']
+        self.assertEqual(record['resolution_selection']['method'], 'resolution')
+        self.assertEqual(record['resolution_selection']['selected'], 'seurat_leiden_igraph_res_0_5')
+        self.assertEqual(record['idents'],
+                         sub.uns['sctidy']['workflows']['run_samples_clustering']['idents'])
+        self.assertNotIn('resolution_selection', plain.uns['sctidy']['subcluster'])
+
+    def test_rerun_subclustering_default_resolution_errors(self):
+        a = structured()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            with self.assertRaisesRegex(ValueError, 'at least three'):
+                rerun_api().rerun_subclustering(
+                    a, groupby='main', groups=['A'], resolutions=(0.3, 0.5), batch_column='batch',
+                    n_top_genes=30, dims=10, source='layer:counts', default_resolution='stability')
+        with self.assertRaisesRegex(ValueError, 'default_resolution'):
+            rerun_api().rerun_subclustering(
+                a, groupby='main', groups=['A'], resolutions=(0.3, 0.5, 0.8), batch_column='batch',
+                n_top_genes=30, dims=10, source='layer:counts', default_resolution='bogus')
+
+    def test_rerun_subclustering_method_form(self):
+        a = structured()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            sub = sctidy_object(a).rerun_subclustering(
+                groupby='main', groups=['A'], resolutions=(0.3, 0.5, 0.8), batch_column='batch',
+                n_top_genes=30, dims=10, source='layer:counts', default_resolution='stability')
+        self.assertIsInstance(sub, sctidy_object)
+        self.assertEqual(sub.adata.uns['sctidy']['subcluster']['resolution_selection']['method'],
+                         'stability')
+        self.assertEqual(sub.adata.uns['sctidy']['defaults']['idents'],
+                         sub.adata.uns['sctidy']['subcluster']['resolution_selection']['selected'])

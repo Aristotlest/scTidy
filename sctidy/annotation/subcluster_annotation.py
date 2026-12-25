@@ -1,0 +1,378 @@
+"""Annotate subclusters of a target group against a reference state table.
+
+``rerun_subclustering`` reintegrates and reclusters the target cells; each resolution is
+scored against the reference consensus profiles (``estimate_reference_similarity``) and
+called (``annotate_by_similarity``). The default (stability centre by default) resolution
+is written back to the parent object as three obs columns and one uns record.
+"""
+import numpy as np
+import pandas as pd
+from scipy import sparse
+from scipy.stats import rankdata
+
+from sctidy.annotation.reference_similarity import (
+    annotate_by_similarity, estimate_reference_similarity,
+)
+from sctidy.core._adata_utils import _detach
+from sctidy.core._idents import resolve_groupby
+from sctidy.core._threads import single_threaded
+from sctidy.core.single_cell import _shared_copy, _writable
+from sctidy.pp import scanpy_workflow as _prep
+from sctidy._utils.typing import Data
+
+
+def _column_name(value, default, label):
+    if value is None:
+        return default
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f'{label} must be a nonempty string')
+    return value
+
+
+def _cell_state_scores(child, genes, ref_prof):
+    """Per-cell Spearman correlation of the lognorm layer with each reference state."""
+    gene_idx = [child.var_names.get_loc(g) for g in genes]
+    X = child.layers['lognorm'][:, gene_idx]
+    if sparse.issparse(X):
+        X = X.toarray()
+    X = np.asarray(X, dtype=np.float64)
+    cell_rank = rankdata(X, axis=1)
+    ref = ref_prof.loc[:, genes].to_numpy(dtype=np.float64)
+    ref_rank = rankdata(ref, axis=1)
+    c = cell_rank - cell_rank.mean(axis=1, keepdims=True)
+    r = ref_rank - ref_rank.mean(axis=1, keepdims=True)
+    c_norm = np.linalg.norm(c, axis=1, keepdims=True)
+    r_norm = np.linalg.norm(r, axis=1, keepdims=True)
+    c = np.divide(c, c_norm, out=np.zeros_like(c), where=c_norm != 0)
+    r = np.divide(r, r_norm, out=np.zeros_like(r), where=r_norm != 0)
+    scores = c @ r.T
+    return pd.DataFrame(scores, index=child.obs_names, columns=list(ref_prof.index))
+
+
+@single_threaded
+def annotate_subclusters_by_similarity(
+        data: Data, *, groupby=None, groups, reference, support,
+        resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000,
+        exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
+        g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30,
+        resolution_start=0.1, resolution_end=0.9, resolution_step=0.1,
+        cluster_method=None, leiden_method=None, cluster_prefix=None,
+        default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None,
+        random_seed=42, max_dense_bytes=20_000_000_000,
+        sample_column=None, reference_source=None,
+        reference_cell_type_column='cell_type', reference_dataset_column='dataset',
+        reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20,
+        exclude_technical_genes=True, n_top_matches=5,
+        dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier',
+        compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01,
+        min_datasets=5, min_agree=0.5,
+        state_column=None, subcluster_column=None, score_column=None,
+        inplace=False) -> Data:
+    """Annotate subclusters of the selected groups against a reference state table.
+
+    The selected cells are reintegrated and reclustered with ``rerun_subclustering``; each
+    resolution column is compared with the reference with
+    ``estimate_reference_similarity`` and called with ``annotate_by_similarity``. The default
+    resolution (``'stability'``, a number or ``None``) result is written back to the full
+    object as ``state_column``, ``subcluster_column`` and ``score_column`` and recorded in
+    ``uns['sctidy']['subcluster_annotation']``. No files are written.
+
+    Parameters
+    ----------
+    data : required
+        AnnData or sctidy_object (same type returned).
+    groupby : default None
+        Existing obs column holding group labels. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``) and raises when none is recorded.
+    groups : required
+        Nonempty sequence of unique labels of the target cell type(s); several groups are clustered
+        together as in ``rerun_subclustering``.
+    reference : required
+        Reference pseudobulk unit AnnData, as in ``estimate_reference_similarity`` (raw counts in
+        ``X`` or ``reference_source``; obs ``reference_cell_type_column``,
+        ``reference_dataset_column`` and ``reference_n_cells_column``).
+    support : required
+        Reference support table, as in ``annotate_by_similarity``.
+    resolutions : default None
+        Optional explicit sequence of unique positive resolutions; ``None`` builds the grid from
+        ``resolution_start``, ``resolution_end`` and ``resolution_step``.
+    source : default None
+        Integer counts source (``'X'``, ``'raw'`` or ``'layer:<key>'``); ``None`` uses the source
+        of the parent's ``run_samples_integration`` record, else the registered raw-counts source.
+    route : default None
+        ``'seurat'`` or ``'scanpy'`` for integration and clustering; ``None`` follows the workflow.
+    batch_column : default None
+        Obs column of batch labels for the HVG consensus and Harmony; ``None`` uses the parent's
+        ``run_samples_integration`` batch column, else ``'sample_id'``.
+    n_top_genes : default 2000
+        Integer >= 2; variable features for the reintegration and the similarity gene set.
+    exclude_genes : default None
+        As in ``run_samples_integration``.
+    exclude_sex_genes : default False
+        As in ``run_samples_integration``.
+    run_cell_cycle : default False
+        As in ``run_samples_integration``.
+    s_genes : default None
+        As in ``run_samples_integration``.
+    g2m_genes : default None
+        As in ``run_samples_integration``.
+    vars_to_regress : default None
+        As in ``run_samples_integration``.
+    harmony_lambda : default 1.0
+        Positive Harmony ridge penalty, or ``None`` for R harmony's automatic lambda.
+    dims : default 30
+        Leading ``X_pca_harmony`` dimensions for the graph and UMAP.
+    resolution_start : default 0.1
+        First resolution of the grid.
+    resolution_end : default 0.9
+        Last resolution of the grid.
+    resolution_step : default 0.1
+        Grid step.
+    cluster_method : default None
+        As in ``run_samples_clustering``.
+    leiden_method : default None
+        As in ``run_samples_clustering``.
+    cluster_prefix : default None
+        Optional prefix prepended to the subcluster label columns.
+    default_resolution : default 'stability'
+        Resolution whose labels are annotated and written back: ``'stability'`` selects the
+        stability-centre column (highest median pairwise adjusted Rand index among the resolution
+        columns), a positive number selects the matching resolution and ``None`` keeps the last
+        resolution.
+    umap_min_dist : default None
+        As in ``run_samples_clustering``.
+    n_neighbors : default None
+        As in ``run_samples_clustering`` (Scanpy route only).
+    spread : default None
+        As in ``run_samples_clustering`` (Scanpy route only).
+    random_seed : default 42
+        Integer in [0, 2**31-1] for PCA, Harmony, graph, clustering and UMAP.
+    max_dense_bytes : default 20_000_000_000
+        Positive byte limit forwarded to ``scale_data``.
+    sample_column : default None
+        Obs column of samples for the similarity; ``None`` uses the resolved ``batch_column``.
+    reference_source : default None
+        Count source of the reference, as in ``estimate_reference_similarity``.
+    reference_cell_type_column : default 'cell_type'
+        Reference obs column of states.
+    reference_dataset_column : default 'dataset'
+        Reference obs column of datasets.
+    reference_n_cells_column : default 'n_cells'
+        Reference obs column of cell counts.
+    min_reference_cells : default 20
+        Minimum cells per reference unit.
+    min_query_cells : default 20
+        Minimum cells per query subcluster.
+    exclude_technical_genes : default True
+        Bool; drop technical genes from the similarity gene set.
+    n_top_matches : default 5
+        Number of top matches kept in the similarity result.
+    dataset_column : default None
+        Support table column of dataset counts, as in ``annotate_by_similarity``.
+    lodo_column : default 'lodo_confidence'
+        Support table column of leave-one-dataset-out confidence.
+    tier_column : default 'support_tier'
+        Support table column of support tier.
+    compartment_column : default 'compartment'
+        Support table column of compartment.
+    strong_margin : default 0.02
+        Margin at or above which a call is ``'strong'``.
+    moderate_margin : default 0.01
+        Margin at or above which a call is ``'moderate'``.
+    min_datasets : default 5
+        Minimum supporting datasets.
+    min_agree : default 0.5
+        Minimum sample agreement fraction.
+    state_column : default None
+        Output obs column of the state call; ``None`` derives ``<target>_state``. Must be a
+        nonempty name absent from ``obs``.
+    subcluster_column : default None
+        Output obs column of the subcluster label; ``None`` derives ``<target>_state_subcluster``.
+        Must be a nonempty name absent from ``obs`` and distinct from the other two columns.
+    score_column : default None
+        Output obs column of the per-cell score; ``None`` derives ``<target>_state_score``. Must be
+        a nonempty name absent from ``obs`` and distinct from the other two columns.
+    inplace : default False
+        Modify ``data`` instead of returning a copy.
+
+    Returns
+    -------
+    Object of the input type with all cells and the three obs columns (``<target>_state``
+    categorical with the reference states plus ``'uncertain'``, ``<target>_state_subcluster``
+    categorical in the selected column's category order, ``<target>_state_score`` float64;
+    non-target cells missing), and ``uns['sctidy']['subcluster_annotation']`` with ``groupby``,
+    ``groups``, ``target_label``, ``state_column``, ``subcluster_column``, ``score_column``,
+    ``selected_column``, ``selected_resolution``, ``resolution_selection``, ``resolution_summary``,
+    ``ari_matrix``, ``annotations``, ``states``, ``n_cells``, ``n_genes``, ``parameters`` and
+    ``reference``. No files written.
+
+    Examples
+    --------
+    >>> from sctidy.annotation.subcluster_annotation import annotate_subclusters_by_similarity
+    >>> adata = annotate_subclusters_by_similarity(adata, groupby='celltype', groups=['T cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
+    """
+    from sctidy.core.tidy_object import sctidy_object
+    inplace = _prep._bool(inplace, 'inplace')
+    wrapped = isinstance(data, sctidy_object)
+    a = data.adata if wrapped else data
+    _writable(a, not inplace)
+    groupby = resolve_groupby(data, groupby, caller='annotate_subclusters_by_similarity')
+    from sctidy.core._api_utils import is_name_sequence
+    if not is_name_sequence(groups) or len(groups) == 0:
+        raise ValueError('groups must be a nonempty sequence')
+    target = '+'.join(str(g) for g in groups)
+    state_column = _column_name(state_column, f'{target}_state', 'state_column')
+    subcluster_column = _column_name(subcluster_column, f'{target}_state_subcluster',
+                                     'subcluster_column')
+    score_column = _column_name(score_column, f'{target}_state_score', 'score_column')
+    names = [state_column, subcluster_column, score_column]
+    if len(set(names)) != 3:
+        raise ValueError(f'state_column, subcluster_column and score_column must be distinct: '
+                         f'{names}')
+    existing = [n for n in names if n in a.obs]
+    if existing:
+        raise ValueError(f'column(s) {existing} already exist in obs; pass other names')
+
+    from sctidy.workflows.samples_workflow import rerun_subclustering
+    child = rerun_subclustering(
+        a, groupby=groupby, groups=groups, resolutions=resolutions, source=source, route=route,
+        batch_column=batch_column, n_top_genes=n_top_genes, exclude_genes=exclude_genes,
+        exclude_sex_genes=exclude_sex_genes, run_cell_cycle=run_cell_cycle, s_genes=s_genes,
+        g2m_genes=g2m_genes, vars_to_regress=vars_to_regress, harmony_lambda=harmony_lambda,
+        dims=dims, resolution_start=resolution_start, resolution_end=resolution_end,
+        resolution_step=resolution_step, cluster_method=cluster_method,
+        leiden_method=leiden_method, cluster_prefix=cluster_prefix,
+        default_resolution=default_resolution, umap_min_dist=umap_min_dist,
+        n_neighbors=n_neighbors, spread=spread, random_seed=random_seed,
+        max_dense_bytes=max_dense_bytes)
+    child_root = child.uns['sctidy']
+    sub = child_root['subcluster']
+    columns = list(sub['cluster_columns'])
+    values = [float(v) for v in child_root['workflows']['run_samples_clustering']['resolutions']]
+    selected = child_root['defaults']['idents']
+    if selected not in columns:
+        raise ValueError(f'the active identity {selected!r} is not a resolution column')
+    resolution_selection = sub.get('resolution_selection')
+    sample_column = sub['batch_column'] if sample_column is None else sample_column
+    child_source = sub['source']
+
+    results, annotations, rows = {}, {}, []
+    for col, res_value in zip(columns, values):
+        res = estimate_reference_similarity(
+            child, reference, sample_column=sample_column, cell_type_column=col,
+            source=child_source, reference_source=reference_source,
+            reference_cell_type_column=reference_cell_type_column,
+            reference_dataset_column=reference_dataset_column,
+            reference_n_cells_column=reference_n_cells_column,
+            min_reference_cells=min_reference_cells, min_query_cells=min_query_cells,
+            n_top_genes=n_top_genes, exclude_technical_genes=exclude_technical_genes,
+            n_top_matches=n_top_matches)
+        ann = annotate_by_similarity(
+            res, support, dataset_column=dataset_column, lodo_column=lodo_column,
+            tier_column=tier_column, compartment_column=compartment_column,
+            strong_margin=strong_margin, moderate_margin=moderate_margin,
+            min_datasets=min_datasets, min_agree=min_agree)
+        results[col] = res
+        annotations[col] = ann
+        row = {
+            'resolution': res_value, 'column': col,
+            'n_clusters': int(len(ann)), 'n_cells': int(ann['n_cells'].sum()),
+            'n_strong': int((ann['call_confidence'] == 'strong').sum()),
+            'n_moderate': int((ann['call_confidence'] == 'moderate').sum()),
+            'n_weak': int((ann['call_confidence'] == 'weak').sum()),
+        }
+        for s in res['reference_profile'].index:
+            row[f'n_call_{s}'] = int((ann['similarity_call'] == s).sum())
+        row['median_margin'] = round(float(ann['margin_top1_top2'].median()), 3)
+        row['max_margin'] = round(float(ann['margin_top1_top2'].max()), 3)
+        rows.append(row)
+    resolution_summary = pd.DataFrame(rows)
+
+    from sklearn.metrics import adjusted_rand_score
+    ari_matrix = pd.DataFrame(np.eye(len(columns)), index=columns, columns=columns)
+    arrays = [child.obs[c].astype(str).to_numpy() for c in columns]
+    for i in range(len(columns)):
+        for j in range(i + 1, len(columns)):
+            value = adjusted_rand_score(arrays[i], arrays[j])
+            ari_matrix.iloc[i, j] = ari_matrix.iloc[j, i] = value
+    ari_matrix = ari_matrix.round(4)
+
+    res_sel = results[selected]
+    genes = list(res_sel['genes'])
+    ref_prof = res_sel['reference_profile']
+    corr = _cell_state_scores(child, genes, ref_prof)
+    ann_sel = annotations[selected].set_index('query_cell_type')
+    labels = child.obs[selected].astype(str)
+    called = labels.map(ann_sel['similarity_call'])
+    top2 = labels.map(ann_sel['top2_ref_type'])
+    confidence = labels.map(ann_sel['call_confidence'])
+    states = list(ref_prof.index)
+    pos = {s: i for i, s in enumerate(states)}
+    arr = corr.to_numpy(dtype=np.float64)
+    n = len(corr)
+    ci = called.map(pos).to_numpy(dtype=float)
+    ti = top2.map(pos).to_numpy(dtype=float)
+    valid = np.isfinite(ci) & np.isfinite(ti)
+    scores = np.full(n, np.nan, dtype=np.float64)
+    idx = np.arange(n)
+    if valid.any():
+        c_idx = ci[valid].astype(int)
+        t_idx = ti[valid].astype(int)
+        scores[valid] = arr[idx[valid], c_idx] - arr[idx[valid], t_idx]
+    called_state = np.where(confidence.isin(['strong', 'moderate']), called.astype(object),
+                            'uncertain')
+
+    out = a if inplace else _detach(_shared_copy(a))
+    state_cats = list(dict.fromkeys(states + ['uncertain']))
+    sub_cats = [str(v) for v in child.obs[selected].cat.categories]
+    fill = pd.Series(np.nan, index=out.obs_names, dtype=object)
+    fill.loc[child.obs_names] = called_state
+    out.obs[state_column] = pd.Categorical(fill, categories=state_cats)
+    fill = pd.Series(np.nan, index=out.obs_names, dtype=object)
+    fill.loc[child.obs_names] = labels.to_numpy()
+    out.obs[subcluster_column] = pd.Categorical(fill, categories=sub_cats)
+    fill = pd.Series(np.nan, index=out.obs_names, dtype=np.float64)
+    fill.loc[child.obs_names] = scores
+    out.obs[score_column] = fill.astype(np.float64)
+
+    parameters = {
+        'groupby': groupby, 'groups': list(groups), 'target_label': target,
+        'resolutions': resolutions, 'source': source, 'route': route,
+        'batch_column': batch_column, 'n_top_genes': n_top_genes,
+        'exclude_genes': exclude_genes, 'exclude_sex_genes': exclude_sex_genes,
+        'run_cell_cycle': run_cell_cycle, 's_genes': s_genes, 'g2m_genes': g2m_genes,
+        'vars_to_regress': vars_to_regress, 'harmony_lambda': harmony_lambda, 'dims': dims,
+        'resolution_start': resolution_start, 'resolution_end': resolution_end,
+        'resolution_step': resolution_step, 'cluster_method': cluster_method,
+        'leiden_method': leiden_method, 'cluster_prefix': cluster_prefix,
+        'default_resolution': default_resolution, 'umap_min_dist': umap_min_dist,
+        'n_neighbors': n_neighbors, 'spread': spread, 'random_seed': random_seed,
+        'max_dense_bytes': max_dense_bytes, 'sample_column': sample_column,
+        'reference_source': reference_source,
+        'reference_cell_type_column': reference_cell_type_column,
+        'reference_dataset_column': reference_dataset_column,
+        'reference_n_cells_column': reference_n_cells_column,
+        'min_reference_cells': min_reference_cells, 'min_query_cells': min_query_cells,
+        'exclude_technical_genes': exclude_technical_genes, 'n_top_matches': n_top_matches,
+        'dataset_column': dataset_column, 'lodo_column': lodo_column,
+        'tier_column': tier_column, 'compartment_column': compartment_column,
+        'strong_margin': strong_margin, 'moderate_margin': moderate_margin,
+        'min_datasets': min_datasets, 'min_agree': min_agree,
+    }
+    root = dict(out.uns.get('sctidy', {}))
+    root['subcluster_annotation'] = {
+        'groupby': groupby, 'groups': list(groups), 'target_label': target,
+        'state_column': state_column, 'subcluster_column': subcluster_column,
+        'score_column': score_column, 'selected_column': selected,
+        'selected_resolution': float(values[columns.index(selected)]),
+        'resolution_selection': resolution_selection,
+        'resolution_summary': resolution_summary, 'ari_matrix': ari_matrix,
+        'annotations': annotations, 'states': states,
+        'n_cells': int(child.n_obs), 'n_genes': int(len(genes)),
+        'parameters': parameters,
+        'reference': {'n_states': int(len(states)), 'states': list(states)},
+    }
+    out.uns['sctidy'] = root
+    if inplace:
+        return data
+    return sctidy_object(out) if wrapped else out

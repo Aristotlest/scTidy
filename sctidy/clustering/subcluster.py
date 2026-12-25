@@ -65,10 +65,39 @@ def _finish(child, wrapped, *, mode, groupby, groups, parent_n_obs, seed, **conf
     return child
 
 
+def _stability_selection(labels, columns, resolutions, *, caller):
+    """Pick the resolution column in the centre of the pairwise ARI stability matrix."""
+    if len(columns) < 3:
+        raise ValueError(f'{caller}: default_resolution="stability" requires at least three '
+                         f'resolution columns, got {len(columns)}')
+    from sklearn.metrics import adjusted_rand_score
+    arrays = [labels[c].astype(str).to_numpy() for c in columns]
+    n = len(columns)
+    ari = pd.DataFrame(np.eye(n), index=columns, columns=columns)
+    for i in range(n):
+        for j in range(i + 1, n):
+            value = adjusted_rand_score(arrays[i], arrays[j])
+            ari.iloc[i, j] = ari.iloc[j, i] = value
+    med = [np.median([ari.iloc[i, j] for j in range(n) if j != i]) for i in range(n)]
+    best = 0
+    for i in range(1, n):
+        if med[i] >= med[best]:
+            best = i
+    selected = columns[best]
+    if labels[selected].dropna().astype(str).nunique() < 2:
+        raise ValueError(f'{caller}: the stability-selected resolution column {selected!r} has '
+                         'fewer than two clusters')
+    record = {'method': 'stability', 'selected': selected,
+              'selected_resolution': float(resolutions[best]), 'n_resolutions': int(len(columns)),
+              'median_ari': {c: round(float(med[i]), 4) for i, c in enumerate(columns)},
+              'ari_matrix': ari.round(4)}
+    return selected, float(resolutions[best]), record
+
+
 @single_threaded
 def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=None, cluster_method=None,
                      leiden_method=None, graph_key=None, cluster_prefix='subcluster',
-                     random_seed=0, overwrite=False, inplace=False) -> Data:
+                     random_seed=0, overwrite=False, default_resolution=None, inplace=False) -> Data:
     """Subcluster selected groups on the existing graph and label them in the whole object.
 
     Port of Seurat ``FindSubCluster``: the selected groups (one joint target
@@ -112,6 +141,13 @@ def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=Non
         ``FindSubCluster`` leaves at 0).
     overwrite : default False
         Allow replacing existing columns with the same name.
+    default_resolution : default None
+        Active identity to set on the returned object: ``None`` leaves it unchanged, a positive
+        number selects the resolution column matching that resolution (within 1e-10), and
+        ``'stability'`` selects the stability-centre column (highest median pairwise adjusted Rand
+        index among the resolution columns; ties go to the later column; needs at least three
+        resolution columns and at least two clusters). Recorded in
+        ``uns['sctidy']['subcluster']['resolution_selection']``.
     inplace : default False
         Modify ``data`` instead of returning a copy.
 
@@ -119,8 +155,10 @@ def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=Non
     -------
     Object of the input type with all cells, one categorical label column per resolution,
     per-column records in ``uns['sctidy']['cluster_columns']`` (with ``subcluster_of``) and the
-    call record in ``uns['sctidy']['subcluster']``. A subcluster label that already names another
-    ``groupby`` group raises.
+    call record in ``uns['sctidy']['subcluster']``. When ``default_resolution`` is given, the
+    selected column also becomes the active identity (``uns['sctidy']['defaults']['idents']``) and
+    the selection is recorded in ``uns['sctidy']['subcluster']['resolution_selection']``. A
+    subcluster label that already names another ``groupby`` group raises.
 
     Examples
     --------
@@ -131,6 +169,12 @@ def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=Non
     from sctidy.core._api_utils import record_cluster_columns
     a, ids, wrapped = _selection(data, groupby, groups)
     _prep._bool(overwrite, 'overwrite'); _prep._bool(inplace, 'inplace')
+    if default_resolution is not None and default_resolution != 'stability':
+        if (isinstance(default_resolution, str) or isinstance(default_resolution, (bool, np.bool_))
+                or not isinstance(default_resolution, numbers.Real)
+                or not np.isfinite(default_resolution) or default_resolution <= 0):
+            raise ValueError("default_resolution must be None, a positive number or 'stability'")
+        default_resolution = float(default_resolution)
     if inplace:
         _writable(a, False)     # inplace=True on a view or backed object is rejected
     resolved = _dim._route(_workflow.route(a, route), 'find_subclusters')
@@ -161,6 +205,23 @@ def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=Non
     if existing and not overwrite:
         raise ValueError(f'columns {existing} already exist; pass overwrite=True or another '
                          'cluster_prefix')
+    child_resolutions = child.uns['sctidy'].get('cluster_columns', {})
+    resolution_values = [float(child_resolutions[k]['resolution']) for k in keys]
+    selected_column = None
+    selection_record = None
+    if default_resolution == 'stability':
+        selected_column, _, selection_record = _stability_selection(
+            child.obs[keys], keys, resolution_values, caller='find_subclusters')
+    elif default_resolution is not None:
+        matches = [k for k, v in zip(keys, resolution_values)
+                   if abs(v - default_resolution) <= 1e-10]
+        if len(matches) != 1:
+            raise ValueError(f'find_subclusters: default_resolution {default_resolution!r} '
+                             'does not match any resolution')
+        selected_column = matches[0]
+        selection_record = {'method': 'resolution', 'selected': selected_column,
+                            'selected_resolution': float(default_resolution),
+                            'n_resolutions': len(keys)}
     target = '+'.join(str(g) for g in groups)
     parent = a.obs[groupby]
     order = (list(parent.cat.categories) if isinstance(parent.dtype, pd.CategoricalDtype)
@@ -199,12 +260,19 @@ def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=Non
     for key, value in columns.items():
         out.obs[key] = value
     root = record_cluster_columns(out.uns.get('sctidy', {}), records)
-    root['subcluster'] = dict(
+    subcluster_record = dict(
         mode='direct', groupby=groupby, groups=list(groups), target_label=target,
         n_selected=int(len(ids)), route=resolved, cluster_method=cluster_method,
         leiden_method=leiden_method, graph_key=graph_key, cluster_keys=keys,
-        random_seed=random_seed, graph_semantics='exact_induced_parent_graph')
+        random_seed=random_seed, graph_semantics='exact_induced_parent_graph',
+        idents=selected_column)
+    if default_resolution is not None:
+        subcluster_record['resolution_selection'] = selection_record
+    root['subcluster'] = subcluster_record
     out.uns['sctidy'] = root
+    if selected_column is not None:
+        from sctidy.workflows.samples_workflow import set_idents
+        set_idents(out, selected_column, inplace=True)
     if wrapped:
         from sctidy.core.tidy_object import sctidy_object
         return data if inplace else sctidy_object(out)
