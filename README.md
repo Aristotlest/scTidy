@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/logo/sctidy_hex.png" width="160" alt="scTidy logo"></p>
+
 # scTidy
 
 [![PyPI](https://img.shields.io/pypi/v/sctidy)](https://pypi.org/project/sctidy/)
