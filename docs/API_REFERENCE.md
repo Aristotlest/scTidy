@@ -1326,6 +1326,13 @@ never `strong`); it takes tables and has no `sctidy_object` method.
 `similarity_gene_set_sensitivity(result, ...)` recomputes the top-1 call at each of `sizes`
 similarity gene-set sizes and returns a long table (`same_top1_as_default`,
 `top1_stable_across_sizes` and friends); it writes no file.
+`build_state_reference(data, *, state_map, ...)` (`sctidy.annotation.state_reference`; also a
+`sctidy_object` method) sums a multi-dataset single-cell reference into one pseudobulk count
+row per (dataset, donor, state) unit from a `{(dataset, author_label): state}` map, grades each
+state (`validated`, `exploratory`, `insufficient`) and, with `validate=True`, scores every unit
+against the remaining units leaving out each donor and then each dataset to give
+`lodo_confidence`; it returns a dict (`reference`, `support`, `lodo`, `excluded`,
+`parameters`) and writes no file.
 Ages
 describe transcriptome resemblance to the reference; study offsets dominate the error.
 Fetal-kidney validation and method choice: [MATURITY.md](MATURITY.md).

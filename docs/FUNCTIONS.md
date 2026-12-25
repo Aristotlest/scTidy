@@ -2990,6 +2990,24 @@ Delegates to `sctidy.annotation.subcluster_annotation.annotate_subclusters_by_si
 obj = obj.annotate_subclusters_by_similarity(groupby='celltype', groups=['T cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
 ```
 
+##### `sctidy_object.build_state_reference`
+
+```python
+sctidy_object.build_state_reference(*, state_map, dataset_column='dataset', donor_column='donor', label_column='author_label', compartment=None, age_column=None, source=None, min_cells=20, validate=True, n_top_genes=2000, exclude_technical_genes=True, min_datasets_validated=3, min_units_validated=6, min_datasets_exploratory=2, min_units_exploratory=2, lodo_high_donor=1.0, lodo_high_dataset=1.0, lodo_medium_donor=0.75, lodo_medium_dataset=0.5)
+```
+
+Method form of `build_state_reference` applied to this object as the single-cell reference.
+
+Delegates to `sctidy.annotation.state_reference.build_state_reference`.
+
+**Returns:** `dict` with keys `reference`, `support`, `lodo`, `excluded` and `parameters` (as `build_state_reference`).
+
+**Example:**
+
+```python
+out = obj.build_state_reference(state_map={('fetal1', 'podocyte_mature'): 'mature'}, age_column='age')
+```
+
 ##### `sctidy_object.rerun_subclustering`
 
 ```python
@@ -11915,6 +11933,48 @@ Level-3 state annotation of a target cell type from subcluster similarity. The s
 ```python
 from sctidy.annotation.subcluster_annotation import annotate_subclusters_by_similarity
 adata = annotate_subclusters_by_similarity(adata, groupby='celltype', groups=['T cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
+```
+
+### `sctidy.annotation.state_reference`
+
+#### `build_state_reference`
+
+```python
+build_state_reference(data: Data, *, state_map, dataset_column='dataset', donor_column='donor', label_column='author_label', compartment=None, age_column=None, source=None, min_cells=20, validate=True, n_top_genes=2000, exclude_technical_genes=True, min_datasets_validated=3, min_units_validated=6, min_datasets_exploratory=2, min_units_exploratory=2, lodo_high_donor=1.0, lodo_high_dataset=1.0, lodo_medium_donor=0.75, lodo_medium_dataset=0.5)
+```
+
+Build a pseudobulk level-3 state reference with support tiers and leave-one-donor/dataset-out validation. Cells are summed into one pseudobulk count row per (dataset, donor, state) unit, where `state_map` maps `(dataset, author_label)` to a state and labels mapped to the same state are merged; units below `min_cells` or whose donor has no age are excluded and listed in `excluded`. Each state is graded `validated`, `exploratory` or `insufficient` from its dataset and unit counts, and with `validate=True` every unit is scored against the remaining units with `estimate_reference_similarity`, holding out each donor and then each dataset; the per-state accuracy gives `lodo_confidence` (`high`, `medium` or `low`). Returns a dict; no files are written and the input is not modified.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | AnnData or sctidy_object single-cell reference; `var_names` must be unique and the input not backed. |
+| `state_map` | — | Non-empty mapping `{(dataset, author_label): state}`; labels mapped to the same state are merged. |
+| `dataset_column` | `'dataset'` | Obs column of dataset labels; values must be non-empty. |
+| `donor_column` | `'donor'` | Obs column of donor labels; values must be non-empty. |
+| `label_column` | `'author_label'` | Obs column of author labels; missing labels are ignored. |
+| `compartment` | `None` | Optional compartment name recorded in the support table. |
+| `age_column` | `None` | Optional numeric obs column of donor age; one age per (dataset, donor), a missing age excludes that donor's units. |
+| `source` | `None` | Count source passed to `aggregate_pseudobulk`; `None` uses the registered counts source. |
+| `min_cells` | `20` | Minimum cells per (dataset, donor, state) unit. |
+| `validate` | `True` | Run donor-level and dataset-level leave-one-out validation. |
+| `n_top_genes` | `2000` | Number of variable genes passed to `estimate_reference_similarity` in each LODO fold. |
+| `exclude_technical_genes` | `True` | Bool; drop technical genes from the similarity gene set in each LODO fold. |
+| `min_datasets_validated` | `3` | Minimum datasets for the `validated` support tier. |
+| `min_units_validated` | `6` | Minimum units for the `validated` support tier. |
+| `min_datasets_exploratory` | `2` | Minimum datasets for the `exploratory` support tier. |
+| `min_units_exploratory` | `2` | Minimum units for the `exploratory` support tier. |
+| `lodo_high_donor` | `1.0` | Donor-level LODO accuracy at or above which confidence can be `high`. |
+| `lodo_high_dataset` | `1.0` | Dataset-level LODO accuracy at or above which confidence can be `high`. |
+| `lodo_medium_donor` | `0.75` | Donor-level LODO accuracy at or above which confidence can be `medium`. |
+| `lodo_medium_dataset` | `0.5` | Dataset-level LODO accuracy at or above which confidence can be `medium`. |
+
+**Returns:** `dict` with keys `reference` (pseudobulk count AnnData with one row per unit named `dataset|donor|state` and obs `cell_type, dataset, donor, n_cells, total_counts, age, author_label`; `uns['sctidy']['state_reference']` records the parameters, states, datasets and summary/support/lodo tables), `support` (table indexed by `reference_cell_type` with `compartment, n_units, n_donors, n_datasets, n_cells, age_min, age_max, datasets, lodo_confidence, support_tier`), `lodo` (`None` when `validate=False`, else dict with `donor_predictions`, `dataset_predictions`, `summary` and `skipped`), `excluded` (dropped units with `reason` `below_min_cells` or `missing_age`) and `parameters`. No files written.
+
+**Example:**
+
+```python
+from sctidy.annotation.state_reference import build_state_reference
+out = build_state_reference(podocytes, state_map={('fetal1', 'podocyte_mature'): 'mature'}, age_column='age')
 ```
 
 ### `sctidy.annotation.cnv`

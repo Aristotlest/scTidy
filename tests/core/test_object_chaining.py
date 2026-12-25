@@ -49,6 +49,7 @@ FORWARDED_OTHER = {
     'estimate_reference_similarity': 'annotation.reference_similarity',
     'estimate_maturity': 'stats.maturity',
     'build_maturity_reference': 'stats.maturity_reference',
+    'build_state_reference': 'annotation.state_reference',
 }
 FORWARDED_METHODS = {**FORWARDED, **FORWARDED_OTHER}
 

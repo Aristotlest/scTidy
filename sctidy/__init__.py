@@ -93,6 +93,7 @@ _LAZY_EXPORTS = {
     'estimate_reference_similarity': 'sctidy.annotation.reference_similarity',
     'plot_reference_similarity': 'sctidy.annotation.reference_similarity',
     'annotate_subclusters_by_similarity': 'sctidy.annotation.subcluster_annotation',
+    'build_state_reference': 'sctidy.annotation.state_reference',
     # One-call wrappers (each composes the steps above)
     'set_workflow': 'sctidy.workflows.samples_workflow',
     'get_workflow': 'sctidy.workflows.samples_workflow',
@@ -188,6 +189,7 @@ if TYPE_CHECKING:
     from sctidy.annotation.reference_similarity import estimate_reference_similarity as estimate_reference_similarity
     from sctidy.annotation.reference_similarity import plot_reference_similarity as plot_reference_similarity
     from sctidy.annotation.subcluster_annotation import annotate_subclusters_by_similarity as annotate_subclusters_by_similarity
+    from sctidy.annotation.state_reference import build_state_reference as build_state_reference
     from sctidy.workflows.samples_workflow import set_workflow as set_workflow
     from sctidy.workflows.samples_workflow import get_workflow as get_workflow
     from sctidy.workflows.samples_workflow import run_samples_integration as run_samples_integration

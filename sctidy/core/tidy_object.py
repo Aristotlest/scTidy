@@ -9944,6 +9944,86 @@ class sctidy_object:
             cell_type_map=cell_type_map, min_cells=min_cells, min_donors=min_donors,
             species=species, level=level, age_unit=age_unit, source=source)
 
+    def build_state_reference(self, *, state_map, dataset_column='dataset', donor_column='donor',
+                              label_column='author_label', compartment=None, age_column=None,
+                              source=None, min_cells=20, validate=True, n_top_genes=2000,
+                              exclude_technical_genes=True, min_datasets_validated=3,
+                              min_units_validated=6, min_datasets_exploratory=2,
+                              min_units_exploratory=2, lodo_high_donor=1.0,
+                              lodo_high_dataset=1.0, lodo_medium_donor=0.75,
+                              lodo_medium_dataset=0.5):
+        """Build a pseudobulk level-3 state reference with support tiers and LODO validation.
+
+        Method form of ``sctidy.annotation.state_reference.build_state_reference`` applied to
+        this object; returns the same result dict (``reference``, ``support``, ``lodo``,
+        ``excluded``, ``parameters``).
+
+        Parameters
+        ----------
+        state_map : required
+            Non-empty mapping ``{(dataset, author_label): state}``; labels mapped to the same state
+            are merged.
+        dataset_column : default 'dataset'
+            Obs column of dataset labels; values must be non-empty.
+        donor_column : default 'donor'
+            Obs column of donor labels; values must be non-empty.
+        label_column : default 'author_label'
+            Obs column of author labels; missing labels are ignored.
+        compartment : default None
+            Optional compartment name recorded in the support table.
+        age_column : default None
+            Optional numeric obs column of donor age; one age per (dataset, donor), a missing age
+            excludes that donor's units.
+        source : default None
+            Count source passed to ``aggregate_pseudobulk``; ``None`` uses the registered counts
+            source.
+        min_cells : default 20
+            Minimum cells per (dataset, donor, state) unit.
+        validate : default True
+            Run donor-level and dataset-level leave-one-out validation.
+        n_top_genes : default 2000
+            Number of variable genes passed to ``estimate_reference_similarity`` in each LODO fold.
+        exclude_technical_genes : default True
+            Bool; drop technical genes from the similarity gene set in each LODO fold.
+        min_datasets_validated : default 3
+            Minimum datasets for the ``validated`` support tier.
+        min_units_validated : default 6
+            Minimum units for the ``validated`` support tier.
+        min_datasets_exploratory : default 2
+            Minimum datasets for the ``exploratory`` support tier.
+        min_units_exploratory : default 2
+            Minimum units for the ``exploratory`` support tier.
+        lodo_high_donor : default 1.0
+            Donor-level LODO accuracy at or above which confidence can be ``high``.
+        lodo_high_dataset : default 1.0
+            Dataset-level LODO accuracy at or above which confidence can be ``high``.
+        lodo_medium_donor : default 0.75
+            Donor-level LODO accuracy at or above which confidence can be ``medium``.
+        lodo_medium_dataset : default 0.5
+            Dataset-level LODO accuracy at or above which confidence can be ``medium``.
+
+        Returns
+        -------
+        ``dict`` with keys ``reference``, ``support``, ``lodo``, ``excluded`` and ``parameters``
+        (as ``build_state_reference``).
+
+        Examples
+        --------
+        >>> out = obj.build_state_reference(state_map={('fetal1', 'podocyte_mature'): 'mature'}, age_column='age')
+        """
+        from sctidy.annotation.state_reference import build_state_reference
+        return build_state_reference(
+            self, state_map=state_map, dataset_column=dataset_column, donor_column=donor_column,
+            label_column=label_column, compartment=compartment, age_column=age_column,
+            source=source, min_cells=min_cells, validate=validate, n_top_genes=n_top_genes,
+            exclude_technical_genes=exclude_technical_genes,
+            min_datasets_validated=min_datasets_validated,
+            min_units_validated=min_units_validated,
+            min_datasets_exploratory=min_datasets_exploratory,
+            min_units_exploratory=min_units_exploratory, lodo_high_donor=lodo_high_donor,
+            lodo_high_dataset=lodo_high_dataset, lodo_medium_donor=lodo_medium_donor,
+            lodo_medium_dataset=lodo_medium_dataset)
+
     @single_threaded
     def run_slingshot(self, *, groupby=None, reduction, start_cluster=None, end_clusters=None,
                       n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False,

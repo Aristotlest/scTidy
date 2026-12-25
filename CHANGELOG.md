@@ -4,6 +4,18 @@
 
 ### Added
 
+- `build_state_reference(data, *, state_map, dataset_column='dataset', donor_column='donor',
+  label_column='author_label', compartment=None, age_column=None, source=None, min_cells=20,
+  validate=True, n_top_genes=2000, exclude_technical_genes=True, min_datasets_validated=3,
+  min_units_validated=6, min_datasets_exploratory=2, min_units_exploratory=2,
+  lodo_high_donor=1.0, lodo_high_dataset=1.0, lodo_medium_donor=0.75,
+  lodo_medium_dataset=0.5)` (`sctidy.annotation.state_reference`, top-level export and
+  `sctidy_object` method): builds a level-3 state pseudobulk reference by summing cells into
+  one count row per (dataset, donor, state) unit from a `{(dataset, author_label): state}` map,
+  grades each state (`validated` / `exploratory` / `insufficient`) and, with `validate=True`,
+  scores every unit against the remaining units leaving out donors and then datasets
+  (`lodo_confidence`). Returns a dict (`reference`, `support`, `lodo`, `excluded`,
+  `parameters`); no file is written and the input is unchanged.
 - `annotate_subclusters_by_similarity(data, *, groupby=None, groups, reference, support, ...,
   default_resolution='stability', ..., state_column=None, subcluster_column=None,
   score_column=None, inplace=False)` (`sctidy.annotation.subcluster_annotation`, top-level export
