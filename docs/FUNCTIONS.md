@@ -4468,6 +4468,20 @@ Delegates to `sctidy.stats.maturity.estimate_maturity`.
 maturity = organoids.estimate_maturity(reference=fetal, sample_column='sample', cell_type_column='cell_type', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type')
 ```
 
+##### `sctidy_object.estimate_reference_similarity`
+
+```python
+sctidy_object.estimate_reference_similarity(reference, *, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, n_top_genes=2000, exclude_technical_genes=True, query_order=None, n_top_matches=5)
+```
+
+Delegates to `sctidy.annotation.reference_similarity.estimate_reference_similarity`.
+
+**Example:**
+
+```python
+similarity = query.estimate_reference_similarity(reference, sample_column='sample_id', source='layer:counts')
+```
+
 ##### `sctidy_object.build_maturity_reference`
 
 ```python
@@ -11707,6 +11721,107 @@ Heatmap of query cell types against reference cell types: a supplied DataFrame (
 from sctidy.annotation.reference_similarity import plot_reference_similarity
 fig = plot_reference_similarity(similarity)
 fig = plot_reference_similarity(similarity, query_order=['T cell', 'B cell'], show=False, save='similarity.png')
+```
+
+#### `estimate_reference_similarity`
+
+```python
+estimate_reference_similarity(data, reference, *, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, n_top_genes=2000, exclude_technical_genes=True, query_order=None, n_top_matches=5)
+```
+
+Spearman similarity of each query cell type to consensus profiles of reference cell types. The query is an `AnnData` or `sctidy_object` (the function is also a `sctidy_object` method); the reference holds one pseudobulk unit per row (dataset or donor × cell type) with raw counts and an `n_cells` column, for example the table built by `build_maturity_reference`.
+
+Reference profiles: units with `n_cells >= min_reference_cells` are aggregated per dataset × cell type with `aggregate_pseudobulk`, normalised with `normalize_log1p(target_sum=1e6)` (log1p CPM) and averaged with equal weight over datasets into one consensus profile per reference cell type; fewer than two reference cell types raise `ValueError`. Query profiles are pooled per cell type and per sample × cell type (units below `min_query_cells` are dropped) and normalised the same way.
+
+The similarity genes are the `n_top_genes` shared genes with the largest variance across the reference consensus profiles; `exclude_technical_genes=True` removes `MT-*`, ribosomal protein genes (`RP[SL]...`, `RPLP[012]`, `RPSA`), haemoglobin genes (`HB...`), `XIST` and the Y-linked `DDX3Y`, `KDM5D`, `EIF1AY`, `UTY` and `RPS4Y[12]`; ties keep the gene order. The similarity is the dot product of row-centred, row L2-normalised average gene ranks (a Pearson correlation of average ranks, i.e. Spearman, with ties broken by reference cell type column order).
+
+`sample_column=None` treats all cells as one sample `'all'`; `cell_type_column=None` uses the active identity. `source` and `reference_source` are resolved through the scTidy source registry (`None` needs a registered counts source, otherwise `ValueError`). `reference_dataset_column=None` treats all units as one dataset `'all'`. `query_order` sets the row order of the pooled table (a subset is allowed; a single string, an empty sequence, unknown or duplicate names raise `ValueError`). No files are written and the inputs are not modified.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | Query `AnnData` or `sctidy_object`; never modified. |
+| `reference` | — | Reference unit table (`AnnData` or `sctidy_object`), one pseudobulk unit per row (dataset or donor × cell type) with raw counts and a cell-count column; never modified. |
+| `sample_column` | `None` | Metadata column of `data` holding the sample of each cell (query units with fewer than `min_query_cells` cells are dropped); `None` treats all cells as one sample `'all'`. |
+| `cell_type_column` | `None` | Metadata column of `data` holding the query cell type; `None` uses the active identity. |
+| `source` | `None` | Name of the scTidy source for the query counts (`'X'`, `'raw'` or `'layer:<name>'`); `None` needs a registered default counts source, otherwise `ValueError`. |
+| `reference_source` | `None` | Name of the scTidy source for the reference counts, as `source`. |
+| `reference_cell_type_column` | `'cell_type'` | Metadata column of `reference` holding the reference cell type. |
+| `reference_dataset_column` | `'dataset'` | Metadata column of `reference` holding the dataset (or donor) of each unit; `None` treats all units as one dataset `'all'`. |
+| `reference_n_cells_column` | `'n_cells'` | Metadata column of `reference` with the number of cells per unit; units below `min_reference_cells` are filtered out. |
+| `min_reference_cells` | `20` | Integer ≥ 1; reference units with fewer cells are dropped before the consensus profiles are built. |
+| `min_query_cells` | `20` | Integer ≥ 1; query sample × cell type units with fewer cells are dropped from `sample_similarity` and `sample_consistency`. |
+| `n_top_genes` | `2000` | Integer ≥ 1; number of shared genes with the largest variance across the reference consensus profiles used for the similarity. |
+| `exclude_technical_genes` | `True` | Bool; `True` excludes technical genes (`MT-*`, ribosomal protein, haemoglobin and `XIST`/Y-linked genes) from the similarity genes. |
+| `query_order` | `None` | Row order of the pooled similarity and `top_matches` tables; a subset of the query cell types is allowed, a single string, an empty value, unknown or duplicate names raise `ValueError`. `None` keeps the table order. |
+| `n_top_matches` | `5` | Integer ≥ 2; number of top reference matches reported per query cell type in `top_matches`; extra rank columns are `None`/`NaN` when there are fewer reference cell types. |
+
+**Returns:** `dict` with these keys in this order: `similarity` (`pandas.DataFrame`, query cell type × reference cell type, unrounded), `sample_similarity` (`pandas.DataFrame`, index `sample|cell_type`), `top_matches` (`query_cell_type`, `n_cells`, `top1_type`, `top1_score`, …, `top{n}` columns, `margin_top1_top2`, `top1_n_datasets`; scores rounded to 3 decimals), `sample_consistency` (`sample`, `query_cell_type`, `n_cells`, `top1_type`, `top1_score`, `top2_type`, `top2_score`, `matches_pooled_top1`, `pooled_top1_type`, `pooled_top1_rank_in_sample`, `pooled_top1_score_in_sample`), `reference_support` (index `reference_cell_type`; `n_units`, `n_datasets`, `n_cells`), `genes` (`list[str]`), `query_profile` (log1p CPM of the pooled query cell types), `reference_profile` (reference consensus profiles) and `parameters`. Called from outside an object it returns a `sctidy_dict` (`dict` subclass). One variable, nothing written to disk.
+
+**Example:**
+
+```python
+from sctidy.annotation.reference_similarity import estimate_reference_similarity
+similarity = estimate_reference_similarity(query, reference, sample_column='sample_id', cell_type_column='celltype', source='layer:counts', reference_source='X')
+```
+
+#### `annotate_by_similarity`
+
+```python
+annotate_by_similarity(result, support, *, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5)
+```
+
+Annotation table for each query cell type taken from the output of `estimate_reference_similarity` (`result` must hold `similarity`, `sample_consistency` and `top_matches`). The call is the top-1 reference type of the pooled similarity row (ties broken by the stable sort, the first reference column wins), with its score, the top-2 reference type and score, the margin between them (3 decimals) and the number of support datasets of the call.
+
+`support` is a DataFrame indexed by reference cell type: `dataset_column=None` uses the `'n_datasets'` column when present, otherwise `'datasets_ge20'`, and raises `ValueError` when neither exists. The optional columns `lodo_confidence`, `support_tier` and `compartment` are read when present; a missing column gives `None` for the corresponding output column.
+
+`call_confidence` is a descriptive evidence grade, not a probability: `strong` needs a margin of at least `strong_margin`, at least one sample and every sample top-1 equal to the pooled call, at least `min_datasets` support datasets, `lodo_confidence` `'high'` when that column exists and `support_tier` `'validated'` when that column exists; `moderate` needs a margin of at least `moderate_margin` and a sample agreement fraction of at least `min_agree`; everything else is `weak`. A level-3 support table without a `lodo_confidence` column therefore does not require that condition, while `support_tier='exploratory'` (for example a relaxed layer of two datasets) is never `strong`. Nothing is written to disk and the inputs are not modified.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `result` | — | Dict returned by `estimate_reference_similarity`, with `similarity`, `sample_consistency` and `top_matches`; never modified. |
+| `support` | — | DataFrame indexed by reference cell type with a support dataset-count column and optionally `lodo_confidence`, `support_tier` and `compartment`; never modified. |
+| `dataset_column` | `None` | Name of the support column with the number of support datasets; `None` uses `'n_datasets'` when present, otherwise `'datasets_ge20'`, and raises `ValueError` if neither exists. |
+| `lodo_column` | `'lodo_confidence'` | Name of the optional support column with the leave-one-dataset-out confidence; a missing column yields `None`. |
+| `tier_column` | `'support_tier'` | Name of the optional support column with the support tier; a missing column yields `None`. |
+| `compartment_column` | `'compartment'` | Name of the optional support column with the compartment; a missing column yields `None`. |
+| `strong_margin` | `0.02` | Finite number ≥ 0 and ≥ `moderate_margin`; minimum top-1 − top-2 margin for `strong`. |
+| `moderate_margin` | `0.01` | Finite number ≥ 0; minimum top-1 − top-2 margin for `moderate`. |
+| `min_datasets` | `5` | Integer ≥ 1; minimum number of support datasets of the called reference type for `strong`. |
+| `min_agree` | `0.5` | Number in [0, 1]; minimum fraction of samples whose top-1 equals the pooled call for `moderate`. |
+
+**Returns:** `pandas.DataFrame` with one row per query cell type and the columns `query_cell_type`, `n_cells`, `similarity_call`, `call_score`, `top2_ref_type`, `top2_score`, `margin_top1_top2`, `call_n_datasets`, `call_compartment`, `call_lodo_confidence`, `call_support_tier`, `n_samples`, `n_samples_top1_agree`, `sample_agree_frac`, `call_confidence` (in this order; scores and margin with 3 decimals, `sample_agree_frac` with 2). No files written; the first argument is a result dict, so there is no `sctidy_object` method.
+
+**Example:**
+
+```python
+from sctidy.annotation.reference_similarity import annotate_by_similarity
+annotation = annotate_by_similarity(similarity, support)
+```
+
+#### `similarity_gene_set_sensitivity`
+
+```python
+similarity_gene_set_sensitivity(result, *, sizes=(1000, 2000, 4000), default_size=None, exclude_technical_genes=None)
+```
+
+Stability of the top-1 reference type across similarity gene-set sizes, from the output of `estimate_reference_similarity` (`result` must hold `query_profile`, `reference_profile` and `parameters`). For each size in `sizes` the similarity genes are selected again as the shared genes with the largest variance across the reference consensus profiles, with the same rules as `estimate_reference_similarity` (technical genes excluded or kept according to `exclude_technical_genes`, which defaults to `parameters['exclude_technical_genes']`), and the pooled query cell types are re-scored with the same Spearman similarity.
+
+The default size is `default_size`, or `parameters['n_top_genes']` when `None`; it sets the baseline top-1 type of each query cell type, `default_top1_rank` is the rank of that type at the given size (the number of reference types with a strictly larger score plus 1) and `same_top1_as_default` compares the given size with the baseline. `top1_stable_across_sizes` is the same for every row of a query cell type and is `True` when its top-1 type is identical at all sizes in `sizes`. Nothing is written to disk and the inputs are not modified.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `result` | — | Dict returned by `estimate_reference_similarity`, with `query_profile`, `reference_profile` and `parameters`; never modified. |
+| `sizes` | `(1000, 2000, 4000)` | Non-empty sequence of positive integers, the similarity gene-set sizes to compare. |
+| `default_size` | `None` | Positive integer gene-set size used as the baseline; `None` takes `parameters['n_top_genes']`. |
+| `exclude_technical_genes` | `None` | Bool; `None` takes `parameters['exclude_technical_genes']`. |
+
+**Returns:** `pandas.DataFrame` (long table, one row per query cell type and size) with the columns `query_cell_type`, `n_top_genes`, `top1_type`, `top1_score`, `top2_type`, `top2_score`, `margin_top1_top2`, `default_top1_type`, `default_top1_rank`, `same_top1_as_default`, `top1_stable_across_sizes` (in this order). No files written; the first argument is a result dict, so there is no `sctidy_object` method.
+
+**Example:**
+
+```python
+from sctidy.annotation.reference_similarity import similarity_gene_set_sensitivity
+sensitivity = similarity_gene_set_sensitivity(similarity, sizes=(1000, 2000, 4000))
 ```
 
 ### `sctidy.annotation.cnv`

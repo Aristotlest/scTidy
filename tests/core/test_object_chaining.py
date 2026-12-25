@@ -45,6 +45,7 @@ FORWARDED = {
 #: dict (``estimate_maturity``) or a new wrapper built from another object
 #: (``build_maturity_reference``); signatures and argument forwarding are still checked.
 FORWARDED_OTHER = {
+    'estimate_reference_similarity': 'annotation.reference_similarity',
     'estimate_maturity': 'stats.maturity',
     'build_maturity_reference': 'stats.maturity_reference',
 }

@@ -9,6 +9,9 @@ import sctidy
 
 
 MAINLINE = {
+    'annotate_by_similarity': 'sctidy.annotation.reference_similarity',
+    'similarity_gene_set_sensitivity': 'sctidy.annotation.reference_similarity',
+    'estimate_reference_similarity': 'sctidy.annotation.reference_similarity',
     'sctidy_object': 'sctidy.core.tidy_object',
     'sctidy_dict': 'sctidy.core.tidy_dict',
     'run_omics_workflow': 'sctidy.fastq.omics_workflow',

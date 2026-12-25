@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **257** modules and **828** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **257** modules and **831** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -730,6 +730,9 @@ Source: [annotation/reference_similarity.py](../sctidy/annotation/reference_simi
 
 ```python
 plot_reference_similarity(similarity, *, query_order=None, reference_order=None, highlight_best=True, annotate=True, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
+estimate_reference_similarity(data, reference, *, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, n_top_genes=2000, exclude_technical_genes=True, query_order=None, n_top_matches=5)
+annotate_by_similarity(result, support, *, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5)
+similarity_gene_set_sensitivity(result, *, sizes=(1000, 2000, 4000), default_size=None, exclude_technical_genes=None)
 ```
 
 ### `annotation/singler.py`
@@ -1580,6 +1583,7 @@ Class (not a top-level function): `sctidy_object`
     "run_celltypist": "self, model, *, source=None, mode='best match', p_threshold=0.5, majority_voting=False, groupby=None, min_prop=0.0, return_type='query', key_added='celltypist', overwrite=False, inplace=False",
     "consensus_labels": "self, columns, *, hierarchy, min_agree=None, abstain=None, return_type='query', key_added='consensus', overwrite=False, inplace=False",
     "estimate_maturity": "self, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False",
+    "estimate_reference_similarity": "self, reference, *, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, n_top_genes=2000, exclude_technical_genes=True, query_order=None, n_top_matches=5",
     "build_maturity_reference": "self, *, donor_column, age_column=None, donor_ages=None, cell_type_column=None, dataset_column=None, cell_type_map=None, min_cells=20, min_donors=3, species=None, level='cell_type', age_unit='days', source=None",
     "run_slingshot": "self, *, groupby=None, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False",
     "set_metadata": "self, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",

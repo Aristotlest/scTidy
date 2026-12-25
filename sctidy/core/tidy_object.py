@@ -159,7 +159,7 @@ class sctidy_object:
     ``summarize_celltype_qc``, ``transfer_cell_labels``, ``predict_cell_labels``,
     ``find_transfer_anchors`` (FindTransferAnchors), ``apply_cell_label_prediction``,
     ``calculate_gene_score_correlation``, ``summarize_celltype_state_expression``,
-    ``summarize_state_expression``.
+    ``summarize_state_expression``, ``estimate_reference_similarity``.
 
     - Sample handling: ``split_by_sample``, ``split_by_ident``, ``rename_cells_to_barcode``,
     ``remove_cell_prefix``.
@@ -9587,6 +9587,97 @@ class sctidy_object:
             age_unit=age_unit, exclude_genes=exclude_genes, min_cells=min_cells,
             min_coverage=min_coverage, n_bootstrap=n_bootstrap, random_seed=random_seed,
             key_added=key_added, overwrite=overwrite)
+
+    def estimate_reference_similarity(self, reference, *, sample_column=None, cell_type_column=None,
+                                      source=None, reference_source=None,
+                                      reference_cell_type_column='cell_type',
+                                      reference_dataset_column='dataset',
+                                      reference_n_cells_column='n_cells',
+                                      min_reference_cells=20, min_query_cells=20,
+                                      n_top_genes=2000, exclude_technical_genes=True,
+                                      query_order=None, n_top_matches=5):
+        """Similarity of this object's cell types to reference cell type consensus profiles.
+
+        Method form of ``sctidy.annotation.reference_similarity.estimate_reference_similarity``
+        applied to this object; this object is not modified. The returned dict has the same
+        tables and keys as the module function.
+
+        Parameters
+        ----------
+        reference : required
+            Reference unit table (``AnnData`` or ``sctidy_object``), one pseudobulk unit per row
+            (dataset or donor × cell type) with raw counts and a cell-count column; never modified.
+        sample_column : default None
+            Metadata column of ``data`` holding the sample of each cell (query units with fewer
+            than ``min_query_cells`` cells are dropped); ``None`` treats all cells as one sample
+            ``'all'``.
+        cell_type_column : default None
+            Metadata column of ``data`` holding the query cell type; ``None`` uses the active
+            identity.
+        source : default None
+            Name of the scTidy source for the query counts (``'X'``, ``'raw'`` or
+            ``'layer:<name>'``); ``None`` needs a registered default counts source, otherwise
+            ``ValueError``.
+        reference_source : default None
+            Name of the scTidy source for the reference counts, as ``source``.
+        reference_cell_type_column : default 'cell_type'
+            Metadata column of ``reference`` holding the reference cell type.
+        reference_dataset_column : default 'dataset'
+            Metadata column of ``reference`` holding the dataset (or donor) of each unit; ``None``
+            treats all units as one dataset ``'all'``.
+        reference_n_cells_column : default 'n_cells'
+            Metadata column of ``reference`` with the number of cells per unit; units below
+            ``min_reference_cells`` are filtered out.
+        min_reference_cells : default 20
+            Integer ≥ 1; reference units with fewer cells are dropped before the consensus profiles
+            are built.
+        min_query_cells : default 20
+            Integer ≥ 1; query sample × cell type units with fewer cells are dropped from
+            ``sample_similarity`` and ``sample_consistency``.
+        n_top_genes : default 2000
+            Integer ≥ 1; number of shared genes with the largest variance across the reference
+            consensus profiles used for the similarity.
+        exclude_technical_genes : default True
+            Bool; ``True`` excludes technical genes (``MT-*``, ribosomal protein, haemoglobin and
+            ``XIST``/Y-linked genes) from the similarity genes.
+        query_order : default None
+            Row order of the pooled similarity and ``top_matches`` tables; a subset of the query
+            cell types is allowed, a single string, an empty value, unknown or duplicate names
+            raise ``ValueError``. ``None`` keeps the table order.
+        n_top_matches : default 5
+            Integer ≥ 2; number of top reference matches reported per query cell type in
+            ``top_matches``; extra rank columns are ``None``/``NaN`` when there are fewer reference
+            cell types.
+
+        Returns
+        -------
+        ``dict`` with these keys in this order: ``similarity`` (``pandas.DataFrame``, query cell
+        type × reference cell type, unrounded), ``sample_similarity`` (``pandas.DataFrame``, index
+        ``sample|cell_type``), ``top_matches`` (``query_cell_type``, ``n_cells``, ``top1_type``,
+        ``top1_score``, …, ``top{n}`` columns, ``margin_top1_top2``, ``top1_n_datasets``; scores
+        rounded to 3 decimals), ``sample_consistency`` (``sample``, ``query_cell_type``,
+        ``n_cells``, ``top1_type``, ``top1_score``, ``top2_type``, ``top2_score``,
+        ``matches_pooled_top1``, ``pooled_top1_type``, ``pooled_top1_rank_in_sample``,
+        ``pooled_top1_score_in_sample``), ``reference_support`` (index ``reference_cell_type``;
+        ``n_units``, ``n_datasets``, ``n_cells``), ``genes`` (``list[str]``), ``query_profile``
+        (log1p CPM of the pooled query cell types), ``reference_profile`` (reference consensus
+        profiles) and ``parameters``. Called from outside an object it returns a ``sctidy_dict``
+        (``dict`` subclass). One variable, nothing written to disk.
+
+        Examples
+        --------
+        >>> similarity = query.estimate_reference_similarity(reference, sample_column='sample_id', source='layer:counts')
+        """
+        from sctidy.annotation.reference_similarity import estimate_reference_similarity
+        return estimate_reference_similarity(
+            self, reference, sample_column=sample_column, cell_type_column=cell_type_column,
+            source=source, reference_source=reference_source,
+            reference_cell_type_column=reference_cell_type_column,
+            reference_dataset_column=reference_dataset_column,
+            reference_n_cells_column=reference_n_cells_column,
+            min_reference_cells=min_reference_cells, min_query_cells=min_query_cells,
+            n_top_genes=n_top_genes, exclude_technical_genes=exclude_technical_genes,
+            query_order=query_order, n_top_matches=n_top_matches)
 
     def build_maturity_reference(self, *, donor_column, age_column=None, donor_ages=None,
                                  cell_type_column=None, dataset_column=None, cell_type_map=None,

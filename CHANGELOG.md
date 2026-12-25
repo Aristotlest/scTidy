@@ -47,6 +47,27 @@
   age estimates as a sample x cell type heatmap with calibrated intervals and cell counts per
   tile, the whole-sample row and the reference-clock note column when present; display only,
   writes a file only when `save` is given.
+- `estimate_reference_similarity(data, reference, *, sample_column=None, cell_type_column=None,
+  source=None, reference_source=None, reference_cell_type_column='cell_type',
+  reference_dataset_column='dataset', reference_n_cells_column='n_cells',
+  min_reference_cells=20, min_query_cells=20, n_top_genes=2000,
+  exclude_technical_genes=True, query_order=None, n_top_matches=5)`
+  (`sctidy.annotation.reference_similarity`, top-level export and `sctidy_object` method) scores
+  query sample x cell type pseudobulks against a reference pseudobulk with Spearman similarity
+  and returns a named dict (`similarity`, `sample_similarity`, `top_matches`,
+  `sample_consistency`, `reference_support`, `genes`, profiles and `parameters`); no file is
+  written.
+- `annotate_by_similarity(result, support, *, dataset_column=None,
+  lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment',
+  strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5)`
+  (`sctidy.annotation.reference_similarity`, top-level export) turns the similarity dict into one
+  annotation row per query cell type with `strong`/`moderate`/`weak` call confidence; optional
+  `lodo_confidence`/`support_tier` columns refine the call and `support_tier='exploratory'` is
+  never `strong`.
+- `similarity_gene_set_sensitivity(result, *, sizes=(1000, 2000, 4000), default_size=None,
+  exclude_technical_genes=None)` (`sctidy.annotation.reference_similarity`, top-level export)
+  recomputes the top-1 call at each of `sizes` similarity gene-set sizes and returns a long table
+  with `same_top1_as_default` and `top1_stable_across_sizes`; no file is written.
 
 ### Changed
 

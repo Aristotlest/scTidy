@@ -1309,7 +1309,22 @@ ages; the whole-sample age reflects cell composition as well as cell-type maturi
 per-sample ages (`kind='samples'`: cell-type ages beside the whole-sample age) or clock genes.
 `plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True, show_calibration=True, title=None, axis_labels=True, figsize=None, show=True, save=None, dpi=300)` (`sctidy.stats.maturity_plotting`, top-level export) draws the `estimate_maturity` age estimates as a sample x cell type heatmap with calibrated intervals and cell counts per tile; display only.
 `plot_reference_similarity(dataframe, ...)` (`sctidy.annotation.reference_similarity`) draws a
-supplied query x reference similarity table as an annotated heatmap; it computes nothing. Ages
+supplied query x reference similarity table as an annotated heatmap; it computes nothing.
+`estimate_reference_similarity(data, reference, ...)` (`sctidy.annotation.reference_similarity`;
+also a `sctidy_object` method) builds a pseudobulk reference from `reference_cell_type_column`,
+`reference_dataset_column` and `reference_n_cells_column` (keeping units with at least
+`min_reference_cells` cells) and a query sample x cell type pseudobulk, and scores them with
+Spearman similarity (`n_top_genes`, `exclude_technical_genes`, `query_order`). It returns a named
+dict (`similarity`, `sample_similarity`, `top_matches`, `sample_consistency`, `reference_support`,
+`genes`, `query_profile`, `reference_profile`, `parameters`) and writes no file.
+`annotate_by_similarity(result, support, ...)` turns that dict into one annotation row per query
+cell type (`call_confidence` is `strong`, `moderate` or `weak`; `lodo_confidence` and
+`support_tier` columns take part in the call when present, and `support_tier='exploratory'` is
+never `strong`); it takes tables and has no `sctidy_object` method.
+`similarity_gene_set_sensitivity(result, ...)` recomputes the top-1 call at each of `sizes`
+similarity gene-set sizes and returns a long table (`same_top1_as_default`,
+`top1_stable_across_sizes` and friends); it writes no file.
+Ages
 describe transcriptome resemblance to the reference; study offsets dominate the error.
 Fetal-kidney validation and method choice: [MATURITY.md](MATURITY.md).
 
