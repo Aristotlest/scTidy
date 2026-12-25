@@ -12,6 +12,7 @@ MAINLINE = {
     'annotate_by_similarity': 'sctidy.annotation.reference_similarity',
     'annotate_subclusters_by_similarity': 'sctidy.annotation.subcluster_annotation',
     'build_state_reference': 'sctidy.annotation.state_reference',
+    'harmonize_author_labels': 'sctidy.annotation.label_harmonization',
     'similarity_gene_set_sensitivity': 'sctidy.annotation.reference_similarity',
     'estimate_reference_similarity': 'sctidy.annotation.reference_similarity',
     'sctidy_object': 'sctidy.core.tidy_object',

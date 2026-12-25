@@ -3008,6 +3008,24 @@ Delegates to `sctidy.annotation.state_reference.build_state_reference`.
 out = obj.build_state_reference(state_map={('fetal1', 'podocyte_mature'): 'mature'}, age_column='age')
 ```
 
+##### `sctidy_object.harmonize_author_labels`
+
+```python
+sctidy_object.harmonize_author_labels(*, dataset_column='dataset', label_column='author_label', parent_column=None, source=None, min_cells=20, max_cells_per_label=500, random_seed=0, features=None, min_auroc=0.8, min_purity=0.8, max_dense_bytes=4294967296)
+```
+
+Method form of `harmonize_author_labels` applied to this object as the single-cell reference.
+
+Delegates to `sctidy.annotation.label_harmonization.harmonize_author_labels`.
+
+**Returns:** `dict` with keys `mapping`, `clusters`, `matches`, `auroc`, `state_map` and `parameters` (as `harmonize_author_labels`).
+
+**Example:**
+
+```python
+out = obj.harmonize_author_labels(dataset_column='dataset', label_column='author_label')
+```
+
 ##### `sctidy_object.rerun_subclustering`
 
 ```python
@@ -11975,6 +11993,40 @@ Build a pseudobulk level-3 state reference with support tiers and leave-one-dono
 ```python
 from sctidy.annotation.state_reference import build_state_reference
 out = build_state_reference(podocytes, state_map={('fetal1', 'podocyte_mature'): 'mature'}, age_column='age')
+```
+
+### `sctidy.annotation.label_harmonization`
+
+#### `harmonize_author_labels`
+
+```python
+harmonize_author_labels(data: Data, *, dataset_column='dataset', label_column='author_label', parent_column=None, source=None, min_cells=20, max_cells_per_label=500, random_seed=0, features=None, min_auroc=0.8, min_purity=0.8, max_dense_bytes=4294967296)
+```
+
+Propose unified cross-dataset level-3 states for author labels. Each `(dataset, author_label)` pair is kept when it has at least `min_cells` cells and, when `parent_column` is given, when its dominant parent covers at least `min_purity` of its parent-labelled cells. Eligible labels are compared only within the same dominant parent with asymmetric MetaNeighbor (`symmetric_output=False`, `one_vs_best=False`); cross-dataset label pairs are scored by the minimum of the two available directions. A dataset with a single eligible label has no within-study contrast, so its MetaNeighbor row and train column are masked to NaN and its labels stay `'single_dataset'`. Labels consistent across datasets at `min_auroc` are merged by deterministic complete-linkage greedy clustering into `state_1`, `state_2`, ...; the result proposes labels only and never modifies `data` or writes files. Missing labels (NaN, blank, literal `'nan'` or `'None'`) are ignored.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | AnnData or sctidy_object; not modified. |
+| `dataset_column` | `'dataset'` | Obs column of dataset labels (non-empty strings without `'|'`; missing values raise). |
+| `label_column` | `'author_label'` | Obs column of author labels; missing, blank or literal `'nan'`/`'None'` cells are ignored. |
+| `parent_column` | `None` | Optional obs column of parent (lineage) labels; labels are compared only within one dominant parent and labels with dominant parent fraction below `min_purity` are excluded. |
+| `source` | `None` | Expression source (`'X'`, `'raw'` or `'layer:<key>'`); `None` resolves the registered raw-counts source. |
+| `min_cells` | `20` | Non-bool integer >= 1; pairs with fewer cells get status `'insufficient_cells'`. |
+| `max_cells_per_label` | `500` | Non-bool integer >= 1; cells kept per pair before MetaNeighbor (subsampled with `random_seed`). |
+| `random_seed` | `0` | Non-bool integer >= 0; seed of the cell-subsampling generator. |
+| `features` | `None` | Passed unchanged to `run_metaneighbor`: `None`, a boolean `var` column name or a list of feature IDs. |
+| `min_auroc` | `0.8` | Finite real in [0, 1]; pairwise score threshold for clustering. |
+| `min_purity` | `0.8` | Finite real in (0, 1]; dominant-parent fraction threshold. |
+| `max_dense_bytes` | `4294967296` | Positive non-bool integer; dense memory bound passed to `run_metaneighbor`. |
+
+**Returns:** `dict` with keys in order `mapping`, `clusters`, `matches`, `auroc`, `state_map` and `parameters`. `mapping` has one row per `(dataset, author_label)` with its status (`'matched'`, `'single_dataset'`, `'insufficient_cells'`, `'mixed_parent'` or `'missing_parent'`) and `unified_label`; `clusters` lists multi-dataset states; `matches` holds cross-dataset pair AUROCs and scores; `auroc` is the merged asymmetric matrix (rows test groups, columns train groups, label `'dataset|label'`); `state_map` is `{(dataset, label): state}` for matched labels, ready for `build_state_reference`; `parameters` records the resolved settings. No files written.
+
+**Example:**
+
+```python
+from sctidy.annotation.label_harmonization import harmonize_author_labels
+out = harmonize_author_labels(adata, dataset_column='dataset', label_column='author_label')
 ```
 
 ### `sctidy.annotation.cnv`

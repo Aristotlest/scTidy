@@ -4,7 +4,7 @@
 
 ## Scope and how to regenerate
 
-- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **260** modules and **835** top-level function definitions without a leading underscore.
+- Python: `*.py` files in the `sctidy/` package and its subpackages (excluding `__init__.py` and `_vendor`): **261** modules and **836** top-level function definitions without a leading underscore.
 - build, benchmarks, tests, examples, docs and scripts are not scanned; no scientific module is imported.
 - Public definitions are taken from the AST `module.body`; nested helpers, class methods and imported names are not counted as top-level functions.
 - Private modules are listed for completeness; their names without an underscore are not a stable, supported public API.
@@ -656,6 +656,14 @@ Source: [annotation/ingest_transfer.py](../sctidy/annotation/ingest_transfer.py)
 run_scanpy_label_transfer(reference, reference_label_column, query, *, query_source, neighbors_key='neighbors', embedding_method=('pca', 'umap'), n_neighbors=None, metadata_prefix='Transfer_', overwrite=True, random_seed=0, inplace=False) -> 'sctidy_object'
 ```
 
+### `annotation/label_harmonization.py`
+
+Source: [annotation/label_harmonization.py](../sctidy/annotation/label_harmonization.py); package module.
+
+```python
+harmonize_author_labels(data: Data, *, dataset_column='dataset', label_column='author_label', parent_column=None, source=None, min_cells=20, max_cells_per_label=500, random_seed=0, features=None, min_auroc=0.8, min_purity=0.8, max_dense_bytes=4294967296)
+```
+
 ### `annotation/label_prediction.py`
 
 Source: [annotation/label_prediction.py](../sctidy/annotation/label_prediction.py); package module.
@@ -748,7 +756,7 @@ run_singler(data, reference, *, label_column, source=None, reference_source=None
 Source: [annotation/state_reference.py](../sctidy/annotation/state_reference.py); package module.
 
 ```python
-build_state_reference(data, *, state_map, dataset_column='dataset', donor_column='donor', label_column='author_label', compartment=None, age_column=None, source=None, min_cells=20, validate=True, n_top_genes=2000, exclude_technical_genes=True, min_datasets_validated=3, min_units_validated=6, min_datasets_exploratory=2, min_units_exploratory=2, lodo_high_donor=1.0, lodo_high_dataset=1.0, lodo_medium_donor=0.75, lodo_medium_dataset=0.5)
+build_state_reference(data: Data, *, state_map, dataset_column='dataset', donor_column='donor', label_column='author_label', compartment=None, age_column=None, source=None, min_cells=20, validate=True, n_top_genes=2000, exclude_technical_genes=True, min_datasets_validated=3, min_units_validated=6, min_datasets_exploratory=2, min_units_exploratory=2, lodo_high_donor=1.0, lodo_high_dataset=1.0, lodo_medium_donor=0.75, lodo_medium_dataset=0.5)
 ```
 
 ### `annotation/subcluster_annotation.py`
@@ -1603,6 +1611,7 @@ Class (not a top-level function): `sctidy_object`
     "estimate_reference_similarity": "self, reference, *, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, n_top_genes=2000, exclude_technical_genes=True, query_order=None, n_top_matches=5",
     "build_maturity_reference": "self, *, donor_column, age_column=None, donor_ages=None, cell_type_column=None, dataset_column=None, cell_type_map=None, min_cells=20, min_donors=3, species=None, level='cell_type', age_unit='days', source=None",
     "build_state_reference": "self, *, state_map, dataset_column='dataset', donor_column='donor', label_column='author_label', compartment=None, age_column=None, source=None, min_cells=20, validate=True, n_top_genes=2000, exclude_technical_genes=True, min_datasets_validated=3, min_units_validated=6, min_datasets_exploratory=2, min_units_exploratory=2, lodo_high_donor=1.0, lodo_high_dataset=1.0, lodo_medium_donor=0.75, lodo_medium_dataset=0.5",
+    "harmonize_author_labels": "self, *, dataset_column='dataset', label_column='author_label', parent_column=None, source=None, min_cells=20, max_cells_per_label=500, random_seed=0, features=None, min_auroc=0.8, min_purity=0.8, max_dense_bytes=4294967296",
     "run_slingshot": "self, *, groupby=None, reduction, start_cluster=None, end_clusters=None, n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False, inplace=False",
     "set_metadata": "self, table, *, columns=None, id_column='obs_id', overwrite=False, allow_partial=False, inplace=False",
     "map_annotations": "self, *, groupby=None, mapping, column, overwrite=False, unmapped='error', inplace=False",

@@ -50,6 +50,7 @@ FORWARDED_OTHER = {
     'estimate_maturity': 'stats.maturity',
     'build_maturity_reference': 'stats.maturity_reference',
     'build_state_reference': 'annotation.state_reference',
+    'harmonize_author_labels': 'annotation.label_harmonization',
 }
 FORWARDED_METHODS = {**FORWARDED, **FORWARDED_OTHER}
 

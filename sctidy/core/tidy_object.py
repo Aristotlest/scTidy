@@ -10024,6 +10024,64 @@ class sctidy_object:
             lodo_high_dataset=lodo_high_dataset, lodo_medium_donor=lodo_medium_donor,
             lodo_medium_dataset=lodo_medium_dataset)
 
+    def harmonize_author_labels(self, *, dataset_column='dataset', label_column='author_label',
+                                parent_column=None, source=None, min_cells=20,
+                                max_cells_per_label=500, random_seed=0, features=None,
+                                min_auroc=0.8, min_purity=0.8, max_dense_bytes=4294967296):
+        """Propose unified cross-dataset level-3 states for author labels.
+
+        Method form of ``sctidy.annotation.label_harmonization.harmonize_author_labels`` applied
+        to this object; returns the same result dict (``mapping``, ``clusters``, ``matches``,
+        ``auroc``, ``state_map``, ``parameters``).
+
+        Parameters
+        ----------
+        dataset_column : default 'dataset'
+            Obs column of dataset labels (non-empty strings without ``'|'``; missing values raise).
+        label_column : default 'author_label'
+            Obs column of author labels; missing, blank or literal ``'nan'``/``'None'`` cells are
+            ignored.
+        parent_column : default None
+            Optional obs column of parent (lineage) labels; labels are compared only within one
+            dominant parent and labels with dominant parent fraction below ``min_purity`` are
+            excluded.
+        source : default None
+            Expression source (``'X'``, ``'raw'`` or ``'layer:<key>'``); ``None`` resolves the
+            registered raw-counts source.
+        min_cells : default 20
+            Non-bool integer >= 1; pairs with fewer cells get status ``'insufficient_cells'``.
+        max_cells_per_label : default 500
+            Non-bool integer >= 1; cells kept per pair before MetaNeighbor (subsampled with
+            ``random_seed``).
+        random_seed : default 0
+            Non-bool integer >= 0; seed of the cell-subsampling generator.
+        features : default None
+            Passed unchanged to ``run_metaneighbor``: ``None``, a boolean ``var`` column name or a
+            list of feature IDs.
+        min_auroc : default 0.8
+            Finite real in [0, 1]; pairwise score threshold for clustering.
+        min_purity : default 0.8
+            Finite real in (0, 1]; dominant-parent fraction threshold.
+        max_dense_bytes : default 4294967296
+            Positive non-bool integer; dense memory bound passed to ``run_metaneighbor``.
+
+        Returns
+        -------
+        ``dict`` with keys ``mapping``, ``clusters``, ``matches``, ``auroc``, ``state_map`` and
+        ``parameters`` (as ``harmonize_author_labels``).
+
+        Examples
+        --------
+        >>> out = obj.harmonize_author_labels(dataset_column='dataset', label_column='author_label')
+        """
+        from sctidy.annotation.label_harmonization import harmonize_author_labels
+        return harmonize_author_labels(
+            self, dataset_column=dataset_column, label_column=label_column,
+            parent_column=parent_column, source=source, min_cells=min_cells,
+            max_cells_per_label=max_cells_per_label, random_seed=random_seed,
+            features=features, min_auroc=min_auroc, min_purity=min_purity,
+            max_dense_bytes=max_dense_bytes)
+
     @single_threaded
     def run_slingshot(self, *, groupby=None, reduction, start_cluster=None, end_clusters=None,
                       n_epochs=10, approx_points=None, key_added='slingshot', overwrite=False,

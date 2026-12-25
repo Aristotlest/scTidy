@@ -4,6 +4,17 @@
 
 ### Added
 
+- `harmonize_author_labels(data, *, dataset_column='dataset', label_column='author_label',
+  parent_column=None, source=None, min_cells=20, max_cells_per_label=500, random_seed=0,
+  features=None, min_auroc=0.8, min_purity=0.8, max_dense_bytes=4294967296)`
+  (`sctidy.annotation.label_harmonization`, top-level export and `sctidy_object` method):
+  proposes unified cross-dataset level-3 states for author labels. Each `(dataset, label)`
+  pair is filtered by `min_cells` and optional dominant-parent purity, compared only within
+  its parent group with asymmetric MetaNeighbor (`symmetric_output=False`), scored by the
+  minimum of the two available directions (a dataset with a single eligible label is masked
+  to NaN), and merged by deterministic complete-linkage clustering into `state_1`, `state_2`,
+  ...; returns a dict (`mapping`, `clusters`, `matches`, `auroc`, `state_map`, `parameters`)
+  whose `state_map` feeds `build_state_reference`. No file is written.
 - `build_state_reference(data, *, state_map, dataset_column='dataset', donor_column='donor',
   label_column='author_label', compartment=None, age_column=None, source=None, min_cells=20,
   validate=True, n_top_genes=2000, exclude_technical_genes=True, min_datasets_validated=3,

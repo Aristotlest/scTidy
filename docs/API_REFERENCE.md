@@ -1333,6 +1333,14 @@ state (`validated`, `exploratory`, `insufficient`) and, with `validate=True`, sc
 against the remaining units leaving out each donor and then each dataset to give
 `lodo_confidence`; it returns a dict (`reference`, `support`, `lodo`, `excluded`,
 `parameters`) and writes no file.
+`harmonize_author_labels(data, *, dataset_column='dataset', label_column='author_label', ...)`
+(`sctidy.annotation.label_harmonization`; also a `sctidy_object` method) proposes unified
+cross-dataset level-3 states: eligible `(dataset, label)` pairs (by `min_cells` and optional
+dominant-parent purity) are compared only within their parent group with asymmetric
+MetaNeighbor, scored by the minimum of the two available directions, and merged by
+deterministic complete-linkage clustering into `state_1`, `state_2`, ...; it returns a dict
+(`mapping`, `clusters`, `matches`, `auroc`, `state_map`, `parameters`) whose `state_map` feeds
+`build_state_reference`, and writes no file.
 Ages
 describe transcriptome resemblance to the reference; study offsets dominate the error.
 Fetal-kidney validation and method choice: [MATURITY.md](MATURITY.md).
