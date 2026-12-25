@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-25T17:02:45.641297</dc:date>
+    <dc:date>2026-12-25T17:17:46.585454</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -38,7 +38,7 @@ L 40.32 76.32
 L 71.496915 58.32 
 L 71.496915 22.32 
 z
-" clip-path="url(#p359fd94610)"/>
+" clip-path="url(#p915a1d70b7)"/>
    </g>
    <g id="patch_3">
     <path d="M 35.609836 29.6622 
@@ -55,7 +55,7 @@ L 44.404844 35.7444
 Q 44.404844 34.74 43.535008 34.2378 
 L 35.609836 29.6622 
 z
-" clip-path="url(#p7477486244)" style="fill: none; stroke: #3f8fd6; stroke-width: 2.18457; stroke-linecap: round"/>
+" clip-path="url(#p061221c2cd)" style="fill: none; stroke: #3f8fd6; stroke-width: 2.18457; stroke-linecap: round"/>
    </g>
    <g id="patch_4">
     <path d="M 35.609836 29.6622 
@@ -72,7 +72,7 @@ L 44.404844 35.7444
 Q 44.404844 34.74 43.535008 34.2378 
 L 35.609836 29.6622 
 z
-" clip-path="url(#p33f3bd0c8e)" style="fill: none; stroke: #ffd23f; stroke-width: 2.18457; stroke-linecap: round"/>
+" clip-path="url(#pe8f5406b04)" style="fill: none; stroke: #ffd23f; stroke-width: 2.18457; stroke-linecap: round"/>
    </g>
    <g id="patch_5">
     <path d="M 46.769836 29.6622 
@@ -89,7 +89,7 @@ L 55.564844 35.7444
 Q 55.564844 34.74 54.695008 34.2378 
 L 46.769836 29.6622 
 z
-" clip-path="url(#p014d78018a)" style="fill: none; stroke: #c9cfd8; stroke-width: 2.18457; stroke-linecap: round"/>
+" clip-path="url(#p71c1095ef1)" style="fill: none; stroke: #c9cfd8; stroke-width: 2.18457; stroke-linecap: round"/>
    </g>
    <g id="patch_6">
     <path d="M 46.769836 29.6622 
@@ -106,35 +106,35 @@ L 55.564844 35.7444
 Q 55.564844 34.74 54.695008 34.2378 
 L 46.769836 29.6622 
 z
-" clip-path="url(#p6844be603c)" style="fill: none; stroke: #2e63e6; stroke-width: 2.18457; stroke-linecap: round"/>
+" clip-path="url(#pf6a519ad14)" style="fill: none; stroke: #2e63e6; stroke-width: 2.18457; stroke-linecap: round"/>
    </g>
    <g id="line2d_1">
     <path d="M 37.955203 31.016353 
 L 42.684797 33.747065 
-" clip-path="url(#p359fd94610)" style="fill: none; stroke: #000000; stroke-width: 4.806054"/>
+" clip-path="url(#p915a1d70b7)" style="fill: none; stroke: #000000; stroke-width: 4.806054"/>
    </g>
    <g id="line2d_2">
     <path d="M 42.684797 49.623647 
 L 37.955203 46.892935 
-" clip-path="url(#p359fd94610)" style="fill: none; stroke: #000000; stroke-width: 4.806054"/>
+" clip-path="url(#p915a1d70b7)" style="fill: none; stroke: #000000; stroke-width: 4.806054"/>
    </g>
    <g id="line2d_3">
     <path d="M 37.955203 31.016353 
 L 42.684797 33.747065 
-" clip-path="url(#p359fd94610)" style="fill: none; stroke: #ffd23f; stroke-width: 2.18457"/>
+" clip-path="url(#p915a1d70b7)" style="fill: none; stroke: #ffd23f; stroke-width: 2.18457"/>
    </g>
    <g id="line2d_4">
     <path d="M 42.684797 49.623647 
 L 37.955203 46.892935 
-" clip-path="url(#p359fd94610)" style="fill: none; stroke: #c9cfd8; stroke-width: 2.18457"/>
+" clip-path="url(#p915a1d70b7)" style="fill: none; stroke: #c9cfd8; stroke-width: 2.18457"/>
    </g>
   </g>
  </g>
  <defs>
-  <clipPath id="p359fd94610">
+  <clipPath id="p915a1d70b7">
    <rect x="0" y="0" width="80.64" height="80.64"/>
   </clipPath>
-  <clipPath id="p7477486244">
+  <clipPath id="p061221c2cd">
    <path d="M 12.42 62.64 
 L 34.74 62.64 
 L 34.74 18 
@@ -142,7 +142,7 @@ L 12.42 18
 L 12.42 62.64 
 "/>
   </clipPath>
-  <clipPath id="p33f3bd0c8e">
+  <clipPath id="pe8f5406b04">
    <path d="M 34.74 62.64 
 L 57.06 62.64 
 L 57.06 18 
@@ -150,7 +150,7 @@ L 34.74 18
 L 34.74 62.64 
 "/>
   </clipPath>
-  <clipPath id="p014d78018a">
+  <clipPath id="p71c1095ef1">
    <path d="M 23.58 62.64 
 L 45.9 62.64 
 L 45.9 18 
@@ -158,7 +158,7 @@ L 23.58 18
 L 23.58 62.64 
 "/>
   </clipPath>
-  <clipPath id="p6844be603c">
+  <clipPath id="pf6a519ad14">
    <path d="M 45.9 62.64 
 L 68.22 62.64 
 L 68.22 18 

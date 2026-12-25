@@ -151,7 +151,7 @@ def motif(ax, cx, cy, s, pal=PAL, lw_scale=1.0):
     interlocked_rings(ax, cx, cy, r, dx, lw_pt, cL, cR)
 
 
-def sticker(ax, cx, cy, R, pal=PAL, gap=0.10, em=1.20, ws=1.12):
+def sticker(ax, cx, cy, R, pal=PAL, gap=0.20, em=1.20, ws=1.12):
     """Emblem + wordmark as one group: tight gap, group centred on (cx, cy)."""
     hexagon(ax, cx, cy, R)
     r = 0.20 * em * R
