@@ -2009,17 +2009,25 @@
   "annotation.subcluster_annotation": {
     "public": {
       "annotate_subclusters_by_similarity": "data: Data, *, groupby=None, groups, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, state_column=None, subcluster_column=None, score_column=None, inplace=False",
-      "annotate_celltype_subclusters": "data: Data, *, groupby=None, celltypes, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, inplace=False"
+      "annotate_celltype_subclusters": "data: Data, *, groupby=None, celltypes, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, inplace=False",
+      "plot_subcluster_similarity": "result, *, celltypes=None, reference_types=None, ncol=None, title=None, annotate=True, highlight_best=True, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300"
     },
     "private": [
       "_column_name",
-      "_cell_state_scores"
+      "_cell_state_scores",
+      "_name_sequence",
+      "_check_columns",
+      "_checked_result",
+      "_related_reference_types",
+      "_panel_columns"
     ],
     "internal_from_imports": {
       "_utils.typing": [
         "Data"
       ],
       "annotation.reference_similarity": [
+        "_similarity_table",
+        "_symmetric_limit",
         "annotate_by_similarity",
         "estimate_reference_similarity"
       ],
@@ -2042,13 +2050,17 @@
       "core.tidy_object": [
         "sctidy_object"
       ],
+      "plotting._plot_common": [
+        "_plot_output"
+      ],
       "workflows.samples_workflow": [
         "rerun_subclustering"
       ]
     },
     "top_level_functions": {
       "annotate_subclusters_by_similarity": "annotate_subclusters_by_similarity(data: Data, *, groupby=None, groups, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, state_column=None, subcluster_column=None, score_column=None, inplace=False) -> Data",
-      "annotate_celltype_subclusters": "annotate_celltype_subclusters(data: Data, *, groupby=None, celltypes, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, inplace=False)"
+      "annotate_celltype_subclusters": "annotate_celltype_subclusters(data: Data, *, groupby=None, celltypes, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, inplace=False)",
+      "plot_subcluster_similarity": "plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, ncol=None, title=None, annotate=True, highlight_best=True, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)"
     }
   },
   "clustering.cluster_plots": {

@@ -433,3 +433,198 @@ def test_celltype_subclusters_validation(query, reference, support):
 
 def test_celltype_subclusters_export():
     assert 'annotate_celltype_subclusters' in sctidy.__all__
+
+
+def _fake_subcluster_result():
+    rows = ['S1', 'S2', 'S3']
+    cols = ['R1', 'R2', 'R3', 'R4', 'R5']
+    t1 = pd.DataFrame([[0.90, 0.70, 0.10, 0.05, 0.20],
+                       [0.80, 0.60, 0.15, 0.10, 0.30],
+                       [0.85, 0.65, 0.05, 0.00, 0.25]], index=rows, columns=cols)
+    t2 = pd.DataFrame([[0.10, 0.05, 0.60, 0.85, 0.20],
+                       [0.05, 0.00, 0.70, 0.90, 0.25],
+                       [0.15, 0.10, 0.55, 0.80, 0.30]], index=rows, columns=cols)
+    ann = pd.DataFrame({'celltype': ['T1'] * 3 + ['T2'] * 3,
+                        'query_cell_type': ['S1', 'S2', 'S3'] * 2,
+                        'similarity_call': ['R1'] * 3 + ['R4'] * 3,
+                        'top2_ref_type': ['R2'] * 3 + ['R3'] * 3})
+    return {'similarity': {'T1': t1, 'T2': t2}, 'annotations': ann}
+
+
+def _xlabels(ax):
+    return [t.get_text() for t in ax.get_xticklabels()]
+
+
+def _ylabels(ax):
+    return [t.get_text() for t in ax.get_yticklabels()]
+
+
+def test_plot_subcluster_similarity_figure_and_axes():
+    import matplotlib
+    from matplotlib.figure import Figure
+    from matplotlib import pyplot as plt
+    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    res = _fake_subcluster_result()
+    fig = plot_subcluster_similarity(res, show=False)
+    try:
+        assert isinstance(fig, Figure)
+        assert len(fig.axes) == 3
+        fig2 = plot_subcluster_similarity(res, show=False, legend_position='none')
+        try:
+            assert len(fig2.axes) == 2
+        finally:
+            plt.close(fig2)
+        assert not isinstance(fig, matplotlib.figure.SubFigure)
+    finally:
+        plt.close(fig)
+
+
+def test_plot_subcluster_similarity_default_columns():
+    from matplotlib import pyplot as plt
+    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    res = _fake_subcluster_result()
+    fig = plot_subcluster_similarity(res, show=False)
+    try:
+        fig.canvas.draw()
+        assert _xlabels(fig.axes[0]) == ['R1', 'R2']
+        assert _xlabels(fig.axes[1]) == ['R4', 'R3']
+        for ax in fig.axes[:2]:
+            assert 'R5' not in _xlabels(ax)
+        assert _ylabels(fig.axes[0]) == ['S1', 'S2', 'S3']
+        assert _ylabels(fig.axes[1]) == ['S1', 'S2', 'S3']
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize('celltypes', [['T1', 'T1'], ['X'], [], 'T1'])
+def test_plot_subcluster_similarity_bad_celltypes(celltypes):
+    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    with pytest.raises(ValueError):
+        plot_subcluster_similarity(_fake_subcluster_result(), celltypes=celltypes, show=False)
+
+
+def test_plot_subcluster_similarity_single_celltype():
+    from matplotlib import pyplot as plt
+    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    fig = plot_subcluster_similarity(_fake_subcluster_result(), celltypes=['T2'], show=False)
+    try:
+        assert len(fig.axes) == 2
+        fig.canvas.draw()
+        assert _xlabels(fig.axes[0]) == ['R4', 'R3']
+    finally:
+        plt.close(fig)
+
+
+def test_plot_subcluster_similarity_reference_types():
+    from matplotlib import pyplot as plt
+    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    res = _fake_subcluster_result()
+    fig = plot_subcluster_similarity(res, reference_types=['R5', 'R1'], show=False)
+    try:
+        fig.canvas.draw()
+        assert _xlabels(fig.axes[0]) == ['R5', 'R1']
+        assert _xlabels(fig.axes[1]) == ['R5', 'R1']
+    finally:
+        plt.close(fig)
+    fig = plot_subcluster_similarity(
+        res, reference_types={'T1': ['R1'], 'T2': ['R3', 'R5']}, show=False)
+    try:
+        fig.canvas.draw()
+        assert _xlabels(fig.axes[0]) == ['R1']
+        assert _xlabels(fig.axes[1]) == ['R3', 'R5']
+    finally:
+        plt.close(fig)
+    for bad in ({'T1': ['R1']}, {'X': ['R1']}, {'T1': ['R9']}, [], ['R1', 'R1'], 'R1'):
+        with pytest.raises(ValueError):
+            plot_subcluster_similarity(res, reference_types=bad, show=False)
+
+
+def test_plot_subcluster_similarity_ncol():
+    from matplotlib import pyplot as plt
+    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    res = _fake_subcluster_result()
+    fig = plot_subcluster_similarity(res, ncol=1, show=False)
+    try:
+        assert len(fig.axes) == 3
+    finally:
+        plt.close(fig)
+    for bad in (0, True, 'a'):
+        with pytest.raises(ValueError):
+            plot_subcluster_similarity(res, ncol=bad, show=False)
+
+
+def test_plot_subcluster_similarity_annotate_and_highlight():
+    import re
+    from matplotlib import pyplot as plt
+    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    res = _fake_subcluster_result()
+    fig = plot_subcluster_similarity(res, annotate=False, show=False)
+    try:
+        texts = [t.get_text() for ax in fig.axes[:2] for t in ax.texts]
+        assert not any(re.match(r'^\d+\.\d{2}$', t) for t in texts)
+    finally:
+        plt.close(fig)
+    for bad in ({'annotate': 'yes'}, {'highlight_best': 'yes'}):
+        with pytest.raises(ValueError):
+            plot_subcluster_similarity(res, show=False, **bad)
+    fig = plot_subcluster_similarity(res, show=False)
+    try:
+        boxes = 0
+        for ax in fig.axes[:2]:
+            for patch in ax.patches:
+                if patch.get_fill():
+                    continue
+                r, g, b = patch.get_edgecolor()[:3]
+                if max(r, g, b) < 0.05 and abs(patch.get_linewidth() - 1.8) < 1e-6:
+                    boxes += 1
+        assert boxes == 6
+    finally:
+        plt.close(fig)
+    fig = plot_subcluster_similarity(res, highlight_best=False, show=False)
+    try:
+        assert not any(not p.get_fill() for ax in fig.axes[:2] for p in ax.patches)
+    finally:
+        plt.close(fig)
+
+
+def test_plot_subcluster_similarity_save(tmp_path):
+    from matplotlib import pyplot as plt
+    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    target = tmp_path / 'sub.png'
+    fig = plot_subcluster_similarity(_fake_subcluster_result(), save=str(target), show=False)
+    plt.close(fig)
+    assert target.exists() and target.stat().st_size > 0
+    with pytest.raises(Exception):
+        plot_subcluster_similarity(_fake_subcluster_result(), save='x.xyz', show=False)
+
+
+def test_plot_subcluster_similarity_does_not_modify_input():
+    from pandas.testing import assert_frame_equal
+    from matplotlib import pyplot as plt
+    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    res = _fake_subcluster_result()
+    before = {k: v.copy() for k, v in res['similarity'].items()}
+    ann_before = res['annotations'].copy()
+    keys = set(res)
+    fig = plot_subcluster_similarity(res, show=False)
+    plt.close(fig)
+    assert set(res) == keys
+    for key in before:
+        assert_frame_equal(res['similarity'][key], before[key])
+    assert_frame_equal(res['annotations'], ann_before)
+
+
+def test_plot_subcluster_similarity_bad_result():
+    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    df = _fake_subcluster_result()['similarity']['T1']
+    dup = df.copy()
+    dup.columns = ['R1', 'R1', 'R2', 'R3', 'R4']
+    bad = [{}, {'similarity': []}, {'similarity': {'T1': df}, 'annotations': 'x'},
+           {'similarity': {'T1': dup}, 'annotations': _fake_subcluster_result()['annotations']}]
+    for value in bad:
+        with pytest.raises(ValueError):
+            plot_subcluster_similarity(value, show=False)
+
+
+def test_plot_subcluster_similarity_exported():
+    assert 'plot_subcluster_similarity' in sctidy.__all__

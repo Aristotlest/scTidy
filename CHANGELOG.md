@@ -4,6 +4,11 @@
 
 ### Added
 
+- `plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, ncol=None, ...)`
+  (`sctidy.annotation.subcluster_annotation`, top-level export): multi-panel heatmap of
+  subcluster-by-reference similarity from an `annotate_celltype_subclusters` result, one
+  panel per cell type, related reference columns only, shared symmetric colour scale and
+  highlighted row maximum; returns one Figure and writes nothing unless `save` is given.
 - `annotate_celltype_subclusters(data, *, groupby=None, celltypes, reference, support, ...)`
   (`sctidy.annotation.subcluster_annotation`, top-level export and `sctidy_object` method):
   runs `annotate_subclusters_by_similarity` for several cell types and returns one dict

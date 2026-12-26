@@ -69,3 +69,6 @@ R `run_seurat_subclustering` also reprocesses the subset from counts and integra
 ## annotate_celltype_subclusters
 
 `annotate_celltype_subclusters(adata, *, groupby, celltypes, reference, support, ...)` (`sctidy.annotation.subcluster_annotation`, top-level export and `sctidy_object` method) runs `annotate_subclusters_by_similarity` once per label in `celltypes`, chaining the returned object, and returns one dict with keys `object`, `summary`, `annotations`, `resolution_summary`, `resolution_ari`, `cell_states`, `similarity` and `parameters`. `similarity` maps each cell type to its subcluster-by-reference similarity DataFrame; `uns['sctidy']['subcluster_annotation']` also records `similarity` (selected resolution) and `similarities` (per resolution column). Nothing is written to disk.
+## plot_subcluster_similarity
+
+`plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, ncol=None, ...)` (`sctidy.annotation.subcluster_annotation`, top-level export) draws the `similarity` matrices of `annotate_celltype_subclusters` as one heatmap panel per cell type. Columns default to the reference types called or ranked second in that cell type's `annotations` (ordered by column maximum); rows are the selected-resolution subclusters. Returns a `matplotlib.figure.Figure`; no file is written unless `save` is given.

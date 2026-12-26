@@ -12055,6 +12055,39 @@ from sctidy.annotation.subcluster_annotation import annotate_celltype_subcluster
 res = annotate_celltype_subclusters(adata, groupby='celltype', celltypes=['T cell', 'B cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
 ```
 
+#### `plot_subcluster_similarity`
+
+```python
+plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, ncol=None, title=None, annotate=True, highlight_best=True, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
+```
+
+Heatmap panels of subcluster-by-reference similarity, one panel per cell type. The panels come from the `'similarity'` and `'annotations'` entries of the dict returned by `annotate_celltype_subclusters`. Rows are the subclusters of the stable resolution of each cell type; columns are the reference cell types related to it, drawn on a shared symmetric colour scale (`RdBu_r`, missing values grey). `highlight_best` boxes the highest displayed value in each row. Nothing is computed and no file is written unless `save` is given.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `result` | — | Mapping returned by `annotate_celltype_subclusters` with `'similarity'` (nonempty `{celltype: DataFrame}` of numeric subcluster-by-reference values without infinities) and `'annotations'` (`pandas.DataFrame` with `celltype`, `similarity_call` and `top2_ref_type`). Never modified. |
+| `celltypes` | `None` | Sequence of unique cell type names to draw, in this order; unknown or duplicate names raise `ValueError`. `None` draws every cell type of `result['similarity']` in table order. |
+| `reference_types` | `None` | Reference columns to show. `None` derives them per cell type from the `similarity_call` and `top2_ref_type` values of its annotation rows (falling back to all columns), ordered by decreasing column maximum. A sequence of unique column names applies the same order to every panel; a `Mapping` gives one such sequence per selected cell type. Names absent from a panel's matrix raise `ValueError`. |
+| `ncol` | `None` | Positive integer number of panel columns; `None` uses `min(3, n_panels)`. |
+| `title` | `None` | String heading; `None` draws no heading. |
+| `annotate` | `True` | Bool; write each value in its cell with two decimals. |
+| `highlight_best` | `True` | Bool; draw a black box on the highest value of each row among the displayed columns. |
+| `axis_labels` | `True` | Set `False` to hide axis labels, tick marks and tick text. |
+| `legend_position` | 'right' | Colour bar side: one of right, left, top, bottom or none. |
+| `figsize` | `None` | Positive finite `(width, height)` tuple in inches; `None` sizes the figure from the panel grid. |
+| `show` | `True` | Bool; display the figure once. |
+| `save` | `None` | Optional path of an image file to write. |
+| `dpi` | `300` | Positive finite resolution of the saved image. |
+
+**Returns:** `matplotlib.figure.Figure`. No file is written unless `save` is given.
+
+**Example:**
+
+```python
+from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+fig = plot_subcluster_similarity(result, show=False)
+```
+
 ### `sctidy.annotation.state_reference`
 
 #### `build_state_reference`

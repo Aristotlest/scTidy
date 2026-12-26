@@ -95,6 +95,7 @@ _LAZY_EXPORTS = {
     'plot_reference_similarity': 'sctidy.annotation.reference_similarity',
     'annotate_subclusters_by_similarity': 'sctidy.annotation.subcluster_annotation',
     'annotate_celltype_subclusters': 'sctidy.annotation.subcluster_annotation',
+    'plot_subcluster_similarity': 'sctidy.annotation.subcluster_annotation',
     'build_state_reference': 'sctidy.annotation.state_reference',
     'harmonize_author_labels': 'sctidy.annotation.label_harmonization',
     # One-call wrappers (each composes the steps above)
@@ -194,6 +195,7 @@ if TYPE_CHECKING:
     from sctidy.annotation.reference_similarity import plot_reference_similarity as plot_reference_similarity
     from sctidy.annotation.subcluster_annotation import annotate_subclusters_by_similarity as annotate_subclusters_by_similarity
     from sctidy.annotation.subcluster_annotation import annotate_celltype_subclusters as annotate_celltype_subclusters
+    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity as plot_subcluster_similarity
     from sctidy.annotation.state_reference import build_state_reference as build_state_reference
     from sctidy.annotation.label_harmonization import harmonize_author_labels as harmonize_author_labels
     from sctidy.workflows.samples_workflow import set_workflow as set_workflow

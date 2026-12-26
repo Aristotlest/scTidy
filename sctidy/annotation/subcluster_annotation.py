@@ -5,13 +5,15 @@ scored against the reference consensus profiles (``estimate_reference_similarity
 called (``annotate_by_similarity``). The default (stability centre by default) resolution
 is written back to the parent object as three obs columns and one uns record.
 """
+from collections.abc import Mapping
+
 import numpy as np
 import pandas as pd
 from scipy import sparse
 from scipy.stats import rankdata
 
 from sctidy.annotation.reference_similarity import (
-    annotate_by_similarity, estimate_reference_similarity,
+    _similarity_table, _symmetric_limit, annotate_by_similarity, estimate_reference_similarity,
 )
 from sctidy.core._adata_utils import _detach
 from sctidy.core._idents import resolve_groupby
@@ -19,6 +21,9 @@ from sctidy.core._threads import single_threaded
 from sctidy.core.single_cell import _shared_copy, _writable
 from sctidy.pp import scanpy_workflow as _prep
 from sctidy._utils.typing import Data
+
+__all__ = ['annotate_subclusters_by_similarity', 'annotate_celltype_subclusters',
+           'plot_subcluster_similarity']
 
 
 def _column_name(value, default, label):
@@ -670,3 +675,235 @@ def annotate_celltype_subclusters(
         'similarity': similarity,
         'parameters': parameters,
     }
+
+
+def _name_sequence(value, label):
+    """Nonempty sequence of unique strings; a single string or mapping is rejected."""
+    if isinstance(value, (str, bytes)) or isinstance(value, Mapping) \
+            or not hasattr(value, '__iter__'):
+        raise ValueError(f'{label} must be a sequence of unique strings')
+    names = list(value)
+    if not names:
+        raise ValueError(f'{label} must not be empty')
+    if not all(isinstance(name, str) for name in names):
+        raise ValueError(f'{label} must contain strings only')
+    if len(set(names)) != len(names):
+        raise ValueError(f'{label} has duplicate names')
+    return names
+
+
+def _check_columns(names, frame, label):
+    unknown = [name for name in names if name not in set(frame.columns)]
+    if unknown:
+        raise ValueError(f'{label} has unknown reference type(s): {unknown}')
+
+
+def _checked_result(result):
+    """Validated ``(similarity, annotations)`` of an ``annotate_celltype_subclusters`` dict."""
+    if not isinstance(result, Mapping):
+        raise ValueError('result must be a Mapping with similarity and annotations')
+    absent = [key for key in ('similarity', 'annotations') if key not in result]
+    if absent:
+        raise ValueError(f'result is missing key(s): {absent}')
+    similarity = result['similarity']
+    if not isinstance(similarity, Mapping) or not similarity:
+        raise ValueError('result["similarity"] must be a nonempty Mapping of DataFrames')
+    for celltype, frame in similarity.items():
+        if not isinstance(celltype, str) or not celltype:
+            raise ValueError(f'similarity keys must be nonempty strings: {celltype!r}')
+        _similarity_table(frame, None, None)
+    annotations = result['annotations']
+    if not isinstance(annotations, pd.DataFrame):
+        raise ValueError('result["annotations"] must be a pandas DataFrame')
+    needed = ['celltype', 'similarity_call', 'top2_ref_type']
+    missing = [column for column in needed if column not in annotations.columns]
+    if missing:
+        raise ValueError(f'annotations is missing column(s): {missing}')
+    return similarity, annotations
+
+
+def _related_reference_types(celltype, frame, annotations):
+    """Related reference columns of one cell type, ordered by their column maximum."""
+    rows = annotations[annotations['celltype'].astype(str) == celltype]
+    wanted = set()
+    for column in ('similarity_call', 'top2_ref_type'):
+        for value in rows[column]:
+            if isinstance(value, str) and value.strip():
+                wanted.add(value)
+    names = [name for name in frame.columns if name in wanted]
+    if not names:
+        names = list(frame.columns)
+    order = {name: position for position, name in enumerate(frame.columns)}
+    best = {}
+    for name in names:
+        column = frame[name].to_numpy(dtype=float)
+        finite = column[np.isfinite(column)]
+        best[name] = float(finite.max()) if finite.size else -np.inf
+    return sorted(names, key=lambda name: (-best[name], order[name]))
+
+
+def _panel_columns(reference_types, selected, similarity, annotations):
+    """Displayed reference columns per selected cell type."""
+    if reference_types is None:
+        return {ct: _related_reference_types(ct, similarity[ct], annotations)
+                for ct in selected}
+    if isinstance(reference_types, Mapping):
+        unknown = [key for key in reference_types if key not in set(selected)]
+        if unknown:
+            raise ValueError(f'reference_types has unselected celltype key(s): {unknown}')
+        missing = [ct for ct in selected if ct not in reference_types]
+        if missing:
+            raise ValueError(f'reference_types is missing celltype(s): {missing}')
+        columns = {}
+        for ct in selected:
+            label = f'reference_types[{ct!r}]'
+            names = _name_sequence(reference_types[ct], label)
+            _check_columns(names, similarity[ct], label)
+            columns[ct] = names
+        return columns
+    names = _name_sequence(reference_types, 'reference_types')
+    for ct in selected:
+        _check_columns(names, similarity[ct], 'reference_types')
+    return {ct: list(names) for ct in selected}
+
+
+@single_threaded
+def plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, ncol=None,
+                               title=None, annotate=True, highlight_best=True,
+                               axis_labels=True, legend_position='right', figsize=None,
+                               show=True, save=None, dpi=300):
+    """Heatmap panels of subcluster-by-reference similarity, one panel per cell type.
+
+    The panels come from the ``'similarity'`` and ``'annotations'`` entries of the dict
+    returned by ``annotate_celltype_subclusters``. Rows are the subclusters of the stable
+    resolution of each cell type; columns are the reference cell types related to it, drawn
+    on a shared symmetric colour scale.
+
+    Parameters
+    ----------
+    result : required
+        Mapping returned by ``annotate_celltype_subclusters`` with ``'similarity'`` (nonempty
+        ``{celltype: DataFrame}`` of numeric subcluster-by-reference values without infinities) and
+        ``'annotations'`` (``pandas.DataFrame`` with ``celltype``, ``similarity_call`` and
+        ``top2_ref_type``). Never modified.
+    celltypes : default None
+        Sequence of unique cell type names to draw, in this order; unknown or duplicate names raise
+        ``ValueError``. ``None`` draws every cell type of ``result['similarity']`` in table order.
+    reference_types : default None
+        Reference columns to show. ``None`` derives them per cell type from the ``similarity_call``
+        and ``top2_ref_type`` values of its annotation rows (falling back to all columns), ordered
+        by decreasing column maximum. A sequence of unique column names applies the same order to
+        every panel; a ``Mapping`` gives one such sequence per selected cell type. Names absent
+        from a panel's matrix raise ``ValueError``.
+    ncol : default None
+        Positive integer number of panel columns; ``None`` uses ``min(3, n_panels)``.
+    title : default None
+        String heading; ``None`` draws no heading.
+    annotate : default True
+        Bool; write each value in its cell with two decimals.
+    highlight_best : default True
+        Bool; draw a black box on the highest value of each row among the displayed columns.
+    axis_labels : default True
+        Set ``False`` to hide axis labels, tick marks and tick text.
+    legend_position : default 'right'
+        Colour bar side: one of right, left, top, bottom or none.
+    figsize : default None
+        Positive finite ``(width, height)`` tuple in inches; ``None`` sizes the figure from the
+        panel grid.
+    show : default True
+        Bool; display the figure once.
+    save : default None
+        Optional path of an image file to write.
+    dpi : default 300
+        Positive finite resolution of the saved image.
+
+    Returns
+    -------
+    ``matplotlib.figure.Figure``. No file is written unless ``save`` is given.
+
+    Examples
+    --------
+    >>> from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    >>> fig = plot_subcluster_similarity(result, show=False)
+    """
+    similarity, annotations = _checked_result(result)
+    if celltypes is None:
+        selected = list(similarity)
+    else:
+        selected = _name_sequence(celltypes, 'celltypes')
+        unknown = [ct for ct in selected if ct not in similarity]
+        if unknown:
+            raise ValueError(f'unknown celltype(s): {unknown}')
+    columns = _panel_columns(reference_types, selected, similarity, annotations)
+    if ncol is None:
+        ncol = min(3, len(selected))
+    elif isinstance(ncol, (bool, np.bool_)) or not isinstance(ncol, (int, np.integer)) \
+            or int(ncol) < 1:
+        raise ValueError('ncol must be a positive integer')
+    else:
+        ncol = int(ncol)
+    for name, value in (('annotate', annotate), ('highlight_best', highlight_best)):
+        if not isinstance(value, (bool, np.bool_)):
+            raise ValueError(f'{name} must be bool')
+    annotate = bool(annotate)
+    highlight_best = bool(highlight_best)
+
+    tables = [(ct, _similarity_table(similarity[ct], None, list(columns[ct])))
+              for ct in selected]
+    stacked = np.concatenate([table.to_numpy(dtype=float).ravel() for _, table in tables])
+    limit = _symmetric_limit(stacked)
+    nrow = int(np.ceil(len(tables) / ncol))
+    if figsize is None:
+        max_cols = max(table.shape[1] for _, table in tables)
+        max_rows = max(table.shape[0] for _, table in tables)
+        size = (max(5.0, 0.5 * ncol * max_cols + 2.0),
+                max(3.0, 0.35 * nrow * max_rows + 1.2))
+    else:
+        size = figsize
+
+    import matplotlib
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+
+    from sctidy.plotting._plot_common import _plot_output
+    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
+        fig = plt.figure(figsize=size, layout='constrained')
+        grid = fig.add_gridspec(nrow, ncol)
+        cmap = matplotlib.colormaps['RdBu_r'].copy()
+        cmap.set_bad('lightgrey')
+        axes, meshes = [], []
+        for k, (ct, table) in enumerate(tables):
+            values = table.to_numpy(dtype=float)
+            n_rows, n_cols = values.shape
+            label = 'subcluster_similarity' if k == 0 else f'subcluster_similarity_{k + 1}'
+            ax = fig.add_subplot(grid[k // ncol, k % ncol], label=label)
+            mesh = ax.pcolormesh(np.ma.masked_invalid(values), cmap=cmap, vmin=-limit,
+                                 vmax=limit, edgecolors='white', linewidth=0.3)
+            ax.set(xlim=(0, n_cols), ylim=(n_rows, 0))
+            ax.set_xticks(np.arange(n_cols) + 0.5, [str(c) for c in table.columns],
+                          rotation=90, fontsize=8)
+            ax.set_yticks(np.arange(n_rows) + 0.5, [str(r) for r in table.index],
+                          rotation=0, fontsize=9)
+            ax.set_xlabel('' if table.columns.name is None else str(table.columns.name))
+            ax.set_ylabel('' if table.index.name is None else str(table.index.name))
+            for spine in ax.spines.values():
+                spine.set_visible(False)
+            ax.set_title(str(ct), fontsize=10)
+            if annotate:
+                for i, j in np.argwhere(np.isfinite(values)):
+                    red, green, blue = mesh.cmap(mesh.norm(values[i, j]))[:3]
+                    dark = 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5
+                    ax.text(j + 0.5, i + 0.5, f'{values[i, j]:.2f}', ha='center', va='center',
+                            fontsize=7, color='white' if dark else '0.15')
+            if highlight_best:
+                for i, row in enumerate(values):
+                    if np.isfinite(row).any():
+                        ax.add_patch(Rectangle((int(np.nanargmax(row)), i), 1, 1, fill=False,
+                                               edgecolor='black', linewidth=1.8, clip_on=False,
+                                               zorder=3))
+            axes.append(ax)
+            meshes.append(mesh)
+        if legend_position != 'none':
+            fig.colorbar(meshes[0], ax=axes, location=legend_position, shrink=0.8,
+                         label='Similarity')
+        return finish(fig)

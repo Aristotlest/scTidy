@@ -85,6 +85,7 @@ MAINLINE = {
     'plot_maturity_by_condition': 'sctidy.stats.maturity_plotting',
     'plot_reference_workflow_flowchart': 'sctidy.plotting.flowchart',
     'plot_reference_similarity': 'sctidy.annotation.reference_similarity',
+    'plot_subcluster_similarity': 'sctidy.annotation.subcluster_annotation',
     'run_pseudobulk_design_de': 'sctidy.stats.pseudobulk_design',
     'run_bulk_deseq2': 'sctidy.stats.bulk_deseq2',
     'run_bulk_limma': 'sctidy.stats.bulk_limma',
