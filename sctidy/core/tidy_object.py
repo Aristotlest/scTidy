@@ -3312,6 +3312,165 @@ class sctidy_object:
             state_column=state_column, subcluster_column=subcluster_column,
             score_column=score_column, inplace=inplace)
 
+    def annotate_celltype_subclusters(
+            self, *, groupby=None, celltypes, reference, support,
+            resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000,
+            exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
+            g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30,
+            resolution_start=0.1, resolution_end=0.9, resolution_step=0.1,
+            cluster_method=None, leiden_method=None, cluster_prefix=None,
+            default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None,
+            random_seed=42, max_dense_bytes=20_000_000_000,
+            sample_column=None, reference_source=None,
+            reference_cell_type_column='cell_type', reference_dataset_column='dataset',
+            reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20,
+            exclude_technical_genes=True, n_top_matches=5,
+            dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier',
+            compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01,
+            min_datasets=5, min_agree=0.5, inplace=False) -> dict:
+        """Annotate subclusters of several cell types against a reference state table.
+
+        Runs ``annotate_subclusters_by_similarity`` once per cell type and collects the
+        results into one dict. See
+        ``sctidy.annotation.subcluster_annotation.annotate_celltype_subclusters`` for parameters
+        and return value.
+
+        Parameters
+        ----------
+        groupby : default None
+            Existing obs column holding cell type labels. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``) and raises when none is recorded.
+        celltypes : required
+            Nonempty sequence of unique strings; labels of ``obs[groupby]`` to annotate in order.
+        reference : required
+            Reference pseudobulk unit AnnData, as in ``estimate_reference_similarity``.
+        support : required
+            Reference support table, as in ``annotate_by_similarity``.
+        resolutions : default None
+            Optional explicit sequence of unique positive resolutions; ``None`` builds the grid
+            from ``resolution_start``, ``resolution_end`` and ``resolution_step``.
+        source : default None
+            Integer counts source (``'X'``, ``'raw'`` or ``'layer:<key>'``).
+        route : default None
+            ``'seurat'`` or ``'scanpy'`` for integration and clustering; ``None`` follows the
+            workflow.
+        batch_column : default None
+            Obs column of batch labels for the HVG consensus and Harmony.
+        n_top_genes : default 2000
+            Integer >= 2; variable features for the reintegration and the similarity gene set.
+        exclude_genes : default None
+            As in ``run_samples_integration``.
+        exclude_sex_genes : default False
+            As in ``run_samples_integration``.
+        run_cell_cycle : default False
+            As in ``run_samples_integration``.
+        s_genes : default None
+            As in ``run_samples_integration``.
+        g2m_genes : default None
+            As in ``run_samples_integration``.
+        vars_to_regress : default None
+            As in ``run_samples_integration``.
+        harmony_lambda : default 1.0
+            Positive Harmony ridge penalty, or ``None`` for R harmony's automatic lambda.
+        dims : default 30
+            Leading ``X_pca_harmony`` dimensions for the graph and UMAP.
+        resolution_start : default 0.1
+            First resolution of the grid.
+        resolution_end : default 0.9
+            Last resolution of the grid.
+        resolution_step : default 0.1
+            Grid step.
+        cluster_method : default None
+            As in ``run_samples_clustering``.
+        leiden_method : default None
+            As in ``run_samples_clustering``.
+        cluster_prefix : default None
+            Optional prefix prepended to the subcluster label columns.
+        default_resolution : default 'stability'
+            Resolution whose labels are annotated and written back (see
+            ``annotate_subclusters_by_similarity``).
+        umap_min_dist : default None
+            As in ``run_samples_clustering``.
+        n_neighbors : default None
+            As in ``run_samples_clustering`` (Scanpy route only).
+        spread : default None
+            As in ``run_samples_clustering`` (Scanpy route only).
+        random_seed : default 42
+            Integer in [0, 2**31-1] for PCA, Harmony, graph, clustering and UMAP.
+        max_dense_bytes : default 20_000_000_000
+            Positive byte limit forwarded to ``scale_data``.
+        sample_column : default None
+            Obs column of samples for the similarity and the ``sample_id`` column of
+            ``cell_states``; ``None`` uses the resolved ``batch_column``.
+        reference_source : default None
+            Count source of the reference, as in ``estimate_reference_similarity``.
+        reference_cell_type_column : default 'cell_type'
+            Reference obs column of states.
+        reference_dataset_column : default 'dataset'
+            Reference obs column of datasets.
+        reference_n_cells_column : default 'n_cells'
+            Reference obs column of cell counts.
+        min_reference_cells : default 20
+            Minimum cells per reference unit.
+        min_query_cells : default 20
+            Minimum cells per query subcluster.
+        exclude_technical_genes : default True
+            Bool; drop technical genes from the similarity gene set.
+        n_top_matches : default 5
+            Number of top matches kept in the similarity result.
+        dataset_column : default None
+            Support table column of dataset counts, as in ``annotate_by_similarity``.
+        lodo_column : default 'lodo_confidence'
+            Support table column of leave-one-dataset-out confidence.
+        tier_column : default 'support_tier'
+            Support table column of support tier.
+        compartment_column : default 'compartment'
+            Support table column of compartment.
+        strong_margin : default 0.02
+            Margin at or above which a call is ``'strong'``.
+        moderate_margin : default 0.01
+            Margin at or above which a call is ``'moderate'``.
+        min_datasets : default 5
+            Minimum supporting datasets.
+        min_agree : default 0.5
+            Minimum sample agreement fraction.
+        inplace : default False
+            Modify ``data`` instead of returning a copy.
+
+        Returns
+        -------
+        Dict with ``object`` (this object or its update when ``inplace=True``), ``summary``,
+        ``annotations``, ``resolution_summary``, ``resolution_ari``, ``cell_states``,
+        ``similarity`` and ``parameters``, as in the module function.
+
+        Examples
+        --------
+        >>> res = obj.annotate_celltype_subclusters(groupby='celltype', celltypes=['T cell', 'B cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
+        """
+        from sctidy.annotation.subcluster_annotation import annotate_celltype_subclusters
+        return annotate_celltype_subclusters(
+            self, groupby=groupby, celltypes=celltypes, reference=reference, support=support,
+            resolutions=resolutions, source=source, route=route, batch_column=batch_column,
+            n_top_genes=n_top_genes, exclude_genes=exclude_genes,
+            exclude_sex_genes=exclude_sex_genes, run_cell_cycle=run_cell_cycle,
+            s_genes=s_genes, g2m_genes=g2m_genes, vars_to_regress=vars_to_regress,
+            harmony_lambda=harmony_lambda, dims=dims, resolution_start=resolution_start,
+            resolution_end=resolution_end, resolution_step=resolution_step,
+            cluster_method=cluster_method, leiden_method=leiden_method,
+            cluster_prefix=cluster_prefix, default_resolution=default_resolution,
+            umap_min_dist=umap_min_dist, n_neighbors=n_neighbors, spread=spread,
+            random_seed=random_seed, max_dense_bytes=max_dense_bytes,
+            sample_column=sample_column, reference_source=reference_source,
+            reference_cell_type_column=reference_cell_type_column,
+            reference_dataset_column=reference_dataset_column,
+            reference_n_cells_column=reference_n_cells_column,
+            min_reference_cells=min_reference_cells, min_query_cells=min_query_cells,
+            exclude_technical_genes=exclude_technical_genes, n_top_matches=n_top_matches,
+            dataset_column=dataset_column, lodo_column=lodo_column, tier_column=tier_column,
+            compartment_column=compartment_column, strong_margin=strong_margin,
+            moderate_margin=moderate_margin, min_datasets=min_datasets,
+            min_agree=min_agree, inplace=inplace)
+
     @single_threaded
     def rerun_subclustering(self, *, groupby=None, groups, resolutions=None, source=None, route=None,
                             batch_column=None, n_top_genes=2000, exclude_genes=None,

@@ -4,6 +4,12 @@
 
 ### Added
 
+- `annotate_celltype_subclusters(data, *, groupby=None, celltypes, reference, support, ...)`
+  (`sctidy.annotation.subcluster_annotation`, top-level export and `sctidy_object` method):
+  runs `annotate_subclusters_by_similarity` for several cell types and returns one dict
+  (`object`, `summary`, `annotations`, `resolution_summary`, `resolution_ari`,
+  `cell_states`, `similarity`, `parameters`); `annotate_subclusters_by_similarity` now
+  records `similarity` and `similarities` in `uns['sctidy']['subcluster_annotation']`.
 - `estimate_reference_similarity(..., support=None, sensitivity_sizes=None)`: optional
   `support` appends the `annotate_by_similarity` `annotation` table and
   `sensitivity_sizes` appends the `similarity_gene_set_sensitivity` `sensitivity` table

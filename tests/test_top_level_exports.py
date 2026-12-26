@@ -11,6 +11,7 @@ import sctidy
 MAINLINE = {
     'annotate_by_similarity': 'sctidy.annotation.reference_similarity',
     'annotate_subclusters_by_similarity': 'sctidy.annotation.subcluster_annotation',
+    'annotate_celltype_subclusters': 'sctidy.annotation.subcluster_annotation',
     'build_state_reference': 'sctidy.annotation.state_reference',
     'harmonize_author_labels': 'sctidy.annotation.label_harmonization',
     'similarity_gene_set_sensitivity': 'sctidy.annotation.reference_similarity',

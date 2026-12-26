@@ -52,6 +52,7 @@ FORWARDED_OTHER = {
     'build_maturity_reference': 'stats.maturity_reference',
     'build_state_reference': 'annotation.state_reference',
     'harmonize_author_labels': 'annotation.label_harmonization',
+    'annotate_celltype_subclusters': 'annotation.subcluster_annotation',
 }
 FORWARDED_METHODS = {**FORWARDED, **FORWARDED_OTHER}
 
