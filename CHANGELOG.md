@@ -4,6 +4,10 @@
 
 ### Added
 
+- `estimate_reference_similarity(..., support=None, sensitivity_sizes=None)`: optional
+  `support` appends the `annotate_by_similarity` `annotation` table and
+  `sensitivity_sizes` appends the `similarity_gene_set_sensitivity` `sensitivity` table
+  to the returned dict; `plot_reference_similarity` also accepts that result dict.
 - `sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(), ...)`
   (`sctidy.stats.maturity`, top-level export and `sctidy_object` method): refits the
   whole-sample maturity clock (`level='sample'`) without one or more query cell types,

@@ -9897,7 +9897,8 @@ class sctidy_object:
                                       reference_n_cells_column='n_cells',
                                       min_reference_cells=20, min_query_cells=20,
                                       n_top_genes=2000, exclude_technical_genes=True,
-                                      query_order=None, n_top_matches=5):
+                                      query_order=None, n_top_matches=5,
+                                      support=None, sensitivity_sizes=None):
         """Similarity of this object's cell types to reference cell type consensus profiles.
 
         Method form of ``sctidy.annotation.reference_similarity.estimate_reference_similarity``
@@ -9950,6 +9951,12 @@ class sctidy_object:
             Integer ≥ 2; number of top reference matches reported per query cell type in
             ``top_matches``; extra rank columns are ``None``/``NaN`` when there are fewer reference
             cell types.
+        support : default None
+            Optional reference support table passed to ``annotate_by_similarity`` with its default
+            arguments; when given, the returned dict also has an ``'annotation'`` key.
+        sensitivity_sizes : default None
+            Optional gene-set sizes passed to ``similarity_gene_set_sensitivity``; when given, the
+            returned dict also has a ``'sensitivity'`` key.
 
         Returns
         -------
@@ -9963,8 +9970,11 @@ class sctidy_object:
         ``pooled_top1_score_in_sample``), ``reference_support`` (index ``reference_cell_type``;
         ``n_units``, ``n_datasets``, ``n_cells``), ``genes`` (``list[str]``), ``query_profile``
         (log1p CPM of the pooled query cell types), ``reference_profile`` (reference consensus
-        profiles) and ``parameters``. Called from outside an object it returns a ``sctidy_dict``
-        (``dict`` subclass). One variable, nothing written to disk.
+        profiles) and ``parameters``; when ``support`` is given, ``annotation`` (the
+        ``annotate_by_similarity`` table) follows, and when ``sensitivity_sizes`` is given,
+        ``sensitivity`` (the ``similarity_gene_set_sensitivity`` long table) follows in that order.
+        Called from outside an object it returns a ``sctidy_dict`` (``dict`` subclass). One
+        variable, nothing written to disk.
 
         Examples
         --------
@@ -9979,7 +9989,8 @@ class sctidy_object:
             reference_n_cells_column=reference_n_cells_column,
             min_reference_cells=min_reference_cells, min_query_cells=min_query_cells,
             n_top_genes=n_top_genes, exclude_technical_genes=exclude_technical_genes,
-            query_order=query_order, n_top_matches=n_top_matches)
+            query_order=query_order, n_top_matches=n_top_matches,
+            support=support, sensitivity_sizes=sensitivity_sizes)
 
     def build_maturity_reference(self, *, donor_column, age_column=None, donor_ages=None,
                                  cell_type_column=None, dataset_column=None, cell_type_map=None,

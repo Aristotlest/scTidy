@@ -4540,7 +4540,7 @@ sens = organoids.sample_clock_sensitivity(reference=fetal_ref, cell_type_map=cel
 ##### `sctidy_object.estimate_reference_similarity`
 
 ```python
-sctidy_object.estimate_reference_similarity(reference, *, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, n_top_genes=2000, exclude_technical_genes=True, query_order=None, n_top_matches=5)
+sctidy_object.estimate_reference_similarity(reference, *, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, n_top_genes=2000, exclude_technical_genes=True, query_order=None, n_top_matches=5, support=None, sensitivity_sizes=None)
 ```
 
 Delegates to `sctidy.annotation.reference_similarity.estimate_reference_similarity`.
@@ -11770,7 +11770,7 @@ Heatmap of query cell types against reference cell types: a supplied DataFrame (
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `similarity` | — | `pandas.DataFrame` (query cell types as rows, reference cell types as columns) with numeric values, for example Spearman correlations; values are not assumed to lie in [-1, 1]. Missing values are drawn grey without text. Never modified. |
+| `similarity` | — | `pandas.DataFrame` (query cell types as rows, reference cell types as columns) with numeric values, for example Spearman correlations; a `Mapping` with a `'similarity'` key (the dict returned by `estimate_reference_similarity`) uses that DataFrame. Values are not assumed to lie in [-1, 1]. Missing values are drawn grey without text. Never modified. |
 | `query_order` | `None` | Sequence of row names to draw, in this order; a subset is allowed and unknown or duplicate names raise `ValueError`. `None` keeps the table order. |
 | `reference_order` | `None` | Sequence of column names to draw, as `query_order`. |
 | `highlight_best` | `True` | Bool; draw a black box on the highest value of each row among the displayed columns (the first displayed column wins a tie; a row without values gets no box). |
@@ -11796,7 +11796,7 @@ fig = plot_reference_similarity(similarity, query_order=['T cell', 'B cell'], sh
 #### `estimate_reference_similarity`
 
 ```python
-estimate_reference_similarity(data, reference, *, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, n_top_genes=2000, exclude_technical_genes=True, query_order=None, n_top_matches=5)
+estimate_reference_similarity(data, reference, *, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, n_top_genes=2000, exclude_technical_genes=True, query_order=None, n_top_matches=5, support=None, sensitivity_sizes=None)
 ```
 
 Spearman similarity of each query cell type to consensus profiles of reference cell types. The query is an `AnnData` or `sctidy_object` (the function is also a `sctidy_object` method); the reference holds one pseudobulk unit per row (dataset or donor × cell type) with raw counts and an `n_cells` column, for example the table built by `build_maturity_reference`.
@@ -11824,8 +11824,10 @@ The similarity genes are the `n_top_genes` shared genes with the largest varianc
 | `exclude_technical_genes` | `True` | Bool; `True` excludes technical genes (`MT-*`, ribosomal protein, haemoglobin and `XIST`/Y-linked genes) from the similarity genes. |
 | `query_order` | `None` | Row order of the pooled similarity and `top_matches` tables; a subset of the query cell types is allowed, a single string, an empty value, unknown or duplicate names raise `ValueError`. `None` keeps the table order. |
 | `n_top_matches` | `5` | Integer ≥ 2; number of top reference matches reported per query cell type in `top_matches`; extra rank columns are `None`/`NaN` when there are fewer reference cell types. |
+| `support` | `None` | Optional reference support table passed to `annotate_by_similarity` with its default arguments; when given, the returned dict also has an `'annotation'` key. |
+| `sensitivity_sizes` | `None` | Optional gene-set sizes passed to `similarity_gene_set_sensitivity`; when given, the returned dict also has a `'sensitivity'` key. |
 
-**Returns:** `dict` with these keys in this order: `similarity` (`pandas.DataFrame`, query cell type × reference cell type, unrounded), `sample_similarity` (`pandas.DataFrame`, index `sample|cell_type`), `top_matches` (`query_cell_type`, `n_cells`, `top1_type`, `top1_score`, …, `top{n}` columns, `margin_top1_top2`, `top1_n_datasets`; scores rounded to 3 decimals), `sample_consistency` (`sample`, `query_cell_type`, `n_cells`, `top1_type`, `top1_score`, `top2_type`, `top2_score`, `matches_pooled_top1`, `pooled_top1_type`, `pooled_top1_rank_in_sample`, `pooled_top1_score_in_sample`), `reference_support` (index `reference_cell_type`; `n_units`, `n_datasets`, `n_cells`), `genes` (`list[str]`), `query_profile` (log1p CPM of the pooled query cell types), `reference_profile` (reference consensus profiles) and `parameters`. Called from outside an object it returns a `sctidy_dict` (`dict` subclass). One variable, nothing written to disk.
+**Returns:** `dict` with these keys in this order: `similarity` (`pandas.DataFrame`, query cell type × reference cell type, unrounded), `sample_similarity` (`pandas.DataFrame`, index `sample|cell_type`), `top_matches` (`query_cell_type`, `n_cells`, `top1_type`, `top1_score`, …, `top{n}` columns, `margin_top1_top2`, `top1_n_datasets`; scores rounded to 3 decimals), `sample_consistency` (`sample`, `query_cell_type`, `n_cells`, `top1_type`, `top1_score`, `top2_type`, `top2_score`, `matches_pooled_top1`, `pooled_top1_type`, `pooled_top1_rank_in_sample`, `pooled_top1_score_in_sample`), `reference_support` (index `reference_cell_type`; `n_units`, `n_datasets`, `n_cells`), `genes` (`list[str]`), `query_profile` (log1p CPM of the pooled query cell types), `reference_profile` (reference consensus profiles) and `parameters`; when `support` is given, `annotation` (the `annotate_by_similarity` table) follows, and when `sensitivity_sizes` is given, `sensitivity` (the `similarity_gene_set_sensitivity` long table) follows in that order. Called from outside an object it returns a `sctidy_dict` (`dict` subclass). One variable, nothing written to disk.
 
 **Example:**
 

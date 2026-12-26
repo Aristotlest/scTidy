@@ -69,8 +69,10 @@ def plot_reference_similarity(similarity, *, query_order=None, reference_order=N
     ----------
     similarity : required
         ``pandas.DataFrame`` (query cell types as rows, reference cell types as columns) with
-        numeric values, for example Spearman correlations; values are not assumed to lie in [-1,
-        1]. Missing values are drawn grey without text. Never modified.
+        numeric values, for example Spearman correlations; a ``Mapping`` with a ``'similarity'``
+        key (the dict returned by ``estimate_reference_similarity``) uses that DataFrame. Values
+        are not assumed to lie in [-1, 1]. Missing values are drawn grey without text. Never
+        modified.
     query_order : default None
         Sequence of row names to draw, in this order; a subset is allowed and unknown or duplicate
         names raise ``ValueError``. ``None`` keeps the table order.
@@ -107,9 +109,13 @@ def plot_reference_similarity(similarity, *, query_order=None, reference_order=N
     >>> fig = plot_reference_similarity(similarity)
     >>> fig = plot_reference_similarity(similarity, query_order=['T cell', 'B cell'], show=False, save='similarity.png')
     """
+    from collections.abc import Mapping
+
     for name, value in (('highlight_best', highlight_best), ('annotate', annotate)):
         if not isinstance(value, (bool, np.bool_)):
             raise ValueError(f'{name} must be bool')
+    if isinstance(similarity, Mapping) and 'similarity' in similarity:
+        similarity = similarity['similarity']
     table = _similarity_table(similarity, query_order, reference_order)
     values = table.to_numpy()
     n_rows, n_cols = values.shape
@@ -233,7 +239,8 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
                                  reference_n_cells_column='n_cells',
                                  min_reference_cells=20, min_query_cells=20,
                                  n_top_genes=2000, exclude_technical_genes=True,
-                                 query_order=None, n_top_matches=5):
+                                 query_order=None, n_top_matches=5,
+                                 support=None, sensitivity_sizes=None):
     """Similarity of query cell types to reference cell type consensus profiles.
 
     Returns a dict with pooled and sample-level Spearman similarity tables,
@@ -285,6 +292,12 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
         Integer ≥ 2; number of top reference matches reported per query cell type in
         ``top_matches``; extra rank columns are ``None``/``NaN`` when there are fewer reference
         cell types.
+    support : default None
+        Optional reference support table passed to ``annotate_by_similarity`` with its default
+        arguments; when given, the returned dict also has an ``'annotation'`` key.
+    sensitivity_sizes : default None
+        Optional gene-set sizes passed to ``similarity_gene_set_sensitivity``; when given, the
+        returned dict also has a ``'sensitivity'`` key.
 
     Returns
     -------
@@ -297,9 +310,11 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
     ``pooled_top1_type``, ``pooled_top1_rank_in_sample``, ``pooled_top1_score_in_sample``),
     ``reference_support`` (index ``reference_cell_type``; ``n_units``, ``n_datasets``,
     ``n_cells``), ``genes`` (``list[str]``), ``query_profile`` (log1p CPM of the pooled query cell
-    types), ``reference_profile`` (reference consensus profiles) and ``parameters``. Called from
-    outside an object it returns a ``sctidy_dict`` (``dict`` subclass). One variable, nothing
-    written to disk.
+    types), ``reference_profile`` (reference consensus profiles) and ``parameters``; when
+    ``support`` is given, ``annotation`` (the ``annotate_by_similarity`` table) follows, and when
+    ``sensitivity_sizes`` is given, ``sensitivity`` (the ``similarity_gene_set_sensitivity`` long
+    table) follows in that order. Called from outside an object it returns a ``sctidy_dict``
+    (``dict`` subclass). One variable, nothing written to disk.
 
     Examples
     --------
@@ -360,12 +375,12 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
     if len(ref_prof) < 2:
         raise ValueError('at least two reference cell types are required')
 
-    support = pd.DataFrame({
+    ref_support = pd.DataFrame({
         'reference_cell_type': units.obs[reference_cell_type_column].astype(str).to_numpy(dtype=object),
         'dataset': units.obs[dataset_col].astype(str).to_numpy(dtype=object),
         'n_cells': pd.to_numeric(units.obs[reference_n_cells_column]).to_numpy(dtype='float64'),
     })
-    reference_support = support.groupby('reference_cell_type', sort=True).agg(
+    reference_support = ref_support.groupby('reference_cell_type', sort=True).agg(
         n_units=('dataset', 'size'),
         n_datasets=('dataset', 'nunique'),
         n_cells=('n_cells', 'sum'),
@@ -399,8 +414,8 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
     q_sc_pb = aggregate_pseudobulk(
         work, sample_column=sample_col, groupby=cell_type_column,
         source=source, min_cells=min_query_cells)
-    support = q_sc_pb.uns['sctidy']['pseudobulk']['support']
-    kept = support[support['included']].reset_index(drop=True)
+    query_support = q_sc_pb.uns['sctidy']['pseudobulk']['support']
+    kept = query_support[query_support['included']].reset_index(drop=True)
     q_sc_pb = normalize_log1p(q_sc_pb, source='X', target_sum=1e6, layer='logcpm')
     q_sc_index = (kept['sample_id'].astype(str) + '|' + kept['group'].astype(str)).to_numpy(dtype=object)
     q_sc = _layer_frame(q_sc_pb, q_sc_index, 'sample|cell_type')
@@ -493,7 +508,7 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
         'n_top_matches': n_top_matches,
     }
 
-    return {
+    result = {
         'similarity': sim,
         'sample_similarity': sim_sc,
         'top_matches': top_matches,
@@ -504,6 +519,12 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
         'reference_profile': ref_prof,
         'parameters': parameters,
     }
+    if support is not None:
+        result['annotation'] = annotate_by_similarity(result, support)
+    if sensitivity_sizes is not None:
+        result['sensitivity'] = similarity_gene_set_sensitivity(
+            result, sizes=sensitivity_sizes)
+    return result
 
 
 _ANNOTATION_COLUMNS = [

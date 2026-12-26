@@ -956,3 +956,43 @@ def test_sensitivity_inputs_not_modified(query, reference):
     similarity_gene_set_sensitivity(result, sizes=(3, 5, 8))
     pd.testing.assert_frame_equal(result['query_profile'], q_before)
     pd.testing.assert_frame_equal(result['reference_profile'], r_before)
+
+
+def test_estimate_merges_annotation_and_sensitivity(query, reference):
+    base = _run(query, reference)
+    base_keys = ['similarity', 'sample_similarity', 'top_matches', 'sample_consistency',
+                 'reference_support', 'genes', 'query_profile', 'reference_profile', 'parameters']
+    assert list(base) == base_keys
+    support = _annotation_support([5, 5, 5], compartment=['c1', 'c2', 'c3'],
+                                  lodo_confidence=['high', 'high', 'high'],
+                                  support_tier=['validated', 'validated', 'validated'])
+    result = _run(query, reference, support=support, sensitivity_sizes=(3, 5))
+    assert list(result) == base_keys + ['annotation', 'sensitivity']
+    pd.testing.assert_frame_equal(result['annotation'].reset_index(drop=True),
+                                  annotate_by_similarity(base, support).reset_index(drop=True))
+    pd.testing.assert_frame_equal(
+        result['sensitivity'],
+        similarity_gene_set_sensitivity(base, sizes=(3, 5)))
+    only_support = _run(query, reference, support=support)
+    assert list(only_support) == base_keys + ['annotation']
+    only_sens = _run(query, reference, sensitivity_sizes=(3, 5))
+    assert list(only_sens) == base_keys + ['sensitivity']
+    assert list(_run(query, reference)) == base_keys
+
+
+def test_plot_accepts_result_dict(query, reference):
+    result = _run(query, reference)
+    before = result['similarity'].copy(deep=True)
+    fig = plot_reference_similarity(result, show=False)
+    ax = next(a for a in fig.axes if a.get_label() == 'reference_similarity')
+    fig2 = plot_reference_similarity(result['similarity'], show=False)
+    ax2 = next(a for a in fig2.axes if a.get_label() == 'reference_similarity')
+    assert ax.get_ylabel() == ax2.get_ylabel() == 'query_cell_type'
+    assert ax.get_xlabel() == ax2.get_xlabel() == 'reference_cell_type'
+    assert len(ax.get_yticklabels()) == len(ax2.get_yticklabels()) == len(result['similarity'])
+    assert len(ax.get_xticklabels()) == len(ax2.get_xticklabels()) == result['similarity'].shape[1]
+    pd.testing.assert_frame_equal(result['similarity'], before)
+    with pytest.raises(ValueError, match='DataFrame'):
+        plot_reference_similarity({'other': result['similarity']}, show=False)
+    with pytest.raises(ValueError, match='DataFrame'):
+        plot_reference_similarity({'similarity': np.ones((2, 2))}, show=False)

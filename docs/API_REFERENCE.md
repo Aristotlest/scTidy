@@ -1312,14 +1312,14 @@ per-sample ages (`kind='samples'`: cell-type ages beside the whole-sample age) o
 `plot_maturity_by_condition(result, *, condition=None, ncol=3)` (`sctidy.stats.maturity_plotting`, top-level export) draws the estimated age of each query unit coloured by experimental condition in one facet per cell type (free y-axis) with a bar at each cell type x condition mean; `condition=None` uses the sample id, a mapping or `pandas.Series` maps samples to conditions, and a string names an existing `estimates` column. Display only; returns one plotnine ggplot object.
 `plot_reference_workflow_flowchart(*, panels=None, figsize=(16.0, 10.0), font_size=9.4, title_font_size=10.4, footer=None, show=True, save=None, dpi=300)` (`sctidy.plotting.flowchart`, top-level export) draws the generic four-panel method flowchart (reference harmonisation and timepoints, annotation level 1 -> 2 -> 3, maturity estimation, reference similarity) in a two-column layout; `panels` replaces the default panels and `save` exports the figure. It takes no object and has no `sctidy_object` method.
 `plot_reference_similarity(dataframe, ...)` (`sctidy.annotation.reference_similarity`) draws a
-supplied query x reference similarity table as an annotated heatmap; it computes nothing.
+supplied query x reference similarity table (or an `estimate_reference_similarity` result dict) as an annotated heatmap; it computes nothing.
 `estimate_reference_similarity(data, reference, ...)` (`sctidy.annotation.reference_similarity`;
 also a `sctidy_object` method) builds a pseudobulk reference from `reference_cell_type_column`,
 `reference_dataset_column` and `reference_n_cells_column` (keeping units with at least
 `min_reference_cells` cells) and a query sample x cell type pseudobulk, and scores them with
 Spearman similarity (`n_top_genes`, `exclude_technical_genes`, `query_order`). It returns a named
 dict (`similarity`, `sample_similarity`, `top_matches`, `sample_consistency`, `reference_support`,
-`genes`, `query_profile`, `reference_profile`, `parameters`) and writes no file.
+`genes`, `query_profile`, `reference_profile`, `parameters`); optional `support` appends the `annotate_by_similarity` `annotation` table and `sensitivity_sizes` appends the `similarity_gene_set_sensitivity` `sensitivity` table; it writes no file and `plot_reference_similarity` also accepts this result dict.
 `annotate_by_similarity(result, support, ...)` turns that dict into one annotation row per query
 cell type (`call_confidence` is `strong`, `moderate` or `weak`; `lodo_confidence` and
 `support_tier` columns take part in the call when present, and `support_tier='exploratory'` is
