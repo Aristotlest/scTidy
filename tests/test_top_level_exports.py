@@ -77,6 +77,7 @@ MAINLINE = {
     'run_pseudobulk_de': 'sctidy.stats.differential_expression',
     'build_pseudobulk_design': 'sctidy.stats.pseudobulk_design',
     'estimate_maturity': 'sctidy.stats.maturity',
+    'sample_clock_sensitivity': 'sctidy.stats.maturity',
     'build_maturity_reference': 'sctidy.stats.maturity_reference',
     'plot_maturity': 'sctidy.stats.maturity_plotting',
     'plot_maturity_heatmap': 'sctidy.stats.maturity_plotting',

@@ -83,6 +83,7 @@ _LAZY_EXPORTS = {
     'run_bulk_limma_design': 'sctidy.stats.bulk_limma',
     'run_bulk_limma_expression': 'sctidy.stats.bulk_limma',
     'estimate_maturity': 'sctidy.stats.maturity',
+    'sample_clock_sensitivity': 'sctidy.stats.maturity',
     'build_maturity_reference': 'sctidy.stats.maturity_reference',
     'plot_maturity': 'sctidy.stats.maturity_plotting',
     'plot_maturity_heatmap': 'sctidy.stats.maturity_plotting',
@@ -180,6 +181,7 @@ if TYPE_CHECKING:
     from sctidy.stats.bulk_limma import run_bulk_limma_design as run_bulk_limma_design
     from sctidy.stats.bulk_limma import run_bulk_limma_expression as run_bulk_limma_expression
     from sctidy.stats.maturity import estimate_maturity as estimate_maturity
+    from sctidy.stats.maturity import sample_clock_sensitivity as sample_clock_sensitivity
     from sctidy.stats.maturity_reference import build_maturity_reference as build_maturity_reference
     from sctidy.stats.maturity_plotting import plot_maturity as plot_maturity
     from sctidy.stats.maturity_plotting import plot_maturity_heatmap as plot_maturity_heatmap

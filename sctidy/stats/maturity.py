@@ -12,7 +12,7 @@ errors on the reference.
 """
 import re
 import warnings
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from numbers import Integral, Real
 
 import numpy as np
@@ -29,7 +29,7 @@ from sctidy.core._api_utils import is_name_sequence
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._threads import single_threaded
 
-__all__ = ['estimate_maturity', 'MATURITY_STRESS_GENES']
+__all__ = ['estimate_maturity', 'sample_clock_sensitivity', 'MATURITY_STRESS_GENES']
 
 _ENSEMBL_VERSION = re.compile(r'^(ENS[A-Z]*G\d{11})\.\d+$')
 _WEEK_DAY = re.compile(r'^\s*(\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)\s*$')
@@ -1188,6 +1188,195 @@ def estimate_maturity(data, *, signatures=None, reference=None,
                     .round(2).reset_index())
     result['summary'] = {'by_cell_type': by_cell_type, 'overall': overall,
                          'by_condition': by_condition, 'by_condition_overall': by_condition_overall}
+    return result
+
+
+def _sensitivity_map(cell_type_map):
+    """Validated ``{query cell type: reference cell type}`` mapping (non-empty, str keys/values)."""
+    if not isinstance(cell_type_map, Mapping) or not cell_type_map:
+        raise ValueError('cell_type_map must be a non-empty mapping of query to reference cell types')
+    out = {}
+    for key, value in cell_type_map.items():
+        if not isinstance(key, str) or not isinstance(value, str):
+            raise ValueError('cell_type_map keys and values must be strings')
+        out[key] = value
+    return out
+
+
+def _sensitivity_exclude(exclude, mapping):
+    """Set of cell type names to drop from ``mapping`` (``None`` drops nothing)."""
+    if exclude is None:
+        return set()
+    if isinstance(exclude, str) or not isinstance(exclude, Iterable):
+        raise ValueError('exclude must be an iterable of cell type names, not a string')
+    names = list(exclude)
+    unknown = sorted(str(name) for name in names if name not in mapping)
+    if unknown:
+        raise ValueError(f'exclude names not in cell_type_map: {", ".join(unknown)}')
+    return set(names)
+
+
+def _baseline_table(baseline):
+    """Whole-sample estimates of a ``baseline`` result, one row per sample (``None`` if no baseline)."""
+    if baseline is None:
+        return None
+    if not isinstance(baseline, Mapping) or 'estimates' not in baseline:
+        raise ValueError("baseline must be a result dict with an 'estimates' table")
+    table = baseline['estimates']
+    if 'sample_level' in baseline:
+        part = baseline['sample_level']
+        if not isinstance(part, Mapping) or 'estimates' not in part:
+            raise ValueError("baseline['sample_level'] must hold an 'estimates' table")
+        table = part['estimates']
+    if not isinstance(table, pd.DataFrame) or not {'sample', 'age'} <= set(table.columns):
+        raise ValueError("baseline estimates must be a DataFrame with 'sample' and 'age' columns")
+    if table['sample'].duplicated().any():
+        raise ValueError('baseline estimates must have one row per sample; pass level="sample" or '
+                         'level="both" results')
+    return table
+
+
+def _sensitivity_comparison(base, sens):
+    """Baseline whole-sample ages beside the sensitivity ages, one row per shared sample."""
+    left = pd.DataFrame({'sample': base['sample'].astype(str)})
+    left['condition'] = (base['condition'].astype(str) if 'condition' in base
+                         else left['sample'])
+    for column in ('n_cells', 'age', 'age_low', 'age_high', 'extrapolated'):
+        left[f'{column}_all_types'] = base[column].to_numpy()
+    right = sens[['sample', 'n_cells', 'age', 'age_low', 'age_high', 'extrapolated']].copy()
+    right['sample'] = right['sample'].astype(str)
+    right = right.rename(columns={c: f'{c}_sensitivity' for c in
+                                  ('n_cells', 'age', 'age_low', 'age_high', 'extrapolated')})
+    merged = left.merge(right, on='sample', how='inner')
+    merged['delta_age'] = (merged['age_sensitivity'] - merged['age_all_types']).round(2)
+    for name, column in (('rank_all_types', 'age_all_types'),
+                         ('rank_sensitivity', 'age_sensitivity')):
+        ranks = merged[column].rank(ascending=False, method='min')
+        merged[name] = ranks.astype(int) if ranks.notna().all() else ranks
+    for column in ('age_all_types', 'age_low_all_types', 'age_high_all_types',
+                   'age_sensitivity', 'age_low_sensitivity', 'age_high_sensitivity'):
+        merged[column] = merged[column].round(2)
+    columns = ['sample', 'condition', 'n_cells_all_types', 'age_all_types', 'age_low_all_types',
+               'age_high_all_types', 'extrapolated_all_types', 'n_cells_sensitivity',
+               'age_sensitivity', 'age_low_sensitivity', 'age_high_sensitivity',
+               'extrapolated_sensitivity', 'delta_age', 'rank_all_types', 'rank_sensitivity']
+    return merged[columns].reset_index(drop=True)
+
+
+@sctidy_io
+@single_threaded
+def sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(),
+                             condition=None, sample_column=None, cell_type_column=None,
+                             source=None, reference_source=None, reference_age_column=None,
+                             reference_donor_column=None, reference_batch_column=None,
+                             reference_cell_type_column=None, age_unit='days',
+                             min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0,
+                             key_added='maturity_sensitivity', baseline=None):
+    """Whole-sample maturity clock refitted without one or more query cell types.
+
+    Sensitivity check for ``estimate_maturity(..., level='sample')``: the query is restricted to
+    the cells whose type is kept by ``cell_type_map`` minus ``exclude`` and the same whole-sample
+    clock is fitted again on that subset, so the change in sample age shows how much each cell
+    type drives the all-cell clock. Nothing is written to disk and the inputs are not modified
+    (the fit runs on a copy of the subset); the result is the ``estimate_maturity`` dict of the
+    subset plus ``warnings`` and, with a ``baseline``, a comparison table.
+
+    Parameters
+    ----------
+    data : required
+        Query ``AnnData`` or ``sctidy_object`` with counts.
+    reference : required
+        Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages, as in
+        ``estimate_maturity``.
+    cell_type_map : required
+        ``{query cell type: reference cell type}``; non-empty, string keys and values. Only query
+        cells whose type is a key are kept; the mapping values do not affect the whole-sample fit.
+    exclude : default ()
+        Cell type names (keys of ``cell_type_map``) to drop, e.g. the dominant type; ``None`` drops
+        nothing, a string is rejected, unknown names raise ``ValueError``.
+    condition : default None
+        Sample-level experimental condition labels, as in ``estimate_maturity`` (``None`` uses the
+        sample ids, a mapping or ``Series`` maps samples, or an obs column name).
+    sample_column : default None
+        Query obs column of samples; ``None`` treats all cells as one sample.
+    cell_type_column : default None
+        Query obs column of cell types; required.
+    source : default None
+        Query counts (``'X'``, ``'raw'``, ``'layer:<key>'``); ``None`` takes the registered counts
+        source.
+    reference_source : default None
+        Reference counts, as ``source``.
+    reference_age_column : default None
+        Reference obs column of donor ages; required with ``reference``.
+    reference_donor_column : default None
+        Reference obs column of donors; required with ``reference``.
+    reference_batch_column : default None
+        Reference obs column of datasets.
+    reference_cell_type_column : default None
+        Reference obs column of cell types.
+    age_unit : default 'days'
+        Unit of the ages (``'days'`` or ``'weeks'`` for week+day strings).
+    min_cells : default 20
+        Minimum cells per unit.
+    min_coverage : default 0.5
+        Minimum fraction of each signature stage's genes present.
+    n_bootstrap : default 200
+        Random gene sets per signature set for the index z-scores.
+    random_seed : default 0
+        Seed for the random gene sets.
+    key_added : default 'maturity_sensitivity'
+        Prefix of the obs columns of the result's ``query`` object and key in its
+        ``uns['sctidy']``.
+    baseline : default None
+        Result dict of an earlier ``estimate_maturity`` call (``level='sample'`` or ``'both'``;
+        ``sample_level['estimates']`` is used when present) with one row per sample; not modified.
+
+    Returns
+    -------
+    dict of the ``estimate_maturity(..., level='sample')`` fit on the kept cells (``estimates``,
+    ``signatures``, ``calibration``, ``validation``, ``consistency``, ``query``, ``summary``) plus
+    ``warnings`` (strings ``'<Category>: <message>'``) and ``comparison`` (``None`` without
+    ``baseline``; otherwise ``sample``, ``condition``, ``n_cells_all_types``, ``age_all_types``,
+    ``age_low_all_types``, ``age_high_all_types``, ``extrapolated_all_types``,
+    ``n_cells_sensitivity``, ``age_sensitivity``, ``age_low_sensitivity``,
+    ``age_high_sensitivity``, ``extrapolated_sensitivity``, ``delta_age`` (sensitivity minus all
+    types, rounded to 2 decimals), ``rank_all_types`` and ``rank_sensitivity`` (descending age
+    ranks among the shared samples)).
+
+    Examples
+    --------
+    >>> from sctidy.stats.maturity import estimate_maturity, sample_clock_sensitivity
+    >>> base = estimate_maturity(query, reference=ref, sample_column='sample', cell_type_column='celltype', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type', level='both')
+    >>> sens = sample_clock_sensitivity(query, reference=ref, cell_type_map=cell_type_map, exclude=('DistalTubule',), sample_column='sample', cell_type_column='celltype', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type', baseline=base)
+    """
+    if reference is None:
+        raise ValueError('reference is required')
+    if cell_type_column is None:
+        raise ValueError('cell_type_column is required')
+    mapping = _sensitivity_map(cell_type_map)
+    dropped = _sensitivity_exclude(exclude, mapping)
+    effective = {k: v for k, v in mapping.items() if k not in dropped}
+    if not effective:
+        raise ValueError('cell_type_map has no cell type left after exclude')
+    base = _baseline_table(baseline)
+    _obs_column(data, cell_type_column, 'cell_type_column', required=True)
+    labels = _labels(data.obs[cell_type_column], 'cell_type_column', allow_missing=False)
+    sub = data[np.isin(labels, list(effective))].copy()
+    if sub.n_obs == 0:
+        raise ValueError('no query cells left after cell_type_map and exclude')
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result = estimate_maturity(
+            sub, reference=reference, source=source, sample_column=sample_column,
+            cell_type_column=cell_type_column, reference_source=reference_source,
+            reference_age_column=reference_age_column, reference_donor_column=reference_donor_column,
+            reference_batch_column=reference_batch_column,
+            reference_cell_type_column=reference_cell_type_column, cell_type_map=None,
+            level='sample', condition=condition, age_unit=age_unit, min_cells=min_cells,
+            min_coverage=min_coverage, n_bootstrap=n_bootstrap, random_seed=random_seed,
+            key_added=key_added)
+    result['warnings'] = [f'{w.category.__name__}: {w.message}' for w in caught]
+    result['comparison'] = None if base is None else _sensitivity_comparison(base, result['estimates'])
     return result
 
 

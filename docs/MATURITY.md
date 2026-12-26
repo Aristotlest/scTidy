@@ -15,6 +15,13 @@ estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_
                   condition=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
                   n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)
 plot_maturity(result, *, kind='calibration', n_top_genes=20)   # 'calibration', 'estimates', 'samples', 'genes'
+sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(), condition=None,
+                        sample_column=None, cell_type_column=None, source=None,
+                        reference_source=None, reference_age_column=None,
+                        reference_donor_column=None, reference_batch_column=None,
+                        reference_cell_type_column=None, age_unit='days', min_cells=20,
+                        min_coverage=0.5, n_bootstrap=200, random_seed=0,
+                        key_added='maturity_sensitivity', baseline=None)
 plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True,
                       show_calibration=True, title=None, axis_labels=True, figsize=None,
                       show=True, save=None, dpi=300)   # sample x cell type age heatmap
@@ -25,6 +32,7 @@ build_maturity_reference(reference, *, donor_column, age_column=None, donor_ages
 ```
 
 Also available as `sctidy_object.estimate_maturity(...)`,
+`sctidy_object.sample_clock_sensitivity(...)`,
 `sctidy_object.build_maturity_reference(...)` and from the top-level `sctidy` namespace.
 
 ## Usage
@@ -70,6 +78,13 @@ row; a `level='cell_type'` result shows only the cell-type rows. It needs a resu
 with a reference (estimated ages) and is display only.
 
 `condition` attaches sample-level experimental labels (`None` uses the sample ids, a mapping or `pandas.Series` maps samples to labels, or an obs column name unique within each sample) as a trailing `condition` column of `estimates` and, for `level='both'`, `sample_level['estimates']`; it does not change the clocks. The returned dict also contains `summary`: `by_cell_type`, `overall`, `by_condition` and `by_condition_overall` tables (all `None` without a reference; the two overall tables are `None` at `level='cell_type'`).
+
+`sample_clock_sensitivity` repeats the whole-sample clock (`level='sample'`) after
+restricting the query to the cell types of `cell_type_map` minus `exclude`, to check how
+much a cell type drives the all-cell clock. It returns the `estimate_maturity` result of
+that subset plus `warnings`, and with `baseline` (an earlier `level='sample'` or
+`level='both'` result) a `comparison` table with the baseline and sensitivity ages per
+sample, `delta_age` and descending age ranks.
 
 Both inputs need raw counts. Ensembl version suffixes are stripped before genes are matched.
 Ages may be numbers in `age_unit` or week+day strings such as `'12+3'`; each donor must have one

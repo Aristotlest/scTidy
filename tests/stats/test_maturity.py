@@ -12,7 +12,8 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from sctidy.stats.maturity import estimate_maturity, _combine_rho, _consistency, _strip_gene_versions, _parse_ages
+from sctidy.stats.maturity import (estimate_maturity, sample_clock_sensitivity, _combine_rho,
+                                   _consistency, _strip_gene_versions, _parse_ages)
 
 TYPES = ('A', 'B')
 
@@ -624,3 +625,119 @@ def test_summary_none_without_reference(synthetic):
     assert res['summary'] == {'by_cell_type': None, 'overall': None,
                               'by_condition': None, 'by_condition_overall': None}
     assert 'condition' in res['estimates']
+
+SENSITIVITY_COLUMNS = ['sample', 'condition', 'n_cells_all_types', 'age_all_types',
+                       'age_low_all_types', 'age_high_all_types', 'extrapolated_all_types',
+                       'n_cells_sensitivity', 'age_sensitivity', 'age_low_sensitivity',
+                       'age_high_sensitivity', 'extrapolated_sensitivity', 'delta_age',
+                       'rank_all_types', 'rank_sensitivity']
+
+
+SENS_ARGS = {k: v for k, v in REF_ARGS.items() if k != 'exclude_genes'}
+
+
+def _sensitivity(query, ref, cell_type_map, **extra):
+    return sample_clock_sensitivity(query, reference=ref, cell_type_map=cell_type_map,
+                                    **{**SENS_ARGS, **extra})
+
+
+def test_sample_clock_sensitivity_returns_the_sample_fit(synthetic):
+    query, ref, _, _ = synthetic
+    res = _sensitivity(query, ref, {'A': 'A', 'B': 'B'})
+    assert list(res) == ['estimates', 'signatures', 'calibration', 'validation', 'consistency',
+                         'query', 'summary', 'warnings', 'comparison']
+    assert res['comparison'] is None
+    assert isinstance(res['warnings'], list)
+    assert all(isinstance(w, str) for w in res['warnings'])
+    est = res['estimates']
+    assert len(est) == 3 and est['sample'].is_unique
+    assert (est['condition'] == est['sample']).all()
+    assert res['query'].n_obs == query.n_obs
+    assert res['summary']['overall'] is not None
+    direct = estimate_maturity(query, reference=ref, cell_type_map=None, level='sample',
+                               condition=None, **REF_ARGS)
+    columns = [c for c in direct['estimates'].columns
+               if c not in ('unit', 'sample', 'cell_type', 'reference_cell_type', 'condition', 'note')
+               and pd.api.types.is_numeric_dtype(direct['estimates'][c])
+               and not pd.api.types.is_bool_dtype(direct['estimates'][c])]
+    np.testing.assert_allclose(est[columns].to_numpy(float),
+                               direct['estimates'][columns].to_numpy(float))
+
+
+def test_sample_clock_sensitivity_keeps_only_mapped_types(synthetic):
+    query, ref, _, _ = synthetic
+    only_a = _sensitivity(query, ref, {'A': 'A'})
+    assert only_a['query'].n_obs == int((query.obs['cell_type'] == 'A').sum())
+    excluded = _sensitivity(query, ref, {'A': 'A', 'B': 'B'}, exclude=('B',))
+    assert excluded['query'].n_obs == only_a['query'].n_obs
+    np.testing.assert_allclose(excluded['estimates']['age'], only_a['estimates']['age'])
+
+
+def test_sample_clock_sensitivity_argument_errors(synthetic):
+    query, ref, _, _ = synthetic
+    with pytest.raises(ValueError):
+        _sensitivity(query, ref, {'A': 'A'}, exclude=('A',))
+    with pytest.raises(ValueError):
+        _sensitivity(query, ref, {'A': 'A'}, exclude=('Missing',))
+    with pytest.raises(ValueError):
+        _sensitivity(query, ref, {'A': 'A'}, exclude='A')
+    with pytest.raises(ValueError):
+        _sensitivity(query, ref, {})
+    with pytest.raises(ValueError):
+        sample_clock_sensitivity(query, reference=ref, cell_type_map={'A': 'A'},
+                                 **{**SENS_ARGS, 'cell_type_column': None})
+    with pytest.raises(ValueError):
+        sample_clock_sensitivity(query, reference=None, cell_type_map={'A': 'A'}, **SENS_ARGS)
+    with pytest.raises(ValueError):
+        _sensitivity(query, ref, {'A': 1})
+
+
+def test_sample_clock_sensitivity_passes_condition(synthetic):
+    query, ref, _, _ = synthetic
+    res = _sensitivity(query, ref, {'A': 'A', 'B': 'B'},
+                       condition={'s0': 'X', 's1': 'Y', 's2': 'X'})
+    est = res['estimates'].set_index('sample')
+    assert est.loc['s0', 'condition'] == 'X' and est.loc['s1', 'condition'] == 'Y'
+    with pytest.raises(KeyError):
+        _sensitivity(query, ref, {'A': 'A', 'B': 'B'}, condition={'s0': 'X'})
+
+
+def test_sample_clock_sensitivity_comparison_table(synthetic):
+    query, ref, _, _ = synthetic
+    base = estimate_maturity(query, reference=ref, level='both', **REF_ARGS)
+    before = (base['estimates'].copy(), base['sample_level']['estimates'].copy())
+    res = _sensitivity(query, ref, {'A': 'A'}, baseline=base)
+    cmp = res['comparison']
+    assert list(cmp.columns) == SENSITIVITY_COLUMNS
+    assert len(cmp) == 3
+    base_table = base['sample_level']['estimates'].set_index('sample')
+    np.testing.assert_allclose(cmp['age_all_types'],
+                               base_table.loc[cmp['sample'], 'age'].to_numpy(float).round(2))
+    expected = (res['estimates'].set_index('sample').loc[cmp['sample'], 'age'].to_numpy(float)
+                - base_table.loc[cmp['sample'], 'age'].to_numpy(float)).round(2)
+    np.testing.assert_allclose(cmp['delta_age'], expected, atol=1e-9)
+    for column in ('rank_all_types', 'rank_sensitivity'):
+        assert cmp[column].dtype == int
+        assert cmp[column].max() == 3 and cmp[column].min() == 1
+    pd.testing.assert_frame_equal(base['estimates'], before[0])
+    pd.testing.assert_frame_equal(base['sample_level']['estimates'], before[1])
+
+
+def test_sample_clock_sensitivity_object_input_and_method(synthetic):
+    import sctidy
+    from sctidy import sctidy_object
+    query, ref, _, _ = synthetic
+    obj = sctidy_object(query.copy())
+    module = _sensitivity(obj, ref, {'A': 'A', 'B': 'B'})
+    method = obj.sample_clock_sensitivity(reference=ref, cell_type_map={'A': 'A', 'B': 'B'},
+                                          **SENS_ARGS)
+    pd.testing.assert_frame_equal(module['estimates'], method['estimates'])
+    assert 'sample_clock_sensitivity' in sctidy.__all__
+
+
+def test_sample_clock_sensitivity_leaves_inputs_untouched(synthetic):
+    query, ref, _, _ = synthetic
+    before = query.obs.copy()
+    _sensitivity(query, ref, {'A': 'A', 'B': 'B'})
+    pd.testing.assert_frame_equal(query.obs, before)
+    assert not [c for c in query.obs if c.startswith('maturity_')]

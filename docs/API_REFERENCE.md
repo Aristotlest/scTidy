@@ -1304,6 +1304,7 @@ reference of known donor ages, predicts age with a per-cell-type elastic-net clo
 and 90% conformal interval come from leave-one-dataset-out refits. `level` selects cell-type
 units, whole-sample units or both (`sample_level`: a fitted clock, not an average of cell-type
 ages; the whole-sample age reflects cell composition as well as cell-type maturity). `condition` labels the experiment per sample for the returned tables and `summary` (`None` uses the sample ids, a mapping or `Series` maps samples to labels, or an obs column name; it does not affect the clocks), and `summary` is part of the returned dict (`by_cell_type`, `overall`, `by_condition`, `by_condition_overall`; `None` without a reference).
+`sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(), ...)` (`sctidy.stats.maturity`; also a `sctidy_object` method) refits the whole-sample clock (`level='sample'`) on the cells whose type is a key of `cell_type_map` minus `exclude`, returning the `estimate_maturity` dict of that subset plus `warnings` and a `comparison` table against a `baseline` result (`delta_age`, descending age ranks); no file is written.
 `build_maturity_reference` builds the per-(dataset, donor, cell type) pseudobulk reference that
 `estimate_maturity` accepts directly. `plot_maturity` draws the calibration, estimates,
 per-sample ages (`kind='samples'`: cell-type ages beside the whole-sample age) or clock genes.

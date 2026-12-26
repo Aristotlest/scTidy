@@ -4375,6 +4375,7 @@
           "run_celltypist": "self, model, *, source=None, mode='best match', p_threshold=0.5, majority_voting=False, groupby=None, min_prop=0.0, return_type='query', key_added='celltypist', overwrite=False, inplace=False",
           "consensus_labels": "self, columns, *, hierarchy, min_agree=None, abstain=None, return_type='query', key_added='consensus', overwrite=False, inplace=False",
           "estimate_maturity": "self, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', condition=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False",
+          "sample_clock_sensitivity": "self, *, reference, cell_type_map, exclude=(), condition=None, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, age_unit='days', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity_sensitivity', baseline=None",
           "estimate_reference_similarity": "self, reference, *, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, n_top_genes=2000, exclude_technical_genes=True, query_order=None, n_top_matches=5",
           "build_maturity_reference": "self, *, donor_column, age_column=None, donor_ages=None, cell_type_column=None, dataset_column=None, cell_type_map=None, min_cells=20, min_donors=3, species=None, level='cell_type', age_unit='days', source=None",
           "build_state_reference": "self, *, state_map, dataset_column='dataset', donor_column='donor', label_column='author_label', compartment=None, age_column=None, source=None, min_cells=20, validate=True, n_top_genes=2000, exclude_technical_genes=True, min_datasets_validated=3, min_units_validated=6, min_datasets_exploratory=2, min_units_exploratory=2, lodo_high_donor=1.0, lodo_high_dataset=1.0, lodo_medium_donor=0.75, lodo_medium_dataset=0.5",
@@ -4762,7 +4763,8 @@
         "calculate_gene_score_correlation"
       ],
       "stats.maturity": [
-        "estimate_maturity"
+        "estimate_maturity",
+        "sample_clock_sensitivity"
       ],
       "stats.maturity_reference": [
         "build_maturity_reference"
@@ -9630,7 +9632,8 @@
   },
   "stats.maturity": {
     "public": {
-      "estimate_maturity": "data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', condition=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False"
+      "estimate_maturity": "data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', condition=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False",
+      "sample_clock_sensitivity": "data, *, reference, cell_type_map, exclude=(), condition=None, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, age_unit='days', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity_sensitivity', baseline=None"
     },
     "private": [
       "_warn",
@@ -9663,6 +9666,10 @@
       "_clock_genes",
       "_conformal",
       "_estimate_units",
+      "_sensitivity_map",
+      "_sensitivity_exclude",
+      "_baseline_table",
+      "_sensitivity_comparison",
       "_within_spearman",
       "_consistency"
     ],
@@ -9701,7 +9708,8 @@
       ]
     },
     "top_level_functions": {
-      "estimate_maturity": "estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', condition=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)"
+      "estimate_maturity": "estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None, cell_type_column=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None, level='cell_type', condition=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)",
+      "sample_clock_sensitivity": "sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(), condition=None, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, age_unit='days', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity_sensitivity', baseline=None)"
     }
   },
   "stats.maturity_plotting": {

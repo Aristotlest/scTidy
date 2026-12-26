@@ -9798,6 +9798,98 @@ class sctidy_object:
             min_coverage=min_coverage, n_bootstrap=n_bootstrap, random_seed=random_seed,
             key_added=key_added, overwrite=overwrite)
 
+    def sample_clock_sensitivity(self, *, reference, cell_type_map, exclude=(),
+                                 condition=None, sample_column=None, cell_type_column=None,
+                                 source=None, reference_source=None, reference_age_column=None,
+                                 reference_donor_column=None, reference_batch_column=None,
+                                 reference_cell_type_column=None, age_unit='days',
+                                 min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0,
+                                 key_added='maturity_sensitivity', baseline=None):
+        """Whole-sample maturity clock refitted without one or more cell types of this object.
+
+        Method form of ``sctidy.stats.maturity.sample_clock_sensitivity`` applied to this object;
+        the object is not modified (the fit runs on a copy of the kept cells and the result's
+        ``'query'`` is a new object). The query is restricted to the cells whose type is a key of
+        ``cell_type_map`` minus ``exclude`` and the whole-sample clock is refitted, so the change
+        in sample age shows how much each cell type drives the all-cell clock.
+
+        Parameters
+        ----------
+        reference : required
+            Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages, as in
+            ``estimate_maturity``.
+        cell_type_map : required
+            ``{query cell type: reference cell type}``; non-empty, string keys and values. Only
+            query cells whose type is a key are kept; the mapping values do not affect the
+            whole-sample fit.
+        exclude : default ()
+            Cell type names (keys of ``cell_type_map``) to drop, e.g. the dominant type; ``None``
+            drops nothing, a string is rejected, unknown names raise ``ValueError``.
+        condition : default None
+            Sample-level experimental condition labels, as in ``estimate_maturity`` (``None`` uses
+            the sample ids, a mapping or ``Series`` maps samples, or an obs column name).
+        sample_column : default None
+            Query obs column of samples; ``None`` treats all cells as one sample.
+        cell_type_column : default None
+            Query obs column of cell types; required.
+        source : default None
+            Query counts (``'X'``, ``'raw'``, ``'layer:<key>'``); ``None`` takes the registered
+            counts source.
+        reference_source : default None
+            Reference counts, as ``source``.
+        reference_age_column : default None
+            Reference obs column of donor ages; required with ``reference``.
+        reference_donor_column : default None
+            Reference obs column of donors; required with ``reference``.
+        reference_batch_column : default None
+            Reference obs column of datasets.
+        reference_cell_type_column : default None
+            Reference obs column of cell types.
+        age_unit : default 'days'
+            Unit of the ages (``'days'`` or ``'weeks'`` for week+day strings).
+        min_cells : default 20
+            Minimum cells per unit.
+        min_coverage : default 0.5
+            Minimum fraction of each signature stage's genes present.
+        n_bootstrap : default 200
+            Random gene sets per signature set for the index z-scores.
+        random_seed : default 0
+            Seed for the random gene sets.
+        key_added : default 'maturity_sensitivity'
+            Prefix of the obs columns of the result's ``query`` object and key in its
+            ``uns['sctidy']``.
+        baseline : default None
+            Result dict of an earlier ``estimate_maturity`` call (``level='sample'`` or ``'both'``;
+            ``sample_level['estimates']`` is used when present) with one row per sample; not
+            modified.
+
+        Returns
+        -------
+        dict of the ``estimate_maturity(..., level='sample')`` fit on the kept cells
+        (``estimates``, ``signatures``, ``calibration``, ``validation``, ``consistency``,
+        ``query``, ``summary``) plus ``warnings`` (strings ``'<Category>: <message>'``) and
+        ``comparison`` (``None`` without ``baseline``; otherwise ``sample``, ``condition``,
+        ``n_cells_all_types``, ``age_all_types``, ``age_low_all_types``, ``age_high_all_types``,
+        ``extrapolated_all_types``, ``n_cells_sensitivity``, ``age_sensitivity``,
+        ``age_low_sensitivity``, ``age_high_sensitivity``, ``extrapolated_sensitivity``,
+        ``delta_age`` (sensitivity minus all types, rounded to 2 decimals), ``rank_all_types`` and
+        ``rank_sensitivity`` (descending age ranks among the shared samples)).
+
+        Examples
+        --------
+        >>> sens = organoids.sample_clock_sensitivity(reference=fetal_ref, cell_type_map=cell_type_map, exclude=('DistalTubule',), sample_column='sample', cell_type_column='celltype', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type', baseline=base)
+        """
+        from sctidy.stats.maturity import sample_clock_sensitivity
+        return sample_clock_sensitivity(
+            self, reference=reference, cell_type_map=cell_type_map, exclude=exclude,
+            condition=condition, sample_column=sample_column, cell_type_column=cell_type_column,
+            source=source, reference_source=reference_source,
+            reference_age_column=reference_age_column, reference_donor_column=reference_donor_column,
+            reference_batch_column=reference_batch_column,
+            reference_cell_type_column=reference_cell_type_column, age_unit=age_unit,
+            min_cells=min_cells, min_coverage=min_coverage, n_bootstrap=n_bootstrap,
+            random_seed=random_seed, key_added=key_added, baseline=baseline)
+
     def estimate_reference_similarity(self, reference, *, sample_column=None, cell_type_column=None,
                                       source=None, reference_source=None,
                                       reference_cell_type_column='cell_type',

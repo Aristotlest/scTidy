@@ -4,6 +4,12 @@
 
 ### Added
 
+- `sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(), ...)`
+  (`sctidy.stats.maturity`, top-level export and `sctidy_object` method): refits the
+  whole-sample maturity clock (`level='sample'`) without one or more query cell types,
+  returning the `estimate_maturity` dict of the kept-cell subset plus `warnings` and an
+  optional `baseline` `comparison` table (`delta_age`, descending age ranks). No file is
+  written.
 - `estimate_maturity(..., condition=None, ...)` and result `summary`: `condition` adds a
   sample-level experimental label column (`None` uses the sample ids, a mapping or
   `pandas.Series` maps samples, or an obs column name unique within each sample) to

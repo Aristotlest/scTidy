@@ -4523,6 +4523,20 @@ Delegates to `sctidy.stats.maturity.estimate_maturity`.
 maturity = organoids.estimate_maturity(reference=fetal, sample_column='sample', cell_type_column='cell_type', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type')
 ```
 
+##### `sctidy_object.sample_clock_sensitivity`
+
+```python
+sctidy_object.sample_clock_sensitivity(*, reference, cell_type_map, exclude=(), condition=None, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, age_unit='days', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity_sensitivity', baseline=None)
+```
+
+Delegates to `sctidy.stats.maturity.sample_clock_sensitivity`.
+
+**Example:**
+
+```python
+sens = organoids.sample_clock_sensitivity(reference=fetal_ref, cell_type_map=cell_type_map, exclude=('DistalTubule',), sample_column='sample', cell_type_column='celltype', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type', baseline=base)
+```
+
 ##### `sctidy_object.estimate_reference_similarity`
 
 ```python
@@ -16108,6 +16122,47 @@ Cells are summed into pseudobulk units (query sample x cell type, reference dono
 from sctidy.stats.maturity import estimate_maturity
 maturity = estimate_maturity(organoids, reference=fetal, sample_column='sample', cell_type_column='cell_type', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type')
 both = estimate_maturity(organoids, reference=fetal_ref, sample_column='sample', cell_type_column='cell_type', reference_age_column='age', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type', level='both')
+```
+
+#### `sample_clock_sensitivity`
+
+```python
+sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(), condition=None, sample_column=None, cell_type_column=None, source=None, reference_source=None, reference_age_column=None, reference_donor_column=None, reference_batch_column=None, reference_cell_type_column=None, age_unit='days', min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0, key_added='maturity_sensitivity', baseline=None)
+```
+
+Whole-sample maturity clock refitted without one or more query cell types: the query is restricted to the cells whose `cell_type_column` value is a key of `cell_type_map` minus `exclude`, and `estimate_maturity(..., level='sample')` is run on that subset with `cell_type_map=None`. The change in sample age shows how much a cell type drives the all-cell clock. The result is the `estimate_maturity` dict of the subset (`estimates`, `signatures`, `calibration`, `validation`, `consistency`, `query`, `summary`) plus `warnings` and `comparison` (one row per shared sample against a `baseline` result, with `delta_age`, `age_low`/`age_high` and descending age ranks). Nothing is written to disk and the inputs are not modified.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | Query `AnnData` or `sctidy_object` with counts. |
+| `reference` | — | Reference `AnnData` or `sctidy_object` with counts and donor ages, as in `estimate_maturity`. |
+| `cell_type_map` | — | `{query cell type: reference cell type}`; non-empty, string keys and values. Only query cells whose type is a key are kept; the mapping values do not affect the whole-sample fit. |
+| `exclude` | `()` | Cell type names (keys of `cell_type_map`) to drop, e.g. the dominant type; `None` drops nothing, a string is rejected, unknown names raise `ValueError`. |
+| `condition` | `None` | Sample-level experimental condition labels, as in `estimate_maturity` (`None` uses the sample ids, a mapping or `Series` maps samples, or an obs column name). |
+| `sample_column` | `None` | Query obs column of samples; `None` treats all cells as one sample. |
+| `cell_type_column` | `None` | Query obs column of cell types; required. |
+| `source` | `None` | Query counts (`'X'`, `'raw'`, `'layer:<key>'`); `None` takes the registered counts source. |
+| `reference_source` | `None` | Reference counts, as `source`. |
+| `reference_age_column` | `None` | Reference obs column of donor ages; required with `reference`. |
+| `reference_donor_column` | `None` | Reference obs column of donors; required with `reference`. |
+| `reference_batch_column` | `None` | Reference obs column of datasets. |
+| `reference_cell_type_column` | `None` | Reference obs column of cell types. |
+| `age_unit` | `'days'` | Unit of the ages (`'days'` or `'weeks'` for week+day strings). |
+| `min_cells` | `20` | Minimum cells per unit. |
+| `min_coverage` | `0.5` | Minimum fraction of each signature stage's genes present. |
+| `n_bootstrap` | `200` | Random gene sets per signature set for the index z-scores. |
+| `random_seed` | `0` | Seed for the random gene sets. |
+| `key_added` | `'maturity_sensitivity'` | Prefix of the obs columns of the result's `query` object and key in its `uns['sctidy']`. |
+| `baseline` | `None` | Result dict of an earlier `estimate_maturity` call (`level='sample'` or `'both'`; `sample_level['estimates']` is used when present) with one row per sample; not modified. |
+
+**Returns:** dict of the `estimate_maturity(..., level='sample')` fit on the kept cells (`estimates`, `signatures`, `calibration`, `validation`, `consistency`, `query`, `summary`) plus `warnings` (strings `'<Category>: <message>'`) and `comparison` (`None` without `baseline`; otherwise `sample`, `condition`, `n_cells_all_types`, `age_all_types`, `age_low_all_types`, `age_high_all_types`, `extrapolated_all_types`, `n_cells_sensitivity`, `age_sensitivity`, `age_low_sensitivity`, `age_high_sensitivity`, `extrapolated_sensitivity`, `delta_age` (sensitivity minus all types, rounded to 2 decimals), `rank_all_types` and `rank_sensitivity` (descending age ranks among the shared samples)).
+
+**Example:**
+
+```python
+from sctidy.stats.maturity import estimate_maturity, sample_clock_sensitivity
+base = estimate_maturity(query, reference=ref, sample_column='sample', cell_type_column='celltype', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type', level='both')
+sens = sample_clock_sensitivity(query, reference=ref, cell_type_map=cell_type_map, exclude=('DistalTubule',), sample_column='sample', cell_type_column='celltype', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type', baseline=base)
 ```
 
 ### `sctidy.stats.maturity_plotting`
