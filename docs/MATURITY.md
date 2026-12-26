@@ -12,7 +12,7 @@ estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_
                   cell_type_column=None, reference_source=None, reference_age_column=None,
                   reference_donor_column=None, reference_batch_column=None,
                   reference_cell_type_column=None, cell_type_map=None, level='cell_type',
-                  age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
+                  condition=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
                   n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)
 plot_maturity(result, *, kind='calibration', n_top_genes=20)   # 'calibration', 'estimates', 'samples', 'genes'
 plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True,
@@ -68,6 +68,8 @@ reference-clock note column when the result has them. A `level='both'` result sh
 whole-sample row and the note column; a `level='sample'` result shows only the whole-sample
 row; a `level='cell_type'` result shows only the cell-type rows. It needs a result from a run
 with a reference (estimated ages) and is display only.
+
+`condition` attaches sample-level experimental labels (`None` uses the sample ids, a mapping or `pandas.Series` maps samples to labels, or an obs column name unique within each sample) as a trailing `condition` column of `estimates` and, for `level='both'`, `sample_level['estimates']`; it does not change the clocks. The returned dict also contains `summary`: `by_cell_type`, `overall`, `by_condition` and `by_condition_overall` tables (all `None` without a reference; the two overall tables are `None` at `level='cell_type'`).
 
 Both inputs need raw counts. Ensembl version suffixes are stripped before genes are matched.
 Ages may be numbers in `age_unit` or week+day strings such as `'12+3'`; each donor must have one

@@ -9674,7 +9674,7 @@ class sctidy_object:
                           source=None, sample_column=None, cell_type_column=None,
                           reference_source=None, reference_age_column=None, reference_donor_column=None,
                           reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None,
-                          level='cell_type',
+                          level='cell_type', condition=None,
                           age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
                           n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False):
         """Maturity index and developmental age of this object's samples from gene signatures
@@ -9727,6 +9727,12 @@ class sctidy_object:
             whole-sample age reflects cell composition as well as the maturity of each cell type,
             so read it beside the cell-type ages; ``sample_level`` is a fitted clock, not an
             average of cell-type ages.
+        condition : default None
+            Sample-level experimental condition labels for the returned tables and ``summary`` (it
+            does not affect the clocks): ``None`` uses the sample ids, a ``Mapping`` or
+            ``pandas.Series`` maps sample ids to labels (missing samples raise ``KeyError``), or an
+            obs column name whose values are unique and non-missing within each sample (otherwise
+            ``ValueError``).
         age_unit : default 'days'
             Unit of the ages (``'days'`` or ``'weeks'`` for week+day strings).
         exclude_genes : default 'default'
@@ -9750,22 +9756,31 @@ class sctidy_object:
         -------
         dict with ``estimates`` (per query unit: counts, ``coverage``, ``score_<stage>``,
         ``index``, ``dominant_stage``; with a reference ``age``, ``age_low``, ``age_high``,
-        ``extrapolated``, ``note``), ``signatures`` (genes per cell type and stage with ``sign``,
-        ``present``, clock ``weight``, ``reference_rho``; reusable as ``signatures=``),
-        ``calibration`` (per cell type: reference units and ages, candidate and clock genes,
-        penalty, ``mae``, ``baseline_mae``, ``median_error``, Spearman overall and within held-out
-        datasets, interval half-width and scope), ``validation`` (held-out reference units),
-        ``consistency`` (``pairs``, ``samples``: agreement of cell-type ages within each sample;
-        ``None`` at ``level='sample'``), ``query`` (new object with ``<key>_index``, ``<key>_age``,
-        ``<key>_age_low``, ``<key>_age_high`` in obs) and, for ``level='both'``, ``sample_level``
-        (a dict with the whole-sample ``estimates``, ``signatures``, ``calibration`` and
-        ``validation``, plus ``level='sample'``; the ``query`` object also gets ``<key>_sample_*``
-        obs columns). Parts that do not apply are ``None``. The whole-sample age is a fitted clock,
-        not an average of cell-type ages, and reflects cell composition as well as cell-type
-        maturity. ``age_low`` and ``age_high`` use the 90% split-conformal quantile of absolute
-        held-out errors; these bounds are neither standard errors nor independent confidence
-        intervals. The ``beyond_intervals`` flags and inverse-width weighted sample summaries are
-        descriptive diagnostics only and do not establish statistical significance.
+        ``extrapolated``, ``note``; trailing ``condition`` column: sample ids when
+        ``condition=None``, otherwise the given labels), ``signatures`` (genes per cell type and
+        stage with ``sign``, ``present``, clock ``weight``, ``reference_rho``; reusable as
+        ``signatures=``), ``calibration`` (per cell type: reference units and ages, candidate and
+        clock genes, penalty, ``mae``, ``baseline_mae``, ``median_error``, Spearman overall and
+        within held-out datasets, interval half-width and scope), ``validation`` (held-out
+        reference units), ``consistency`` (``pairs``, ``samples``: agreement of cell-type ages
+        within each sample; ``None`` at ``level='sample'``), ``query`` (new object with
+        ``<key>_index``, ``<key>_age``, ``<key>_age_low``, ``<key>_age_high`` in obs) and, for
+        ``level='both'``, ``sample_level`` (a dict with the whole-sample ``estimates``,
+        ``signatures``, ``calibration`` and ``validation``, plus ``level='sample'``; the ``query``
+        object also gets ``<key>_sample_*`` obs columns). ``summary`` is a dict with
+        ``by_cell_type`` (per query cell type across samples: ``n_units``, mean/sd/min/max age,
+        mean/sd index), ``overall`` (whole-sample ages, one row per sample with ``condition``),
+        ``by_condition`` (per condition x cell type: ``n_samples``, ``n_units``, age summary, mean
+        index) and ``by_condition_overall`` (per condition, whole-sample clock: ``n_samples``,
+        summed ``n_cells``, age summary, ``min_age_low``, ``max_age_high``, ``n_extrapolated``);
+        all four are ``None`` without a reference, and ``overall``/``by_condition_overall`` are
+        ``None`` at ``level='cell_type'``. Parts that do not apply are ``None``. The whole-sample
+        age is a fitted clock, not an average of cell-type ages, and reflects cell composition as
+        well as cell-type maturity. ``age_low`` and ``age_high`` use the 90% split-conformal
+        quantile of absolute held-out errors; these bounds are neither standard errors nor
+        independent confidence intervals. The ``beyond_intervals`` flags and inverse-width weighted
+        sample summaries are descriptive diagnostics only and do not establish statistical
+        significance.
 
         Examples
         --------
@@ -9778,7 +9793,7 @@ class sctidy_object:
             reference_source=reference_source, reference_age_column=reference_age_column,
             reference_donor_column=reference_donor_column, reference_batch_column=reference_batch_column,
             reference_cell_type_column=reference_cell_type_column, cell_type_map=cell_type_map,
-            level=level,
+            level=level, condition=condition,
             age_unit=age_unit, exclude_genes=exclude_genes, min_cells=min_cells,
             min_coverage=min_coverage, n_bootstrap=n_bootstrap, random_seed=random_seed,
             key_added=key_added, overwrite=overwrite)

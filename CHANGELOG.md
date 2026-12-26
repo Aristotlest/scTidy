@@ -4,6 +4,12 @@
 
 ### Added
 
+- `estimate_maturity(..., condition=None, ...)` and result `summary`: `condition` adds a
+  sample-level experimental label column (`None` uses the sample ids, a mapping or
+  `pandas.Series` maps samples, or an obs column name unique within each sample) to
+  `estimates` and `sample_level['estimates']` without changing the clocks, and the
+  returned dict gains `summary` (`by_cell_type`, `overall`, `by_condition`,
+  `by_condition_overall`; all `None` without a reference).
 - `harmonize_author_labels(data, *, dataset_column='dataset', label_column='author_label',
   parent_column=None, source=None, min_cells=20, max_cells_per_label=500, random_seed=0,
   features=None, min_auroc=0.8, min_purity=0.8, max_dense_bytes=4294967296)`

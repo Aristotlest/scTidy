@@ -132,7 +132,8 @@ def test_reference_mode_recovers_planted_age(synthetic, reference_result):
 
 def test_result_containers(reference_result):
     res = reference_result
-    assert set(res) == {'estimates', 'signatures', 'calibration', 'validation', 'consistency', 'query'}
+    assert set(res) == {'estimates', 'signatures', 'calibration', 'validation', 'consistency',
+                        'query', 'summary'}
     query = res['query']
     obs = query.obs
     for column in ('maturity_index', 'maturity_age', 'maturity_age_low', 'maturity_age_high'):
@@ -521,3 +522,105 @@ def test_level_both_overwrite_and_reproducible(synthetic):
     fresh = estimate_maturity(query.copy(), reference=ref, level='both', **REF_ARGS)
     pd.testing.assert_frame_equal(fresh['estimates'], first['estimates'])
     pd.testing.assert_frame_equal(fresh['sample_level']['estimates'], first['sample_level']['estimates'])
+
+
+# ---------------------------------------------------------------- condition and summary
+CONDITIONS = {'s0': 'A', 's1': 'B', 's2': 'A'}
+
+
+def test_condition_mapping_and_summary(synthetic):
+    query, ref, _, _ = synthetic
+    res = estimate_maturity(query, reference=ref, level='both', condition=CONDITIONS, **REF_ARGS)
+    est = res['estimates']
+    sample_est = res['sample_level']['estimates']
+    for frame in (est, sample_est):
+        assert list(frame.columns)[-1] == 'condition'
+        assert (frame['condition'] == frame['sample'].map(CONDITIONS)).all()
+    series_res = estimate_maturity(query, reference=ref, level='both',
+                                   condition=pd.Series(CONDITIONS), **REF_ARGS)
+    pd.testing.assert_frame_equal(series_res['estimates'], est)
+    pd.testing.assert_frame_equal(series_res['sample_level']['estimates'], sample_est)
+    summary = res['summary']
+    assert set(summary) == {'by_cell_type', 'overall', 'by_condition', 'by_condition_overall'}
+    assert len(summary['by_cell_type']) == len(TYPES)
+    assert len(summary['overall']) == 3
+    assert len(summary['by_condition']) == 2 * len(TYPES)
+    assert len(summary['by_condition_overall']) == 2
+    aged = est[est['age'].notna()]
+    expected = (aged.groupby(['cell_type', 'reference_cell_type'])
+                .agg(n_units=('unit', 'size'), mean_age_days=('age', 'mean'),
+                     sd_age_days=('age', 'std'), min_age_days=('age', 'min'),
+                     max_age_days=('age', 'max'), mean_index=('index', 'mean'),
+                     sd_index=('index', 'std')).round(2).reset_index())
+    pd.testing.assert_frame_equal(summary['by_cell_type'], expected)
+    expected_bc = (aged.groupby(['condition', 'cell_type', 'reference_cell_type'])
+                   .agg(n_samples=('sample', 'nunique'), n_units=('unit', 'size'),
+                        mean_age_days=('age', 'mean'), sd_age_days=('age', 'std'),
+                        min_age_days=('age', 'min'), max_age_days=('age', 'max'),
+                        mean_index=('index', 'mean')).round(2).reset_index())
+    pd.testing.assert_frame_equal(summary['by_condition'], expected_bc)
+    expected_overall = (sample_est[['sample', 'condition', 'n_cells', 'index', 'age', 'age_low',
+                                    'age_high', 'extrapolated']].round(2).reset_index(drop=True))
+    pd.testing.assert_frame_equal(summary['overall'], expected_overall)
+    s = sample_est[sample_est['age'].notna()]
+    expected_bco = (s.groupby('condition')
+                    .agg(n_samples=('sample', 'nunique'), n_cells=('n_cells', 'sum'),
+                         mean_age_days=('age', 'mean'), sd_age_days=('age', 'std'),
+                         min_age_days=('age', 'min'), max_age_days=('age', 'max'),
+                         min_age_low=('age_low', 'min'), max_age_high=('age_high', 'max'),
+                         n_extrapolated=('extrapolated', 'sum'))
+                    .assign(n_extrapolated=lambda d: d['n_extrapolated'].astype(int))
+                    .round(2).reset_index())
+    pd.testing.assert_frame_equal(summary['by_condition_overall'], expected_bco)
+    none_res = estimate_maturity(query, reference=ref, level='both', **REF_ARGS)
+    for frame in (none_res['estimates'], none_res['sample_level']['estimates']):
+        assert (frame['condition'] == frame['sample'].astype(str)).all()
+
+
+def test_condition_obs_column_and_errors(synthetic):
+    query, ref, _, _ = synthetic
+    q = query.copy()
+    q.obs['cond'] = q.obs['sample'].map(CONDITIONS).astype(object)
+    res = estimate_maturity(q, reference=ref, condition='cond', **REF_ARGS)
+    est = res['estimates']
+    assert (est['condition'] == est['sample'].map(CONDITIONS)).all()
+    with pytest.raises(KeyError, match='s2'):
+        estimate_maturity(q, reference=ref, condition={'s0': 'A', 's1': 'B'}, **REF_ARGS)
+    with pytest.raises(ValueError):
+        estimate_maturity(q, reference=ref, condition='missing_col', **REF_ARGS)
+    with pytest.raises(ValueError):
+        estimate_maturity(q, reference=ref, condition=3, **REF_ARGS)
+    mixed = q.copy()
+    mixed.obs['mixed'] = 'A'
+    mixed.obs.iloc[0, mixed.obs.columns.get_loc('mixed')] = 'B'
+    with pytest.raises(ValueError, match='sample'):
+        estimate_maturity(mixed, reference=ref, condition='mixed', **REF_ARGS)
+    missing = q.copy()
+    missing.obs['withnan'] = 'A'
+    missing.obs.iloc[0, missing.obs.columns.get_loc('withnan')] = np.nan
+    with pytest.raises(ValueError, match='missing'):
+        estimate_maturity(missing, reference=ref, condition='withnan', **REF_ARGS)
+
+
+def test_condition_summary_levels(synthetic):
+    query, ref, _, _ = synthetic
+    cell = estimate_maturity(query, reference=ref, level='cell_type', **REF_ARGS)
+    assert cell['summary']['by_cell_type'] is not None
+    assert cell['summary']['by_condition'] is not None
+    assert cell['summary']['overall'] is None
+    assert cell['summary']['by_condition_overall'] is None
+    sample = estimate_maturity(query, reference=ref, level='sample', **REF_ARGS)
+    assert sample['summary']['overall'] is not None
+    assert len(sample['summary']['overall']) == 3
+    assert sample['summary']['by_condition_overall'] is not None
+    assert len(sample['summary']['by_condition_overall']) == 3
+    assert len(sample['summary']['by_condition']) == 3
+
+
+def test_summary_none_without_reference(synthetic):
+    query, _, _, _ = synthetic
+    sig = {'early': ['G0', 'G1', 'G2'], 'late': ['G3', 'G4', 'G5']}
+    res = estimate_maturity(query, signatures=sig, source='X', sample_column='sample', n_bootstrap=20)
+    assert res['summary'] == {'by_cell_type': None, 'overall': None,
+                              'by_condition': None, 'by_condition_overall': None}
+    assert 'condition' in res['estimates']

@@ -836,7 +836,7 @@ def estimate_maturity(data, *, signatures=None, reference=None,
                       source=None, sample_column=None, cell_type_column=None,
                       reference_source=None, reference_age_column=None, reference_donor_column=None,
                       reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None,
-                      level='cell_type',
+                      level='cell_type', condition=None,
                       age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
                       n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False):
     """Maturity index and developmental age of query samples from gene signatures and/or an
@@ -928,6 +928,11 @@ def estimate_maturity(data, *, signatures=None, reference=None,
         ``'all'``), or ``'both'`` (the cell-type result plus ``'sample_level'``). The whole-sample
         age reflects cell composition as well as the maturity of each cell type, so read it beside
         the cell-type ages; ``sample_level`` is a fitted clock, not an average of cell-type ages.
+    condition : default None
+        Sample-level experimental condition labels for the returned tables and ``summary`` (it does
+        not affect the clocks): ``None`` uses the sample ids, a ``Mapping`` or ``pandas.Series``
+        maps sample ids to labels (missing samples raise ``KeyError``), or an obs column name whose
+        values are unique and non-missing within each sample (otherwise ``ValueError``).
     age_unit : default 'days'
         Unit of the ages (``'days'`` or ``'weeks'`` for week+day strings).
     exclude_genes : default 'default'
@@ -951,7 +956,8 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     -------
     dict with ``estimates`` (per query unit: counts, ``coverage``, ``score_<stage>``, ``index``,
     ``dominant_stage``; with a reference ``age``, ``age_low``, ``age_high``, ``extrapolated``,
-    ``note``), ``signatures`` (genes per cell type and stage with ``sign``, ``present``, clock
+    ``note``; trailing ``condition`` column: sample ids when ``condition=None``, otherwise the
+    given labels), ``signatures`` (genes per cell type and stage with ``sign``, ``present``, clock
     ``weight``, ``reference_rho``; reusable as ``signatures=``), ``calibration`` (per cell type:
     reference units and ages, candidate and clock genes, penalty, ``mae``, ``baseline_mae``,
     ``median_error``, Spearman overall and within held-out datasets, interval half-width and
@@ -960,13 +966,19 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     object with ``<key>_index``, ``<key>_age``, ``<key>_age_low``, ``<key>_age_high`` in obs) and,
     for ``level='both'``, ``sample_level`` (a dict with the whole-sample ``estimates``,
     ``signatures``, ``calibration`` and ``validation``, plus ``level='sample'``; the ``query``
-    object also gets ``<key>_sample_*`` obs columns). Parts that do not apply are ``None``. The
-    whole-sample age is a fitted clock, not an average of cell-type ages, and reflects cell
-    composition as well as cell-type maturity. ``age_low`` and ``age_high`` use the 90%
-    split-conformal quantile of absolute held-out errors; these bounds are neither standard errors
-    nor independent confidence intervals. The ``beyond_intervals`` flags and inverse-width weighted
-    sample summaries are descriptive diagnostics only and do not establish statistical
-    significance.
+    object also gets ``<key>_sample_*`` obs columns). ``summary`` is a dict with ``by_cell_type``
+    (per query cell type across samples: ``n_units``, mean/sd/min/max age, mean/sd index),
+    ``overall`` (whole-sample ages, one row per sample with ``condition``), ``by_condition`` (per
+    condition x cell type: ``n_samples``, ``n_units``, age summary, mean index) and
+    ``by_condition_overall`` (per condition, whole-sample clock: ``n_samples``, summed ``n_cells``,
+    age summary, ``min_age_low``, ``max_age_high``, ``n_extrapolated``); all four are ``None``
+    without a reference, and ``overall``/``by_condition_overall`` are ``None`` at
+    ``level='cell_type'``. Parts that do not apply are ``None``. The whole-sample age is a fitted
+    clock, not an average of cell-type ages, and reflects cell composition as well as cell-type
+    maturity. ``age_low`` and ``age_high`` use the 90% split-conformal quantile of absolute
+    held-out errors; these bounds are neither standard errors nor independent confidence intervals.
+    The ``beyond_intervals`` flags and inverse-width weighted sample summaries are descriptive
+    diagnostics only and do not establish statistical significance.
 
     Examples
     --------
@@ -1042,6 +1054,21 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     source = resolve_source(data, source, COUNTS)
     q_samples = (np.full(data.n_obs, 'all', dtype=object) if sample_column is None
                  else _labels(data.obs[sample_column], 'sample_column', allow_missing=False))
+    condition_map = None
+    if condition is not None:
+        if isinstance(condition, str):
+            _obs_column(data, condition, 'condition')
+            cond = _labels(data.obs[condition], 'condition', allow_missing=False)
+            frame = pd.DataFrame({'sample': q_samples, 'condition': cond})
+            counts = frame.groupby('sample')['condition'].nunique()
+            if (counts > 1).any():
+                raise ValueError(f'condition {condition!r} has more than one label per sample: '
+                                 f'{sorted(counts.index[counts > 1])}')
+            condition_map = frame.drop_duplicates('sample').set_index('sample')['condition'].astype(str)
+        elif isinstance(condition, (Mapping, pd.Series)):
+            condition_map = pd.Series({str(k): str(v) for k, v in dict(condition).items()}, dtype=object)
+        else:
+            raise ValueError('condition must be None, an obs column name, a mapping or a pandas Series')
     donor_keys = per_donor = None
     if has_reference:
         reference_source = resolve_source(reference, reference_source, COUNTS)
@@ -1108,6 +1135,59 @@ def estimate_maturity(data, *, signatures=None, reference=None,
         result['sample_level'] = {name: sample_result[name] for name in
                                   ('estimates', 'signatures', 'calibration', 'validation')}
     result['query'] = query
+
+    # ---- condition column and summary tables
+    def with_condition(estimates):
+        out = estimates.copy()
+        if condition_map is None:
+            out['condition'] = out['sample'].astype(str)
+            return out
+        samples = out['sample'].astype(str)
+        if not isinstance(condition, str):
+            missing = sorted(set(samples) - set(condition_map.index))
+            if missing:
+                raise KeyError(f'condition has no label for samples {missing}')
+        out['condition'] = samples.map(condition_map).to_numpy(dtype=object)
+        return out
+
+    result['estimates'] = with_condition(result['estimates'])
+    if 'sample_level' in result:
+        result['sample_level']['estimates'] = with_condition(result['sample_level']['estimates'])
+    est = result['estimates']
+    if 'age' not in est:
+        result['summary'] = {'by_cell_type': None, 'overall': None,
+                             'by_condition': None, 'by_condition_overall': None}
+        return result
+    aged = est[est['age'].notna()]
+    by_cell_type = (aged.groupby(['cell_type', 'reference_cell_type'])
+                    .agg(n_units=('unit', 'size'), mean_age_days=('age', 'mean'),
+                         sd_age_days=('age', 'std'), min_age_days=('age', 'min'),
+                         max_age_days=('age', 'max'), mean_index=('index', 'mean'),
+                         sd_index=('index', 'std'))
+                    .round(2).reset_index())
+    whole = (result['sample_level']['estimates'] if 'sample_level' in result
+             else (est if level == 'sample' else None))
+    overall = by_condition_overall = None
+    if whole is not None:
+        overall = (whole[['sample', 'condition', 'n_cells', 'index', 'age', 'age_low', 'age_high',
+                          'extrapolated']].round(2).reset_index(drop=True))
+        s = whole[whole['age'].notna()]
+        by_condition_overall = (s.groupby('condition')
+                                .agg(n_samples=('sample', 'nunique'), n_cells=('n_cells', 'sum'),
+                                     mean_age_days=('age', 'mean'), sd_age_days=('age', 'std'),
+                                     min_age_days=('age', 'min'), max_age_days=('age', 'max'),
+                                     min_age_low=('age_low', 'min'), max_age_high=('age_high', 'max'),
+                                     n_extrapolated=('extrapolated', 'sum'))
+                                .assign(n_extrapolated=lambda d: d['n_extrapolated'].astype(int))
+                                .round(2).reset_index())
+    by_condition = (aged.groupby(['condition', 'cell_type', 'reference_cell_type'])
+                    .agg(n_samples=('sample', 'nunique'), n_units=('unit', 'size'),
+                         mean_age_days=('age', 'mean'), sd_age_days=('age', 'std'),
+                         min_age_days=('age', 'min'), max_age_days=('age', 'max'),
+                         mean_index=('index', 'mean'))
+                    .round(2).reset_index())
+    result['summary'] = {'by_cell_type': by_cell_type, 'overall': overall,
+                         'by_condition': by_condition, 'by_condition_overall': by_condition_overall}
     return result
 
 
