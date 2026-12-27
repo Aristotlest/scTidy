@@ -3439,10 +3439,12 @@ class sctidy_object:
 
         Returns
         -------
-        ``sctidy_dict`` keyed by the selected cell type strings, in selection order; each value is
-        a ``sctidy_object`` with the cells of that cell type only, the original obs columns plus
+        ``sctidy_dict`` keyed by the selected cell type strings, in selection order, each value a
+        ``sctidy_object`` with the cells of that cell type only, the original obs columns plus
         ``<ct>_state``, ``<ct>_state_subcluster`` and ``<ct>_state_score``, and
-        ``uns['sctidy']['subcluster_annotation']``, as in the module function.
+        ``uns['sctidy']['subcluster_annotation']``, followed by the aggregate DataFrame keys
+        ``summary``, ``annotations``, ``resolution_summary``, ``resolution_ari`` and
+        ``cell_states``, as in the module function.
 
         Examples
         --------
@@ -9835,8 +9837,10 @@ class sctidy_object:
                           source=None, sample_column=None, cell_type_column=None,
                           reference_source=None, reference_age_column=None, reference_donor_column=None,
                           reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None,
+                          celltypes=None,
                           level='cell_type', condition=None,
-                          age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
+                          age_unit='days', exclude_genes='default', min_cells=20,
+                          min_reference_cells=None, min_coverage=0.5,
                           n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False,
                           markers=None, mapping_reason=None, similarity=None, support=None,
                           lodo=None, sensitivity_exclude=None):
@@ -9867,7 +9871,8 @@ class sctidy_object:
             Query obs column of samples; ``None`` treats all cells as one sample.
         cell_type_column : default None
             Query obs column of cell types; ``None`` treats all cells as one type. Cells with a
-            missing type are ignored, except in whole-sample units (``level``).
+            missing type are ignored, except in ``level='sample'`` units (``'both'`` uses the cells
+            retained at the cell-type level).
         reference_source : default None
             Reference counts, as ``source``.
         reference_age_column : default None
@@ -9882,14 +9887,19 @@ class sctidy_object:
             Reference obs column of cell types; set together with ``cell_type_column``.
         cell_type_map : default None
             ``{query cell type: reference cell type}``; unlisted types keep their name.
+        celltypes : default None
+            Optional nonempty sequence of unique strings; keep only query cells whose
+            ``cell_type_column`` label is in this sequence (applies to both levels); unknown labels
+            raise ``ValueError``. Needs ``cell_type_column``.
         level : default 'cell_type'
             Units to fit: ``'cell_type'`` (query sample x cell type and reference donor x cell
             type), ``'sample'`` (one unit per query sample and per reference donor, all cell types
             summed, ``cell_type`` is ``'all'``; signatures naming a cell type raise unless general
-            or ``'all'``), or ``'both'`` (the cell-type result plus ``'sample_level'``). The
-            whole-sample age reflects cell composition as well as the maturity of each cell type,
-            so read it beside the cell-type ages; ``sample_level`` is a fitted clock, not an
-            average of cell-type ages.
+            or ``'all'``), or ``'both'`` (the cell-type result plus ``'sample_level'``; the
+            whole-sample clock and the ``sensitivity`` refit use the cells retained at the
+            cell-type level). The whole-sample age reflects cell composition as well as the
+            maturity of each cell type, so read it beside the cell-type ages; ``sample_level`` is a
+            fitted clock, not an average of cell-type ages.
         condition : default None
             Sample-level experimental condition labels for the returned tables and ``summary`` (it
             does not affect the clocks): ``None`` uses the sample ids, a ``Mapping`` or
@@ -9902,7 +9912,9 @@ class sctidy_object:
             Genes never used as clock features: ``'default'`` (sex-linked, mitochondrial,
             ribosomal, cell-cycle and ``MATURITY_STRESS_GENES``), ``None`` or a list of IDs.
         min_cells : default 20
-            Minimum cells per unit.
+            Minimum cells per query unit (reference units use ``min_reference_cells``).
+        min_reference_cells : default None
+            Minimum cells per reference unit; ``None`` uses ``min_cells``.
         min_coverage : default 0.5
             Minimum fraction of each signature stage's genes present; lower raises (harmonise IDs,
             e.g. with ``update_gene_symbols``).
@@ -9987,8 +9999,10 @@ class sctidy_object:
             reference_source=reference_source, reference_age_column=reference_age_column,
             reference_donor_column=reference_donor_column, reference_batch_column=reference_batch_column,
             reference_cell_type_column=reference_cell_type_column, cell_type_map=cell_type_map,
+            celltypes=celltypes,
             level=level, condition=condition,
             age_unit=age_unit, exclude_genes=exclude_genes, min_cells=min_cells,
+            min_reference_cells=min_reference_cells,
             min_coverage=min_coverage, n_bootstrap=n_bootstrap, random_seed=random_seed,
             key_added=key_added, overwrite=overwrite, markers=markers,
             mapping_reason=mapping_reason, similarity=similarity, support=support, lodo=lodo,
@@ -9999,7 +10013,8 @@ class sctidy_object:
                                  source=None, reference_source=None, reference_age_column=None,
                                  reference_donor_column=None, reference_batch_column=None,
                                  reference_cell_type_column=None, age_unit='days',
-                                 min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0,
+                                 min_cells=20, min_reference_cells=None, min_coverage=0.5,
+                                 n_bootstrap=200, random_seed=0,
                                  key_added='maturity_sensitivity', baseline=None):
         """Whole-sample maturity clock refitted without one or more cell types of this object.
 
@@ -10044,7 +10059,9 @@ class sctidy_object:
         age_unit : default 'days'
             Unit of the ages (``'days'`` or ``'weeks'`` for week+day strings).
         min_cells : default 20
-            Minimum cells per unit.
+            Minimum cells per query unit.
+        min_reference_cells : default None
+            Minimum cells per reference unit; ``None`` uses ``min_cells``.
         min_coverage : default 0.5
             Minimum fraction of each signature stage's genes present.
         n_bootstrap : default 200
@@ -10083,7 +10100,8 @@ class sctidy_object:
             reference_age_column=reference_age_column, reference_donor_column=reference_donor_column,
             reference_batch_column=reference_batch_column,
             reference_cell_type_column=reference_cell_type_column, age_unit=age_unit,
-            min_cells=min_cells, min_coverage=min_coverage, n_bootstrap=n_bootstrap,
+            min_cells=min_cells, min_reference_cells=min_reference_cells,
+            min_coverage=min_coverage, n_bootstrap=n_bootstrap,
             random_seed=random_seed, key_added=key_added, baseline=baseline)
 
     def estimate_reference_similarity(self, reference, *, sample_column=None, cell_type_column=None,

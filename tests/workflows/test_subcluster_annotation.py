@@ -341,7 +341,8 @@ def test_celltype_subclusters_record(query, reference, support):
     before = query.obs.copy()
     res = _ct(query, reference, support, celltypes=['T1', 'Other'])
     assert isinstance(res, sctidy_dict)
-    assert list(res) == ['T1', 'Other']
+    assert list(res) == ['T1', 'Other', 'summary', 'annotations', 'resolution_summary',
+                         'resolution_ari', 'cell_states']
     pd.testing.assert_frame_equal(query.obs, before)
     for ct in ('T1', 'Other'):
         obj = res[ct]
@@ -367,15 +368,21 @@ def test_celltype_subclusters_record(query, reference, support):
                 == single.obs.loc[expected_ids, srec['state_column']].astype(str)).all()
 
 
+def _celltype_keys(res):
+    return [key for key, value in res.items() if not isinstance(value, pd.DataFrame)]
+
+
 def test_celltype_subclusters_selection_and_invert(query, reference, support):
     res_all = _ct(query, reference, support)
-    assert list(res_all) == ['T1', 'Other']
+    assert _celltype_keys(res_all) == ['T1', 'Other']
     res_inv = _ct(query, reference, support, celltypes=['T1'], invert=True)
-    assert list(res_inv) == ['Other']
+    assert _celltype_keys(res_inv) == ['Other']
     res_other = _ct(query, reference, support, celltypes=['Other'], invert=True)
-    assert list(res_other) == ['T1']
-    for res in (res_all, res_inv, res_other):
-        for ct, obj in res.items():
+    assert _celltype_keys(res_other) == ['T1']
+    for res, chosen in ((res_all, ['T1', 'Other']), (res_inv, ['Other']),
+                        (res_other, ['T1'])):
+        for ct in chosen:
+            obj = res[ct]
             assert isinstance(obj, sctidy_object)
             mask = query.obs['celltype'].astype(str) == ct
             assert list(obj.adata.obs.index) == list(query.obs_names[mask])
@@ -413,19 +420,91 @@ def test_celltype_subclusters_wrapped_and_method(query, reference, support):
     before = query.obs.copy()
     res = _ct(obj, reference, support, celltypes=['T1', 'Other'])
     assert isinstance(res, sctidy_dict)
-    assert all(isinstance(value, sctidy_object) for value in res.values())
+    assert all(isinstance(res[ct], sctidy_object) for ct in ('T1', 'Other'))
     pd.testing.assert_frame_equal(obj.adata.obs, before)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         res_m = obj.annotate_celltype_subclusters(
             reference=reference, support=support, celltypes=['T1', 'Other'], **KW_CT)
     assert list(res_m) == list(res)
-    for ct in res:
+    for ct in ('T1', 'Other'):
         pd.testing.assert_frame_equal(res_m[ct].adata.obs, res[ct].adata.obs)
         assert _record(res_m[ct])['similarity'].equals(_record(res[ct])['similarity'])
+    for key in ('summary', 'annotations', 'resolution_summary', 'resolution_ari', 'cell_states'):
+        pd.testing.assert_frame_equal(res_m[key], res[key])
     mod = list(inspect.signature(sctidy.annotate_celltype_subclusters).parameters)
     meth = list(inspect.signature(sctidy_object.annotate_celltype_subclusters).parameters)
     assert ['self'] + mod[1:] == meth
+
+
+def test_celltype_subclusters_summary_tables(query, reference, support):
+    res = _ct(query, reference, support, celltypes=['T1', 'Other'])
+    summary = res['summary']
+    assert list(summary.columns) == [
+        'celltype', 'n_cells', 'selected_resolution', 'selected_column', 'n_clusters',
+        'n_clusters_annotated', 'n_strong', 'n_moderate', 'n_weak', 'n_uncertain_cells',
+        'median_margin', 'max_margin', 'states_called']
+    assert list(summary['celltype']) == ['T1', 'Other']
+    ann_parts, rsum_parts, ari_rows, state_parts = [], [], [], []
+    rows = summary.set_index('celltype')
+    for ct in ('T1', 'Other'):
+        obj = res[ct]
+        rec = _record(obj)
+        selected = rec['selected_column']
+        picked = rec['resolution_summary'].set_index('column').loc[selected]
+        ann = rec['annotations'][selected]
+        row = rows.loc[ct]
+        assert row['n_cells'] == rec['n_cells']
+        assert row['selected_resolution'] == rec['selected_resolution']
+        assert row['selected_column'] == selected
+        assert row['n_clusters'] == picked['n_clusters']
+        assert row['n_clusters_annotated'] == len(ann)
+        assert row['n_strong'] == picked['n_strong']
+        assert row['n_moderate'] == picked['n_moderate']
+        assert row['n_weak'] == picked['n_weak']
+        obs = obj.adata.obs
+        states = obs[rec['state_column']].astype(str)
+        assert row['n_uncertain_cells'] == int((states == 'uncertain').sum())
+        assert row['median_margin'] == picked['median_margin']
+        assert row['max_margin'] == picked['max_margin']
+        assert row['states_called'] == '; '.join(
+            sorted(ann['similarity_call'].astype(str).unique()))
+        part = ann.copy()
+        part.insert(0, 'celltype', ct)
+        ann_parts.append(part)
+        rs = rec['resolution_summary'].copy()
+        rs.insert(0, 'celltype', ct)
+        rsum_parts.append(rs)
+        ari = rec['ari_matrix']
+        for i in range(len(ari)):
+            for j in range(i, len(ari.columns)):
+                ari_rows.append({'celltype': ct, 'column_a': ari.index[i],
+                                 'column_b': ari.columns[j], 'ari': float(ari.iloc[i, j])})
+        state_parts.append(pd.DataFrame({
+            'celltype': ct,
+            'sample_id': obs[rec['parameters']['sample_column']].astype(str),
+            'subcluster': obs[rec['subcluster_column']].astype(str),
+            'state': states,
+            'score': obs[rec['score_column']].astype(float),
+        }, index=obs.index.astype(str)))
+    pd.testing.assert_frame_equal(res['annotations'], pd.concat(ann_parts))
+    pd.testing.assert_frame_equal(res['resolution_summary'],
+                                  pd.concat(rsum_parts, ignore_index=True))
+    pd.testing.assert_frame_equal(
+        res['resolution_ari'],
+        pd.DataFrame(ari_rows, columns=['celltype', 'column_a', 'column_b', 'ari']))
+    expected = pd.concat(state_parts).reindex(
+        pd.Index(query.obs_names.astype(str), name='cell_id'))
+    pd.testing.assert_frame_equal(res['cell_states'], expected)
+    assert list(res['cell_states'].index) == list(query.obs_names.astype(str))
+    assert res['cell_states']['celltype'].notna().all()
+
+
+def test_celltype_subclusters_reserved_key_collision(query, reference, support):
+    bad = query.copy()
+    bad.obs['celltype'] = bad.obs['celltype'].replace({'Other': 'summary'})
+    with pytest.raises(ValueError, match='reserved'):
+        _ct(bad, reference, support, celltypes=['T1', 'summary'])
 
 
 def test_celltype_subclusters_export():
@@ -652,6 +731,7 @@ def test_plot_subcluster_similarity_bad_result():
                       'selected_column': 'res_0.5'}),
         _with_record({'annotations': {'res_0.5': ann}, 'selected_column': 'res_0.5'}),
     ]
+    bad.append({'summary': pd.DataFrame({'celltype': ['T1']})})
     for value in bad:
         with pytest.raises(ValueError):
             plot_subcluster_similarity(value, show=False)

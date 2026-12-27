@@ -22,11 +22,22 @@
 - `annotate_celltype_subclusters(data, *, groupby=None, celltypes=None, invert=False, reference, support, ...)`
   (`sctidy.workflows.subcluster_annotation`, top-level export and `sctidy_object` method):
   runs `annotate_subclusters_by_similarity` for each selected cell type and returns a
-  `sctidy_dict` `{celltype: sctidy_object}`; each object holds that cell type's cells,
-  the three `<ct>_state*` obs columns and its own `uns['sctidy']['subcluster_annotation']`
-  record. `celltypes=None` selects every label and `invert=True` the complement; the
-  aggregate dict keys and `inplace` are removed. `annotate_subclusters_by_similarity` now
-  records `similarity` and `similarities` in `uns['sctidy']['subcluster_annotation']`.
+  `sctidy_dict` `{celltype: sctidy_object}` followed by the aggregate tables `summary`,
+  `annotations`, `resolution_summary`, `resolution_ari` and `cell_states`; each object holds
+  that cell type's cells, the three `<ct>_state*` obs columns and its own
+  `uns['sctidy']['subcluster_annotation']` record. `celltypes=None` selects every label and
+  `invert=True` the complement; `inplace` is removed and a selected cell type label equal to
+  one of the five aggregate keys raises `ValueError`. `plot_subcluster_similarity` accepts
+  the full result (aggregate table entries are ignored).
+  `annotate_subclusters_by_similarity` now records `similarity` and `similarities` in
+  `uns['sctidy']['subcluster_annotation']`.
+- `estimate_maturity(..., celltypes=None, min_reference_cells=None, ...)` and
+  `sample_clock_sensitivity(..., min_reference_cells=None, ...)`: `celltypes` keeps only the
+  given query cell types (`cell_type_column` labels, both levels); `min_reference_cells`
+  sets the reference unit threshold independently of the query `min_cells` (`None` uses
+  `min_cells`). At `level='both'` the whole-sample clock (`sample_level`) and the
+  `sensitivity` refit now use the cells retained at the cell-type level (cells of units
+  dropped by `min_cells` were previously kept in the whole-sample units).
 - `estimate_reference_similarity(..., support=None, sensitivity_sizes=None)`: optional
   `support` appends the `annotate_by_similarity` `annotation` table and
   `sensitivity_sizes` appends the `similarity_gene_set_sensitivity` `sensitivity` table

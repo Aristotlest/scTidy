@@ -549,8 +549,8 @@ def _conformal(errors):
 # --------------------------------------------------------------------------- main function
 
 def _estimate_units(data, source, q_samples, q_types, mapping, table, reference, reference_source,
-                    donor_keys, per_donor, r_types, *, level, exclude_genes, min_cells, min_coverage,
-                    n_bootstrap, random_seed):
+                    donor_keys, per_donor, r_types, *, level, exclude_genes, min_cells,
+                    min_reference_cells, min_coverage, n_bootstrap, random_seed):
     """Tables of one level (units, clocks, validation, estimates) and the unit row of each query cell.
 
     ``q_types`` and ``r_types`` are the cell-type labels that define the units (all ``'all'`` at
@@ -582,9 +582,10 @@ def _estimate_units(data, source, q_samples, q_types, mapping, table, reference,
                 raise ValueError("pseudobulk reference obs['n_cells'] must be positive integers")
             unit_cells = values
         r_units, r_counts, r_genes, _, _ = _unit_counts(reference, reference_source, donor_keys, r_types,
-                                                       min_cells, unit_cells=unit_cells)
+                                                       min_reference_cells, unit_cells=unit_cells)
         if not len(r_units):
-            raise ValueError(f'no reference {unit_name.replace("sample", "donor")} has >= {min_cells} cells')
+            raise ValueError(f'no reference {unit_name.replace("sample", "donor")} has >= '
+                             f'{min_reference_cells} cells')
         r_units = r_units.rename(columns={'sample': 'key'})
         r_units['age'] = per_donor.loc[r_units['key'], 'age'].to_numpy()
         r_units['dataset'] = per_donor.loc[r_units['key'], 'batch'].to_numpy()
@@ -985,8 +986,10 @@ def estimate_maturity(data, *, signatures=None, reference=None,
                       source=None, sample_column=None, cell_type_column=None,
                       reference_source=None, reference_age_column=None, reference_donor_column=None,
                       reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None,
+                      celltypes=None,
                       level='cell_type', condition=None,
-                      age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
+                      age_unit='days', exclude_genes='default', min_cells=20,
+                      min_reference_cells=None, min_coverage=0.5,
                       n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False,
                       markers=None, mapping_reason=None, similarity=None, support=None, lodo=None,
                       sensitivity_exclude=None):
@@ -1058,7 +1061,8 @@ def estimate_maturity(data, *, signatures=None, reference=None,
         Query obs column of samples; ``None`` treats all cells as one sample.
     cell_type_column : default None
         Query obs column of cell types; ``None`` treats all cells as one type. Cells with a missing
-        type are ignored, except in whole-sample units (``level``).
+        type are ignored, except in ``level='sample'`` units (``'both'`` uses the cells retained at
+        the cell-type level).
     reference_source : default None
         Reference counts, as ``source``.
     reference_age_column : default None
@@ -1072,13 +1076,19 @@ def estimate_maturity(data, *, signatures=None, reference=None,
         Reference obs column of cell types; set together with ``cell_type_column``.
     cell_type_map : default None
         ``{query cell type: reference cell type}``; unlisted types keep their name.
+    celltypes : default None
+        Optional nonempty sequence of unique strings; keep only query cells whose
+        ``cell_type_column`` label is in this sequence (applies to both levels); unknown labels
+        raise ``ValueError``. Needs ``cell_type_column``.
     level : default 'cell_type'
         Units to fit: ``'cell_type'`` (query sample x cell type and reference donor x cell type),
         ``'sample'`` (one unit per query sample and per reference donor, all cell types summed,
         ``cell_type`` is ``'all'``; signatures naming a cell type raise unless general or
-        ``'all'``), or ``'both'`` (the cell-type result plus ``'sample_level'``). The whole-sample
-        age reflects cell composition as well as the maturity of each cell type, so read it beside
-        the cell-type ages; ``sample_level`` is a fitted clock, not an average of cell-type ages.
+        ``'all'``), or ``'both'`` (the cell-type result plus ``'sample_level'``; the whole-sample
+        clock and the ``sensitivity`` refit use the cells retained at the cell-type level). The
+        whole-sample age reflects cell composition as well as the maturity of each cell type, so
+        read it beside the cell-type ages; ``sample_level`` is a fitted clock, not an average of
+        cell-type ages.
     condition : default None
         Sample-level experimental condition labels for the returned tables and ``summary`` (it does
         not affect the clocks): ``None`` uses the sample ids, a ``Mapping`` or ``pandas.Series``
@@ -1090,7 +1100,9 @@ def estimate_maturity(data, *, signatures=None, reference=None,
         Genes never used as clock features: ``'default'`` (sex-linked, mitochondrial, ribosomal,
         cell-cycle and ``MATURITY_STRESS_GENES``), ``None`` or a list of IDs.
     min_cells : default 20
-        Minimum cells per unit.
+        Minimum cells per query unit (reference units use ``min_reference_cells``).
+    min_reference_cells : default None
+        Minimum cells per reference unit; ``None`` uses ``min_cells``.
     min_coverage : default 0.5
         Minimum fraction of each signature stage's genes present; lower raises (harmonise IDs, e.g.
         with ``update_gene_symbols``).
@@ -1189,6 +1201,17 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     if not isinstance(age_unit, str) or not age_unit.strip():
         raise ValueError('age_unit must be a non-empty string')
     min_cells = _int(min_cells, 'min_cells', 1)
+    min_reference_cells = (min_cells if min_reference_cells is None
+                           else _int(min_reference_cells, 'min_reference_cells', 1))
+    if celltypes is not None:
+        from sctidy.core._api_utils import is_name_sequence
+        if cell_type_column is None:
+            raise ValueError('celltypes needs cell_type_column')
+        if not is_name_sequence(celltypes) or len(celltypes) == 0 \
+                or not all(isinstance(c, str) for c in celltypes) \
+                or len(set(celltypes)) != len(celltypes):
+            raise ValueError('celltypes must be a nonempty sequence of unique strings')
+        celltypes = list(celltypes)
     n_bootstrap = _int(n_bootstrap, 'n_bootstrap', 2)
     min_coverage = _fraction(min_coverage, 'min_coverage')
     overwrite = _flag(overwrite, 'overwrite')
@@ -1215,6 +1238,17 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     _obs_column(data, cell_type_column, 'cell_type_column')
     if level == 'both' and cell_type_column is None:
         raise ValueError("level='both' needs cell_type_column")
+    if celltypes is not None:
+        labels = _labels(data.obs[cell_type_column], 'cell_type_column', allow_missing=True)
+        present = {label for label in labels if label is not None}
+        missing = [ct for ct in celltypes if ct not in present]
+        if missing:
+            raise ValueError(f'celltype(s) {missing} not found in obs[{cell_type_column!r}]')
+        wanted = set(celltypes)
+        mask = np.array([label in wanted for label in labels], dtype=bool)
+        if not mask.any():
+            raise ValueError('no query cells left after celltypes')
+        data = data[mask].copy()
     if level != 'cell_type' and table is not None:
         named = sorted(set(table['cell_type'].dropna()) - {'all'})
         if named:
@@ -1282,11 +1316,11 @@ def estimate_maturity(data, *, signatures=None, reference=None,
         per_donor = per_donor.drop_duplicates('key').set_index('key')
 
     # ---- one independent run per level
-    def run(unit_level):
+    def run(unit_level, frame, samples):
         by_type = unit_level == 'cell_type'
-        q_types = (_labels(data.obs[cell_type_column], 'cell_type_column', allow_missing=True)
+        q_types = (_labels(frame.obs[cell_type_column], 'cell_type_column', allow_missing=True)
                    if by_type and cell_type_column is not None
-                   else np.full(data.n_obs, 'all', dtype=object))
+                   else np.full(frame.n_obs, 'all', dtype=object))
         r_types = None
         if has_reference:
             r_types = (_labels(reference.obs[reference_cell_type_column], 'reference_cell_type_column',
@@ -1294,15 +1328,25 @@ def estimate_maturity(data, *, signatures=None, reference=None,
                        if by_type and reference_cell_type_column is not None
                        else np.full(reference.n_obs, 'all', dtype=object))
         return _estimate_units(
-            data, source, q_samples, q_types, dict(cell_type_map or {}) if by_type else {}, table,
+            frame, source, samples, q_types, dict(cell_type_map or {}) if by_type else {}, table,
             reference, reference_source, donor_keys, per_donor, r_types, level=unit_level,
-            exclude_genes=exclude_genes, min_cells=min_cells, min_coverage=min_coverage,
+            exclude_genes=exclude_genes, min_cells=min_cells,
+            min_reference_cells=min_reference_cells, min_coverage=min_coverage,
             n_bootstrap=n_bootstrap, random_seed=random_seed)
 
-    result, cell_unit = run('sample' if level == 'sample' else 'cell_type')
+    result, cell_unit = run('sample' if level == 'sample' else 'cell_type', data, q_samples)
     written = [(key_added, result['estimates'], cell_unit)]
+    kept_data = data
     if level == 'both':
-        sample_result, sample_unit = run('sample')
+        kept = cell_unit >= 0
+        if kept.all():
+            sample_result, sample_unit = run('sample', data, q_samples)
+        else:
+            # the whole-sample clock uses the cells retained at the cell-type level
+            kept_data = data[kept].copy()
+            sample_result, sub_unit = run('sample', kept_data, q_samples[kept])
+            sample_unit = np.full(data.n_obs, -1)
+            sample_unit[kept] = sub_unit
         written.append((f'{key_added}_sample', sample_result['estimates'], sample_unit))
 
     # ---- query object
@@ -1322,7 +1366,9 @@ def estimate_maturity(data, *, signatures=None, reference=None,
                   'reference_donor_column': reference_donor_column,
                   'reference_batch_column': reference_batch_column,
                   'reference_cell_type_column': reference_cell_type_column, 'age_unit': age_unit,
-                  'min_cells': min_cells, 'min_coverage': min_coverage, 'n_bootstrap': n_bootstrap, 'random_seed': int(random_seed)}
+                  'min_cells': min_cells, 'min_reference_cells': min_reference_cells,
+                  'celltypes': celltypes, 'min_coverage': min_coverage, 'n_bootstrap': n_bootstrap,
+                  'random_seed': int(random_seed)}
     maturity = dict(_registry.section(query, _registry.MATURITY))
     maturity[key_added] = {
         'parameters': {k: v for k, v in parameters.items() if v is not None},
@@ -1399,13 +1445,14 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     result['sensitivity'] = None
     if sensitivity_exclude is not None:
         result['sensitivity'] = sample_clock_sensitivity(
-            data, reference=reference, cell_type_map=cell_type_map,
+            kept_data, reference=reference, cell_type_map=cell_type_map,
             exclude=sensitivity_exclude, condition=condition, sample_column=sample_column,
             cell_type_column=cell_type_column, source=source, reference_source=reference_source,
             reference_age_column=reference_age_column, reference_donor_column=reference_donor_column,
             reference_batch_column=reference_batch_column,
             reference_cell_type_column=reference_cell_type_column, age_unit=age_unit,
-            min_cells=min_cells, min_coverage=min_coverage, n_bootstrap=n_bootstrap,
+            min_cells=min_cells, min_reference_cells=min_reference_cells,
+            min_coverage=min_coverage, n_bootstrap=n_bootstrap,
             random_seed=random_seed, key_added=f'{key_added}_sensitivity', baseline=result)
     return result
 
@@ -1489,7 +1536,8 @@ def sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(),
                              source=None, reference_source=None, reference_age_column=None,
                              reference_donor_column=None, reference_batch_column=None,
                              reference_cell_type_column=None, age_unit='days',
-                             min_cells=20, min_coverage=0.5, n_bootstrap=200, random_seed=0,
+                             min_cells=20, min_reference_cells=None, min_coverage=0.5,
+                             n_bootstrap=200, random_seed=0,
                              key_added='maturity_sensitivity', baseline=None):
     """Whole-sample maturity clock refitted without one or more query cell types.
 
@@ -1536,7 +1584,9 @@ def sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(),
     age_unit : default 'days'
         Unit of the ages (``'days'`` or ``'weeks'`` for week+day strings).
     min_cells : default 20
-        Minimum cells per unit.
+        Minimum cells per query unit.
+    min_reference_cells : default None
+        Minimum cells per reference unit; ``None`` uses ``min_cells``.
     min_coverage : default 0.5
         Minimum fraction of each signature stage's genes present.
     n_bootstrap : default 200
@@ -1592,8 +1642,8 @@ def sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(),
             reference_batch_column=reference_batch_column,
             reference_cell_type_column=reference_cell_type_column, cell_type_map=None,
             level='sample', condition=condition, age_unit=age_unit, min_cells=min_cells,
-            min_coverage=min_coverage, n_bootstrap=n_bootstrap, random_seed=random_seed,
-            key_added=key_added)
+            min_reference_cells=min_reference_cells, min_coverage=min_coverage,
+            n_bootstrap=n_bootstrap, random_seed=random_seed, key_added=key_added)
     result['warnings'] = [f'{w.category.__name__}: {w.message}' for w in caught]
     result['comparison'] = None if base is None else _sensitivity_comparison(base, result['estimates'])
     return result

@@ -11,8 +11,9 @@ multi-dataset single-cell reference with donor ages into the pseudobulk referenc
 estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_column=None,
                   cell_type_column=None, reference_source=None, reference_age_column=None,
                   reference_donor_column=None, reference_batch_column=None,
-                  reference_cell_type_column=None, cell_type_map=None, level='cell_type',
-                  condition=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
+                  reference_cell_type_column=None, cell_type_map=None, celltypes=None,
+                  level='cell_type', condition=None, age_unit='days', exclude_genes='default',
+                  min_cells=20, min_reference_cells=None, min_coverage=0.5,
                   n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False,
                   markers=None, mapping_reason=None, similarity=None, support=None, lodo=None,
                   sensitivity_exclude=None)
@@ -22,8 +23,8 @@ sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(), conditio
                         reference_source=None, reference_age_column=None,
                         reference_donor_column=None, reference_batch_column=None,
                         reference_cell_type_column=None, age_unit='days', min_cells=20,
-                        min_coverage=0.5, n_bootstrap=200, random_seed=0,
-                        key_added='maturity_sensitivity', baseline=None)
+                        min_reference_cells=None, min_coverage=0.5, n_bootstrap=200,
+                        random_seed=0, key_added='maturity_sensitivity', baseline=None)
 plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, annotate=True,
                       show_calibration=True, title=None, axis_labels=True, figsize=None,
                       show=True, save=None, dpi=300)   # sample x cell type age heatmap
@@ -108,7 +109,8 @@ mapping `{donor: age}`); `cell_type_map` merges raw labels (for example stage-me
 with `update_gene_symbols` when `species` is given, Ensembl versions are removed, and the
 result keeps the genes shared by all datasets. The result is accepted directly by
 `estimate_maturity(reference=...)` with `reference_source=None`: its `obs['n_cells']` gives the
-cell count per unit for the reference `min_cells` filter.
+cell count per unit for the reference threshold (`min_reference_cells`, or `min_cells` when it
+is `None`).
 
 ```python
 fetal_ref = st.build_maturity_reference(
@@ -121,12 +123,16 @@ fetal_ref = st.build_maturity_reference(
 ## Method
 
 1. **Units.** Counts are summed per query sample x cell type and per reference donor x cell type;
-   units with fewer than `min_cells` cells are dropped. Values are log1p(CPM) on the genes shared
-   by query and reference. Units are not downsampled to a common depth; in the fetal-kidney
+   query units with fewer than `min_cells` cells and reference units with fewer than
+   `min_reference_cells` cells (`min_cells` when `None`) are dropped. `celltypes` keeps only the
+   query cells whose `cell_type_column` label is in the given sequence (both levels). Values are
+   log1p(CPM) on the genes shared by query and reference. Units are not downsampled to a common depth; in the fetal-kidney
    validation, thinning to the smallest library made every estimator worse. `level` selects the
    units: `'cell_type'` (the default above), `'sample'` (one unit per query sample and per
    reference donor with all cell types summed, `cell_type` is `'all'`) or `'both'` (the
-   cell-type result in the usual keys plus `sample_level`, the whole-sample result). The
+   cell-type result in the usual keys plus `sample_level`, the whole-sample result). At
+   `level='both'` the whole-sample clock and the `sensitivity` refit use the cells retained at
+   the cell-type level (cells of units dropped by `min_cells` are excluded). The
    whole-sample age reflects cell composition as well as the maturity of each cell type, so it
    must be read beside the cell-type ages; `sample_level` is a fitted clock, not an average of
    cell-type ages.

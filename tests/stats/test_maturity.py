@@ -321,6 +321,75 @@ def test_cell_type_map_and_missing_reference_type(synthetic):
     assert (est.loc[est.cell_type == 'alpha', 'reference_cell_type'] == 'A').all()
 
 
+def test_celltypes_restricts_query_cells(synthetic):
+    query, ref, _, _ = synthetic
+    sub = query[query.obs['cell_type'] == 'A'].copy()
+    full = estimate_maturity(query, reference=ref, celltypes=['A'], **REF_ARGS)
+    manual = estimate_maturity(sub, reference=ref, **REF_ARGS)
+    assert full['query'].n_obs == sub.n_obs
+    pd.testing.assert_frame_equal(full['estimates'], manual['estimates'])
+    assert set(full['estimates']['cell_type']) == {'A'}
+    params = full['query'].uns['sctidy']['maturity']['maturity']['parameters']
+    assert params['celltypes'] == ['A']
+    both = estimate_maturity(query, reference=ref, celltypes=('A',), level='both', **REF_ARGS)
+    manual_both = estimate_maturity(sub, reference=ref, level='both', **REF_ARGS)
+    for k in ('estimates', 'signatures', 'calibration', 'validation'):
+        pd.testing.assert_frame_equal(both[k], manual_both[k])
+        pd.testing.assert_frame_equal(both['sample_level'][k], manual_both['sample_level'][k])
+    sample = both['sample_level']['estimates']
+    assert (sample['n_cells'] == 25).all()
+    all_types = estimate_maturity(query, reference=ref, celltypes=('A', 'B'), **REF_ARGS)
+    default = estimate_maturity(query, reference=ref, **REF_ARGS)
+    pd.testing.assert_frame_equal(all_types['estimates'], default['estimates'])
+
+
+def test_celltypes_errors(synthetic):
+    query, ref, _, _ = synthetic
+    sig = {'m': ['G0', 'G1', 'G2']}
+    with pytest.raises(ValueError, match='celltypes needs cell_type_column'):
+        estimate_maturity(query, signatures=sig, source='X', sample_column='sample',
+                          celltypes=['A'])
+    with pytest.raises(ValueError, match='not found'):
+        estimate_maturity(query, reference=ref, celltypes=['Z'], **REF_ARGS)
+    with pytest.raises(ValueError, match='nonempty sequence'):
+        estimate_maturity(query, reference=ref, celltypes=[], **REF_ARGS)
+    with pytest.raises(ValueError, match='nonempty sequence'):
+        estimate_maturity(query, reference=ref, celltypes=['A', 'A'], **REF_ARGS)
+    with pytest.raises(ValueError, match='nonempty sequence'):
+        estimate_maturity(query, reference=ref, celltypes='A', **REF_ARGS)
+    with pytest.raises(ValueError, match='nonempty sequence'):
+        estimate_maturity(query, reference=ref, celltypes={'A': 1}, **REF_ARGS)
+    with pytest.raises(ValueError, match='nonempty sequence'):
+        estimate_maturity(query, reference=ref, celltypes=['A', 1], **REF_ARGS)
+
+
+def test_min_reference_cells(synthetic):
+    query, ref, _, _ = synthetic
+    default = estimate_maturity(query, reference=ref, **REF_ARGS)
+    params = default['query'].uns['sctidy']['maturity']['maturity']['parameters']
+    assert params['min_reference_cells'] == 20
+    ok = estimate_maturity(query, reference=ref, min_cells=5, min_reference_cells=25, **REF_ARGS)
+    pd.testing.assert_frame_equal(ok['estimates'], default['estimates'])
+    params = ok['query'].uns['sctidy']['maturity']['maturity']['parameters']
+    assert params['min_cells'] == 5 and params['min_reference_cells'] == 25
+    with pytest.raises(ValueError, match=r'no reference .*has >= 30 cells'):
+        estimate_maturity(query, reference=ref, min_cells=5, min_reference_cells=30, **REF_ARGS)
+    with pytest.raises(ValueError, match=r'no query .*has >= 30 cells'):
+        estimate_maturity(query, reference=ref, min_cells=30, min_reference_cells=1, **REF_ARGS)
+    for bad in (0, True, 1.5, 'a'):
+        with pytest.raises(ValueError, match='min_reference_cells'):
+            estimate_maturity(query, reference=ref, min_reference_cells=bad, **REF_ARGS)
+
+
+def test_sample_clock_sensitivity_min_reference_cells(synthetic):
+    query, ref, _, _ = synthetic
+    base = _sensitivity(query, ref, {'A': 'A', 'B': 'B'})
+    ok = _sensitivity(query, ref, {'A': 'A', 'B': 'B'}, min_cells=5, min_reference_cells=50)
+    np.testing.assert_allclose(ok['estimates']['age'], base['estimates']['age'])
+    with pytest.raises(ValueError, match=r'no reference .*has >= 60 cells'):
+        _sensitivity(query, ref, {'A': 'A', 'B': 'B'}, min_cells=5, min_reference_cells=60)
+
+
 def test_leave_one_donor_out_with_two_datasets():
     query, ref, _, _ = _make(seed=4, datasets=2, donors=6)
     res = estimate_maturity(query, reference=ref, **REF_ARGS)
@@ -480,6 +549,29 @@ def test_level_both_matches_separate_runs(synthetic):
             assert f'{prefix}_{name}' in obs
     params = both['query'].uns['sctidy']['maturity']['maturity']['parameters']
     assert params['level'] == 'both'
+
+
+def test_level_both_whole_sample_uses_retained_cells(synthetic):
+    query, ref, _, _ = synthetic
+    drop_ids = query.obs_names[(query.obs['sample'] == 's0') & (query.obs['cell_type'] == 'B')]
+    small = query[~query.obs_names.isin(drop_ids[:20])].copy()
+    assert int(((small.obs['sample'] == 's0') & (small.obs['cell_type'] == 'B')).sum()) == 5
+    both = estimate_maturity(small, reference=ref, level='both',
+                             cell_type_map={'A': 'A', 'B': 'B'},
+                             sensitivity_exclude=('A',), **REF_ARGS)
+    sample = both['sample_level']['estimates'].set_index('sample')
+    assert sample.loc['s0', 'n_cells'] == 25
+    assert sample.loc['s1', 'n_cells'] == 50
+    retained = small.obs_names[(small.obs['sample'] != 's0') | (small.obs['cell_type'] != 'B')]
+    manual = estimate_maturity(small[retained].copy(), reference=ref, level='sample', **REF_ARGS)
+    pd.testing.assert_frame_equal(both['sample_level']['estimates'], manual['estimates'])
+    obs = both['query'].obs
+    dropped = small.obs_names.difference(retained)
+    assert obs.loc[dropped, 'maturity_sample_age'].isna().all()
+    assert obs.loc[dropped, 'maturity_age'].isna().all()
+    assert both['sensitivity']['query'].n_obs == 50
+    alone = estimate_maturity(small, reference=ref, level='sample', **REF_ARGS)
+    assert alone['estimates'].set_index('sample').loc['s0', 'n_cells'] == 30
 
 
 def test_level_errors(synthetic):

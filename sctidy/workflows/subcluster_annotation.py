@@ -28,6 +28,10 @@ from sctidy._utils.typing import Data
 __all__ = ['annotate_subclusters_by_similarity', 'annotate_celltype_subclusters',
            'plot_subcluster_similarity']
 
+# Aggregate table keys of the ``annotate_celltype_subclusters`` result (DataFrames beside the
+# per-celltype ``sctidy_object`` entries).
+_SUMMARY_KEYS = ('summary', 'annotations', 'resolution_summary', 'resolution_ari', 'cell_states')
+
 
 def _column_name(value, default, label):
     if value is None:
@@ -520,14 +524,24 @@ def annotate_celltype_subclusters(
 
     Returns
     -------
-    ``sctidy_dict`` keyed by the selected cell type strings, in selection order. Each value is a
-    ``sctidy_object`` with the cells of that cell type only (input order), the original obs columns
-    plus ``<ct>_state``, ``<ct>_state_subcluster`` (the selected stable resolution's subcluster
-    labels) and ``<ct>_state_score``, and ``uns['sctidy']['subcluster_annotation']`` as written by
+    ``sctidy_dict`` keyed by the selected cell type strings, in selection order, followed by five
+    aggregate DataFrame keys. Each cell type maps to a ``sctidy_object`` with the cells of that
+    cell type only (input order), the original obs columns plus ``<ct>_state``,
+    ``<ct>_state_subcluster`` (the selected stable resolution's subcluster labels) and
+    ``<ct>_state_score``, and ``uns['sctidy']['subcluster_annotation']`` as written by
     ``annotate_subclusters_by_similarity`` (``selected_column``, ``selected_resolution``,
     ``resolution_summary``, ``ari_matrix``, ``annotations``, ``similarity``, ``n_cells``,
-    ``parameters``, ...). No aggregate keys are added; summary tables are assembled by the caller
-    from each object's record. No files written.
+    ``parameters``, ...). The aggregate keys are ``summary`` (one row per cell type: ``celltype``,
+    ``n_cells``, ``selected_resolution``, ``selected_column``, ``n_clusters``,
+    ``n_clusters_annotated``, ``n_strong``, ``n_moderate``, ``n_weak``, ``n_uncertain_cells``,
+    ``median_margin``, ``max_margin``, ``states_called``), ``annotations`` (concatenated
+    selected-resolution annotation tables with a leading ``celltype`` column),
+    ``resolution_summary`` (concatenated resolution summaries with a leading ``celltype`` column),
+    ``resolution_ari`` (long table ``celltype``, ``column_a``, ``column_b``, ``ari`` for every
+    resolution pair) and ``cell_states`` (one row per input cell, indexed by ``cell_id``:
+    ``celltype``, ``sample_id``, ``subcluster``, ``state``, ``score``; cells of unselected cell
+    types are absent). A selected cell type label equal to one of those five keys raises
+    ``ValueError``. No files written.
 
     Examples
     --------
@@ -569,8 +583,13 @@ def annotate_celltype_subclusters(
                  if f'{ct}{suffix}' in base_obs.columns]
     if conflicts:
         raise ValueError(f'column(s) {conflicts} already exist in obs')
+    reserved = [ct for ct in chosen if ct in _SUMMARY_KEYS]
+    if reserved:
+        raise ValueError(f'celltype label(s) {reserved} collide with reserved result key(s) '
+                         f'{list(_SUMMARY_KEYS)}')
 
     result = sctidy_dict()
+    summary_rows, ann_parts, rsum_parts, ari_rows, state_parts = [], [], [], [], []
     for ct in chosen:
         full = annotate_subclusters_by_similarity(
             data, groupby=groupby, groups=[ct], reference=reference, support=support,
@@ -603,7 +622,52 @@ def annotate_celltype_subclusters(
             sub = obj.subset_by_ids(obs_ids=ids)
         if _registry.section(sub, _registry.SUBCLUSTER_ANNOTATION) is not rec:
             _registry.set_field(sub, _registry.SUBCLUSTER_ANNOTATION, rec)
+        obs = sub.adata.obs
+        selected = rec['selected_column']
+        picked = rec['resolution_summary'].set_index('column').loc[selected]
+        ann = rec['annotations'][selected].copy()
+        ann.insert(0, 'celltype', ct)
+        ann_parts.append(ann)
+        states = obs[rec['state_column']].astype(str)
+        summary_rows.append({
+            'celltype': ct, 'n_cells': int(rec['n_cells']),
+            'selected_resolution': float(rec['selected_resolution']),
+            'selected_column': selected, 'n_clusters': int(picked['n_clusters']),
+            'n_clusters_annotated': int(len(ann)),
+            'n_strong': int(picked['n_strong']), 'n_moderate': int(picked['n_moderate']),
+            'n_weak': int(picked['n_weak']),
+            'n_uncertain_cells': int((states == 'uncertain').sum()),
+            'median_margin': float(picked['median_margin']),
+            'max_margin': float(picked['max_margin']),
+            'states_called': '; '.join(sorted(ann['similarity_call'].astype(str).unique())),
+        })
+        rs = rec['resolution_summary'].copy()
+        rs.insert(0, 'celltype', ct)
+        rsum_parts.append(rs)
+        ari = rec['ari_matrix']
+        for i in range(len(ari)):
+            for j in range(i, len(ari.columns)):
+                ari_rows.append({'celltype': ct, 'column_a': ari.index[i],
+                                 'column_b': ari.columns[j], 'ari': float(ari.iloc[i, j])})
+        sample_col = rec['parameters']['sample_column']
+        state_parts.append(pd.DataFrame({
+            'celltype': ct,
+            'sample_id': obs[sample_col].astype(str),
+            'subcluster': obs[rec['subcluster_column']].astype(str),
+            'state': states,
+            'score': obs[rec['score_column']].astype(float),
+        }, index=obs.index.astype(str)))
         result[ct] = sub
+    result['summary'] = pd.DataFrame(summary_rows, columns=[
+        'celltype', 'n_cells', 'selected_resolution', 'selected_column', 'n_clusters',
+        'n_clusters_annotated', 'n_strong', 'n_moderate', 'n_weak', 'n_uncertain_cells',
+        'median_margin', 'max_margin', 'states_called'])
+    result['annotations'] = pd.concat(ann_parts)
+    result['resolution_summary'] = pd.concat(rsum_parts, ignore_index=True)
+    result['resolution_ari'] = pd.DataFrame(ari_rows, columns=['celltype', 'column_a',
+                                                               'column_b', 'ari'])
+    result['cell_states'] = pd.concat(state_parts).reindex(
+        pd.Index(base_obs.index.astype(str), name='cell_id'))
     return result
 
 
@@ -634,6 +698,9 @@ def _checked_result(result):
         raise ValueError('result must be a nonempty Mapping {celltype: object}')
     tables = {}
     for celltype, value in result.items():
+        if isinstance(celltype, str) and celltype in _SUMMARY_KEYS \
+                and isinstance(value, pd.DataFrame):
+            continue
         if not isinstance(celltype, str) or not celltype:
             raise ValueError(f'result keys must be nonempty strings: {celltype!r}')
         adata = _registry.as_adata(value)
@@ -663,6 +730,8 @@ def _checked_result(result):
         if missing:
             raise ValueError(f'annotation table of {celltype!r} is missing column(s): {missing}')
         tables[celltype] = (similarity, table)
+    if not tables:
+        raise ValueError('result must contain at least one celltype object')
     return tables
 
 
@@ -728,11 +797,13 @@ def plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, 
     ----------
     result : required
         Mapping returned by ``annotate_celltype_subclusters`` (``{celltype: sctidy_object}``, or
-        plain AnnData values). Every value must carry ``uns['sctidy']['subcluster_annotation']``
-        with ``'similarity'`` (nonempty numeric DataFrame without infinities or duplicate labels),
+        plain AnnData values). Aggregate table entries under the keys ``summary``, ``annotations``,
+        ``resolution_summary``, ``resolution_ari`` and ``cell_states`` whose values are DataFrames
+        are ignored. Every other value must carry ``uns['sctidy']['subcluster_annotation']`` with
+        ``'similarity'`` (nonempty numeric DataFrame without infinities or duplicate labels),
         ``'annotations'`` (``Mapping`` of DataFrames) and ``'selected_column'`` (a key of
-        ``'annotations'`` whose table has ``similarity_call`` and ``top2_ref_type``). Never
-        modified.
+        ``'annotations'`` whose table has ``similarity_call`` and ``top2_ref_type``). At least one
+        celltype object is required. Never modified.
     celltypes : default None
         Sequence of unique cell type names to draw, in this order; unknown or duplicate names raise
         ``ValueError``. ``None`` draws every cell type of ``result`` in key order.
