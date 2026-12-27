@@ -17,7 +17,8 @@ from sctidy.core._adata_utils import _counts
 from sctidy.core._adata_utils import _memory_only
 from sctidy.core._adata_utils import _warn_downstream
 from sctidy._utils.sample_warnings import _once_per_sample
-from sctidy.qc.metrics import _registry as _qc_registry
+from sctidy.core import _registry
+from sctidy.qc.metrics import _qc_registry
 from sctidy._utils.checks import _is_source_name as _source_name
 from sctidy.core.single_cell import _validate, _detach_target_metadata, _shared_copy
 from sctidy._utils.tidy_table import _copy_metadata, _library_rows
@@ -183,9 +184,9 @@ def run_scrublet(data, *, source=None, library_column, n_prin_comps=30,
         raise ValueError('sim_doublet_ratio must be positive finite real')
     a, wrapper = _object(data, inplace)
     root, kind = _qc_registry(a, source, True)
-    if 'scrublet' in root and not isinstance(root['scrublet'], dict):
+    if _registry.SCRUBLET in root and not isinstance(root[_registry.SCRUBLET], dict):
         raise ValueError('scrublet record must be a dict')
-    if not overwrite and ('scrublet' in root or _SCORE in a.obs or _CLASS in a.obs):
+    if not overwrite and (_registry.SCRUBLET in root or _SCORE in a.obs or _CLASS in a.obs):
         raise ValueError('Scrublet output exists; use overwrite=True')
     if not isinstance(library_column, str) or not library_column.strip() or library_column not in a.obs:
         raise ValueError('library_column must name an existing obs column')
@@ -286,8 +287,6 @@ def run_scrublet(data, *, source=None, library_column, n_prin_comps=30,
     obs = _copy_metadata(a.obs)
     obs[_SCORE] = scores
     obs[_CLASS] = cells['class'].array.copy()
-    newroot = deepcopy(root)
-    newroot['scrublet'] = record
     target = a if inplace else _shared_copy(a)          # matrices shared read-only
     if not inplace:
         _detach_target_metadata(target)
@@ -299,7 +298,7 @@ def run_scrublet(data, *, source=None, library_column, n_prin_comps=30,
                 if isinstance(value, pd.DataFrame):
                     target.raw.varm[key] = _copy_metadata(value)
     target.obs = obs
-    target.uns['sctidy'] = newroot
+    _registry.set_field(target, _registry.SCRUBLET, record)
     return data if inplace else sctidy_object(target, validate=False) if wrapper else target
 
 
@@ -430,9 +429,9 @@ def run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=
     a, wrapper = _object(data, inplace)
     # Reuse source-kind/schema validation, not QC collision policy.
     root, kind = _qc_registry(a, source, True)
-    if 'scdblfinder' in root and not isinstance(root['scdblfinder'], dict):
+    if _registry.SCDBLFINDER in root and not isinstance(root[_registry.SCDBLFINDER], dict):
         raise ValueError('scdblfinder record must be a dict')
-    if not overwrite and ('scdblfinder' in root or _SDF_SCORE in a.obs or _SDF_CLASS in a.obs):
+    if not overwrite and (_registry.SCDBLFINDER in root or _SDF_SCORE in a.obs or _SDF_CLASS in a.obs):
         raise ValueError('scDblFinder output exists; use overwrite=True')
     _column(a, library_column, 'library_column')
     if library_column in (_SDF_SCORE, _SDF_CLASS) or cluster_column in (_SDF_SCORE, _SDF_CLASS):
@@ -553,8 +552,6 @@ def run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=
     obs = _copy_metadata(a.obs)
     obs[_SDF_SCORE] = scores
     obs[_SDF_CLASS] = cells['class'].array.copy()
-    newroot = deepcopy(root)
-    newroot['scdblfinder'] = record
     target = a if inplace else _shared_copy(a)          # matrices shared read-only
     if not inplace:
         _detach_target_metadata(target)
@@ -566,7 +563,7 @@ def run_scdblfinder(data, *, source=None, library_column, expected_doublet_rate=
                 if isinstance(value, pd.DataFrame):
                     target.raw.varm[key] = _copy_metadata(value)
     target.obs = obs
-    target.uns['sctidy'] = newroot
+    _registry.set_field(target, _registry.SCDBLFINDER, record)
     return data if inplace else sctidy_object(target, validate=False) if wrapper else target
 
 
@@ -619,7 +616,7 @@ def remove_doublets(data, *, method='auto', unassessed='keep', inplace=False) ->
         'scrublet': dict(key='scrublet', version=VERSION, score=_SCORE, cls=_CLASS),
         'scdblfinder': dict(key='scdblfinder', version=SDF_VERSION, score=_SDF_SCORE, cls=_SDF_CLASS),
     }
-    root = a.uns.get('sctidy', {})
+    root = _registry.root(a)
     if method == 'auto':
         present = [name for name, spec in backends.items() if isinstance(root.get(spec['key']), dict)]
         if len(present) == 0:
@@ -658,13 +655,16 @@ def remove_doublets(data, *, method='auto', unassessed='keep', inplace=False) ->
     keep = (~cls.eq('doublet')).to_numpy() & (~missing if unassessed == 'drop' else True)
     # Reuse the full-axis subset helper, without adding a QC-filter record.
     target = _candidate(a, keep, {})
-    if 'qc_filter' in a.uns.get('sctidy', {}):
-        target.uns['sctidy']['qc_filter'] = deepcopy(a.uns['sctidy']['qc_filter'])
+    if _registry.QC_FILTER in _registry.root(a):
+        _registry.set_field(target, _registry.QC_FILTER,
+                            deepcopy(_registry.section(a, _registry.QC_FILTER)))
     else:
-        target.uns['sctidy'].pop('qc_filter', None)
-    target.uns['sctidy'][spec['key']]['removal'] = dict(unassessed=unassessed, method=method,
+        _registry.drop_field(target, _registry.QC_FILTER)
+    scoring = dict(_registry.section(target, spec['key']))
+    scoring['removal'] = dict(unassessed=unassessed, method=method,
         input_cells=a.n_obs, retained_cells=target.n_obs,
         audit_scope='all_scoring_input_cells; current object may be a subset')
+    _registry.set_field(target, spec['key'], scoring)
     if not keep.all():
         # Only when graphs, embeddings or clusterings exist that were computed on the removed cells.
         _warn_downstream(a, change='filter', context='remove_doublets: the scoring audit retains '
@@ -696,9 +696,8 @@ def _rate_policy(a, expected_doublet_rate, doublet_rate_sd):
     threshold data-driven (R dbr.sd = 1, as scDblFinder advises when the rate is unknown); no
     recorded platform keeps the 10x heuristic with a warning.
     """
-    root = a.uns.get('sctidy')
-    record = root.get('import') if isinstance(root, Mapping) else None
-    platform = record.get('platform') if isinstance(record, Mapping) else None
+    record = _registry.section(a, _registry.IMPORT)
+    platform = record.get('platform')
     platform = platform if isinstance(platform, str) and platform else None
     if doublet_rate_sd is not None:
         if (isinstance(doublet_rate_sd, (bool, np.bool_)) or not isinstance(doublet_rate_sd, numbers.Real)

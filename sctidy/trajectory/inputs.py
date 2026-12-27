@@ -16,6 +16,7 @@ from sctidy.core.tidy_object import sctidy_object
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy._utils.tidy_table import _rows_by_code
 from sctidy.core._threads import single_threaded
+from sctidy.core import _registry
 from sctidy.core._idents import resolve_groupby
 from sctidy.core._sources import COUNTS, resolve_source
 
@@ -284,10 +285,10 @@ def downsample_cells(data, *, groupby=None, target_cells=None, fraction=None,
     selected = sorted(selected)
     result = subset_by_ids(adata, obs_ids=adata.obs_names[selected].tolist())
     record = _record(result)
-    record.setdefault('schema_version', '1.0')
-    record.setdefault('sources', {})
-    record.setdefault('reductions', {})
-    record.setdefault('defaults', {})
+    record.setdefault('schema_version', _registry.SCHEMA_VERSION)
+    record.setdefault(_registry.SOURCES, {})
+    record.setdefault(_registry.REDUCTIONS, {})
+    record.setdefault(_registry.DEFAULTS, {})
     if fraction is not None:
         mode = 'fraction'
     elif balance_samples:
@@ -295,12 +296,12 @@ def downsample_cells(data, *, groupby=None, target_cells=None, fraction=None,
     else:
         mode = 'global-target'
     quota = quotas if balance_samples else None
-    record['sampling'] = _sampling_record(
+    record[_registry.SAMPLING] = _sampling_record(
         groupby=groupby, sample_column=sample_column, mode=mode,
         target_cells=target_cells, fraction=fraction,
         balance_samples=balance_samples, random_state=seed,
         input_cells=adata.n_obs, output_cells=result.n_obs, quota=quota, rng=rng)
-    result.uns['sctidy'] = record
+    _registry.update_root(result, record)
     return _out(data, result)
 
 
@@ -337,17 +338,12 @@ def _validate_counts(matrix):
 
 
 def _record(adata, *, source=None, require_counts=False):
-    value = adata.uns.get("sctidy", {})
-    if not isinstance(value, Mapping):
-        raise ValueError("uns['sctidy'] must be a mapping")
-    for key in ('trajectory_input', 'sampling'):
-        if key in value and not isinstance(value[key], Mapping):
-            raise ValueError(f"uns['sctidy'][{key!r}] must be a mapping")
-    for key in ("sources", "reductions", "defaults", "analyses"):
-        if key in value and not isinstance(value[key], Mapping):
-            raise ValueError(f"uns['sctidy'][{key!r}] must be a mapping")
-    if require_counts and source in value.get('sources', {}):
-        entry = value['sources'][source]
+    value = _registry.root(adata, strict=True)
+    for key in (_registry.TRAJECTORY_INPUT, _registry.SAMPLING, _registry.SOURCES,
+                _registry.REDUCTIONS, _registry.DEFAULTS, _registry.ANALYSES):
+        _registry.section(adata, key, strict=True)
+    if require_counts and source in value.get(_registry.SOURCES, {}):
+        entry = value[_registry.SOURCES][source]
         if isinstance(entry, Mapping) and entry.get('kind', 'counts') != 'counts':
             raise ValueError(f"source {source!r} is registered as non-counts")
         if not isinstance(entry, Mapping):
@@ -446,16 +442,16 @@ def build_trajectory_input(data, *, source=None, groupby=None, min_cells_express
         raise ValueError("no genes passed trajectory input filtering")
     result = subset_by_ids(adata, feature_ids=features)
     record = _record(result)
-    record.setdefault("schema_version", "1.0")
-    record.setdefault("sources", {})
-    record.setdefault("reductions", {})
-    record.setdefault("defaults", {})
-    record["trajectory_input"] = {
+    record.setdefault("schema_version", _registry.SCHEMA_VERSION)
+    record.setdefault(_registry.SOURCES, {})
+    record.setdefault(_registry.REDUCTIONS, {})
+    record.setdefault(_registry.DEFAULTS, {})
+    record[_registry.TRAJECTORY_INPUT] = {
         "source": source, "groupby": groupby,
         "min_cells_expressed": int(min_cells_expressed),
         "min_mean_counts": float(min_mean_counts),
     }
-    result.uns["sctidy"] = record
+    _registry.update_root(result, record)
     return _out(data, result)
 
 
@@ -526,15 +522,15 @@ def prepare_trajectory_input(data, *, source=None, groupby=None, target_cells=No
         sampled_adata = subset_by_ids(adata, obs_ids=adata.obs_names.tolist())
         sampled = _out(data, sampled_adata)
         record = _record(sampled_adata)
-        record.setdefault('schema_version', '1.0')
-        record.setdefault('sources', {})
-        record.setdefault('reductions', {})
-        record.setdefault('defaults', {})
-        record['sampling'] = _sampling_record(
+        record.setdefault('schema_version', _registry.SCHEMA_VERSION)
+        record.setdefault(_registry.SOURCES, {})
+        record.setdefault(_registry.REDUCTIONS, {})
+        record.setdefault(_registry.DEFAULTS, {})
+        record[_registry.SAMPLING] = _sampling_record(
             groupby=groupby, sample_column=sample_column, mode='keep-all',
             target_cells=None, fraction=None, balance_samples=False,
             random_state=None, input_cells=adata.n_obs, output_cells=adata.n_obs)
-        sampled_adata.uns['sctidy'] = record
+        _registry.update_root(sampled_adata, record)
     else:
         sampled = downsample_cells(data, groupby=groupby, target_cells=target_cells,
                                    fraction=fraction, balance_samples=balance_samples,

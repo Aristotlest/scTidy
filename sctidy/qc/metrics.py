@@ -1,5 +1,4 @@
 """Missing-aware per-cell QC for an explicitly selected counts source."""
-from copy import deepcopy
 import numbers
 import warnings
 
@@ -7,6 +6,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
+from sctidy.core import _registry
 from sctidy.core._adata_utils import _counts
 from sctidy.core.single_cell import _validate, _detach_target_metadata, _shared_copy
 from sctidy._utils.tidy_table import _copy_metadata
@@ -33,54 +33,50 @@ _GENE_OUTPUTS = ('gene_qc_n_cells_detected', 'gene_qc_pct_cells_detected',
                  'gene_qc_total_counts', 'gene_qc_mean_counts')
 
 
-def _registry(a, source, overwrite):
-    root = a.uns.get('sctidy', {})
-    if not isinstance(root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
-    for key in ('sources', 'defaults', 'qc'):
+def _qc_registry(a, source, overwrite):
+    root = _registry.root(a, strict=True)
+    for key in (_registry.SOURCES, _registry.DEFAULTS, _registry.QC):
         if key in root and not isinstance(root[key], dict):
             raise ValueError(f'sctidy {key} must be a dict')
-    if 'schema_version' in root and root['schema_version'] != '1.0':
+    if 'schema_version' in root and root['schema_version'] != _registry.SCHEMA_VERSION:
         raise ValueError("schema_version must be '1.0'")
-    sources = root.get('sources', {})
+    sources = root.get(_registry.SOURCES, {})
     for name, entry in sources.items():
         if not _source_name(name) or not isinstance(entry, dict):
             raise ValueError('invalid source registration')
         if 'kind' in entry and (not isinstance(entry['kind'], str) or not entry['kind'].strip()):
             raise ValueError('source kind must be a nonblank string')
-    defaults = root.get('defaults', {})
+    defaults = root.get(_registry.DEFAULTS, {})
     if 'source' in defaults and not _source_name(defaults['source']):
         raise ValueError('invalid default source')
     kind = sources.get(source, {}).get('kind', 'unknown')
     if kind not in ('counts', 'unknown'):
         raise ValueError('selected source is declared non-counts; counts required')
-    if not overwrite and ('qc' in root or any(c in a.obs for c in _outputs(qc_assay(a)))):
+    if not overwrite and (_registry.QC in root or any(c in a.obs for c in _outputs(qc_assay(a)))):
         raise ValueError('QC output exists; use overwrite=True')
     return root, kind
 
 
-def _gene_registry(a, source, overwrite):
+def _gene_qc_registry(a, source, overwrite):
     """Validate the shared registry but only the gene-QC output namespace."""
-    root = a.uns.get('sctidy', {})
-    if not isinstance(root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
-    for key in ('sources', 'defaults', 'qc', 'gene_qc'):
+    root = _registry.root(a, strict=True)
+    for key in (_registry.SOURCES, _registry.DEFAULTS, _registry.QC, _registry.GENE_QC):
         if key in root and not isinstance(root[key], dict):
             raise ValueError(f'sctidy {key} must be a dict')
-    if 'schema_version' in root and root['schema_version'] != '1.0':
+    if 'schema_version' in root and root['schema_version'] != _registry.SCHEMA_VERSION:
         raise ValueError("schema_version must be '1.0'")
-    for name, entry in root.get('sources', {}).items():
+    for name, entry in root.get(_registry.SOURCES, {}).items():
         if not _source_name(name) or not isinstance(entry, dict):
             raise ValueError('invalid source registration')
         if 'kind' in entry and (not isinstance(entry['kind'], str) or not entry['kind'].strip()):
             raise ValueError('source kind must be a nonblank string')
-    defaults = root.get('defaults', {})
+    defaults = root.get(_registry.DEFAULTS, {})
     if 'source' in defaults and not _source_name(defaults['source']):
         raise ValueError('invalid default source')
-    kind = root.get('sources', {}).get(source, {}).get('kind', 'unknown')
+    kind = root.get(_registry.SOURCES, {}).get(source, {}).get('kind', 'unknown')
     if kind not in ('counts', 'unknown'):
         raise ValueError('selected source is declared non-counts; counts required')
-    if not overwrite and ('gene_qc' in root or any(c in a.var for c in _GENE_OUTPUTS)):
+    if not overwrite and (_registry.GENE_QC in root or any(c in a.var for c in _GENE_OUTPUTS)):
         raise ValueError('gene QC output exists; use overwrite=True')
     return root, kind
 
@@ -162,7 +158,7 @@ def calculate_qc(data: Data, *, source=None, overwrite=False, inplace=False) -> 
     if inplace and a.is_view:
         raise ValueError('view inplace writes rejected; use inplace=False')
     _validate(a)
-    root, kind = _registry(a, source, overwrite)
+    root, kind = _qc_registry(a, source, overwrite)
     if a.n_obs == 0:
         raise ValueError('cell axis is empty')
     counts, var = _counts(a, source)
@@ -205,13 +201,11 @@ def calculate_qc(data: Data, *, source=None, overwrite=False, inplace=False) -> 
     target = a if inplace else _shared_copy(a)          # matrices shared read-only
     if not inplace:
         _detach_target_metadata(target)
-    new_root = dict(root) if inplace else deepcopy(target.uns.get('sctidy', {}))
-    new_root['qc'] = record
     if kind == 'unknown':
         warnings.warn('Selected source provenance is unknown; numeric checks do not prove raw counts.',
                       UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
     target.obs = obs
-    target.uns['sctidy'] = new_root
+    _registry.set_field(target, _registry.QC, record)
     if inplace:
         return data
     return sctidy_object(target, validate=False) if wrapper else target
@@ -269,7 +263,7 @@ def calculate_gene_qc(data: Data, *, source=None, overwrite=False, inplace=False
     if inplace and a.is_view:
         raise ValueError('view inplace writes rejected; use inplace=False')
     _validate(a)
-    root, kind = _gene_registry(a, source, overwrite)
+    root, kind = _gene_qc_registry(a, source, overwrite)
     if a.n_obs == 0:
         raise ValueError('cell axis is empty')
     counts, var = _counts(a, source)
@@ -307,13 +301,11 @@ def calculate_gene_qc(data: Data, *, source=None, overwrite=False, inplace=False
     if not inplace:
         _detach_target_metadata(target)
         target.obs = _copy_metadata(a.obs)
-    new_root = dict(root) if inplace else deepcopy(target.uns.get('sctidy', {}))
-    new_root['gene_qc'] = record
     if kind == 'unknown':
         warnings.warn('Selected source provenance is unknown; numeric checks do not prove raw counts.',
                       UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
     target.var = var_new
-    target.uns['sctidy'] = new_root
+    _registry.set_field(target, _registry.GENE_QC, record)
     if inplace:
         return data
     return sctidy_object(target, validate=False) if wrapper else target
@@ -369,8 +361,8 @@ def calculate_qc_metrics(data: Data, *, source=None, overwrite=False, inplace=Fa
     _validate(a)
     from sctidy.core._sources import COUNTS, resolve_source
     source = resolve_source(a, source, COUNTS)
-    _registry(a, source, overwrite)
-    _gene_registry(a, source, overwrite)
+    _qc_registry(a, source, overwrite)
+    _gene_qc_registry(a, source, overwrite)
 
     # AnnData.copy does not recursively isolate arbitrary nested pandas payloads.
     isolated = a.copy()
@@ -392,22 +384,17 @@ def calculate_qc_metrics(data: Data, *, source=None, overwrite=False, inplace=Fa
         obs[column] = result.obs[column]
     for column in _GENE_OUTPUTS:
         var[column] = result.var[column]
-    root = result.uns['sctidy']
-    uns = dict(a.uns)
-    uns['sctidy'] = root
-    updates = (obs, var, uns)
 
     if not inplace:
         if wrapper:
             return sctidy_object(result, validate=False)
         return result
 
-    root = a.uns.get('sctidy', {})
-    new_root = dict(root)
-    new_root['qc'] = result.uns['sctidy']['qc']
-    new_root['gene_qc'] = result.uns['sctidy']['gene_qc']
+    new_root = dict(_registry.root(a))
+    new_root[_registry.QC] = _registry.section(result, _registry.QC)
+    new_root[_registry.GENE_QC] = _registry.section(result, _registry.GENE_QC)
     uns = dict(a.uns)
-    uns['sctidy'] = new_root
+    uns[_registry.ROOT] = new_root
     updates = (obs, var, uns)
 
     # Keep original slot objects so even a late AnnData setter failure is reversible.

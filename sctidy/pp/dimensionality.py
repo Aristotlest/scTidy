@@ -38,12 +38,13 @@ from sctidy.core._artifacts import (record_default_reduction, resolve_default_re
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import single_threaded
 from sctidy.core import _workflow
+from sctidy.core import _registry
 from sctidy._utils.typing import Data
 
 _OPERATIONS = {'run_pca': 'pca', 'build_neighbors': 'neighbors',
                'run_umap': 'umap', 'cluster_leiden': 'leiden',
                'cluster_louvain': 'louvain', 'run_diffusion_map': 'diffmap'}
-_RESERVED = {'pca', 'neighbors', 'umap', 'log1p', 'hvg', 'sctidy'}
+_RESERVED = {'pca', 'neighbors', 'umap', 'log1p', 'hvg', _registry.ROOT}
 
 
 def _start(adata, operation, key, seed, overwrite, copy):
@@ -55,12 +56,7 @@ def _start(adata, operation, key, seed, overwrite, copy):
     if (not isinstance(key, str) or not key.strip() or
             any(c.isspace() for c in key) or key in _RESERVED - {kind}):
         raise ValueError(f'key_added must be nonblank without whitespace; reserved keys: {_RESERVED - {kind}}')
-    root = adata.uns.get('sctidy', {})
-    if not isinstance(root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
-    workflow = root.get('dimensionality', {})
-    if not isinstance(workflow, dict):
-        raise ValueError("uns['sctidy']['dimensionality'] must be a dict")
+    workflow = _registry.section(adata, _registry.DIMENSIONALITY, strict=True)
     for op in _OPERATIONS:
         old = workflow.get(op, {})
         if not isinstance(old, dict):
@@ -319,8 +315,8 @@ def _finish(adata, operation, key, config, native, outputs, copy):
     native = deepcopy(native)
     native['sctidy_kind'] = _OPERATIONS[operation]
     native.setdefault('params', {}).update(config)
-    root = deepcopy(adata.uns.get('sctidy', {}))
-    workflow = root.setdefault('dimensionality', {})
+    root = deepcopy(dict(_registry.root(adata)))
+    workflow = root.setdefault(_registry.DIMENSIONALITY, {})
     workflow[operation] = {**workflow.get(operation, {}), **config}
     if operation in ('cluster_leiden', 'cluster_louvain'):
         root = record_cluster_columns(root, {key: dict(
@@ -337,7 +333,7 @@ def _finish(adata, operation, key, config, native, outputs, copy):
             obs[name] = value
     target = _target(adata, copy)
     uns = dict(target.uns)
-    uns['sctidy'] = root
+    uns[_registry.ROOT] = root
     uns[key] = native
     target.obs = obs
     target.var = var

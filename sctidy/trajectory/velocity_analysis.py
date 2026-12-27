@@ -17,6 +17,7 @@ from sctidy.core._api_utils import single_cell_only
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._threads import require_single_thread, single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core import _registry
 
 
 def _model_int(value, name, minimum=1, maximum=None):
@@ -102,17 +103,18 @@ def _model_scope(seed, n_jobs):
 
 
 def _model_registry(result):
-    reg = result.uns.setdefault('sctidy', {})
-    reg.setdefault('schema_version', '1.0')
-    for key in ('sources', 'reductions', 'defaults', 'analyses'):
+    reg = dict(_registry.root(result))
+    reg.setdefault('schema_version', _registry.SCHEMA_VERSION)
+    for key in (_registry.SOURCES, _registry.REDUCTIONS, _registry.DEFAULTS, _registry.ANALYSES):
         reg.setdefault(key, {})
-    return reg
+    _registry.update_root(result, reg)
+    return dict(_registry.root(result))
 
 
 def _model_inherited(a):
     return pd.DataFrame([(f'{slot}:{key}', 'requires_reassessment')
                          for slot in ('obsm', 'varm', 'obsp', 'varp', 'uns')
-                         for key in getattr(a, slot) if not (slot == 'uns' and key == 'sctidy')],
+                         for key in getattr(a, slot) if not (slot == 'uns' and key == _registry.ROOT)],
                         columns=['key', 'status'])
 
 
@@ -319,7 +321,8 @@ def run_velocity(data, *, method='scvelo', n_jobs=1, random_seed=42,
         result.var[key] = work.var[key].copy()
     for key in work.obs:
         result.obs[key] = work.obs[key].copy()
-    q = _model_registry(result)
+    _model_registry(result)
+    sources = dict(_registry.section(result, _registry.SOURCES))
     for key, kind in (('X', 'processed'), ('layer:spliced', 'normalized'),
                       ('layer:unspliced', 'normalized'), ('layer:spliced_counts', 'counts'),
                       ('layer:unspliced_counts', 'counts'), ('layer:Ms', 'processed'),
@@ -327,12 +330,13 @@ def run_velocity(data, *, method='scvelo', n_jobs=1, random_seed=42,
         origin = ('layer:unspliced' if key in ('layer:unspliced', 'layer:unspliced_counts', 'layer:Mu')
                   else 'layer:spliced' if key in ('layer:spliced', 'layer:spliced_counts', 'layer:Ms')
                   else counts_source)
-        q['sources'][key] = {'kind': kind, 'operation': 'run_velocity', 'source': origin}
-    q['sources']['layer:variance_velocity'] = {'kind': 'processed', 'operation': 'run_velocity',
+        sources[key] = {'kind': kind, 'operation': 'run_velocity', 'source': origin}
+    sources['layer:variance_velocity'] = {'kind': 'processed', 'operation': 'run_velocity',
                                              'source': 'layer:spliced,layer:unspliced'}
-    q['analyses']['velocity'] = {
+    analyses = dict(_registry.section(result, _registry.ANALYSES))
+    analyses['velocity'] = {
         'method': 'scvelo_stochastic', 'counts_source': counts_source,
-        'source_kind': reg.get('sources', {}).get(counts_source, {}).get('kind', 'unknown'),
+        'source_kind': reg.get(_registry.SOURCES, {}).get(counts_source, {}).get('kind', 'unknown'),
         'input_shape': np.asarray(a.shape), 'output_shape': np.asarray(result.shape),
         'filtered_features': a.n_vars - result.n_vars, 'random_seed': seed, 'n_jobs': n_jobs,
         'min_shared_counts': threshold, 'n_top_genes': 'none' if n_top_genes is None else n_top_genes,
@@ -343,6 +347,7 @@ def run_velocity(data, *, method='scvelo', n_jobs=1, random_seed=42,
         'scvelo_version': version('scvelo'), 'scanpy_version': version('scanpy'),
         'inherited_status': _model_inherited(a), 'inplace': False,
         'validation_boundary': 'numerical counts and backend outputs, not biological validity'}
+    _registry.update_root(result, {_registry.SOURCES: sources, _registry.ANALYSES: analyses})
     return _model_return(data, result)
 
 
@@ -435,15 +440,12 @@ def _preparation_metadata(value):
 
 
 def _preparation_registry(adata):
-    registry = adata.uns.get('sctidy', {})
-    if not isinstance(registry, dict):
-        raise ValueError('uns[sctidy] must be a dict')
-    for key in ('sources', 'analyses', 'reductions', 'defaults'):
-        if not isinstance(registry.get(key, {}), dict):
-            raise ValueError(f'uns[sctidy][{key}] must be a dict')
-    if 'schema_version' in registry and registry['schema_version'] != '1.0':
+    registry = _registry.root(adata, strict=True)
+    for key in (_registry.SOURCES, _registry.ANALYSES, _registry.REDUCTIONS, _registry.DEFAULTS):
+        _registry.section(adata, key, strict=True)
+    if 'schema_version' in registry and registry['schema_version'] != _registry.SCHEMA_VERSION:
         raise ValueError('unsupported sctidy schema_version')
-    if any(not isinstance(value, dict) for value in registry.get('sources', {}).values()):
+    if any(not isinstance(value, dict) for value in registry.get(_registry.SOURCES, {}).values()):
         raise ValueError('source annotations must be dicts')
     return registry
 
@@ -579,18 +581,18 @@ def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
     reason = 'inherited, not recomputed after cell/feature alignment, source-to-X and splice attachment'
     for slot in ('obsm', 'varm', 'obsp', 'varp', 'uns'):
         for key in getattr(target, slot):
-            if slot != 'uns' or key != 'sctidy':
+            if slot != 'uns' or key != _registry.ROOT:
                 affected.append((f'{slot}:{key}', 'requires_reassessment', reason))
     for key in target.layers:
         if key not in ('spliced', 'unspliced'):
             status = 'requires_reassessment' if key in ('Ms', 'Mu') or 'velocity' in key else 'inherited'
             affected.append((f'layer:{key}', status, 'retained target layer; moments/velocity are not revalidated'))
-    for kind in ('sources', 'reductions', 'analyses'):
+    for kind in (_registry.SOURCES, _registry.REDUCTIONS, _registry.ANALYSES):
         for key in registry.get(kind, {}):
             affected.append((f'sctidy.{kind}:{key}', 'requires_reassessment', reason))
-    reg = result.uns.setdefault('sctidy', {})
-    reg.setdefault('schema_version', '1.0')
-    sources = reg.setdefault('sources', {})
+    reg = dict(_registry.root(result))
+    reg.setdefault('schema_version', _registry.SCHEMA_VERSION)
+    sources = dict(_registry.section(result, _registry.SOURCES))
     previous = {name: _preparation_metadata(sources[name])
                 for name in ('X', 'layer:spliced', 'layer:unspliced') if name in sources}
     for name, origin, owner in (('X', source, 'target'),
@@ -633,7 +635,11 @@ def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
         'inherited_status': pd.DataFrame(affected, columns=['key', 'status', 'reason']),
         'previous_source_annotations': previous,
     }
-    reg.setdefault('analyses', {})['prepare_velocity_input'] = record
+    analyses = dict(_registry.section(result, _registry.ANALYSES))
+    analyses['prepare_velocity_input'] = record
+    reg[_registry.SOURCES] = sources
+    reg[_registry.ANALYSES] = analyses
+    _registry.update_root(result, reg)
     warnings.warn('prepare_velocity_input only aligns counts; inherited embeddings, graphs, moments, '
                   'analyses and source annotations require reassessment, not revalidation.',
                   UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)

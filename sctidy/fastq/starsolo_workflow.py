@@ -13,6 +13,7 @@ from sctidy.fastq.resources import resolve_fastq_resources
 from sctidy.core._threads import single_threaded
 from sctidy._utils import vendor_env as _vendor_env
 from sctidy.core._boundary import sctidy_io
+from sctidy.core import _registry
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from sctidy.core.tidy_object import sctidy_object
@@ -589,9 +590,12 @@ def read_starsolo_velocity(run_dir, *, sample_id, output_h5ad=None, overwrite=Fa
         sources[key] = dict(
             kind='counts', origin='STARsolo', backend='starsolo', counting_definition=definition
         )
-    a.uns['sctidy'] = dict(
-        schema_version='1.0', defaults={'source': 'layer:counts'}, sources=sources, fastq_workflow=provenance
-    )
+    _registry.update_root(a, {
+        'schema_version': _registry.SCHEMA_VERSION,
+        _registry.DEFAULTS: {'source': 'layer:counts'},
+        _registry.SOURCES: sources,
+        _registry.FASTQ_WORKFLOW: provenance,
+    })
     obj = sctidy_object(a, validate='strict')
     if dest is not None:
         from sctidy.fastq.omics_workflow import _private_write_h5ad

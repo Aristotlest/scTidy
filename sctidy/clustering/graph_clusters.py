@@ -18,6 +18,7 @@ from sctidy.core._api_utils import accepts_sctidy_object, single_cell_only, clus
 from sctidy.core._api_utils import cluster_collision_error, graph_reduction
 from sctidy.core._threads import single_threaded
 from sctidy.core import _workflow
+from sctidy.core import _registry
 from sctidy.core._idents import identity_values, record_idents
 from sctidy._utils.typing import Data
 from sctidy.pp.dimensionality import _RESERVED, _conflict, _finish, _graphs, _route, _route_only, _start
@@ -145,12 +146,12 @@ def _cluster_scanpy_resolutions(data, *, neighbors_key, resolutions, cluster_met
         runner(working, neighbors_key=neighbors_key, key_added=key,
                resolution=value, random_seed=seed, flavor=flavor, overwrite=overwrite,
                inplace=True)
-    root = working.uns.setdefault('sctidy', {})
-    workflow = root.setdefault('dimensionality', {})
+    workflow = dict(_registry.section(working, _registry.DIMENSIONALITY))
     workflow['leiden_multiresolution'] = dict(
         neighbors_key=neighbors_key, cluster_method=cluster_method,
         cluster_prefix='unset' if cluster_prefix is None else cluster_prefix,
         random_state=seed, resolutions=values, keys=keys, n_resolutions=len(values))
+    _registry.set_field(working, _registry.DIMENSIONALITY, workflow)
     if copy:
         result = working
     else:
@@ -576,10 +577,9 @@ def find_clusters(data: Data, *, route=None, cluster_method=None, graph_key=None
 def _last_column_idents(result, method):
     """Make the last resolution column the active identity (Seurat ``FindClusters``)."""
     adata = getattr(result, '_adata', result)
-    root = adata.uns['sctidy']
     if method == 'seurat':
-        column = root['snn_clustering']['find_snn_clusters']['columns'][-1]
+        column = _registry.section(adata, _registry.SNN_CLUSTERING)['find_snn_clusters']['columns'][-1]
     else:
-        column = root['dimensionality']['leiden_multiresolution']['keys'][-1]
+        column = _registry.section(adata, _registry.DIMENSIONALITY)['leiden_multiresolution']['keys'][-1]
     record_idents(adata, column, identity_values(adata.obs, column))
     return result

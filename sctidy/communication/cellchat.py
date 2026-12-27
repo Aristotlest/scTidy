@@ -10,6 +10,7 @@ from sctidy.core._idents import resolve_groupby
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
+from sctidy.core import _registry
 
 # CellChat 2.2.0 as installed in the legacy R 4.4.3 / Bioconductor 3.20 baseline
 # (DESCRIPTION RemoteSha); the earlier compute pin was 75253cd (see licenses/cellchat/).
@@ -108,7 +109,7 @@ def _matrix(data, source):
     else: raise ValueError("source must be X, raw, or an existing layer:<key>")
     _validate_axis(a.obs_names, "cell IDs")
     _validate_axis(genes, "selected source gene IDs")
-    entry = a.uns.get("sctidy", {}).get("sources", {}).get(source, {})
+    entry = _registry.section(a, _registry.SOURCES).get(source, {})
     if not isinstance(entry, Mapping) or entry.get("kind") not in ("log1p_normalized", "normalized"): raise ValueError("selected source must be registered as normalized")
     vals = x.data if sparse.issparse(x) else np.asarray(x)
     if vals.dtype.kind not in "iuf" or not np.isfinite(vals).all() or (vals < 0).any(): raise ValueError("expression must be finite nonnegative real")
@@ -411,7 +412,7 @@ def infer_cellchat_native(data, *, selection, source=None, groupby=None, species
     if bridge_bytes > bridge_budget:
         raise MemoryError('native signaling bridge exceeds max_memory_bytes')
     restricted = ad.AnnData(X=x[:, cols], obs=a.obs.copy(), var=pd.DataFrame(index=universe))
-    restricted.uns['sctidy'] = {'sources': {'X': {'kind': 'normalized'}}}
+    _registry.update_root(restricted, {_registry.SOURCES: {'X': {'kind': 'normalized'}}})
     result = infer_cellchat_communication(restricted, source='X', groupby=groupby,
                  species=species, resource=pd.DataFrame(rows), **kwargs)
     result['provenance'].update({'source': source, 'native_db': db['metadata'],

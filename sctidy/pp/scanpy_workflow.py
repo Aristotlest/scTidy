@@ -14,6 +14,7 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy.core import _workflow
+from sctidy.core import _registry
 from sctidy.core.single_cell import _writable, _source
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core.single_cell import _csr_index_dtype, _csr_selected  # moved to core for the R bridge
@@ -51,24 +52,19 @@ def _start(adata, overwrite, copy):
     _writable(adata, copy)
     # Validate latest-config namespaces before any computation; never overwrite
     # malformed user metadata. Unknown dict keys are preserved, not a history.
-    root = adata.uns.get('sctidy', {})
-    if not isinstance(root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
-    workflow = root.get('scanpy_workflow', {})
-    if not isinstance(workflow, dict):
-        raise ValueError("uns['sctidy']['scanpy_workflow'] must be a dict")
+    _registry.section(adata, _registry.SCANPY_WORKFLOW, strict=True)
 
 
 def _audit(adata, operation, config):
     uns = dict(adata.uns)
-    root = dict(uns.get('sctidy', {}))
-    workflow = dict(root.get('scanpy_workflow', {}))
+    root = dict(_registry.root(adata))
+    workflow = dict(_registry.section(adata, _registry.SCANPY_WORKFLOW))
     old = workflow.get(operation, {})
     if not isinstance(old, dict):
         raise ValueError(f'unknown non-dict latest-config metadata for {operation}')
     workflow[operation] = {**old, **config}
-    root['scanpy_workflow'] = workflow
-    uns['sctidy'] = root
+    root[_registry.SCANPY_WORKFLOW] = workflow
+    uns[_registry.ROOT] = root
     return uns
 
 
@@ -77,7 +73,7 @@ def _copy_uns_for_target(target, uns):
     # namespaces, while installing just the prepared changes.
     from copy import deepcopy
     result = dict(target.uns)
-    for key in ('sctidy', 'hvg', 'log1p'):
+    for key in (_registry.ROOT, 'hvg', 'log1p'):
         if key in uns:
             result[key] = deepcopy(uns[key])
     return result
@@ -187,15 +183,15 @@ def normalize_log1p(data: Data, *, source=None, target_sum=10000.0, layer='logno
                  layer=layer, set_X=bool(set_x), route=flavor, zero_library_cells=zero))
     # Register the output so consumers that require kind='log1p_normalized' (CellChat,
     # CellPhoneDB, NicheNet) accept source='layer:<layer>' (and 'X' when set_x=True).
-    root = uns['sctidy']
-    sources = dict(root.get('sources', {}))
+    root = uns[_registry.ROOT]
+    sources = dict(root.get(_registry.SOURCES, {}))
     entry = {'kind': 'log1p_normalized', 'operation': 'normalize_log1p', 'source': source,
              'route': flavor, 'target_sum': target_sum}
     sources['layer:' + layer] = {**entry, 'location': 'layer', 'key': layer, 'id': 'layer:' + layer}
     if set_x:
         sources['X'] = {**entry, 'location': 'X', 'id': 'X'}
-    root['sources'] = sources
-    root.setdefault('schema_version', '1.0')
+    root[_registry.SOURCES] = sources
+    root.setdefault('schema_version', _registry.SCHEMA_VERSION)
     working = output.copy() if set_x else None
     if set_x:
         uns['log1p'] = {'base': None}

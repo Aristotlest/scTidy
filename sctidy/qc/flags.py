@@ -14,6 +14,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
+from sctidy.core import _registry
 from sctidy.core._adata_utils import _memory_only
 from sctidy.core.single_cell import _validate, _detach_target_metadata, _shared_copy
 from sctidy._utils.tidy_table import _copy_metadata
@@ -45,7 +46,8 @@ _REASONS = 'qc_flag_reasons'
 _PREFIX = 'qc_flag_'
 _CATEGORIES = ['ok', 'low', 'high', 'review', 'missing']
 _REVIEW_DEFAULT = ('nCount_RNA', 'nFeature_RNA', 'nCount_Spatial', 'nFeature_Spatial')
-_FLAG_KEYS = {'sources', 'defaults', 'qc', 'qc_flags', 'qc_flag_filter'}
+_FLAG_KEYS = {_registry.SOURCES, _registry.DEFAULTS, _registry.QC, _registry.QC_FLAGS,
+              _registry.QC_FLAG_FILTER}
 
 
 def _recorded_metrics(root):
@@ -53,12 +55,12 @@ def _recorded_metrics(root):
     found = set()
     if not isinstance(root, dict):
         return found
-    record = root.get('qc_flags')
+    record = root.get(_registry.QC_FLAGS)
     config = record.get('config') if isinstance(record, dict) else None
     previous = config.get('qc_columns') if isinstance(config, dict) else None
     if isinstance(previous, (list, tuple, np.ndarray)):
         found.update(m for m in previous if isinstance(m, str))
-    samples = root.get('samples')
+    samples = root.get(_registry.SAMPLES)
     if isinstance(samples, dict):           # load_samples / merge: one record per sample
         for entry in samples.values():
             found |= _recorded_metrics(entry)
@@ -66,15 +68,13 @@ def _recorded_metrics(root):
 
 
 def _root(a, overwrite, record_key):
-    root = a.uns.get('sctidy', {})
-    if not isinstance(root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
+    root = _registry.root(a, strict=True)
     for key in _FLAG_KEYS:
         if key in root and not isinstance(root[key], dict):
             raise ValueError(f'sctidy {key} must be a dict')
-    if 'schema_version' in root and root['schema_version'] != '1.0':
+    if 'schema_version' in root and root['schema_version'] != _registry.SCHEMA_VERSION:
         raise ValueError("schema_version must be '1.0'")
-    for name, entry in root.get('sources', {}).items():
+    for name, entry in root.get(_registry.SOURCES, {}).items():
         if not isinstance(name, str) or not (name in ('X', 'raw') or
                 (name.startswith('layer:') and name[6:].strip())) or not isinstance(entry, dict):
             raise ValueError('invalid source registration')
@@ -195,7 +195,7 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
     for frame in (a.obs, a.var):
         if not frame.columns.is_unique or any(not isinstance(c, str) or not c.strip() for c in frame.columns):
             raise ValueError('metadata column names must be unique nonblank strings')
-    root = _root(a, overwrite, 'qc_flags')
+    root = _root(a, overwrite, _registry.QC_FLAGS)
     if not a.n_obs:
         raise ValueError('cell axis is empty')
     if any(m not in a.obs for m in metrics):
@@ -298,8 +298,6 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
     target = a if inplace else _shared_copy(a)          # matrices shared read-only
     if not inplace:
         _detach_target_metadata(target)
-    new_root = dict(root) if inplace else deepcopy(target.uns.get('sctidy', {}))
-    new_root['qc_flags'] = record
     if review_flag.any():
         warnings.warn('High-count cells are flagged for review only; no cell is removed and no '
                       'doublet call is made by QC flagging.', UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
@@ -308,7 +306,7 @@ def flag_sc_qc(data, *, method='mad', thresholds=None, qc_columns=None,
                       'sensitive, not statistical significance.', UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
     _min_diff_note(floored)
     target.obs = obs
-    target.uns['sctidy'] = new_root
+    _registry.set_field(target, _registry.QC_FLAGS, record)
     if inplace:
         return data
     return sctidy_object(target, validate=False) if wrapper else target
@@ -430,11 +428,12 @@ def filter_flagged_cells(data: Data, *, flag_column='qc_flag', review_column='qc
         record['cells'][sample_column] = a.obs[sample_column].to_numpy(copy=True)
     record['cells'].index.name = 'cell_id'
     target = _candidate(a, keep, {})
-    if 'qc_filter' in a.uns.get('sctidy', {}):
-        target.uns['sctidy']['qc_filter'] = deepcopy(a.uns['sctidy']['qc_filter'])
+    if _registry.QC_FILTER in _registry.root(a):
+        _registry.set_field(target, _registry.QC_FILTER,
+                            deepcopy(_registry.section(a, _registry.QC_FILTER)))
     else:
-        target.uns['sctidy'].pop('qc_filter', None)
-    target.uns['sctidy']['qc_flag_filter'] = record
+        _registry.drop_field(target, _registry.QC_FILTER)
+    _registry.set_field(target, _registry.QC_FLAG_FILTER, record)
     warnings.warn('filter_flagged_cells subsets cells only; inherited graphs and representations '
                   'require reassessment. No result is saved automatically.', UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
     if inplace:
@@ -484,8 +483,10 @@ def _labels(frame, column):
 
 
 # Doublet audits read by summarize_cell_retention: record key and its obs class column.
-_DOUBLET_AUDITS = (('scdblfinder', 'scDblFinder_class'), ('scrublet', 'scrublet_class'))
-_RETENTION_KEYS = ('qc_filter', 'qc_flag_filter') + tuple(k for k, _ in _DOUBLET_AUDITS)
+_DOUBLET_AUDITS = ((_registry.SCDBLFINDER, 'scDblFinder_class'),
+                   (_registry.SCRUBLET, 'scrublet_class'))
+_RETENTION_KEYS = (_registry.QC_FILTER, _registry.QC_FLAG_FILTER) + tuple(
+    k for k, _ in _DOUBLET_AUDITS)
 
 
 def _doublet_audit(root, conflicts):
@@ -578,9 +579,8 @@ def summarize_cell_retention(data, *, sample_column=None):
     _validate(a)
     if sample_column is not None:
         _labels(a.obs, sample_column)
-    root = a.uns.get('sctidy', {})
-    root = root if isinstance(root, dict) else {}
-    samples = root.get('samples')
+    root = _registry.root(a)
+    samples = root.get(_registry.SAMPLES)
     conflicts = []
     if not (isinstance(samples, dict) and samples and
             all(isinstance(r, dict) for r in samples.values())):
@@ -622,8 +622,8 @@ def _retention_unit(root, obs, current_ids, sample_column, sample, conflicts):
     ``current_ids`` are the present cells of the unit in object order; ``sample`` labels every
     cell of a merged sample (its record key), else labels come from ``sample_column``.
     """
-    qc = _audit(root, 'qc_filter')
-    flagged = _audit(root, 'qc_flag_filter')
+    qc = _audit(root, _registry.QC_FILTER)
+    flagged = _audit(root, _registry.QC_FLAG_FILTER)
     method, doublet = _doublet_audit(root, conflicts)
     class_column = dict(_DOUBLET_AUDITS).get(method)
     if class_column is None:

@@ -30,6 +30,7 @@ from sctidy._utils.facets import (
 )
 from sctidy.core._idents import resolve_groupby
 from sctidy.core._api_utils import data_type_of
+from sctidy.core import _registry
 
 __all__ = ['plot_expression_violin', 'prepare_bulk_violin', 'plot_bulk_violin',
            'prepare_sc_violin', 'compare_sc_violin_groups', 'plot_sc_violin']
@@ -490,8 +491,7 @@ _OBS_ID = 'obs_id'
 
 
 def _bulk_record(adata):
-    root = adata.uns.get('sctidy')
-    return root if isinstance(root, Mapping) else {}
+    return _registry.root(adata)
 
 
 def _bulk_source(adata, source, caller):

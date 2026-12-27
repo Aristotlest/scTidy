@@ -13,7 +13,7 @@ from scipy.special import gammaln
 
 from sctidy.core._adata_utils import _counts
 from sctidy._utils.checks import _column, _strings, _is_source_name as _source_name
-from sctidy.qc.metrics import _registry
+from sctidy.qc.metrics import _qc_registry
 from sctidy.core.single_cell import _validate
 from sctidy._r.stats import p_adjust_bh
 from sctidy.core._api_utils import single_cell_only
@@ -185,7 +185,7 @@ def call_droplet_cells(data, *, raw_droplets, source, library_column,
     if not _source_name(source):
         raise ValueError('source must be X, layer:<key>, or raw')
     a = _object(data)
-    _, kind = _registry(a, source, True)
+    _, kind = _qc_registry(a, source, True)
     libraries = _column(a.obs, library_column)
     _strings(libraries, library_column)
     if not a.n_obs:

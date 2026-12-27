@@ -65,6 +65,7 @@ import pandas as pd
 from scipy import sparse
 from scipy import optimize, special, stats
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
+from sctidy.core import _registry
 from sctidy.core._threads import single_threaded
 from sctidy._r.stats import p_adjust_bh
 from sctidy.core._boundary import sctidy_io
@@ -197,9 +198,8 @@ def _source_matrix(adata, source, counts_source):
     if matrix is None:
         raise ValueError(f'source {source!r} has no matrix.')
     # Provenance: registered kind wins over counts_source.
-    registry = adata.uns.get('sctidy') if hasattr(adata.uns, 'get') else None
-    sources = registry.get('sources') if isinstance(registry, dict) else None
-    entry = sources.get(source) if isinstance(sources, dict) else None
+    sources = _registry.section(adata, _registry.SOURCES)
+    entry = sources.get(source)
     if entry is not None:
         kind = entry.get('kind') if isinstance(entry, dict) else None
         if kind != 'counts':

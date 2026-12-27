@@ -23,6 +23,7 @@ from sctidy.integration import _fastmnn_core as core
 from sctidy.core._api_utils import resolve_reduction
 from sctidy.core._artifacts import record_default_reduction
 from sctidy.core._threads import single_threaded
+from sctidy.core import _registry
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.integration.harmony import _batch, _protected
 from sctidy.core._adata_utils import _copy_uns
@@ -274,8 +275,8 @@ def run_fastmnn(data, *, batch_column, source=None, reduction=None, features=Non
             or '/' in key_added:
         raise ValueError('key_added must be a nonblank key without whitespace or slash')
     key = key_added
-    root = _mapping(adata.uns.get('sctidy', {}), "uns['sctidy']")
-    integration = _mapping(root.get('integration', {}), 'integration')
+    root = _registry.root(adata, strict=True)
+    integration = _registry.section(adata, _registry.INTEGRATION, strict=True)
     records = _mapping(integration.get('run_fastmnn', {}), 'run_fastmnn records')
     rotation_key = f'{key}_rotation'
 
@@ -381,10 +382,10 @@ def run_fastmnn(data, *, batch_column, source=None, reduction=None, features=Non
             rotation = None
 
     candidate = _copy_uns(root)
-    candidate.setdefault('integration', {})['run_fastmnn'] = {**_copy_uns(records), key: config}
+    candidate.setdefault(_registry.INTEGRATION, {})['run_fastmnn'] = {**_copy_uns(records), key: config}
     target = _target(adata, not inplace)
     uns = dict(target.uns) if inplace else _copy_uns(adata.uns)
-    uns['sctidy'] = candidate
+    uns[_registry.ROOT] = candidate
     result = data if inplace else (sctidy_object(target) if wrapped else target)
     target.obsm[key] = corrected
     if rotation is not None:

@@ -11,6 +11,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
+from sctidy.core import _registry
 from sctidy.core._adata_utils import _memory_only
 from sctidy.core.single_cell import _validate, _ids, _detach_target_metadata
 from sctidy._utils.tidy_table import _copy_metadata
@@ -57,22 +58,21 @@ def _positive_real(value, name):
         raise ValueError(f'{name} must be a finite positive real, not bool')
 
 
-def _registry(a, overwrite):
-    root = a.uns.get('sctidy', {})
-    if not isinstance(root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
-    for key in ('sources', 'defaults', 'reductions', 'qc', 'qc_filter'):
+def _qc_filter_registry(a, overwrite):
+    root = _registry.root(a, strict=True)
+    for key in (_registry.SOURCES, _registry.DEFAULTS, _registry.REDUCTIONS,
+                _registry.QC, _registry.QC_FILTER):
         if key in root and not isinstance(root[key], dict):
             raise ValueError(f'sctidy {key} must be a dict')
-    if 'schema_version' in root and root['schema_version'] != '1.0':
+    if 'schema_version' in root and root['schema_version'] != _registry.SCHEMA_VERSION:
         raise ValueError("schema_version must be '1.0'")
-    for name, entry in root.get('sources', {}).items():
+    for name, entry in root.get(_registry.SOURCES, {}).items():
         if not isinstance(name, str) or not (name in ('X', 'raw') or
                 (name.startswith('layer:') and name[6:].strip())) or not isinstance(entry, dict):
             raise ValueError('invalid source registration')
         if 'kind' in entry and (not isinstance(entry['kind'], str) or not entry['kind'].strip()):
             raise ValueError('source kind must be a nonblank string')
-    if 'qc_filter' in root and not overwrite:
+    if _registry.QC_FILTER in root and not overwrite:
         raise ValueError('qc_filter exists; use overwrite=True')
     return root
 
@@ -263,7 +263,7 @@ def _candidate(a, keep, record):
             if isinstance(value, pd.DataFrame):
                 target.raw.varm[key] = _copy_metadata(value)
     target.uns = deepcopy(a.uns)
-    target.uns.setdefault('sctidy', {})['qc_filter'] = record
+    _registry.set_field(target, _registry.QC_FILTER, record)
     return target
 
 
@@ -388,7 +388,7 @@ def _filter_qc(data, *, method, thresholds, qc_columns, batch_column, nmads, dir
     for frame in frames:
         if not frame.columns.is_unique or any(not isinstance(c, str) or not c.strip() for c in frame):
             raise ValueError('metadata column names must be unique nonblank strings')
-    _registry(a, overwrite)
+    _qc_filter_registry(a, overwrite)
     if not a.n_obs:
         raise ValueError('cell axis is empty')
     if any(m not in a.obs for m in metrics):
@@ -733,7 +733,12 @@ def _computed_qc_columns(a, metrics, caller, *, keep=False):
 def _record_computed(obj, note):
     """Store the computed-columns note in the filter audit of the result."""
     if note is not None:
-        _r_native(obj).uns['sctidy']['qc_filter']['config']['computed_qc_columns'] = note
+        adata = _r_native(obj)
+        record = dict(_registry.section(adata, _registry.QC_FILTER))
+        config = dict(record.get('config', {}))
+        config['computed_qc_columns'] = note
+        record['config'] = config
+        _registry.set_field(adata, _registry.QC_FILTER, record)
 
 
 def _r_qc_table(frame, report, metrics):

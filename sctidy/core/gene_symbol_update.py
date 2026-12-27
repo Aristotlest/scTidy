@@ -10,6 +10,7 @@ import numpy as np
 
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._species import resolve_species
+from sctidy.core import _registry
 
 _RECORD = 'gene_symbol_update'
 _COLUMN = 'original_symbol'
@@ -96,7 +97,7 @@ def _update_one(adata, species, reference_policy, label):
                              "; explicitly select reference_policy='preserve' to retain old references")
     print(_message(label, renames, ambiguous, taken, header['source'], names))
     target = _shared_copy(adata)                          # matrices shared read-only
-    root = dict(target.uns.get('sctidy', {}))
+    root = dict(_registry.root(target))
     previous = root.get(_RECORD, {})
     old = np.asarray(previous.get('original', []), dtype=str)
     new = np.asarray(previous.get('updated', []), dtype=str)
@@ -109,7 +110,7 @@ def _update_one(adata, species, reference_policy, label):
         'kept_target_present': np.asarray(taken, dtype=str),
     }
     uns = dict(target.uns)
-    uns['sctidy'] = root
+    uns[_registry.ROOT] = root
     if not renames:
         target.uns = uns
         return target

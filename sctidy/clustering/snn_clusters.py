@@ -24,6 +24,7 @@ from sctidy._kernels import seurat_louvain as _core
 from sctidy._utils.checks import _integral_at_least as _int
 from sctidy._utils.checks import _python_bool as _bool
 from sctidy.core._adata_utils import _object
+from sctidy.core import _registry
 from sctidy.core._api_utils import single_cell_only, cluster_column, cluster_collision_error
 from sctidy.core._api_utils import record_cluster_columns, SEURAT_CLUSTER_ALGORITHMS
 from sctidy.core._api_utils import graph_reduction, snn_graph_type
@@ -221,7 +222,7 @@ def _find_snn_clusters(data, *, graph_key='snn', resolutions=0.8, algorithm=1,
             entries[column]['leiden_method'] = leiden_method
         if prefix is not None:
             entries[column]['prefix'] = prefix
-    uns['sctidy'] = record_cluster_columns(uns['sctidy'], entries)
+    uns[_registry.ROOT] = record_cluster_columns(uns[_registry.ROOT], entries)
     target = _target(adata, inplace)
     for column, values_ in labels.items():
         target.obs[column] = pd.Categorical(values_, categories=values_.categories)

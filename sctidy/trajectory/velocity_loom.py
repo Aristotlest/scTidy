@@ -23,6 +23,7 @@ from scipy import sparse
 from sctidy.core._api_utils import single_cell_only
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._threads import single_threaded
+from sctidy.core import _registry
 
 __all__ = ['add_velocity_layers_from_loom', 'find_loom_paths']
 
@@ -437,15 +438,16 @@ def add_velocity_layers_from_loom(data, loom_files, *, sample_column='sample_id'
                                                 cols.astype(np.intp))), shape=(n_obs, n_vars))
     if 'ambiguous' in layers and 'ambiguous' not in found_layers:
         result.layers.pop('ambiguous', None)
-    reg = result.uns.setdefault('sctidy', {})
-    reg.setdefault('schema_version', '1.0')
-    sources = reg.setdefault('sources', {})
+    reg = dict(_registry.root(result))
+    reg.setdefault('schema_version', _registry.SCHEMA_VERSION)
+    sources = dict(_registry.section(result, _registry.SOURCES))
     for key in found_layers:
         sources[f'layer:{key}'] = {'kind': 'counts', 'source': f'loom:{key}',
                                    'operation': 'add_velocity_layers_from_loom'}
     summary = pd.DataFrame(per_sample)
     missing_cells = int(summary['missing_cells'].sum())
-    reg.setdefault('analyses', {})['velocity_loom'] = {
+    analyses = dict(_registry.section(result, _registry.ANALYSES))
+    analyses['velocity_loom'] = {
         'loom_files': {row['sample']: row['loom'] for row in per_sample},
         'velocyto': {path: note for path, note in notes.items() if note},
         'sample_column': 'none' if groups.keys() == {None} else sample_column,
@@ -455,6 +457,9 @@ def add_velocity_layers_from_loom(data, loom_files, *, sample_column='sample_id'
         'missing_cells': missing_cells,
         'missing_cell_ids': [names[i] for i in np.flatnonzero(~matched)[:1000]],
     }
+    reg[_registry.SOURCES] = sources
+    reg[_registry.ANALYSES] = analyses
+    _registry.update_root(result, reg)
     if missing_cells or summary['missing_genes'].any():
         import warnings
         from sctidy._utils.paths import SKIP_PACKAGE_FRAMES

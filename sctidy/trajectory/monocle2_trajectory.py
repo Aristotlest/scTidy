@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 from scipy.spatial.distance import cdist
 from sctidy.core._threads import single_threaded
+from sctidy.core import _registry
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._idents import resolve_groupby
 
@@ -622,11 +623,10 @@ def run_monocle2_trajectory(data, *, source=None, cell_type_column=None, target_
         adjusted_p_value_cutoff=adjusted_p_value_cutoff,
         normalization_method=normalization_method, residual_formula=residual_formula,
         asympt_disp=asympt_disp, extra_pois=extra_pois)
-    record = adata.uns['sctidy']
     result['trajectory_input'] = {
         'source': source,
-        'sampling': dict(record['sampling']),
-        'gene_filter': dict(record['trajectory_input']),
+        'sampling': dict(_registry.section(adata, _registry.SAMPLING)),
+        'gene_filter': dict(_registry.section(adata, _registry.TRAJECTORY_INPUT)),
         'n_cells': int(adata.n_obs),
         'n_genes': int(adata.n_vars),
     }

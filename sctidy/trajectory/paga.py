@@ -14,11 +14,12 @@ from sctidy.core.single_cell import _writable
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core.tidy_object import sctidy_object
 from sctidy.core._threads import single_threaded
+from sctidy.core import _registry
 from sctidy._utils.typing import Data
 from sctidy.core._idents import resolve_groupby
 from sctidy.core._artifacts import record_pseudotime, resolve_neighbors_key
 
-_RESERVED = {'pca', 'neighbors', 'umap', 'log1p', 'hvg', 'sctidy'}
+_RESERVED = {'pca', 'neighbors', 'umap', 'log1p', 'hvg', _registry.ROOT}
 
 
 def _data(data):
@@ -51,12 +52,7 @@ def _temp(adata, neighbors_key):
 
 
 def _check_outputs(adata, key, families, *, reuse_dpt=False):
-    root = adata.uns.get('sctidy', {})
-    if not isinstance(root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
-    workflow = root.get('trajectory', {})
-    if not isinstance(workflow, dict):
-        raise ValueError("uns['sctidy']['trajectory'] must be a dict")
+    workflow = _registry.section(adata, _registry.TRAJECTORY, strict=True)
     names = {key, *(name for _, name in families)}
     if not reuse_dpt and (key in adata.uns or any(k in getattr(adata, axis) for axis, k in families)):
         raise ValueError('trajectory output key is occupied; choose a fresh namespace')
@@ -108,13 +104,13 @@ def _dpt_output_fingerprint(pt, component, coordinates, evals):
 
 
 def _commit(data, adata, wrapper, key, operation, config, native, outputs, inplace):
-    root = deepcopy(adata.uns.get('sctidy', {}))
-    workflow = root.setdefault('trajectory', {})
+    root = deepcopy(dict(_registry.root(adata)))
+    workflow = root.setdefault(_registry.TRAJECTORY, {})
     workflow[operation] = dict(config)
     target = _target(adata, not inplace)
     target.obs = _copy_metadata(target.obs)
     uns = dict(target.uns)
-    uns['sctidy'] = root
+    uns[_registry.ROOT] = root
     uns[key] = native
     target.uns = uns
     for axis, name, value in outputs:

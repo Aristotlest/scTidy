@@ -41,6 +41,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 from scipy import sparse
+from sctidy.core import _registry
 
 BASELINE = 'native_baseline'
 UNTRACKED = 'untracked_modification'
@@ -323,7 +324,7 @@ def _uns_hash(value):
 
 def fingerprint(adata):
     """Data fingerprint of ``adata`` (JSON-compatible dict)."""
-    registry = adata.uns.get('sctidy')
+    registry = _registry.root(adata)
     out = {
         'v': 3,
         'shape': [int(adata.n_obs), int(adata.n_vars)],
@@ -332,11 +333,11 @@ def fingerprint(adata):
         'X': None if adata.X is None else _value_sum(adata.X),
         'obs': {str(c): _series_hash(adata.obs[c]) for c in adata.obs.columns},
         'var': {str(c): _series_hash(adata.var[c]) for c in adata.var.columns},
-        'uns': {str(k): _uns_hash(v) for k, v in adata.uns.items() if k != 'sctidy'},
+        'uns': {str(k): _uns_hash(v) for k, v in adata.uns.items() if k != _registry.ROOT},
         # Track the scientific records separately. Including the fingerprint or
         # the log that stores its changes would make history report itself.
         'registry': {str(k): _uns_hash(v) for k, v in registry.items()
-                     if k not in (BASELINE, 'history')} if isinstance(registry, Mapping) else {},
+                     if k not in (BASELINE, _registry.HISTORY)} if isinstance(registry, Mapping) else {},
         'raw': None,
     }
     for name in _SLOTS:
@@ -355,42 +356,22 @@ def _dumps(value):
 
 # ------------------------------------------------------------------- baseline
 
-def _record(adata):
-    try:
-        record = adata.uns.get('sctidy')
-    except Exception:
-        return None
-    return record
-
-
 def _baseline_text(adata):
-    record = _record(adata)
-    if isinstance(record, Mapping):
-        value = record.get(BASELINE)
-        return value if isinstance(value, str) else None
-    return None
+    value = _registry.root(adata).get(BASELINE)
+    return value if isinstance(value, str) else None
 
 
 def _set_baseline(adata, text):
-    record = _record(adata)
-    if record is None:
-        record = {}
-    elif not isinstance(record, dict):
-        return                       # unexpected layout: leave it untouched
-    record = dict(record)            # copy-on-write, as history._write
-    record[BASELINE] = text
-    adata.uns['sctidy'] = record
+    # Malformed non-mapping roots are left untouched (skip); None is replaced.
+    _registry.set_field(adata, BASELINE, text, on_malformed='skip')
 
 
 def strip(adata):
     """Remove the baseline from a newly created object (its data is not the baseline's)."""
-    record = _record(adata)
-    if isinstance(record, dict) and BASELINE in record:
-        record = {k: v for k, v in record.items() if k != BASELINE}
-        if record:
-            adata.uns['sctidy'] = record
-        else:
-            del adata.uns['sctidy']
+    if not _registry.drop_field(adata, BASELINE, on_malformed='skip'):
+        return
+    if not _registry.root(adata):
+        _registry.remove_root(adata)
 
 
 def rebaseline(adata):
@@ -521,18 +502,14 @@ def saved(adata):
     if new_text is None:
         yield
         return
-    had = 'sctidy' in adata.uns
-    old = adata.uns.get('sctidy')
+    old = _registry.root(adata)      # the mapping object itself; copy-on-write keeps it intact
     try:
         if entry is not None:
             history._write(adata, history._history_of(adata), entry, shared=None)
         _set_baseline(adata, new_text)
         yield
     finally:
-        if had:
-            adata.uns['sctidy'] = old
-        else:
-            adata.uns.pop('sctidy', None)
+        _registry.set_root(adata, old)
 
 
 def pending(adata):
@@ -589,7 +566,7 @@ def _diff(old, new):
         changes.append('raw changed')
     uns_old, uns_new = old.get('uns') or {}, new.get('uns') or {}
     changes += _keyed_changes('uns', uns_old, uns_new)
-    changes += _keyed_changes("uns['sctidy']", old.get('registry'), new.get('registry'))
+    changes += _keyed_changes(f"uns[{_registry.ROOT!r}]", old.get('registry'), new.get('registry'))
     touched = [k for k in uns_new if uns_old.get(k) != uns_new[k]]
     return changes, touched
 

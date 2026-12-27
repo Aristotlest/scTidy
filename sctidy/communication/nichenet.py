@@ -37,6 +37,7 @@ from sctidy.core._boundary import sctidy_io
 from sctidy._utils.checks import _positive_integral as _positive_int
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
 from sctidy.core._idents import resolve_groupby
+from sctidy.core import _registry
 
 NICHENETR_VERSION = '2.2.1.1'
 NICHENETR_COMMIT = '66f90d5'
@@ -549,8 +550,7 @@ def _log1p_source(a, source):
     if not isinstance(source, str):
         raise ValueError("source must be 'X', 'raw' or 'layer:<key>'")
     _, var = _source(a, source)
-    root = a.uns.get('sctidy', {})
-    sources = root.get('sources', {}) if isinstance(root, Mapping) else None
+    sources = _registry.section(a, _registry.SOURCES)
     entry = sources.get(source) if isinstance(sources, Mapping) else None
     if not isinstance(entry, Mapping) or entry.get('kind') != 'log1p_normalized':
         raise ValueError("source must be registered as kind='log1p_normalized' "

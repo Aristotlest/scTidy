@@ -2276,9 +2276,6 @@
       "_stability_selection"
     ],
     "internal_from_imports": {
-      "_utils.checks": [
-        "_mapping"
-      ],
       "_utils.typing": [
         "Data"
       ],
@@ -3121,7 +3118,6 @@
       "_canon",
       "_uns_hash",
       "_dumps",
-      "_record",
       "_baseline_text",
       "_set_baseline",
       "_parse",
@@ -3274,7 +3270,9 @@
       "string": "data, key, *, section=None, default=None",
       "set_field": "data, key, value, *, section=None, on_malformed='replace'",
       "drop_field": "data, key, *, section=None, drop_empty_section=False, on_malformed='replace'",
-      "update_root": "data, values, *, overwrite=True, on_malformed='replace'"
+      "update_root": "data, values, *, overwrite=True, on_malformed='replace'",
+      "set_root": "data, value",
+      "remove_root": "data"
     },
     "private": [
       "_mapping",
@@ -3289,7 +3287,9 @@
       "string": "string(data, key, *, section=None, default=None)",
       "set_field": "set_field(data, key, value, *, section=None, on_malformed='replace') -> bool",
       "drop_field": "drop_field(data, key, *, section=None, drop_empty_section=False, on_malformed='replace') -> bool",
-      "update_root": "update_root(data, values, *, overwrite=True, on_malformed='replace') -> bool"
+      "update_root": "update_root(data, values, *, overwrite=True, on_malformed='replace') -> bool",
+      "set_root": "set_root(data, value) -> bool",
+      "remove_root": "remove_root(data) -> bool"
     }
   },
   "core._sex_genes_data": {
@@ -6890,8 +6890,7 @@
       ],
       "_utils.checks": [
         "_bool_flag",
-        "_integral_at_least",
-        "_mapping"
+        "_integral_at_least"
       ],
       "core._adata_utils": [
         "_copy_uns",
@@ -7167,7 +7166,7 @@
         "sctidy_object"
       ],
       "qc.metrics": [
-        "_registry"
+        "_qc_registry"
       ]
     },
     "top_level_functions": {
@@ -7241,7 +7240,7 @@
         "_candidate"
       ],
       "qc.metrics": [
-        "_registry"
+        "_qc_registry"
       ]
     },
     "top_level_functions": {
@@ -7263,7 +7262,7 @@
       "_default_metrics",
       "_names",
       "_positive_real",
-      "_registry",
+      "_qc_filter_registry",
       "_numeric",
       "_missing_batch",
       "_batches",
@@ -7459,8 +7458,8 @@
     },
     "private": [
       "_outputs",
-      "_registry",
-      "_gene_registry",
+      "_qc_registry",
+      "_gene_qc_registry",
       "_flag_masks",
       "_copy_qc_metadata",
       "_qc_gene_names"

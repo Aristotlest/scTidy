@@ -32,6 +32,7 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy.core.single_cell import _detach_target_metadata, _shared_copy, get_expression
+from sctidy.core import _registry
 from sctidy._utils.tidy_table import _copy_metadata, _library_rows, _rows_by_code
 from sctidy.core._species import resolve_species
 from sctidy.pp._cell_cycle_mouse_data import CC_GENES_2019_MOUSE
@@ -70,7 +71,7 @@ def _cell_cycle_genes(species):
     lists = CC_GENES_2019 if species == 'human' else CC_GENES_2019_MOUSE
     return list(lists['s_genes']), list(lists['g2m_genes'])
 
-_RECORD = 'module_score'
+_RECORD = _registry.MODULE_SCORE
 
 
 # --------------------------------------------------------------------------
@@ -256,14 +257,11 @@ def _module_scores(adata, *, source, modules, pool, n_bins, n_ctrl, seed, split_
 
 def _audit(adata, operation, config, controls):
     uns = dict(adata.uns)
-    root = uns.get('sctidy', {})
-    if not isinstance(root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
-    root = dict(root)
-    records = dict(root.get(_RECORD, {}))
+    root = dict(_registry.root(adata, strict=True))
+    records = dict(_registry.section(adata, _RECORD, strict=True))
     records[operation] = dict(config, control_features=dict(controls))
     root[_RECORD] = records
-    uns['sctidy'] = root
+    uns[_registry.ROOT] = root
     return uns
 
 

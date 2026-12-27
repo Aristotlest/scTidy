@@ -5,6 +5,7 @@ import warnings
 
 import numpy as np
 import pandas as pd
+from sctidy.core import _registry
 from sctidy.core.single_cell import subset_by_ids, _shared_copy, _writable
 from sctidy.core._adata_utils import _detach
 from sctidy.core._adata_utils import _copy_uns
@@ -90,7 +91,7 @@ def split_by_sample(data, *, sample_column, missing='error', keep_metadata_colum
         if not pd.Index(keep_metadata_columns).isin(a.obs.columns).all():
             raise ValueError('unknown keep_metadata_columns')
         keep_metadata_columns = list(dict.fromkeys([sample_column] + keep_metadata_columns))
-        ident = a.uns.get('sctidy', {}).get('defaults', {}).get('idents')
+        ident = _registry.section(a, _registry.DEFAULTS).get('idents')
         if ident is not None and ident not in keep_metadata_columns:
             raise ValueError('keep_metadata_columns must retain active identities')
     groups = {}
@@ -533,8 +534,10 @@ def subtract_cells_from_samples(samples, subsets, *, sample_column='sample_id', 
             obs['nFeature_RNA'] = np.diff(sparse.csr_matrix(counts > 0).indptr).astype(np.int64)
             child = ad.AnnData(counts, obs=obs, var=var)
             child.layers['counts'] = counts.copy()
-            child.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
-                                   'defaults': {'source': 'layer:counts'}, 'schema_version': '1.0'}
+            _registry.update_root(child, {
+                _registry.SOURCES: {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
+                _registry.DEFAULTS: {'source': 'layer:counts'},
+                'schema_version': _registry.SCHEMA_VERSION})
             species = recorded_species(a)
             if species is not None:
                 record_species(child, species)

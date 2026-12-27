@@ -14,7 +14,7 @@ from sctidy.pp import dimensionality as _dim
 from sctidy.clustering import graph_clusters as _gc
 from sctidy.pp import scanpy_workflow as _prep
 from sctidy.core import _workflow
-from sctidy._utils.checks import _mapping
+from sctidy.core import _registry
 from sctidy.core.single_cell import subset_by_ids, _shared_copy, _writable
 from sctidy.core._threads import single_threaded
 from sctidy._utils.typing import Data
@@ -35,9 +35,10 @@ def _selection(data, groupby, groups):
     wrapped = isinstance(data, sctidy_object)
     a = data.adata if wrapped else data
     _writable(a, True)          # validation only; find_subclusters checks inplace writes itself
-    root = _mapping(a.uns.get('sctidy', {}), 'sctidy')
-    for name in ('defaults', 'reductions', 'sources', 'dimensionality', 'subcluster'):
-        _mapping(root.get(name, {}), name)
+    _registry.root(a, strict=True)
+    for name in (_registry.DEFAULTS, _registry.REDUCTIONS, _registry.SOURCES, _registry.DIMENSIONALITY,
+                 _registry.SUBCLUSTER):
+        _registry.section(a, name, strict=True)
     if not isinstance(groupby, str) or groupby not in a.obs:
         raise ValueError('groupby must explicitly name an existing obs column')
     from sctidy.core._api_utils import is_name_sequence
@@ -55,10 +56,10 @@ def _selection(data, groupby, groups):
 
 def _finish(child, wrapped, *, mode, groupby, groups, parent_n_obs, seed, **config):
     _detach(child)  # backend native copies can alias pandas cells deep in uns.
-    child.uns.setdefault('sctidy', {})['subcluster'] = dict(
+    _registry.set_field(child, _registry.SUBCLUSTER, dict(
         mode=mode, groupby=groupby, groups=list(groups), parent_n_obs=parent_n_obs,
         child_n_obs=child.n_obs, cell_ids=child.obs_names.to_numpy(copy=True),
-        random_state=seed, parent_modified=False, **config)
+        random_state=seed, parent_modified=False, **config))
     if wrapped:
         from sctidy.core.tidy_object import sctidy_object
         return sctidy_object(child)
@@ -205,7 +206,7 @@ def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=Non
     if existing and not overwrite:
         raise ValueError(f'columns {existing} already exist; pass overwrite=True or another '
                          'cluster_prefix')
-    child_resolutions = child.uns['sctidy'].get('cluster_columns', {})
+    child_resolutions = _registry.section(child, _registry.CLUSTER_COLUMNS)
     resolution_values = [float(child_resolutions[k]['resolution']) for k in keys]
     selected_column = None
     selection_record = None
@@ -231,7 +232,7 @@ def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=Non
     labels = pd.Series([None if pd.api.types.is_scalar(v) and pd.isna(v) else str(v) for v in parent],
                        index=a.obs_names, dtype=object)
     columns, records = {}, {}
-    child_records = child.uns['sctidy'].get('cluster_columns', {})
+    child_records = _registry.section(child, _registry.CLUSTER_COLUMNS)
     for key in keys:
         sub = child.obs[key]
         names = [f'{target}_{k}' for k in sub.cat.categories]
@@ -259,7 +260,7 @@ def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=Non
     out = a if inplace else _detach(_shared_copy(a))     # only obs/uns are written
     for key, value in columns.items():
         out.obs[key] = value
-    root = record_cluster_columns(out.uns.get('sctidy', {}), records)
+    root = record_cluster_columns(dict(_registry.root(out)), records)
     subcluster_record = dict(
         mode='direct', groupby=groupby, groups=list(groups), target_label=target,
         n_selected=int(len(ids)), route=resolved, cluster_method=cluster_method,
@@ -268,8 +269,8 @@ def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=Non
         idents=selected_column)
     if default_resolution is not None:
         subcluster_record['resolution_selection'] = selection_record
-    root['subcluster'] = subcluster_record
-    out.uns['sctidy'] = root
+    root[_registry.SUBCLUSTER] = subcluster_record
+    _registry.update_root(out, root)
     if selected_column is not None:
         # Same effect as ``workflows.samples_workflow.set_idents(out, selected_column, inplace=True)``
         # (validated categorical identity plus ``defaults.idents``), without an upward import.

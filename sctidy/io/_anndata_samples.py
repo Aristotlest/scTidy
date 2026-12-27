@@ -17,6 +17,7 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy.core.gene_annotation_db import _SYMBOL_COLUMNS
+from sctidy.core import _registry
 from sctidy.core._adata_utils import _validate_count_range
 from sctidy.core._sources import COUNTS, registered_kind, resolve_source, sources_of_kind
 from sctidy.core._species import recorded_species, record_species
@@ -305,15 +306,15 @@ def _load_anndata_samples(data, *, platform, matrix, min_cells, min_features, ge
         obs['nFeature_RNA'] = np.asarray(detected.sum(axis=1)).ravel().astype(np.int64)
         one = ad.AnnData(sparse.csr_matrix(xs), obs=obs, var=var.iloc[genes].copy())
         one.layers['counts'] = one.X.copy()
-        one.uns['sctidy'] = {
-            'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
-            'defaults': {'source': 'layer:counts'}, 'schema_version': '1.0',
-            'import': {'format': 'h5ad' if path is not None else 'anndata',
-                       'path': str(path.resolve()) if path is not None else None,
-                       'platform': platforms[sample_id], 'platform_detection': platform_text,
-                       'split_by': column, 'counts_source': counts_source, 'gene_names': gene_text,
-                       'recomputed_obs_columns': replaced, 'matrix': 'filtered',
-                       'min_cells': min_cells, 'min_features': min_features}}
+        _registry.update_root(one, {
+            _registry.SOURCES: {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
+            _registry.DEFAULTS: {'source': 'layer:counts'}, 'schema_version': _registry.SCHEMA_VERSION,
+            _registry.IMPORT: {'format': 'h5ad' if path is not None else 'anndata',
+                               'path': str(path.resolve()) if path is not None else None,
+                               'platform': platforms[sample_id], 'platform_detection': platform_text,
+                               'split_by': column, 'counts_source': counts_source, 'gene_names': gene_text,
+                               'recomputed_obs_columns': replaced, 'matrix': 'filtered',
+                               'min_cells': min_cells, 'min_features': min_features}})
         if species is not None:
             record_species(one, species)
         out[sample_id] = one

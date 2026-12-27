@@ -1,7 +1,9 @@
 """Internal helpers for a transitional, inspectable scientific Python API."""
+from collections.abc import Mapping
 from functools import wraps
 
 from sctidy._utils.typing import Function
+from sctidy.core import _registry
 
 
 def reduction_names(adata):
@@ -18,9 +20,8 @@ def reduction_names(adata):
             continue
         name = key[2:] if key.startswith('X_') and len(key) > 2 else key
         names.setdefault(name.lower(), set()).add(key)
-    record = adata.uns.get('sctidy', {}) if hasattr(adata, 'uns') else {}
-    registered = record.get('reductions', {}) if isinstance(record, dict) else {}
-    for name, entry in (registered.items() if isinstance(registered, dict) else ()):
+    registered = _registry.section(adata, _registry.REDUCTIONS)
+    for name, entry in (registered.items() if isinstance(registered, Mapping) else ()):
         key = entry.get('key') if isinstance(entry, dict) else entry
         if not isinstance(name, str) or not isinstance(key, str):
             continue
@@ -55,10 +56,7 @@ def resolve_reduction(adata, reduction, *, param='reduction'):
 
 def data_type_of(data):
     """'bulk' or 'single_cell' from ``uns['sctidy']['data_type']`` (default single_cell)."""
-    adata = getattr(data, '_adata', data)
-    uns = getattr(adata, 'uns', None)
-    record = uns.get('sctidy') if uns is not None else None
-    value = record.get('data_type') if isinstance(record, dict) else None
+    value = _registry.field(data, 'data_type')
     return value or 'single_cell'
 
 
@@ -169,10 +167,9 @@ def reduction_name_of(adata, obsm_key):
     names = reduction_names(adata)
     matches = sorted(name for name, keys in names.items() if keys == {obsm_key})
     if len(matches) > 1:
-        record = adata.uns.get('sctidy', {})
-        registered = record.get('reductions', {}) if isinstance(record, dict) else {}
+        registered = _registry.section(adata, _registry.REDUCTIONS)
         registered = {name.lower() for name in registered if isinstance(name, str)} \
-            if isinstance(registered, dict) else set()
+            if isinstance(registered, Mapping) else set()
         matches = [name for name in matches if name in registered]
     return matches[0] if len(matches) == 1 else None
 
@@ -191,9 +188,7 @@ def graph_reduction(adata, graph_key):
     params = info.get('params') if isinstance(info, dict) else None
     if isinstance(params, dict) and isinstance(params.get('use_rep'), str):
         return params['use_rep']
-    root = adata.uns.get('sctidy', {})
-    snn = root.get('snn_clustering', {}) if isinstance(root, dict) else {}
-    config = snn.get('build_snn_graph') if isinstance(snn, dict) else None
+    config = _registry.section(adata, _registry.SNN_CLUSTERING).get('build_snn_graph')
     if isinstance(config, dict) and graph_key in (config.get('snn_key'), config.get('nn_key')) \
             and isinstance(config.get('use_rep'), str):
         return config['use_rep']
@@ -202,9 +197,7 @@ def graph_reduction(adata, graph_key):
 
 def snn_graph_type(adata, graph_key):
     """'snn' / 'nn' for the graphs build_snn_graph wrote (latest call record), else 'unknown'."""
-    root = adata.uns.get('sctidy', {})
-    snn = root.get('snn_clustering', {}) if isinstance(root, dict) else {}
-    config = snn.get('build_snn_graph') if isinstance(snn, dict) else None
+    config = _registry.section(adata, _registry.SNN_CLUSTERING).get('build_snn_graph')
     if isinstance(config, dict) and isinstance(graph_key, str):
         if config.get('snn_key') == graph_key:
             return 'snn'
@@ -242,9 +235,7 @@ def cluster_collision_error(adata, column, *, graph_key, use_rep, prefix=None):
         return name, (f'graph {graph!r}, reduction unknown' if name is None
                       else f'graph {graph!r} ({built} {name!r})')
 
-    root = adata.uns.get('sctidy', {})
-    registry = root.get('cluster_columns', {}) if isinstance(root, dict) else {}
-    record = registry.get(column) if isinstance(registry, dict) else None
+    record = _registry.section(adata, _registry.CLUSTER_COLUMNS).get(column)
     if isinstance(record, dict):
         old_graph = record.get('graph_key', 'unknown')
         if 'use_rep' in record:
@@ -275,10 +266,10 @@ def record_cluster_columns(root, entries):
     as ``prefix`` or import ``status``).
     """
     root = dict(root or {})
-    registry = dict(root.get('cluster_columns', {}) or {})
+    registry = dict(root.get(_registry.CLUSTER_COLUMNS, {}) or {})
     for column, entry in entries.items():
         registry[column] = dict(entry)
-    root['cluster_columns'] = registry
+    root[_registry.CLUSTER_COLUMNS] = registry
     return root
 
 
@@ -299,10 +290,7 @@ def qc_assay(data):
     ``'Spatial'`` when ``uns['sctidy']['assay'] == 'Spatial'`` (written by the
     spatial readers and by Seurat import of a Spatial assay), otherwise ``'RNA'``.
     """
-    adata = getattr(data, '_adata', data)
-    uns = getattr(adata, 'uns', None)
-    record = uns.get('sctidy') if uns is not None else None
-    value = record.get('assay') if isinstance(record, dict) else None
+    value = _registry.field(data, 'assay')
     return 'Spatial' if value == 'Spatial' else 'RNA'
 
 

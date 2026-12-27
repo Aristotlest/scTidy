@@ -13,6 +13,7 @@ import pandas as pd
 from sctidy.pp import dimensionality as _dim
 from sctidy.clustering import graph_clusters as _gc
 from sctidy.core._adata_utils import _copy_uns
+from sctidy.core import _registry
 from sctidy._utils.checks import _mapping
 from sctidy._utils.checks import _bool_flag as _bool, _positive_int, _positive_real
 from sctidy.core.single_cell import _writable
@@ -38,10 +39,10 @@ def _name(value, label):
 
 
 def _prepare_metadata(candidate, config):
-    root = _copy_uns(candidate.uns.get('sctidy', {}))
-    root['clustering'] = config
+    root = _copy_uns(dict(_registry.root(candidate)))
+    root[_registry.CLUSTERING] = config
     uns = dict(candidate.uns)
-    uns['sctidy'] = root
+    uns[_registry.ROOT] = root
     return uns
 
 
@@ -145,9 +146,9 @@ def _run_clustering(data, *, reduction='pca_harmony', resolutions=(0.1,0.2,0.3,0
     a = data.adata if wrapped else data
     _bool(inplace,'inplace'); _bool(overwrite,'overwrite'); _writable(a,not inplace)
     seed = _positive_int(random_seed,'random_seed',minimum=0,maximum=2**32-1)
-    root = _mapping(a.uns.get('sctidy',{}),'sctidy')
-    defaults = _mapping(root.get('defaults',{}),'defaults')
-    previous = _mapping(root.get('clustering',{}),'clustering')
+    _registry.root(a, strict=True)
+    defaults = _registry.section(a, _registry.DEFAULTS, strict=True)
+    previous = _registry.section(a, _registry.CLUSTERING, strict=True)
     use_rep = resolve_reduction(a, reduction)
     rep = a.obsm[use_rep]
     if isinstance(rep,pd.DataFrame):
@@ -218,7 +219,7 @@ def _run_clustering(data, *, reduction='pca_harmony', resolutions=(0.1,0.2,0.3,0
         raise ValueError('unowned embedding output cannot be overwritten')
     # Registered reductions and graph sources are protected even under overwrite.
     protected = set()
-    for entry in _mapping(root.get('reductions',{}),'reductions').values():
+    for entry in _mapping(_registry.section(a, _registry.REDUCTIONS),'reductions').values():
         key = entry if isinstance(entry,str) else _mapping(entry,'reduction').get('key')
         if isinstance(key,str): protected.add(key)
     for info in a.uns.values():

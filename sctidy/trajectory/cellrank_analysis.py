@@ -18,6 +18,7 @@ from sctidy.trajectory.velocity_analysis import (
 )
 from sctidy.core._threads import require_single_thread, single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core import _registry
 from sctidy._utils.typing import Data
 
 
@@ -115,8 +116,8 @@ def run_cellrank_transition(data: Data, *, expression_source='layer:Ms', velocit
     _matrix(a.obsp[dist_key], graph.shape, 'distances')
     if transition_key in (conn_key, dist_key):
         raise ValueError('transition output cannot overwrite an input graph')
-    reg = a.uns.get('sctidy', {})
-    if not overwrite and (transition_key in a.obsp or 'cellrank_transition' in reg.get('analyses', {})):
+    analyses = _registry.section(a, _registry.ANALYSES)
+    if not overwrite and (transition_key in a.obsp or 'cellrank_transition' in analyses):
         raise FileExistsError('CellRank transition output exists; set overwrite=True')
     try:
         from cellrank.kernels import VelocityKernel
@@ -141,16 +142,18 @@ def run_cellrank_transition(data: Data, *, expression_source='layer:Ms', velocit
     if (transition - transition.multiply(support)).nnz:
         raise ValueError('transition support escapes the supplied neighbor graph')
     b.obsp[transition_key] = transition
-    q = _model_registry(b)
-    q['analyses']['cellrank_transition'] = {
+    _model_registry(b)
+    analyses = dict(_registry.section(b, _registry.ANALYSES))
+    analyses['cellrank_transition'] = {
         'transition_key': transition_key, 'expression_source': expression_source,
         'velocity_source': velocity_source, 'neighbors_key': neighbors_key,
         'connectivities_key': conn_key, 'backward': bool(backward), 'model': 'deterministic',
         'random_seed': seed, 'seed_role': 'scoped RNG only; deterministic kernel has no Monte Carlo sampling',
         'n_jobs': n_jobs, 'cellrank_version': version('cellrank'), 'shape': np.asarray(transition.shape),
         'softmax_scale': float(kernel.params['softmax_scale']),
-        'velocity_provenance_present': 'velocity' in reg.get('analyses', {}),
+        'velocity_provenance_present': 'velocity' in analyses,
         'terminal_states_computed': False, 'inherited_status': _model_inherited(a)}
+    _registry.set_field(b, _registry.ANALYSES, analyses)
     return _model_return(data, b)
 
 
@@ -226,7 +229,7 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key=None,
     """
     a = _model_input(data, overwrite, inplace)
     n_jobs = require_single_thread(n_jobs, 'n_jobs')
-    analyses = a.uns.get('sctidy', {}).get('analyses', {})
+    analyses = _registry.section(a, _registry.ANALYSES)
     prior = analyses.get('cellrank_fate')
     out_key = 'cellrank_fate_probabilities'
     saved_key = prior.get('transition_key') if prior is not None else None
@@ -300,17 +303,19 @@ def run_cellrank_fate(data: Data, *, terminal_states, transition_key=None,
         raise ValueError('GPCCA returned invalid absorption probabilities')
     b = _model_copy(a)
     b.obsm[out_key] = table
-    q = _model_registry(b)
+    _model_registry(b)
     terminals = pd.DataFrame([(name, cell) for name, cells in states.items() for cell in cells],
                              columns=['terminal_state', 'cell_id'])
-    q['analyses']['cellrank_fate'] = {
-        **q['analyses'].get('cellrank_fate', {}),
+    analyses = dict(_registry.section(b, _registry.ANALYSES))
+    analyses['cellrank_fate'] = {
+        **analyses.get('cellrank_fate', {}),
         'transition_fingerprint': fingerprint, 'output_fingerprint': _fate_fingerprint(table, terminals),
         'transition_key': transition_key, 'output_key': out_key, 'solver': 'direct',
         'use_petsc': False, 'n_jobs': n_jobs, 'cellrank_version': version('cellrank'),
         'terminal_states': terminals,
         'terminal_inference': 'none; user supplied barcode sets', 'shape': np.asarray(table.shape),
         'inherited_status': _model_inherited(a)}
+    _registry.set_field(b, _registry.ANALYSES, analyses)
     return _model_return(data, b)
 
 
@@ -399,9 +404,8 @@ def plot_cellrank_result(data, *,
     if embedding.shape != (a.n_obs, 2) or embedding.dtype.kind not in 'iuf' or not np.isfinite(embedding).all():
         raise ValueError('X_umap must be finite real numeric shaped (n_obs, 2)')
     fate = a.obsm.get('cellrank_fate_probabilities')
-    record = a.uns.get('sctidy', {})
-    record = record.get('analyses', {}) if isinstance(record, dict) else {}
-    record = record.get('cellrank_fate') if isinstance(record, dict) else None
+    analyses = _registry.section(a, _registry.ANALYSES)
+    record = analyses.get('cellrank_fate') if isinstance(analyses, dict) else None
     if not isinstance(fate, pd.DataFrame) or not isinstance(record, dict):
         raise ValueError('run_cellrank_fate output (obsm fate DataFrame and analysis record) is required')
     if not fate.index.equals(a.obs_names) or fate.shape[1] < 1:

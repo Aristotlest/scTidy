@@ -10,6 +10,7 @@ from sctidy.core._species import check_species, resolve_species
 from sctidy.core._threads import single_threaded
 from sctidy._r.stats import r_wilcox_test_p
 from sctidy.core._idents import resolve_groupby
+from sctidy.core import _registry
 
 SOURCE_SHA = "623f48f7bb0ddf3b317055d1581150fcc5fad4e3"
 TABLES = ("interaction", "complex", "cofactor", "geneInfo")
@@ -213,7 +214,8 @@ def select_cellchat_resource(data, *, database, source=None, groupby=None, speci
     from sctidy.core._sources import LOG1P, resolve_source
     source = resolve_source(data, source, LOG1P)
     a,x,genes = _matrix(data,source)
-    if a.uns['sctidy']['sources'][source]['kind'] != 'log1p_normalized':
+    entry = _registry.section(a, _registry.SOURCES).get(source, {})
+    if not isinstance(entry, Mapping) or entry.get('kind') != 'log1p_normalized':
         raise ValueError('selection requires declared log1p_normalized (natural log), not linear normalized')
     if groupby not in a.obs:
         raise ValueError('unknown groupby')

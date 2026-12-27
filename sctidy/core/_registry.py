@@ -33,6 +33,25 @@ MATURITY_REFERENCE = 'maturity_reference'
 STATE_REFERENCE = 'state_reference'
 AMBIENT_RNA = 'ambient_rna'
 SUBCLUSTER = 'subcluster'
+QC = 'qc'
+GENE_QC = 'gene_qc'
+QC_FLAGS = 'qc_flags'
+QC_FILTER = 'qc_filter'
+QC_FLAG_FILTER = 'qc_flag_filter'
+FASTQ_WORKFLOW = 'fastq_workflow'
+SCRUBLET = 'scrublet'
+SCDBLFINDER = 'scdblfinder'
+ASSAY = 'assay'
+MODULE_SCORE = 'module_score'
+DIMENSIONALITY = 'dimensionality'
+FEATURE_ANNOTATION = 'feature_annotation'
+SCANPY_WORKFLOW = 'scanpy_workflow'
+SNN_CLUSTERING = 'snn_clustering'
+CLUSTERING = 'clustering'
+INTEGRATION = 'integration'
+TRAJECTORY = 'trajectory'
+TRAJECTORY_INPUT = 'trajectory_input'
+SAMPLING = 'sampling'
 
 
 def as_adata(data):
@@ -148,4 +167,26 @@ def update_root(data, values, *, overwrite=True, on_malformed='replace') -> bool
         return False
     record.update(values)
     adata.uns[ROOT] = record
+    return True
+
+
+def set_root(data, value) -> bool:
+    """Restore ``uns[ROOT]`` wholesale to ``value`` (rollback; not copy-on-write).
+
+    Used by history rollback to put the exact original mapping back."""
+    adata = as_adata(data)
+    if adata is None:
+        raise TypeError('data must be a sctidy_object or AnnData')
+    adata.uns[ROOT] = value
+    return True
+
+
+def remove_root(data) -> bool:
+    """Delete ``uns[ROOT]`` entirely; return False if absent."""
+    adata = as_adata(data)
+    if adata is None:
+        raise TypeError('data must be a sctidy_object or AnnData')
+    if ROOT not in adata.uns:
+        return False
+    del adata.uns[ROOT]
     return True

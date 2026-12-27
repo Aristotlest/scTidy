@@ -24,6 +24,7 @@ import re
 from collections.abc import Mapping
 
 import pandas as pd
+from sctidy.core import _registry
 
 WORKFLOWS = {
     'sctidy': dict(route='seurat', cluster_method='leiden', leiden_method='igraph'),
@@ -66,8 +67,7 @@ def stored_workflow(data):
     adata = _adata(data)
     if adata is None:
         return None
-    root = adata.uns.get('sctidy')
-    defaults = root.get('defaults') if isinstance(root, Mapping) else None
+    defaults = _registry.section(adata, _registry.DEFAULTS)
     value = defaults.get('workflow') if isinstance(defaults, Mapping) else None
     return None if value is None else check_workflow(value)
 
@@ -269,10 +269,10 @@ def infer_workflow(adata):
     that toolkit), ``'conflict'`` (both), ``'invalid'`` (unknown stored name) or
     ``'none'`` (no processing results).
     """
-    root = adata.uns.get('sctidy')
+    root = _registry.root(adata)
     root = root if isinstance(root, Mapping) else {}
-    defaults = root.get('defaults') if isinstance(root.get('defaults'), Mapping) else {}
-    stored = defaults.get('workflow')
+    defaults = _registry.section(adata, _registry.DEFAULTS)
+    stored = defaults.get('workflow') if isinstance(defaults, Mapping) else None
     if stored is not None:
         if isinstance(stored, str) and stored in WORKFLOWS:
             return stored, 'stored', 'workflow saved with the object'

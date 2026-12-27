@@ -56,6 +56,7 @@ Bulk objects use rule 1 only. A target name that already exists raises.
 """
 import re
 import warnings
+from collections.abc import Mapping
 
 import numpy as np
 import pandas as pd
@@ -67,6 +68,7 @@ from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._artifacts import _rename_obs_records
 from sctidy.core import _workflow
+from sctidy.core import _registry
 from sctidy._utils.typing import Data
 
 __all__ = ['standardize_column_names', 'ColumnsRenamedWarning']
@@ -157,9 +159,8 @@ def _values(value):
 
 def _logged_findclusters(adata):
     """The FindClusters call of the imported Seurat command log, as naming facts, or None."""
-    root = adata.uns.get('sctidy')
-    record = root.get('import') if isinstance(root, dict) else None
-    params = _workflow.seurat_findclusters_params(record.get('commands')) if isinstance(record, dict) else None
+    record = _registry.section(adata, _registry.IMPORT)
+    params = _workflow.seurat_findclusters_params(record.get('commands')) if isinstance(record, Mapping) else None
     algorithm = None if params is None else _workflow.seurat_algorithm(params)
     if algorithm not in _SEURAT_ALGORITHMS:
         return None
@@ -411,9 +412,8 @@ def _plan_dataframe(frame):
 def _default_assay(adata, default_assay):
     if default_assay is not None:
         return default_assay
-    root = adata.uns.get('sctidy')
-    record = root.get('import') if isinstance(root, dict) else None
-    value = record.get('default_assay') if isinstance(record, dict) else None
+    record = _registry.section(adata, _registry.IMPORT)
+    value = record.get('default_assay') if isinstance(record, Mapping) else None
     return value if isinstance(value, str) and value else None
 
 
@@ -453,9 +453,7 @@ def _standardize_adata(adata, default_assay=None, semantic=True):
             adata.uns[new] = adata.uns.pop(old)
             if f'{old}_colors' in adata.uns:
                 adata.uns[f'{new}_colors'] = adata.uns.pop(f'{old}_colors')
-        root = adata.uns.get('sctidy')
-        root = dict(root) if isinstance(root, dict) else {}
-        record = dict(root.get('import', {}) or {})
+        record = dict(_registry.section(adata, _registry.IMPORT))
         previous = record.get('renamed_columns') if isinstance(record.get('renamed_columns'), dict) else {}
         merged = {'obs': dict(previous.get('obs', {}) or {}), 'var': dict(previous.get('var', {}) or {}),
                   'status': {a: dict((previous.get('status', {}) or {}).get(a, {}) or {}) for a in ('obs', 'var')},
@@ -466,10 +464,11 @@ def _standardize_adata(adata, default_assay=None, semantic=True):
             merged['status'][axis].update(plan.status)
             merged['not_renamed'][axis].update(plan.notes)
         record['renamed_columns'] = merged
-        root['import'] = record
+        updates = {_registry.IMPORT: record}
         if records:
-            root = record_cluster_columns(root, records)
-        adata.uns['sctidy'] = root
+            updated = record_cluster_columns(_registry.root(adata), records)
+            updates[_registry.CLUSTER_COLUMNS] = updated[_registry.CLUSTER_COLUMNS]
+        _registry.update_root(adata, updates)
         _rename_obs_records(adata, plans['obs'].mapping)
     return plans
 

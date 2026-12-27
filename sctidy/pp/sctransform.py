@@ -23,6 +23,7 @@ import numpy as np
 from scipy import sparse
 
 from sctidy.core._threads import single_threaded
+from sctidy.core import _registry
 from sctidy._utils.checks import (
     _bool_flag as _flag,
     _integral_at_least as _int,
@@ -272,7 +273,6 @@ def run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_g
     """
     from sctidy.core._adata_utils import _native_adata as _native
     from sctidy.core._adata_utils import _copy_uns
-    from sctidy._utils.checks import _mapping
     from sctidy.core.tidy_object import sctidy_object
     from sctidy.core._adata_utils import _counts
     from sctidy.core._adata_utils import _target
@@ -354,8 +354,8 @@ def run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_g
 
     # Output collisions before any fitting.
     names = dict(counts=f'{key}_counts', data=f'{key}_data', scale=f'{key}_scale_data')
-    root = _mapping(adata.uns.get('sctidy', {}), "uns['sctidy']")
-    records = _mapping(root.get('sctransform', {}), "uns['sctidy']['sctransform']")
+    root = _registry.root(adata, strict=True)
+    records = _registry.section(adata, _registry.SCTRANSFORM, strict=True)
     var_columns = [f'{key}_{s}' for s in _VAR_SUFFIXES]
     existing = ([names['counts']] if names['counts'] in adata.layers else []) + \
                ([names['data']] if names['data'] in adata.layers else []) + \
@@ -491,9 +491,9 @@ def run_sctransform(data, *, source=None, library_column=None, n_cells=5000, n_g
     target = _target(adata, not inplace)
     uns = dict(target.uns) if inplace else _copy_uns(adata.uns)
     new_root = _copy_uns(root)
-    new_root.setdefault('sctransform', {})
-    new_root['sctransform'] = {**_copy_uns(records), key: record}
-    uns['sctidy'] = new_root
+    new_root.setdefault(_registry.SCTRANSFORM, {})
+    new_root[_registry.SCTRANSFORM] = {**_copy_uns(records), key: record}
+    uns[_registry.ROOT] = new_root
     target.layers[names['counts']] = corrected_full
     target.layers[names['data']] = logged
     target.obsm[names['scale']] = scale

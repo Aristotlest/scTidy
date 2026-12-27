@@ -46,6 +46,25 @@ def test_constants():
     assert registry.STATE_REFERENCE == 'state_reference'
     assert registry.AMBIENT_RNA == 'ambient_rna'
     assert registry.SUBCLUSTER == 'subcluster'
+    assert registry.QC == 'qc'
+    assert registry.GENE_QC == 'gene_qc'
+    assert registry.QC_FLAGS == 'qc_flags'
+    assert registry.QC_FILTER == 'qc_filter'
+    assert registry.QC_FLAG_FILTER == 'qc_flag_filter'
+    assert registry.FASTQ_WORKFLOW == 'fastq_workflow'
+    assert registry.SCRUBLET == 'scrublet'
+    assert registry.SCDBLFINDER == 'scdblfinder'
+    assert registry.ASSAY == 'assay'
+    assert registry.MODULE_SCORE == 'module_score'
+    assert registry.DIMENSIONALITY == 'dimensionality'
+    assert registry.FEATURE_ANNOTATION == 'feature_annotation'
+    assert registry.SCANPY_WORKFLOW == 'scanpy_workflow'
+    assert registry.SNN_CLUSTERING == 'snn_clustering'
+    assert registry.CLUSTERING == 'clustering'
+    assert registry.INTEGRATION == 'integration'
+    assert registry.TRAJECTORY == 'trajectory'
+    assert registry.TRAJECTORY_INPUT == 'trajectory_input'
+    assert registry.SAMPLING == 'sampling'
 
 
 def test_as_adata_and_wrapped_writes(a):
@@ -365,3 +384,19 @@ def test_dict_only_consumers_ignore_or_reject_non_dict_sections(a, mapping):
     history._write(a, base, {'function': 'f'}, None)
     assert a.uns['sctidy']['history'] == {'0001': {'step': 1, 'function': 'f'}}
     assert old['history'] == {'0003': {'step': 3}}
+
+
+def test_set_root_and_remove_root(a):
+    old = {'species': 'human'}
+    a.uns['sctidy'] = old
+    registry.set_field(a, 'species', 'mouse')
+    assert a.uns['sctidy'] is not old and old == {'species': 'human'}
+    assert registry.set_root(a, old)
+    assert a.uns['sctidy'] is old
+    assert registry.remove_root(a)
+    assert 'sctidy' not in a.uns
+    assert not registry.remove_root(a)
+    with pytest.raises(TypeError):
+        registry.set_root(object(), {})
+    with pytest.raises(TypeError):
+        registry.remove_root(object())

@@ -10,6 +10,7 @@ from sctidy.core._threads import single_threaded
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
 from sctidy._utils import vendor_env as _vendor_env
 from sctidy.core._boundary import sctidy_io
+from sctidy.core import _registry
 from sctidy.fastq.resources import _reference_bytes
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
@@ -751,12 +752,12 @@ def _read_cellranger_counts(cellranger_dir, *, sample_id, matrix='filtered'):
         }
     else:
         sizes = {'raw_droplets': a.n_obs, 'raw_genes': a.n_vars}
-    a.uns['sctidy'] = {
-        'schema_version': '1.0',
-        'defaults': {'source': 'layer:counts'},
-        'sources': sources,
-        'import': a.uns['sctidy']['import'],
-        'fastq_workflow': {
+    _registry.update_root(a, {
+        'schema_version': _registry.SCHEMA_VERSION,
+        _registry.DEFAULTS: {'source': 'layer:counts'},
+        _registry.SOURCES: sources,
+        _registry.IMPORT: dict(_registry.section(a, _registry.IMPORT)),
+        _registry.FASTQ_WORKFLOW: {
             'backend': 'cellranger',
             'sample_id': sample_id,
             'cellranger_dir': str(root.resolve()),
@@ -767,7 +768,7 @@ def _read_cellranger_counts(cellranger_dir, *, sample_id, matrix='filtered'):
             **sizes,
             'velocity_layers': False,
         },
-    }
+    })
     return a
 
 
@@ -1141,7 +1142,8 @@ def fastq_to_object(
             if name == 'cellranger':
                 done = execute_cellranger_workflow(p, run=True)
                 a = _read_cellranger_counts(done['run_dir'], sample_id=sample_id)
-                a.uns['sctidy']['fastq_workflow'].update(
+                workflow = dict(_registry.section(a, _registry.FASTQ_WORKFLOW))
+                workflow.update(
                     {
                         'include_introns': done['include_introns'],
                         'transcriptome': done['transcriptome'],
@@ -1154,6 +1156,7 @@ def fastq_to_object(
                         'memory_gb': done['memory_gb'],
                     }
                 )
+                _registry.set_field(a, _registry.FASTQ_WORKFLOW, workflow)
                 obj = sctidy_object(a, validate='strict')
             else:
                 done = run_starsolo(
@@ -1172,7 +1175,8 @@ def fastq_to_object(
                     run=True,
                 )
                 obj = read_starsolo_velocity(done['run_dir'], sample_id=sample_id)
-                obj.adata.uns['sctidy']['fastq_workflow'].update(
+                workflow = dict(_registry.section(obj.adata, _registry.FASTQ_WORKFLOW))
+                workflow.update(
                     {
                         'star_argv': done['steps'][0]['argv'],
                         **{
@@ -1193,6 +1197,7 @@ def fastq_to_object(
                         'bam_sort_memory_gb': done['bam_sort_memory_gb'],
                     }
                 )
+                _registry.set_field(obj.adata, _registry.FASTQ_WORKFLOW, workflow)
             if name in destinations:
                 _private_write_h5ad(obj.adata, destinations[name], overwrite=False)
             results[name] = obj

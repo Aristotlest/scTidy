@@ -11,6 +11,7 @@ from sctidy.core._api_utils import resolve_reduction
 from sctidy._utils.checks import _bool_flag as _bool, _positive_int, _positive_real
 from sctidy.core._adata_utils import _target
 from sctidy.core._threads import single_threaded
+from sctidy.core import _registry
 from sctidy._utils.checks import _mapping
 from sctidy.core._adata_utils import _copy_uns
 from sctidy.core._artifacts import record_default_reduction
@@ -173,8 +174,8 @@ def run_harmony(data, *, batch_column, reduction='pca', key_added='X_pca_harmony
         raise ValueError('representation cell vectors must have finite nonzero norms')
     if not isinstance(key_added, str) or not key_added.strip() or any(c.isspace() for c in key_added) or '/' in key_added:
         raise ValueError('key_added must be a nonblank key without whitespace or slash')
-    root = _mapping(adata.uns.get('sctidy', {}), "uns['sctidy']")
-    integration = _mapping(root.get('integration', {}), 'integration')
+    root = _registry.root(adata, strict=True)
+    integration = _registry.section(adata, _registry.INTEGRATION, strict=True)
     _mapping(integration.get('run_harmony', {}), 'run_harmony configuration')
     if key_added == use_rep or key_added in _protected(adata, root):
         raise ValueError('key_added is a protected source or owned representation')
@@ -242,11 +243,11 @@ def run_harmony(data, *, batch_column, reduction='pca', key_added='X_pca_harmony
                   max_iter_kmeans=kmeans, epsilon_harmony=eh, epsilon_cluster=ec,
                   convergence=convergence, **extra)
     candidate = _copy_uns(root)
-    candidate.setdefault('integration', {})['run_harmony'] = config
+    candidate.setdefault(_registry.INTEGRATION, {})['run_harmony'] = config
     # All ordinary failure-prone work precedes writes to an inplace target.
     target = _target(adata, not inplace)
     uns = dict(target.uns) if inplace else _copy_uns(adata.uns)
-    uns['sctidy'] = candidate
+    uns[_registry.ROOT] = candidate
     result = data if inplace else (sctidy_object(target) if wrapped else target)
     target.obsm[key_added] = output
     target.uns = uns

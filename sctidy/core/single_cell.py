@@ -23,6 +23,7 @@ from sctidy.core._api_utils import is_name_sequence
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._idents import resolve_groupby
+from sctidy.core import _registry
 
 
 class Expression(NamedTuple):
@@ -847,8 +848,7 @@ def _check_embedding_destination(adata, key, overwrite):
     """Check the UMAP alias and warn about retained references before replacement."""
     from sctidy.core._adata_utils import _warn_downstream
 
-    record = adata.uns.get('sctidy', {})
-    reductions = record.get('reductions', {}) if isinstance(record, Mapping) else {}
+    reductions = _registry.section(adata, _registry.REDUCTIONS)
     if not isinstance(reductions, Mapping):
         reductions = {}
 
@@ -867,7 +867,7 @@ def _check_embedding_destination(adata, key, overwrite):
     if not overwrite:
         raise ValueError(f'obsm key {key!r} already exists; pass overwrite=True to replace it')
 
-    defaults = record.get('defaults', {}) if isinstance(record, Mapping) else {}
+    defaults = _registry.section(adata, _registry.DEFAULTS)
     default = defaults.get('reduction') if isinstance(defaults, Mapping) else None
     if isinstance(default, str):
         default = reductions.get(default, default)

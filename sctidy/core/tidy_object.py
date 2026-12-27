@@ -7,15 +7,12 @@ from sctidy.core.single_cell import _shared_copy, _validate
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core._threads import single_threaded
 from sctidy.core import _native
+from sctidy.core import _registry
 from sctidy.core._pandas_methods import register as _register_pandas_methods
 
 
 def _record(a):
-    value = a.uns.get('sctidy', {})
-    if not value and 'sctidy' not in a.uns: return {}
-    if not isinstance(value, dict):
-        raise ValueError('uns[sctidy] must be a mapping')
-    return value
+    return _registry.root(a, strict=True)
 
 
 def _mapping(record, key):
@@ -40,7 +37,7 @@ def _summary_rows(adata):
     """Compact (label, text) rows for repr; never raises on malformed metadata."""
     rows = []
     try:
-        record = adata.uns.get('sctidy', {})
+        record = _registry.root(adata)
         record = record if isinstance(record, dict) else {}
         rows.append(('metadata', _names(adata.obs.columns)))
         rows.append(('layers', _names(adata.layers.keys())))
@@ -1522,13 +1519,14 @@ class sctidy_object:
         if source in sources and not isinstance(sources[source],dict): raise ValueError(f'invalid source registration for {source!r}')
         target = self if inplace else _metadata_copy(self._adata)   # matrices shared read-only
         q = _record(target._adata)
-        if not q:
-            q = {'schema_version':'1.0', 'sources':{}, 'reductions':{}, 'defaults':{}}
-            target._adata.uns['sctidy'] = q
+        root = dict(q)
+        if not root:
+            root = {'schema_version': _registry.SCHEMA_VERSION, 'sources':{}, 'reductions':{}, 'defaults':{}}
         else:
-            q.setdefault('schema_version','1.0'); q.setdefault('sources',{}); q.setdefault('reductions',{}); q.setdefault('defaults',{})
-        q['sources'].setdefault(source, {'kind':'unknown'})
-        q['defaults']['source'] = source
+            root.setdefault('schema_version', _registry.SCHEMA_VERSION); root.setdefault('sources',{}); root.setdefault('reductions',{}); root.setdefault('defaults',{})
+        root['sources'].setdefault(source, {'kind':'unknown'})
+        root['defaults']['source'] = source
+        _registry.update_root(target._adata, root)
         return target
 
     @single_threaded

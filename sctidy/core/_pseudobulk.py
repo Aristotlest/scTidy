@@ -16,6 +16,7 @@ from sctidy.core._idents import resolve_groupby
 from sctidy.core._sources import COUNTS, resolve_source
 from sctidy.core._species import recorded_species
 from sctidy.core.single_cell import _validate, _ids, _input_table
+from sctidy.core import _registry
 
 _RESERVED = {'group', 'n_cells', 'n_total', 'n_labeled', 'n_missing',
              'denominator_n', 'proportion', 'included', 'pseudobulk_id'}
@@ -99,13 +100,16 @@ def _aggregate_pseudobulk(data, *, sample_column, groupby=None, source=None, sam
     obs.index = pd.Index(ids)
     pb = ad.AnnData(X=(indicator @ counts).tocsr(), obs=obs, var=var)
     # X is registered as counts so source=None finds it downstream (run_pseudobulk_de).
-    pb.uns['sctidy'] = {'data_type': 'bulk', 'value_type': 'counts',
-                        'sources': {'X': {'kind': 'counts'}}, 'pseudobulk': {
-        'source': source, 'sample_column': sample_column, 'groupby': groupby,
-        'min_cells': int(min_cells), 'missing': missing, 'support': support,
-    }}
+    _registry.update_root(pb, {
+        'data_type': 'bulk', 'value_type': 'counts',
+        _registry.SOURCES: {'X': {'kind': 'counts'}},
+        _registry.PSEUDOBULK: {
+            'source': source, 'sample_column': sample_column, 'groupby': groupby,
+            'min_cells': int(min_cells), 'missing': missing, 'support': support,
+        },
+    })
     # The species travels with the data, so DE tables of the pseudobulk object record it.
     species = recorded_species(data)
     if species is not None:
-        pb.uns['sctidy']['species'] = species
+        _registry.set_field(pb, _registry.SPECIES, species)
     return pb

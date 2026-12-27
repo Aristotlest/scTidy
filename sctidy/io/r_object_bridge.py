@@ -16,6 +16,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 from scipy import sparse
+from sctidy.core import _registry
 
 
 def _one(v):
@@ -903,9 +904,11 @@ def _read_r_adata(path, *, format='auto', object_name=None, assay=None,
             ident = _one(m['active_ident']); report['active_ident'] = ident
             if ident not in obj.obs: raise ValueError(f'active identity column {ident!r} is absent')
             defaults['idents'] = ident
-        obj.uns['sctidy'] = {'schema_version': '1.0', 'sources': sources, 'reductions': reductions, 'defaults': defaults, 'import': report}
+        _registry.update_root(obj, {'schema_version': _registry.SCHEMA_VERSION, _registry.SOURCES: sources,
+                                    _registry.REDUCTIONS: reductions, _registry.DEFAULTS: defaults,
+                                    _registry.IMPORT: report})
         if seurat_options is not None and report.get('assay') == 'Spatial':
-            obj.uns['sctidy']['assay'] = 'Spatial'
+            _registry.set_field(obj, 'assay', 'Spatial')
         for message in report['warnings'] + report['dropped']:
             warnings.warn('R import: ' + message, UserWarning,
                           skip_file_prefixes=SKIP_PACKAGE_FRAMES)

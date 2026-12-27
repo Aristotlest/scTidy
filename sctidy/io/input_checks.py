@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 from sctidy.core._threads import single_threaded
+from sctidy.core import _registry
 from sctidy._utils.checks import _is_source_name as _source_name
 
 
@@ -161,18 +162,18 @@ def check_sc_input(data, *, source=None, sample_column=None, library_column=None
 
     _axis(a.obs_names, 'obs', issue)
     _columns(a.obs, 'obs', issue)
-    root = a.uns.get('sctidy', {})
+    root = a.uns.get(_registry.ROOT, {})
     if not isinstance(root, Mapping):
-        issue('error', 'registry.type', "uns['sctidy'] must be a mapping")
+        issue('error', 'registry.type', f"uns[{_registry.ROOT!r}] must be a mapping")
         root = {}
     mappings = {}
-    for key in ('sources', 'defaults'):
+    for key in (_registry.SOURCES, _registry.DEFAULTS):
         value = root.get(key, {})
         if not isinstance(value, Mapping):
-            issue('error', f'registry.{key}', f'sctidy {key} must be a mapping')
+            issue('error', f'registry.{key}', f'{_registry.ROOT} {key} must be a mapping')
             value = {}
         mappings[key] = value
-    sources, defaults = mappings['sources'], mappings['defaults']
+    sources, defaults = mappings[_registry.SOURCES], mappings[_registry.DEFAULTS]
     default = defaults.get('source')
     if 'source' in defaults and not _source_name(default):
         issue('error', 'source.default', 'Registered default source is invalid')

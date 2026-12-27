@@ -21,6 +21,7 @@ from sctidy.core._threads import require_single_thread, single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core.plot_data import _plot_data_decorator as plot_data
 from sctidy.core._idents import resolve_groupby
+from sctidy.core import _registry
 
 
 def _ids(values, name, unique=True):
@@ -158,8 +159,7 @@ def run_cellphonedb_statistical(data, *, source=None, groupby=None, species=None
         matrix, var = a.layers[source[6:]], a.var
     else:
         raise ValueError('selected source does not exist')
-    root = a.uns.get('sctidy', {})
-    sources = root.get('sources', {}) if isinstance(root, Mapping) else None
+    sources = _registry.section(a, _registry.SOURCES)
     entry = sources.get(source) if isinstance(sources, Mapping) else None
     if not isinstance(entry, Mapping) or entry.get('kind') != 'log1p_normalized':
         raise ValueError('selected source must be explicitly registered as kind=log1p_normalized')

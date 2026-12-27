@@ -20,6 +20,7 @@ from sctidy.core._api_utils import resolve_reduction
 from sctidy.core._artifacts import record_default_reduction
 from sctidy._r.hclust import r_hclust
 from sctidy.core._threads import single_threaded
+from sctidy.core import _registry
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.integration.harmony import _batch, _protected
 from sctidy.core._adata_utils import _copy_uns
@@ -683,8 +684,8 @@ def run_seurat_integration(data, *, source=None, batch_column, method='cca', red
     key = f'X_integrated_{method}' if key_added is None else key_added
     if not key.strip() or any(c.isspace() for c in key) or '/' in key:
         raise ValueError('key_added must be a nonblank key without whitespace or slash')
-    root = _mapping(adata.uns.get('sctidy', {}), "uns['sctidy']")
-    integration = _mapping(root.get('integration', {}), 'integration')
+    root = _registry.root(adata, strict=True)
+    integration = _registry.section(adata, _registry.INTEGRATION, strict=True)
     records = _mapping(integration.get('run_seurat_integration', {}), 'run_seurat_integration records')
     if key == use_rep or key in _protected(adata, root):
         raise ValueError('key_added is a protected source or owned representation')
@@ -747,10 +748,10 @@ def run_seurat_integration(data, *, source=None, batch_column, method='cca', red
                   n_anchors=int(len(anchors)),
                   anchor_pairs=[[str(levels[i]), str(levels[j]), int(c)] for i, j, c in counts])
     candidate = _copy_uns(root)
-    candidate.setdefault('integration', {})['run_seurat_integration'] = {**_copy_uns(records), key: config}
+    candidate.setdefault(_registry.INTEGRATION, {})['run_seurat_integration'] = {**_copy_uns(records), key: config}
     target = _target(adata, not inplace)
     uns = dict(target.uns) if inplace else _copy_uns(adata.uns)
-    uns['sctidy'] = candidate
+    uns[_registry.ROOT] = candidate
     result = data if inplace else (sctidy_object(target) if wrapped else target)
     target.obsm[key] = output
     target.uns = uns

@@ -21,6 +21,7 @@ from sctidy.core.column_names import (  # noqa: F401
     _rename_reads,
 )
 from sctidy.core._boundary import sctidy_io
+from sctidy.core import _registry
 from sctidy.core import _workflow
 from sctidy.core._api_utils import data_type_of as _data_type_of
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES as _SKIP_PACKAGE_FRAMES
@@ -93,16 +94,16 @@ def _import_workflow(result, workflow):
         name, source, evidence = _workflow.infer_workflow(adata)
         if source in ('stored', 'none'):
             return None
-    root = adata.uns.get('sctidy')
-    root = dict(root) if isinstance(root, dict) else {}
+    root = _registry.root(adata)
+    updates = {}
     if name is not None:
-        defaults = root.get('defaults')
-        root['defaults'] = dict(defaults if isinstance(defaults, dict) else {}, workflow=name)
-    record = root.get('import')
-    root['import'] = dict(record if isinstance(record, dict) else {},
-                          workflow={'workflow': 'none' if name is None else name, 'source': source,
-                                    'evidence': evidence})
-    adata.uns['sctidy'] = root
+        defaults = root.get(_registry.DEFAULTS)
+        updates[_registry.DEFAULTS] = dict(defaults if isinstance(defaults, dict) else {}, workflow=name)
+    record = root.get(_registry.IMPORT)
+    updates[_registry.IMPORT] = dict(record if isinstance(record, dict) else {},
+                                     workflow={'workflow': 'none' if name is None else name, 'source': source,
+                                               'evidence': evidence})
+    _registry.update_root(adata, updates)
     if source == 'conflict':
         return f'no workflow set: Seurat and Scanpy results both found ({evidence})'
     if source == 'invalid':
@@ -246,10 +247,10 @@ def read_sc_objects(paths, *, object_names=None, assay=None, counts_layer='count
         try:
             a = _read_r_adata(path, assay=assay, rscript=rscript, timeout=timeout,
                               seurat_options=options, batch_object=name)
-            a.uns['sctidy']['import']['batch_selection'] = {
+            _registry.set_field(a, 'batch_selection', {
                 'key': key, 'available': info['names'], 'ignored': info['ignored'],
                 'selected': list(dict.fromkeys(catalog[k][1] for k in selected
-                                                if catalog[k][0] == path))}
+                                                if catalog[k][0] == path))}, section=_registry.IMPORT)
             result[key] = sctidy_object(a)
         except Exception as exc:
             raise RuntimeError(f'Seurat batch import failed for file {str(path)!r}, object {name!r} '
@@ -770,12 +771,13 @@ def _read_10x_sample(path, sample_id, *, matrix, gene_expression_name='Gene Expr
         obs['original_barcode'] = [original[i] for i in cells]    # STARsolo value = BAM CB tag
     a = ad.AnnData(x, obs=obs, var=var.iloc[genes].copy())
     a.layers['counts'] = a.X.copy()
-    a.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
-                       'defaults': {'source': 'layer:counts'}, 'schema_version': '1.0',
-                       'import': {'format': '10x-h5' if found.is_file() else '10x-mtx',
-                                  'path': str(found.resolve()), 'layout': layout,
-                                  'matrix': kind or matrix, 'min_cells': min_cells,
-                                  'min_features': min_features}}
+    _registry.update_root(a, {
+        _registry.SOURCES: {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
+        _registry.DEFAULTS: {'source': 'layer:counts'}, 'schema_version': _registry.SCHEMA_VERSION,
+        _registry.IMPORT: {'format': '10x-h5' if found.is_file() else '10x-mtx',
+                           'path': str(found.resolve()), 'layout': layout,
+                           'matrix': kind or matrix, 'min_cells': min_cells,
+                           'min_features': min_features}})
     return a
 
 
@@ -984,7 +986,7 @@ def load_samples(sample_paths, *, platform, matrix='filtered', species=None, min
                                               gene_expression_name=gene_expression_name,
                                               sample_column=sample_column, min_cells=min_cells,
                                               min_features=min_features)
-            out[sample_id].uns['sctidy']['import']['platform'] = '10x_chromium'
+            _registry.set_field(out[sample_id], 'platform', '10x_chromium', section=_registry.IMPORT)
     else:
         if matrix != 'filtered':
             raise ValueError(f"platform={platform!r} accepts only matrix='filtered'; select another "
@@ -1086,8 +1088,9 @@ def create_sc_object(counts, *, obs=None, var=None, obs_ids=None, feature_ids=No
     var_frame = _metadata(var, col_ids, 'var')
     a = ad.AnnData(X=matrix.copy(), obs=obs_frame, var=var_frame)
     a.layers['counts'] = a.X.copy()
-    a.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
-                       'defaults': {'source': 'layer:counts'}, 'schema_version': '1.0'}
+    _registry.update_root(a, {
+        _registry.SOURCES: {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
+        _registry.DEFAULTS: {'source': 'layer:counts'}, 'schema_version': _registry.SCHEMA_VERSION})
     return sctidy_object(a)
 
 def _bulk_ids(values, label):
@@ -1133,12 +1136,15 @@ def _manifest(a, source_kind=None, fmt='h5ad'):
     if source_kind not in (None,'counts','unknown'): raise ValueError("source_kind supports only 'counts' or 'unknown'")
     if source_kind=='counts': _check_counts(a.X)
     if source_kind is not None:
-        r=a.uns.get('sctidy',{})
-        if not isinstance(r,dict): raise ValueError('existing uns[sctidy] must be a mapping')
-        r=dict(r); src=dict(r.get('sources',{}))
+        _registry.root(a, strict=True)
+        src=dict(_registry.section(a, _registry.SOURCES))
         old=src.get('X',{}).get('kind') if isinstance(src.get('X',{}),dict) else None
         if old is not None and old != 'unknown' and old != source_kind: raise ValueError('source_kind conflicts with registered X kind')
-        src['X']={'kind':source_kind}; r['sources']=src; r.setdefault('defaults',{}).setdefault('source','X'); r.setdefault('schema_version','1.0'); r.setdefault('import',{})['format']=fmt; a.uns['sctidy']=r
+        src['X']={'kind':source_kind}
+        defaults=dict(_registry.section(a, _registry.DEFAULTS)); defaults.setdefault('source','X')
+        import_record=dict(_registry.section(a, _registry.IMPORT)); import_record['format']=fmt
+        _registry.update_root(a, {_registry.SOURCES: src, _registry.DEFAULTS: defaults, _registry.IMPORT: import_record})
+        _registry.update_root(a, {'schema_version': _registry.SCHEMA_VERSION}, overwrite=False)
     return sctidy_object(a)
 
 def _matrix_table(path, sep, *, gene_column=None):
@@ -1239,7 +1245,7 @@ def _cached_rds_read(source, read_r, options):
         # Replay the warnings the R import raised (e.g. a missing UMAP reduction).
         import builtins
         import json
-        for category, message in json.loads(a.uns['sctidy']['import']['h5ad_cache']['warnings']):
+        for category, message in json.loads(_registry.section(a, _registry.IMPORT)['h5ad_cache']['warnings']):
             kind = getattr(builtins, category, None)
             kind = kind if isinstance(kind, type) and issubclass(kind, Warning) else UserWarning
             warnings.warn(message, kind, stacklevel=4)
@@ -1253,8 +1259,8 @@ def _cached_rds_read(source, read_r, options):
         warnings.warn_explicit(w.message, w.category, w.filename, w.lineno, source=w.source)
     import json
     raised = json.dumps([[w.category.__name__, str(w.message)] for w in caught])
-    a.uns.setdefault('sctidy', {}).setdefault('import', {})['h5ad_cache'] = {
-        'path': str(cache), 'key': key, 'warnings': raised}
+    _registry.set_field(a, 'h5ad_cache', {
+        'path': str(cache), 'key': key, 'warnings': raised}, section=_registry.IMPORT)
     tmp = cache.with_name(f'.{cache.name}.{os.getpid()}.tmp')
     try:
         a.write_h5ad(tmp)
@@ -1265,7 +1271,7 @@ def _cached_rds_read(source, read_r, options):
         print(f'Saved {cache}', flush=True)
     except Exception as exc:  # unwritable directory, disk full, ...: the R result stays valid
         tmp.unlink(missing_ok=True)
-        del a.uns['sctidy']['import']['h5ad_cache']
+        _registry.drop_field(a, 'h5ad_cache', section=_registry.IMPORT)
         warnings.warn(f'could not write the h5ad cache {cache}: {exc}', UserWarning, stacklevel=4)
     return a
 
@@ -1341,7 +1347,7 @@ def _read_single_cell(path, *, format='auto', object_name=None, assay=None, sour
             ids=md.pop(metadata_id_column).astype(str)
             if ids.duplicated().any() or set(ids)!=set(obs): raise ValueError('metadata IDs must exactly match matrix cell IDs')
             md.index=ids; a.obs=md.loc[list(obs)].copy()
-        a.uns['sctidy']={'sources':{'X':{'kind':source_kind or 'unknown'}},'defaults':{'source':'X'},'schema_version':'1.0','import':{'format':fmt}}
+        _registry.update_root(a,{_registry.SOURCES:{'X':{'kind':source_kind or 'unknown'}},_registry.DEFAULTS:{'source':'X'},'schema_version':_registry.SCHEMA_VERSION,_registry.IMPORT:{'format':fmt}})
         return _manifest(a,source_kind,fmt)
     if fmt in ('10x','mtx'):
         if matrix_file:
@@ -1362,7 +1368,7 @@ def _read_single_cell(path, *, format='auto', object_name=None, assay=None, sour
                 if 'feature_types' in a.var: a.var['feature_type']=a.var['feature_types'].to_numpy()
                 _check_counts(a.X)
                 if not a.var_names.is_unique: raise ValueError('duplicate 10x feature IDs')
-                a.layers['counts']=a.X.copy(); a.uns['sctidy']={'sources':{'X':{'kind':'counts'},'layer:counts':{'kind':'counts'}},'defaults':{'source':'layer:counts'},'schema_version':'1.0','import':{'format':'10x-h5'}}
+                a.layers['counts']=a.X.copy(); _registry.update_root(a,{_registry.SOURCES:{'X':{'kind':'counts'},'layer:counts':{'kind':'counts'}},_registry.DEFAULTS:{'source':'layer:counts'},'schema_version':_registry.SCHEMA_VERSION,_registry.IMPORT:{'format':'10x-h5'}})
                 return sctidy_object(a)
             mats=list(p.glob('matrix.mtx*')); feats=list(p.glob('features.tsv*'))+list(p.glob('genes.tsv*')); bars=list(p.glob('barcodes.tsv*'))
             if len(mats)!=1 or len(feats)!=1 or len(bars)!=1: raise ValueError('directory must contain exactly one complete MTX set')
@@ -1390,11 +1396,12 @@ def _read_single_cell(path, *, format='auto', object_name=None, assay=None, sour
         if fmt=='10x' and source_kind=='unknown': raise ValueError('source_kind conflicts with known 10x counts')
         kind=source_kind or ('counts' if fmt=='10x' else 'unknown')
         if kind=='counts': _check_counts(a.X)
-        a.uns['sctidy']={'sources':{'X':{'kind':kind}},'defaults':{'source':'X'},'schema_version':'1.0','import':{'format':'10x-mtx' if fmt=='10x' else 'mtx'}}
+        sources={'X':{'kind':kind}}; defaults={'source':'X'}
         if fmt=='10x':
             a.layers['counts']=a.X.copy()   # own buffer: in-place work on X never changes counts
-            a.uns['sctidy']['sources']['layer:counts']={'kind':'counts'}
-            a.uns['sctidy']['defaults']['source']='layer:counts'
+            sources['layer:counts']={'kind':'counts'}
+            defaults['source']='layer:counts'
+        _registry.update_root(a,{_registry.SOURCES:sources,_registry.DEFAULTS:defaults,'schema_version':_registry.SCHEMA_VERSION,_registry.IMPORT:{'format':'10x-mtx' if fmt=='10x' else 'mtx'}})
         return sctidy_object(a)
     raise ValueError(f'unsupported format {format!r}')
 
@@ -1827,10 +1834,11 @@ def _bulk_object(values, sample_ids, gene_ids, value_type, *, obs=None, var=None
         a.layers['counts'] = a.X.copy()
         sources['layer:counts'] = {'kind': 'counts'}
         default = 'layer:counts'
-    a.uns['sctidy'] = {'schema_version': '1.0', 'data_type': 'bulk', 'value_type': value_type,
-                       'sources': sources, 'defaults': {'source': default}}
+    updates = {'schema_version': _registry.SCHEMA_VERSION, 'data_type': 'bulk', 'value_type': value_type,
+               _registry.SOURCES: sources, _registry.DEFAULTS: {'source': default}}
     if fmt is not None:
-        a.uns['sctidy']['import'] = {'format': fmt}
+        updates[_registry.IMPORT] = {'format': fmt}
+    _registry.update_root(a, updates)
     return sctidy_object(a)
 
 

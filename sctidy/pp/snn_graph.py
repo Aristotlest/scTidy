@@ -22,6 +22,7 @@ from scipy import sparse
 from sctidy._kernels import seurat_louvain as _core
 from sctidy._utils.checks import _integral_at_least as _int
 from sctidy.core._adata_utils import _object
+from sctidy.core import _registry
 from sctidy.core.single_cell import _detach_target_metadata, _shared_copy
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core._api_utils import single_cell_only
@@ -33,7 +34,7 @@ from sctidy._utils.typing import Data
 
 __all__ = ['run_seurat_umap']
 
-_RECORD = 'snn_clustering'
+_RECORD = _registry.SNN_CLUSTERING
 
 
 def _key(value, name):
@@ -44,14 +45,11 @@ def _key(value, name):
 
 def _record(adata, operation, config):
     uns = dict(adata.uns)
-    root = uns.get('sctidy', {})
-    if not isinstance(root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
-    root = dict(root)
-    records = dict(root.get(_RECORD, {}))
+    root = dict(_registry.root(adata, strict=True))
+    records = dict(_registry.section(adata, _RECORD, strict=True))
     records[operation] = config
     root[_RECORD] = records
-    uns['sctidy'] = root
+    uns[_registry.ROOT] = root
     return uns
 
 

@@ -17,6 +17,7 @@ from scipy import sparse
 from sctidy.io.object_io import create_sc_object, _validated_ids, _validate_count_values
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
+from sctidy.core import _registry
 from sctidy.core._library import READER_COLUMN, record_library_column
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
@@ -96,9 +97,9 @@ def _finish(matrix, obs, var, *, sample_id, library_id, platform, unit, xy, coor
     result = create_sc_object(matrix, obs=obs, var=var, obs_ids=obs.index,
                               feature_ids=var.index).adata
     result.obsm['spatial'] = xy.copy()
-    result.uns['sctidy']['import'] = provenance
+    _registry.set_field(result, _registry.IMPORT, provenance)
     # Assay token for Seurat-style QC names (nCount_Spatial); see _api_utils.qc_assay.
-    result.uns['sctidy']['assay'] = 'Spatial'
+    _registry.set_field(result, 'assay', 'Spatial')
     # Spatial functions read library_column=None from this record.
     record_library_column(result, READER_COLUMN)
     result.uns['spatial'] = {library_id: {'metadata': {'platform': platform,
@@ -653,9 +654,10 @@ def _finish_square_bins(matrix, bin_x, bin_y, var, *, sample_id, library_id, bin
     result = ad.AnnData(X=matrix, obs=obs, var=var)
     result.layers['counts'] = matrix.copy()
     result.obsm['spatial'] = xy
-    result.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
-                            'defaults': {'source': 'layer:counts'}, 'schema_version': '1.0',
-                            'import': provenance, 'assay': 'Spatial'}
+    _registry.update_root(result, {_registry.SOURCES: {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
+                                   _registry.DEFAULTS: {'source': 'layer:counts'},
+                                   'schema_version': _registry.SCHEMA_VERSION,
+                                   _registry.IMPORT: provenance, 'assay': 'Spatial'})
     record_library_column(result, READER_COLUMN)
     result.uns['spatial'] = {library_id: {'metadata': {'platform': 'stereoseq',
         'observation_unit': 'square_bin', **coordinate}, 'images': {}, 'scalefactors': {}}}

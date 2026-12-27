@@ -1,11 +1,11 @@
 """Main-var feature annotation from the delivered internal SQLite database only."""
 import re
-from copy import deepcopy
 
 import anndata as ad
 import numpy as np
 import pandas as pd
 from sctidy.core.single_cell import _validate, _ids, _detach_target_metadata, _shared_copy
+from sctidy.core import _registry
 from sctidy.core._api_utils import is_name_sequence
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy.core._species import resolve_species
@@ -117,12 +117,10 @@ def annotate_sc_features(data: Data, *, species=None, from_type='auto', strip_en
     if a.is_view and inplace:
         raise ValueError('view inplace writes rejected; use inplace=False')
     _validate(a)
-    root = a.uns.get('sctidy', {})
-    if not isinstance(root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
-    if 'feature_annotation' in root and not isinstance(root['feature_annotation'], dict):
+    root = _registry.root(a, strict=True)
+    if _registry.FEATURE_ANNOTATION in root and not isinstance(root[_registry.FEATURE_ANNOTATION], dict):
         raise ValueError('feature_annotation must be a dict')
-    if not overwrite and (any(c in a.var for c in _OUTPUTS) or 'feature_annotation' in root):
+    if not overwrite and (any(c in a.var for c in _OUTPUTS) or _registry.FEATURE_ANNOTATION in root):
         raise ValueError('feature annotation output exists; use overwrite=True')
     custom = _custom_sets(qc_feature_sets, a.var_names)
     from sctidy.core.gene_annotation_db import convert_gene_ids
@@ -188,10 +186,8 @@ def annotate_sc_features(data: Data, *, species=None, from_type='auto', strip_en
     if not inplace:
         target.obs = _copy_metadata(target.obs)
         _detach_target_metadata(target)
-    new_root = dict(root) if inplace else deepcopy(target.uns.get('sctidy', {}))
-    new_root['feature_annotation'] = record
+    _registry.update_root(target, {_registry.FEATURE_ANNOTATION: record})
     target.var = new_var
-    target.uns['sctidy'] = new_root
     if inplace:
         return data
     return sctidy_object(target, validate=False) if wrapper else target
