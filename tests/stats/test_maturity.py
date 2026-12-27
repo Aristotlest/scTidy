@@ -1045,3 +1045,126 @@ def test_maturity_extra_argument_errors(synthetic):
             estimate_maturity(query, reference=ref, **{**REF_ARGS, **kwargs})
     with pytest.raises(ValueError):
         estimate_maturity(query, similarity=sim, **REF_ARGS)
+
+
+# ---------------------------------------------------------------- reference bundles
+def _assert_same(left, right):
+    if isinstance(left, pd.DataFrame):
+        pd.testing.assert_frame_equal(left, right)
+    elif isinstance(left, dict):
+        assert list(left) == list(right)
+        for key in left:
+            _assert_same(left[key], right[key])
+    elif hasattr(left, 'obs'):
+        pd.testing.assert_frame_equal(left.obs, right.obs)
+    else:
+        assert left == right
+
+
+@pytest.fixture(scope='module')
+def maturity_bundle(synthetic):
+    from sctidy.io.reference_io import read_reference
+    from sctidy.stats.maturity_reference import build_maturity_reference
+    _, ref, _, _ = synthetic
+    pseudobulk = build_maturity_reference(
+        ref, donor_column='donor', age_column='age', cell_type_column='cell_type',
+        dataset_column='dataset', source='X')
+    bundle = read_reference(pseudobulk)
+    assert list(bundle) == ['reference', 'support']
+    index = pd.Index(['A', 'B'], name='reference_cell_type')
+    bundle['support'] = pd.DataFrame({'n_datasets': [3, 3], 'datasets_ge20': [3, 3]}, index=index)
+    bundle['lodo'] = pd.DataFrame({'mae': [1.2, 2.3], 'baseline_mae': [10.1, 20.2],
+                                   'spearman': [0.8, 0.7], 'confidence': ['high', 'moderate']},
+                                  index=index)
+    return bundle
+
+
+BUNDLE_ARGS = dict(source='X', sample_column='sample', cell_type_column='cell_type',
+                   cell_type_map={'A': 'A', 'B': 'B'}, exclude_genes=None, n_bootstrap=20)
+
+
+def test_bundle_maturity_matches_explicit_reference(synthetic, maturity_bundle):
+    query, _, _, _ = synthetic
+    similarity = _fake_similarity()
+    via_bundle = estimate_maturity(query, reference=maturity_bundle, similarity=similarity,
+                                   **BUNDLE_ARGS)
+    explicit = estimate_maturity(
+        query, reference=maturity_bundle['reference'], source='X', sample_column='sample',
+        cell_type_column='cell_type', reference_source='X', reference_age_column='age',
+        reference_donor_column='donor', reference_batch_column='dataset',
+        reference_cell_type_column='cell_type', support=maturity_bundle['support'],
+        lodo=maturity_bundle['lodo'], similarity=similarity, cell_type_map={'A': 'A', 'B': 'B'},
+        exclude_genes=None, n_bootstrap=20)
+    assert list(via_bundle) == list(explicit)
+    for key in via_bundle:
+        _assert_same(via_bundle[key], explicit[key])
+    mapping = via_bundle['mapping']
+    assert list(mapping['query_cell_type']) == ['A', 'B']
+    assert mapping['mapped_n_datasets'].tolist() == [3, 3]
+    assert mapping['lodo_confidence'].tolist() == ['high', 'moderate']
+    assert mapping['lodo_mae_days'].tolist() == [1.2, 2.3]
+    assert mapping['lodo_baseline_mae_days'].tolist() == [10.1, 20.2]
+    assert mapping['lodo_spearman'].tolist() == [0.8, 0.7]
+    assert via_bundle['estimates']['age'].notna().all()
+
+
+def test_bundle_maturity_without_similarity_and_sample_level(synthetic, maturity_bundle):
+    query, _, _, _ = synthetic
+    plain = estimate_maturity(query, reference=maturity_bundle, **BUNDLE_ARGS)
+    assert plain['mapping'] is None
+    assert plain['estimates']['age'].notna().all()
+    sample = estimate_maturity(query, reference=maturity_bundle, level='sample', **BUNDLE_ARGS)
+    assert list(sample['estimates']['cell_type'].unique()) == ['all']
+
+
+def test_bundle_explicit_support_and_lodo_override(synthetic, maturity_bundle):
+    query, _, _, _ = synthetic
+    index = pd.Index(['A', 'B'], name='reference_cell_type')
+    support = pd.DataFrame({'n_datasets': [7, 2]}, index=index)
+    lodo = pd.DataFrame({'mae': [1.0, 2.0], 'baseline_mae': [5.0, 6.0],
+                         'spearman': [0.5, 0.4], 'confidence': ['low', 'low']}, index=index)
+    result = estimate_maturity(query, reference=maturity_bundle, similarity=_fake_similarity(),
+                               support=support, lodo=lodo, **BUNDLE_ARGS)
+    mapping = result['mapping']
+    assert mapping['mapped_n_datasets'].tolist() == [7, 2]
+    assert mapping['lodo_confidence'].tolist() == ['low', 'low']
+    assert mapping['lodo_mae_days'].tolist() == [1.0, 2.0]
+
+
+def test_standard_reference_counts_units_by_n_cells(synthetic, maturity_bundle):
+    from sctidy.io.reference_io import read_reference
+    query, _, _, _ = synthetic
+    ref = maturity_bundle['reference']
+    obs = ref.adata.obs.copy()
+    obs.loc[(obs['cell_type'] == 'B') & (obs['dataset'] == 'D0'), 'n_cells'] = 5
+    updated = read_reference(ad.AnnData(ref.adata.X.copy(), obs=obs, var=ref.adata.var.copy()))
+    bundle = dict(maturity_bundle)
+    bundle['reference'] = updated['reference']
+    result = estimate_maturity(query, reference=bundle, similarity=_fake_similarity(),
+                               **BUNDLE_ARGS)
+    calibration = result['calibration'].set_index('cell_type')
+    assert calibration.loc['A', 'n_reference_units'] == 15
+    assert calibration.loc['B', 'n_reference_units'] == 10
+    plain = ad.AnnData(ref.adata.X.copy(), obs=obs, var=ref.adata.var.copy())
+    explicit_args = dict(reference_source='X', reference_age_column='age',
+                         reference_donor_column='donor', reference_batch_column='dataset',
+                         reference_cell_type_column='cell_type')
+    with pytest.raises(ValueError, match='no reference'):
+        estimate_maturity(query, reference=plain, **explicit_args, **BUNDLE_ARGS)
+    with pytest.raises(ValueError, match='reference_age_column is required'):
+        estimate_maturity(query, reference=plain, reference_source='X', **BUNDLE_ARGS)
+
+
+def test_sample_clock_sensitivity_accepts_bundle(synthetic, maturity_bundle):
+    query, _, _, _ = synthetic
+    mapping = {'A': 'A', 'B': 'B'}
+    common = dict(cell_type_map=mapping, source='X', sample_column='sample',
+                  cell_type_column='cell_type', n_bootstrap=20)
+    via_bundle = sample_clock_sensitivity(query, reference=maturity_bundle, **common)
+    explicit = sample_clock_sensitivity(
+        query, reference=maturity_bundle['reference'], reference_source='X',
+        reference_age_column='age', reference_donor_column='donor',
+        reference_batch_column='dataset', reference_cell_type_column='cell_type', **common)
+    assert via_bundle['estimates']['age'].notna().all()
+    _assert_same(via_bundle['estimates'], explicit['estimates'])
+    assert via_bundle['estimates']['age'].notna().all()

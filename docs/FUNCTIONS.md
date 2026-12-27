@@ -6668,6 +6668,72 @@ from sctidy.plotting.dotplot import prepare_dotplot
 plain = prepare_dotplot(obj, source='layer:lognorm', cell_type_column='seurat_louvain_res_0_5', features=['CD3E']).native()
 ```
 
+### `sctidy.io.reference_io`
+
+Standard reference dataset folders: a reference dataset is one folder whose `reference.json` manifest declares the standardized pseudobulk reference object (`reference.h5ad`), the optional support (`support.tsv`) and leave-one-dataset-out (`lodo.tsv`) tables and any extra data (`<key>.tsv`, `<key>.h5ad` or `<key>.json`). `read_reference` reads the whole folder into one `sctidy_dict` reference bundle that the similarity, maturity and subcluster annotation functions accept as their `reference` argument (taking the reference object, its `support` and `lodo` tables and the standard column names from it); `write_reference` writes such a folder, so a reference dataset for another tissue or species is built the same way and needs no change downstream. A folder manifest has `kind='sctidy_reference_folder_v1'`, `name`, optional `species` and `files` (keys in read order, relative file names inside the folder: `reference` required, `support`/`lodo` optional, other keys extra data).
+
+#### `read_reference`
+
+```python
+read_reference(source, *, summary=None, lodo=None, cell_type_column='cell_type', dataset_column='dataset', n_cells_column='n_cells', donor_column=None, age_column=None, species=None)
+```
+
+Reads a standard reference dataset folder, a single `.h5ad` file or an in-memory `AnnData`/`sctidy_object` into one `sctidy_dict` reference bundle, standardizing the reference to a pseudobulk object with CSR int64 counts in `X` (Ensembl versions removed, duplicate genes summed in first-occurrence order), the obs columns `cell_type`, `dataset`, `n_cells` and `total_counts` plus `donor` and `age` when available (other obs columns, e.g. `pf_day`, are kept) and a `uns['sctidy']` record (`data_type='bulk'`, `value_type='counts'`, `sources.X.kind='counts'`, and `reference` with `kind='sctidy_reference_v1'`, `parameters`, `n_units`, `n_genes`, `datasets` and `summary` tables). A reference dataset folder is read from its `reference.json` (a directory without it, or with another `kind`, raises `ValueError`); undeclared files in the folder are ignored with a warning. A single `.h5ad` or in-memory object takes `summary`/`lodo` tables as parameters. The input is never modified.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `source` | — | A standard reference dataset folder written by `write_reference`, a single `.h5ad` file, or an in-memory `AnnData`/`sctidy_object`; a missing path raises `FileNotFoundError`. Reading a folder requires `summary`, `lodo`, `donor_column` and `age_column` to be `None`. |
+| `summary` | `None` | Single-file/object form only: support summary table (`pandas.DataFrame` or `.tsv`/`.csv` path) with a `cell_type` column (or a `reference_cell_type` index/column); it becomes the bundle's `support` with index `reference_cell_type`, a `confidence` column renamed `label_confidence` and the other columns in file order. `None` builds the support table from the reference units (`n_units`, `n_datasets`, `n_cells`). |
+| `lodo` | `None` | Single-file/object form only: leave-one-dataset-out table (`pandas.DataFrame` or `.tsv`/`.csv` path) with a `cell_type` column; it becomes the bundle's `lodo` (columns unchanged, `confidence` kept) and adds the `lodo_confidence` column to `support`. |
+| `cell_type_column` | `'cell_type'` | Obs column of the reference holding the cell type (no missing or empty values), written to the standard `cell_type` column. |
+| `dataset_column` | `'dataset'` | Obs column of the dataset of each unit (written to `dataset`); `None` sets every unit's dataset to `'reference'`. |
+| `n_cells_column` | `'n_cells'` | Obs column with the number of cells per unit (positive integers), written to `n_cells`. |
+| `donor_column` | `None` | Obs column of donors, written to `donor`; `None` keeps an existing `donor` column as strings. |
+| `age_column` | `None` | Obs column of numeric ages, written to `age` as floats; `None` keeps an existing `age` column. |
+| `species` | `None` | Optional species string recorded in `uns['sctidy']['species']`; `None` keeps a species already recorded on the object (or named in the folder manifest). |
+
+**Returns:** `sctidy_dict` with the keys `'reference'` (the standardized `sctidy_object`), `'support'` (always present, `pandas.DataFrame` indexed by `reference_cell_type`), `'lodo'` (only when available) and then the extra data of the folder manifest in manifest order (`.h5ad` as `sctidy_object`, tables as `pandas.DataFrame`, `.json` as the parsed value). No files are written.
+
+**Example:**
+
+```python
+from sctidy.io.reference_io import read_reference
+bundle = read_reference('references/fetal_kidney_level2')
+```
+
+#### `write_reference`
+
+```python
+write_reference(reference, directory, *, summary=None, lodo=None, cell_type_column='cell_type', dataset_column='dataset', n_cells_column='n_cells', donor_column=None, age_column=None, species=None, name=None, overwrite=False, **h5ad_kwargs)
+```
+
+Writes a reference object or a reference bundle as a standard reference dataset folder: `reference.h5ad` (the standardized reference object, written like `sctidy_object.write_h5ad`; `**h5ad_kwargs` are passed to it for every `.h5ad` file), `support.tsv` (index column `reference_cell_type` plus the other columns, tab separated), `lodo.tsv` when present, one file per extra key (DataFrames as `<key>.tsv` without the index, `sctidy_object`/`AnnData` as `<key>.h5ad`, mappings as `<key>.json`) and the manifest `reference.json` with `kind`, `name`, optional `species` and `files` in the order `reference`, `support`, `lodo`, extras, written last. The folder is created when absent (its parent must exist); with `overwrite=False` an existing manifest or target file raises `FileExistsError`, with `overwrite=True` the new files replace the old ones and the manifest is switched last. The input is not modified; read the folder back with `read_reference`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `reference` | — | An `AnnData`/`sctidy_object`, or a reference bundle (`Mapping` with a `'reference'` object, as returned by `read_reference`): its `'reference'`, `'support'`, `'lodo'` and remaining keys (extra data) are written. |
+| `directory` | — | Output folder; created when absent. |
+| `summary` | `None` | Support summary table (`pandas.DataFrame` or `.tsv`/`.csv` path) used when the bundle has no `'support'` key (as in `read_reference`). |
+| `lodo` | `None` | Leave-one-dataset-out table (`pandas.DataFrame` or `.tsv`/`.csv` path) used when the bundle has no `'lodo'` key (as in `read_reference`). |
+| `cell_type_column` | `'cell_type'` | Obs column of the reference holding the cell type, as in `read_reference`. |
+| `dataset_column` | `'dataset'` | Obs column of the dataset of each unit, as in `read_reference`. |
+| `n_cells_column` | `'n_cells'` | Obs column with the number of cells per unit, as in `read_reference`. |
+| `donor_column` | `None` | Obs column of donors, as in `read_reference`. |
+| `age_column` | `None` | Obs column of numeric ages, as in `read_reference`. |
+| `species` | `None` | Optional species string for the manifest and `uns['sctidy']['species']`; `None` keeps the species recorded on the reference (or takes it from the reference record). |
+| `name` | `None` | Dataset name in `reference.json`; `None` uses the folder name. |
+| `overwrite` | `False` | Python bool. `False` raises `FileExistsError` when the manifest or a target file already exists; `True` replaces them. |
+| `**h5ad_kwargs` | — | Keyword arguments passed to `AnnData.write_h5ad` for every `.h5ad` file written. |
+
+**Returns:** `None`.
+
+**Example:**
+
+```python
+from sctidy.io.reference_io import write_reference
+write_reference(bundle, 'references/fetal_kidney_level2', name='fetal_kidney_level2')
+```
+
 ### `sctidy.io.session_io`
 
 Save and load a session checkpoint: any Python objects in one file, like R `save`/`load`. The object is pickled with `cloudpickle` (installed with `joblib`), which also stores the plotnine figures that the standard `pickle` cannot; `sctidy_object`, `sctidy_dict`, DataFrames and figures come back with their original types. A session file is a short-term checkpoint for the same environment, not an archive: unpickling depends on the installed package versions, and it runs code, so load only files you trust. For long-term storage keep data in `.h5ad` (`sctidy_object.write_h5ad`, `sctidy_dict.write_h5ad`) and figures as image files.
@@ -11828,11 +11894,11 @@ The similarity genes are the `n_top_genes` shared genes with the largest varianc
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | Query `AnnData` or `sctidy_object`; never modified. |
-| `reference` | — | Reference unit table (`AnnData` or `sctidy_object`), one pseudobulk unit per row (dataset or donor × cell type) with raw counts and a cell-count column; never modified. |
+| `reference` | — | Reference unit table (`AnnData` or `sctidy_object`), one pseudobulk unit per row (dataset or donor × cell type) with raw counts and a cell-count column, or a reference bundle returned by `read_reference` (a mapping holding `'reference'`, `'support'` and `'lodo'`); a standard reference registers `X` as counts, so `reference_source=None` resolves to `X`; never modified. |
 | `sample_column` | `None` | Metadata column of `data` holding the sample of each cell (query units with fewer than `min_query_cells` cells are dropped); `None` treats all cells as one sample `'all'`. |
 | `cell_type_column` | `None` | Metadata column of `data` holding the query cell type; `None` uses the active identity. |
 | `source` | `None` | Name of the scTidy source for the query counts (`'X'`, `'raw'` or `'layer:<name>'`); `None` needs a registered default counts source, otherwise `ValueError`. |
-| `reference_source` | `None` | Name of the scTidy source for the reference counts, as `source`. |
+| `reference_source` | `None` | Name of the scTidy source for the reference counts, as `source`; `None` resolves to `X` for a standard reference (its `sources` register `X` as counts). |
 | `reference_cell_type_column` | `'cell_type'` | Metadata column of `reference` holding the reference cell type. |
 | `reference_dataset_column` | `'dataset'` | Metadata column of `reference` holding the dataset (or donor) of each unit; `None` treats all units as one dataset `'all'`. |
 | `reference_n_cells_column` | `'n_cells'` | Metadata column of `reference` with the number of cells per unit; units below `min_reference_cells` are filtered out. |
@@ -11842,7 +11908,7 @@ The similarity genes are the `n_top_genes` shared genes with the largest varianc
 | `exclude_technical_genes` | `True` | Bool; `True` excludes technical genes (`MT-*`, ribosomal protein, haemoglobin and `XIST`/Y-linked genes) from the similarity genes. |
 | `query_order` | `None` | Row order of the pooled similarity and `top_matches` tables; a subset of the query cell types is allowed, a single string, an empty value, unknown or duplicate names raise `ValueError`. `None` keeps the table order. |
 | `n_top_matches` | `5` | Integer ≥ 2; number of top reference matches reported per query cell type in `top_matches`; extra rank columns are `None`/`NaN` when there are fewer reference cell types. |
-| `support` | `None` | Optional reference support table passed to `annotate_by_similarity` with its default arguments; when given, the returned dict also has an `'annotation'` key and `reference_support` rows follow the order of `support.index`. |
+| `support` | `None` | Optional reference support table passed to `annotate_by_similarity` with its default arguments; when given, the returned dict also has an `'annotation'` key and `reference_support` rows follow the order of `support.index`. `None` uses the `'support'` entry of a reference bundle (an explicit argument wins). |
 | `sensitivity_sizes` | `None` | Optional gene-set sizes passed to `similarity_gene_set_sensitivity`; when given, the returned dict also has a `'sensitivity'` key. |
 
 **Returns:** `dict` with these keys in this order: `similarity` (`pandas.DataFrame`, query cell type × reference cell type, unrounded), `sample_similarity` (`pandas.DataFrame`, index `sample|cell_type`), `top_matches` (`query_cell_type`, `n_cells`, `top1_type`, `top1_score`, …, `top{n}` columns, `margin_top1_top2`, `top1_n_datasets`; scores rounded to 3 decimals), `sample_consistency` (`sample`, `query_cell_type`, `n_cells`, `top1_type`, `top1_score`, `top2_type`, `top2_score`, `matches_pooled_top1`, `pooled_top1_type`, `pooled_top1_rank_in_sample`, `pooled_top1_score_in_sample`), `cons_summary` (`sample_consistency` per query cell type, rows as `similarity`: `n_samples`, `n_top1_agree`, `worst_pooled_top1_rank`, `min_pooled_top1_score`; `NaN` for a type without sample units, all `NaN` when there are none), `reference_support` (index `reference_cell_type`; `n_units`, `n_datasets`, `n_cells`; rows in the order of `support` when given, other types last), `genes` (`list[str]`), `query_profile` (log1p CPM of the pooled query cell types), `reference_profile` (reference consensus profiles), `sample_profile` (log1p CPM per query sample and cell type, index as `sample_similarity`, columns named `gene`) and `parameters`; when `support` is given, `annotation` (the `annotate_by_similarity` table) follows, and when `sensitivity_sizes` is given, `sensitivity` (the `similarity_gene_set_sensitivity` long table) follows in that order. Called from outside an object it returns a `sctidy_dict` (`dict` subclass). One variable, nothing written to disk.
@@ -11919,7 +11985,7 @@ sensitivity = similarity_gene_set_sensitivity(similarity, sizes=(1000, 2000, 400
 #### `annotate_subclusters_by_similarity`
 
 ```python
-annotate_subclusters_by_similarity(data: Data, *, groupby=None, groups, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, state_column=None, subcluster_column=None, score_column=None, inplace=False)
+annotate_subclusters_by_similarity(data: Data, *, groupby=None, groups, reference, support=None, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, state_column=None, subcluster_column=None, score_column=None, inplace=False)
 ```
 
 Level-3 state annotation of a target cell type from subcluster similarity. The selected cells (`groupby`, `groups`) are reintegrated and reclustered with `rerun_subclustering`; every resolution column is scored against the reference state table with `estimate_reference_similarity` and called with `annotate_by_similarity`. The default resolution (`'stability'` by default) is written back to the full object as three obs columns: `<target>_state` (the subcluster's `similarity_call`, or `'uncertain'` when its `call_confidence` is `'weak'`), `<target>_state_subcluster` (the subcluster label) and `<target>_state_score` (per-cell signed margin: rank correlation with the called state minus that with the runner-up state; positive leans towards the call). Non-target cells are missing. The record `uns['sctidy']['subcluster_annotation']` keeps the selected resolution, the resolution summary, the pairwise ARI matrix, the per-resolution annotation tables, the parameters and the reference states. No files are written; the input is not modified unless `inplace=True`.
@@ -11929,8 +11995,8 @@ Level-3 state annotation of a target cell type from subcluster similarity. The s
 | `data` | — | AnnData or sctidy_object (same type returned). |
 | `groupby` | `None` | Existing obs column holding group labels. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`) and raises when none is recorded. |
 | `groups` | — | Nonempty sequence of unique labels of the target cell type(s); several groups are clustered together as in `rerun_subclustering`. |
-| `reference` | — | Reference pseudobulk unit AnnData, as in `estimate_reference_similarity` (raw counts in `X` or `reference_source`; obs `reference_cell_type_column`, `reference_dataset_column` and `reference_n_cells_column`). |
-| `support` | — | Reference support table, as in `annotate_by_similarity`. |
+| `reference` | — | Reference pseudobulk unit AnnData, as in `estimate_reference_similarity` (raw counts in `X` or `reference_source`; obs `reference_cell_type_column`, `reference_dataset_column` and `reference_n_cells_column`), or a reference bundle returned by `read_reference` (a standard reference resolves `reference_source=None` to `X`). |
+| `support` | `None` | Reference support table, as in `annotate_by_similarity`; `None` uses the `'support'` entry of a reference bundle and raises `ValueError` for a plain reference object. |
 | `resolutions` | `None` | Optional explicit sequence of unique positive resolutions; `None` builds the grid from `resolution_start`, `resolution_end` and `resolution_step`. |
 | `source` | `None` | Integer counts source (`'X'`, `'raw'` or `'layer:<key>'`); `None` uses the source of the parent's `run_samples_integration` record, else the registered raw-counts source. |
 | `route` | `None` | `'seurat'` or `'scanpy'` for integration and clustering; `None` follows the workflow. |
@@ -11990,7 +12056,7 @@ adata = annotate_subclusters_by_similarity(adata, groupby='celltype', groups=['T
 #### `annotate_celltype_subclusters`
 
 ```python
-annotate_celltype_subclusters(data: Data, *, groupby=None, celltypes=None, invert=False, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5)
+annotate_celltype_subclusters(data: Data, *, groupby=None, celltypes=None, invert=False, reference, support=None, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5)
 ```
 
 Annotate the subclusters of several cell types against a reference state table. Runs `annotate_subclusters_by_similarity` once per selected cell type, each time on the unmodified input object, and returns one `sctidy_dict`: one `sctidy_object` per cell type (holding only that cell type's cells, the original obs columns plus the three output columns, and its `uns['sctidy']['subcluster_annotation']` record with `selected_column`, `selected_resolution`, `resolution_summary`, `ari_matrix`, `annotations`, `similarity`, `n_cells`, `parameters`, ...) followed by the aggregate tables `summary`, `annotations`, `resolution_summary`, `resolution_ari` and `cell_states`. No files are written.
@@ -12001,8 +12067,8 @@ Annotate the subclusters of several cell types against a reference state table. 
 | `groupby` | `None` | Existing obs column holding cell type labels. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`) and raises when none is recorded. |
 | `celltypes` | `None` | Optional nonempty sequence of unique strings; labels of `obs[groupby]` to annotate, in this order. `None` keeps every label of `obs[groupby]` in order of appearance. |
 | `invert` | `False` | Bool; `True` keeps the complement of `celltypes` in `obs[groupby]` appearance order. Requires `celltypes`; an empty complement raises `ValueError`. |
-| `reference` | — | Reference pseudobulk unit AnnData, as in `estimate_reference_similarity`. |
-| `support` | — | Reference support table, as in `annotate_by_similarity`. |
+| `reference` | — | Reference pseudobulk unit AnnData, as in `estimate_reference_similarity`, or a reference bundle returned by `read_reference` (a standard reference resolves `reference_source=None` to `X`). |
+| `support` | `None` | Reference support table, as in `annotate_by_similarity`; `None` uses the `'support'` entry of a reference bundle and raises `ValueError` for a plain reference object. |
 | `resolutions` | `None` | Optional explicit sequence of unique positive resolutions; `None` builds the grid from `resolution_start`, `resolution_end` and `resolution_step`. |
 | `source` | `None` | Integer counts source (`'X'`, `'raw'` or `'layer:<key>'`). |
 | `route` | `None` | `'seurat'` or `'scanpy'` for integration and clustering; `None` follows the workflow. |
@@ -16214,15 +16280,15 @@ Cells are summed into pseudobulk units (query sample x cell type, reference dono
 | --- | --- | --- |
 | `data` | — | Query `AnnData` or `sctidy_object` with counts. |
 | `signatures` | `None` | `{stage: genes}`, UCell-style `{name: ['A+', 'B-']}`, `{cell_type: {stage: genes}}` or a table with `gene` and `stage` (optional `sign`, `cell_type`, `stage_value`), such as the `signatures` table of an earlier result. Ensembl versions are removed. |
-| `reference` | `None` | Reference `AnnData` or `sctidy_object` with counts and donor ages; a pseudobulk reference from `build_maturity_reference` is accepted directly (its `obs['n_cells']` is the cell count per unit for `min_cells`). At least one of `signatures` and `reference` is required. |
+| `reference` | `None` | Reference `AnnData` or `sctidy_object` with counts and donor ages, or a reference bundle returned by `read_reference` (its `'support'`/`'lodo'` tables are used when `support`/`lodo` are `None` and `similarity` is given). A pseudobulk reference from `build_maturity_reference` or `read_reference` is accepted directly: its `obs['n_cells']` gives each unit's cell count for `min_cells`/`min_reference_cells`, and a standard reference fills unset `reference_cell_type_column`, `reference_donor_column`, `reference_age_column` and `reference_batch_column` with `'cell_type'`, `'donor'`, `'age'` and `'dataset'` when those obs columns exist. At least one of `signatures` and `reference` is required. |
 | `source` | `None` | Query counts (`'X'`, `'raw'`, `'layer:<key>'`); `None` takes the registered counts source. |
 | `sample_column` | `None` | Query obs column of samples; `None` treats all cells as one sample. |
 | `cell_type_column` | `None` | Query obs column of cell types; `None` treats all cells as one type. Cells with a missing type are ignored, except in `level='sample'` units (`'both'` uses the cells retained at the cell-type level). |
 | `reference_source` | `None` | Reference counts, as `source`. |
-| `reference_age_column` | `None` | Reference obs column of donor ages (numbers, or week+day strings such as `'12+3'`); required with `reference`. |
-| `reference_donor_column` | `None` | Reference obs column of donors; required with `reference`. |
-| `reference_batch_column` | `None` | Reference obs column of datasets: cross-validation folds, validation and `reference_rho`. |
-| `reference_cell_type_column` | `None` | Reference obs column of cell types; set together with `cell_type_column`. |
+| `reference_age_column` | `None` | Reference obs column of donor ages (numbers, or week+day strings such as `'12+3'`); required with a plain `reference`; `None` uses `'age'` when the reference carries a standard reference record and has that obs column. |
+| `reference_donor_column` | `None` | Reference obs column of donors; required with a plain `reference`; `None` uses `'donor'` for a standard reference with that obs column. |
+| `reference_batch_column` | `None` | Reference obs column of datasets: cross-validation folds, validation and `reference_rho`; `None` uses `'dataset'` for a standard reference with that obs column. |
+| `reference_cell_type_column` | `None` | Reference obs column of cell types; set together with `cell_type_column`. `None` uses `'cell_type'` for a standard reference with that obs column. |
 | `cell_type_map` | `None` | `{query cell type: reference cell type}`; unlisted types keep their name. |
 | `celltypes` | `None` | Optional nonempty sequence of unique strings; keep only query cells whose `cell_type_column` label is in this sequence (applies to both levels); unknown labels raise `ValueError`. Needs `cell_type_column`. |
 | `condition` | `None` | Sample-level experimental condition labels for the returned tables and `summary` (it does not affect the clocks): `None` uses the sample ids, a `Mapping` or `pandas.Series` maps sample ids to labels (missing samples raise `KeyError`), or an obs column name whose values are unique and non-missing within each sample (otherwise `ValueError`). |
@@ -16239,8 +16305,8 @@ Cells are summed into pseudobulk units (query sample x cell type, reference dono
 | `markers` | `None` | `{query cell type: [genes]}` marker genes reported in `'markers'`; needs `similarity` and a reference (not `level='sample'`). Keys must be query cell types of `similarity['query_profile']`. |
 | `mapping_reason` | `None` | `{query cell type: reason}` strings added to `'mapping'`; needs `similarity`. Keys must be query cell types of `similarity['query_profile']`. |
 | `similarity` | `None` | The dict returned by `estimate_reference_similarity` (with `similarity`, `query_profile`, `reference_profile` and `top_matches`); with it, `'mapping'` is returned. Needs a reference and `cell_type_column`/`reference_cell_type_column` (not `level='sample'`). |
-| `support` | `None` | Reference support table (index reference cell type; `'n_datasets'` when present, otherwise `'datasets_ge20'`) giving `mapped_n_datasets` in `'mapping'`. |
-| `lodo` | `None` | Leave-one-dataset-out table (index reference cell type; `mae`, `baseline_mae`, `spearman`, `confidence`) giving the `lodo_*` columns in `'mapping'`. |
+| `support` | `None` | Reference support table (index reference cell type; `'n_datasets'` when present, otherwise `'datasets_ge20'`) giving `mapped_n_datasets` in `'mapping'`. `None` uses the `'support'` entry of a reference bundle (with `similarity` and a level other than `'sample'`). |
+| `lodo` | `None` | Leave-one-dataset-out table (index reference cell type; `mae`, `baseline_mae`, `spearman`, `confidence`) giving the `lodo_*` columns in `'mapping'`. `None` uses the `'lodo'` entry of a reference bundle (with `similarity` and a level other than `'sample'`). |
 | `sensitivity_exclude` | `None` | Cell type names dropped in a whole-sample sensitivity refit returned under `'sensitivity'` (needs `reference`, `cell_type_map` and `level` `'sample'` or `'both'`; names must be keys of `cell_type_map`). |
 
 **Returns:** dict with `estimates` (per query unit: counts, `coverage`, `score_<stage>`, `index`, `dominant_stage`; with a reference `age`, `age_low`, `age_high`, `extrapolated`, `note`; trailing `condition` column: sample ids when `condition=None`, otherwise the given labels), `signatures` (genes per cell type and stage with `sign`, `present`, clock `weight`, `reference_rho`; reusable as `signatures=`), `calibration` (per cell type: reference units and ages, candidate and clock genes, penalty, `mae`, `baseline_mae`, `median_error`, Spearman overall and within held-out datasets, interval half-width and scope), `validation` (held-out reference units), `consistency` (`pairs`, `samples`: agreement of cell-type ages within each sample; `None` at `level='sample'`), `query` (new object with `<key>_index`, `<key>_age`, `<key>_age_low`, `<key>_age_high` in obs) and, for `level='both'`, `sample_level` (a dict with the whole-sample `estimates`, `signatures`, `calibration` and `validation`, plus `level='sample'`; the `query` object also gets `<key>_sample_*` obs columns). `summary` is a dict with `by_cell_type` (per query cell type across samples: `n_units`, mean/sd/min/max age, mean/sd index), `overall` (whole-sample ages, one row per sample with `condition`), `by_condition` (per condition x cell type: `n_samples`, `n_units`, age summary, mean index) and `by_condition_overall` (per condition, whole-sample clock: `n_samples`, summed `n_cells`, age summary, `min_age_low`, `max_age_high`, `n_extrapolated`); all four are `None` without a reference, and `overall`/`by_condition_overall` are `None` at `level='cell_type'`. After `summary` come `mapping` (one row per query cell type of `similarity['query_profile']`: `query_cell_type`, `n_cells`, `reference_cell_type`, `mapping_reason`, `top1_ref_type`, `top1_score`, `top2_ref_type`, `top2_score`, `mapped_rank`, `mapped_score`, `mapped_n_datasets`, `lodo_confidence`, `lodo_mae_days`, `lodo_baseline_mae_days`, `lodo_spearman`; `None` without `similarity`), `markers` (one row per query cell type and gene of `markers`: `query_cell_type`, `gene`, `query_log1p_cpm`, `top1_ref_type`, `top1_ref_log1p_cpm`, `mapped_ref_type`, `mapped_ref_log1p_cpm`; `None` without `markers`) and `sensitivity` (the `sample_clock_sensitivity` result with `baseline` this result; `None` without `sensitivity_exclude`). Parts that do not apply are `None`. The whole-sample age is a fitted clock, not an average of cell-type ages, and reflects cell composition as well as cell-type maturity. `age_low` and `age_high` use the 90% split-conformal quantile of absolute held-out errors; these bounds are neither standard errors nor independent confidence intervals. The `beyond_intervals` flags and inverse-width weighted sample summaries are descriptive diagnostics only and do not establish statistical significance.
@@ -16264,7 +16330,7 @@ Whole-sample maturity clock refitted without one or more query cell types: the q
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | Query `AnnData` or `sctidy_object` with counts. |
-| `reference` | — | Reference `AnnData` or `sctidy_object` with counts and donor ages, as in `estimate_maturity`. |
+| `reference` | — | Reference `AnnData` or `sctidy_object` with counts and donor ages, or a reference bundle returned by `read_reference`, as in `estimate_maturity`. |
 | `cell_type_map` | — | `{query cell type: reference cell type}`; non-empty, string keys and values. Only query cells whose type is a key are kept; the mapping values do not affect the whole-sample fit. |
 | `exclude` | `()` | Cell type names (keys of `cell_type_map`) to drop, e.g. the dominant type; `None` drops nothing, a string is rejected, unknown names raise `ValueError`. |
 | `condition` | `None` | Sample-level experimental condition labels, as in `estimate_maturity` (`None` uses the sample ids, a mapping or `Series` maps samples, or an obs column name). |

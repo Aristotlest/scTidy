@@ -256,7 +256,10 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
         Query ``AnnData`` or ``sctidy_object``; never modified.
     reference : required
         Reference unit table (``AnnData`` or ``sctidy_object``), one pseudobulk unit per row
-        (dataset or donor × cell type) with raw counts and a cell-count column; never modified.
+        (dataset or donor × cell type) with raw counts and a cell-count column, or a reference
+        bundle returned by ``read_reference`` (a mapping holding ``'reference'``, ``'support'`` and
+        ``'lodo'``); a standard reference registers ``X`` as counts, so ``reference_source=None``
+        resolves to ``X``; never modified.
     sample_column : default None
         Metadata column of ``data`` holding the sample of each cell (query units with fewer than
         ``min_query_cells`` cells are dropped); ``None`` treats all cells as one sample ``'all'``.
@@ -266,7 +269,8 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
         Name of the scTidy source for the query counts (``'X'``, ``'raw'`` or ``'layer:<name>'``);
         ``None`` needs a registered default counts source, otherwise ``ValueError``.
     reference_source : default None
-        Name of the scTidy source for the reference counts, as ``source``.
+        Name of the scTidy source for the reference counts, as ``source``; ``None`` resolves to
+        ``X`` for a standard reference (its ``sources`` register ``X`` as counts).
     reference_cell_type_column : default 'cell_type'
         Metadata column of ``reference`` holding the reference cell type.
     reference_dataset_column : default 'dataset'
@@ -298,7 +302,8 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
     support : default None
         Optional reference support table passed to ``annotate_by_similarity`` with its default
         arguments; when given, the returned dict also has an ``'annotation'`` key and
-        ``reference_support`` rows follow the order of ``support.index``.
+        ``reference_support`` rows follow the order of ``support.index``. ``None`` uses the
+        ``'support'`` entry of a reference bundle (an explicit argument wins).
     sensitivity_sizes : default None
         Optional gene-set sizes passed to ``similarity_gene_set_sensitivity``; when given, the
         returned dict also has a ``'sensitivity'`` key.
@@ -335,7 +340,9 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
     from sctidy.core._pseudobulk import _aggregate_pseudobulk
     from sctidy.pp.scanpy_workflow import normalize_log1p
 
+    from sctidy.core._reference import unpack_reference
     _check_adata(data, 'data')
+    reference, support, _ = unpack_reference(reference, support=support)
     _check_adata(reference, 'reference')
     min_reference_cells = _positive_int(min_reference_cells, 'min_reference_cells')
     min_query_cells = _positive_int(min_query_cells, 'min_query_cells')

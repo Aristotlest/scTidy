@@ -55,6 +55,8 @@ MAINLINE = {
     'save_session': 'sctidy.io.session_io',
     'load_session': 'sctidy.io.session_io',
     'read_sc_objects': 'sctidy.io.object_io',
+    'read_reference': 'sctidy.io.reference_io',
+    'write_reference': 'sctidy.io.reference_io',
     'read_starsolo_velocity': 'sctidy.fastq.starsolo_workflow',
     'plan_cellranger_workflow': 'sctidy.fastq.omics_workflow',
     'run_cellranger_workflow': 'sctidy.fastq.omics_workflow',

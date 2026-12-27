@@ -43,6 +43,7 @@ def test_constants():
     assert registry.SCTRANSFORM == 'sctransform'
     assert registry.MATURITY == 'maturity'
     assert registry.MATURITY_REFERENCE == 'maturity_reference'
+    assert registry.REFERENCE == 'reference'
     assert registry.STATE_REFERENCE == 'state_reference'
     assert registry.AMBIENT_RNA == 'ambient_rna'
     assert registry.SUBCLUSTER == 'subcluster'

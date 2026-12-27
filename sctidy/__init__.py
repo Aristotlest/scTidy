@@ -28,6 +28,8 @@ _LAZY_EXPORTS = {
     'save_session': 'sctidy.io.session_io',
     'load_session': 'sctidy.io.session_io',
     'read_sc_objects': 'sctidy.io.object_io',
+    'read_reference': 'sctidy.io.reference_io',
+    'write_reference': 'sctidy.io.reference_io',
     'read_starsolo_velocity': 'sctidy.fastq.starsolo_workflow',
     # FASTQ and spatial entry points (plan_* returns the commands; run_* executes them)
     'plan_cellranger_workflow': 'sctidy.fastq.omics_workflow',
@@ -134,6 +136,8 @@ if TYPE_CHECKING:
     from sctidy.io.session_io import save_session as save_session
     from sctidy.io.session_io import load_session as load_session
     from sctidy.io.object_io import read_sc_objects as read_sc_objects
+    from sctidy.io.reference_io import read_reference as read_reference
+    from sctidy.io.reference_io import write_reference as write_reference
     from sctidy.fastq.starsolo_workflow import read_starsolo_velocity as read_starsolo_velocity
     from sctidy.fastq.omics_workflow import plan_cellranger_workflow as plan_cellranger_workflow
     from sctidy.fastq.omics_workflow import run_cellranger_workflow as run_cellranger_workflow

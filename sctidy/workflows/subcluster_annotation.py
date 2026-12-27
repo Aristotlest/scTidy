@@ -33,6 +33,16 @@ __all__ = ['annotate_subclusters_by_similarity', 'annotate_celltype_subclusters'
 _SUMMARY_KEYS = ('summary', 'annotations', 'resolution_summary', 'resolution_ari', 'cell_states')
 
 
+def _required_support(support, bundle_support):
+    """The support table: explicit ``support`` or the one of a reference bundle."""
+    if support is None:
+        support = bundle_support
+    if support is None:
+        raise ValueError('support is required for a plain reference; pass a support table or a '
+                         'reference bundle returned by read_reference')
+    return support
+
+
 def _column_name(value, default, label):
     if value is None:
         return default
@@ -63,7 +73,7 @@ def _cell_state_scores(child, genes, ref_prof):
 
 @single_threaded
 def annotate_subclusters_by_similarity(
-        data: Data, *, groupby=None, groups, reference, support,
+        data: Data, *, groupby=None, groups, reference, support=None,
         resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000,
         exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
         g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30,
@@ -102,9 +112,12 @@ def annotate_subclusters_by_similarity(
     reference : required
         Reference pseudobulk unit AnnData, as in ``estimate_reference_similarity`` (raw counts in
         ``X`` or ``reference_source``; obs ``reference_cell_type_column``,
-        ``reference_dataset_column`` and ``reference_n_cells_column``).
-    support : required
-        Reference support table, as in ``annotate_by_similarity``.
+        ``reference_dataset_column`` and ``reference_n_cells_column``), or a reference bundle
+        returned by ``read_reference`` (a standard reference resolves ``reference_source=None`` to
+        ``X``).
+    support : default None
+        Reference support table, as in ``annotate_by_similarity``; ``None`` uses the ``'support'``
+        entry of a reference bundle and raises ``ValueError`` for a plain reference object.
     resolutions : default None
         Optional explicit sequence of unique positive resolutions; ``None`` builds the grid from
         ``resolution_start``, ``resolution_end`` and ``resolution_step``.
@@ -225,7 +238,10 @@ def annotate_subclusters_by_similarity(
     >>> from sctidy.workflows.subcluster_annotation import annotate_subclusters_by_similarity
     >>> adata = annotate_subclusters_by_similarity(adata, groupby='celltype', groups=['T cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
     """
+    from sctidy.core._reference import unpack_reference
     from sctidy.core.tidy_object import sctidy_object
+    reference, bundle_support, _ = unpack_reference(reference)
+    support = _required_support(support, bundle_support)
     inplace = _prep._bool(inplace, 'inplace')
     wrapped = isinstance(data, sctidy_object)
     a = data.adata if wrapped else data
@@ -396,7 +412,7 @@ def annotate_subclusters_by_similarity(
 @single_threaded
 @accepts_sctidy_object
 def annotate_celltype_subclusters(
-        data: Data, *, groupby=None, celltypes=None, invert=False, reference, support,
+        data: Data, *, groupby=None, celltypes=None, invert=False, reference, support=None,
         resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000,
         exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
         g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30,
@@ -431,9 +447,12 @@ def annotate_celltype_subclusters(
         Bool; ``True`` keeps the complement of ``celltypes`` in ``obs[groupby]`` appearance order.
         Requires ``celltypes``; an empty complement raises ``ValueError``.
     reference : required
-        Reference pseudobulk unit AnnData, as in ``estimate_reference_similarity``.
-    support : required
-        Reference support table, as in ``annotate_by_similarity``.
+        Reference pseudobulk unit AnnData, as in ``estimate_reference_similarity``, or a reference
+        bundle returned by ``read_reference`` (a standard reference resolves
+        ``reference_source=None`` to ``X``).
+    support : default None
+        Reference support table, as in ``annotate_by_similarity``; ``None`` uses the ``'support'``
+        entry of a reference bundle and raises ``ValueError`` for a plain reference object.
     resolutions : default None
         Optional explicit sequence of unique positive resolutions; ``None`` builds the grid from
         ``resolution_start``, ``resolution_end`` and ``resolution_step``.
@@ -549,8 +568,11 @@ def annotate_celltype_subclusters(
     >>> res = annotate_celltype_subclusters(adata, groupby='celltype', celltypes=['T cell', 'B cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
     """
     from sctidy.core._api_utils import is_name_sequence
+    from sctidy.core._reference import unpack_reference
     from sctidy.core.tidy_dict import sctidy_dict
     from sctidy.core.tidy_object import sctidy_object
+    reference, bundle_support, _ = unpack_reference(reference)
+    support = _required_support(support, bundle_support)
     invert = _prep._bool(invert, 'invert')
     if celltypes is not None:
         if not is_name_sequence(celltypes) or len(celltypes) == 0 or \

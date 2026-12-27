@@ -1068,3 +1068,53 @@ def test_reference_support_order_and_plot_default_order(query, reference):
     assert [t.get_text() for t in ax3.get_xticklabels()] == ['R1', 'R2', 'R3']
     plain = _run(query, reference)
     assert list(plain['reference_support'].index) == ['R1', 'R2', 'R3']
+
+
+# ------------------------------------------------------------ reference bundles
+BUNDLE_ARGS = dict(sample_column='sample_id', cell_type_column='celltype', source='layer:counts',
+                   min_query_cells=1)
+
+
+def _bundle(reference):
+    from sctidy.io.reference_io import read_reference
+    return read_reference(reference)
+
+
+def test_bundle_matches_explicit_reference(query, reference):
+    bundle = _bundle(reference)
+    assert list(bundle) == ['reference', 'support']
+    via_bundle = estimate_reference_similarity(query, bundle, sensitivity_sizes=(2, 3),
+                                               **BUNDLE_ARGS)
+    explicit = estimate_reference_similarity(
+        query, bundle['reference'], support=bundle['support'], reference_source='X',
+        reference_cell_type_column='cell_type', reference_dataset_column='dataset',
+        reference_n_cells_column='n_cells', sensitivity_sizes=(2, 3), **BUNDLE_ARGS)
+    assert list(via_bundle) == list(explicit)
+    assert list(via_bundle) == ['similarity', 'sample_similarity', 'top_matches',
+                                'sample_consistency', 'cons_summary', 'reference_support',
+                                'genes', 'query_profile', 'reference_profile', 'sample_profile',
+                                'parameters', 'annotation', 'sensitivity']
+    for key in ('similarity', 'sample_similarity', 'top_matches', 'sample_consistency',
+                'cons_summary', 'reference_support', 'query_profile', 'reference_profile',
+                'sample_profile', 'annotation', 'sensitivity'):
+        pd.testing.assert_frame_equal(via_bundle[key], explicit[key])
+    assert via_bundle['genes'] == explicit['genes']
+    assert via_bundle['parameters'] == explicit['parameters']
+    assert via_bundle['parameters']['reference_source'] == 'X'
+
+
+def test_bundle_explicit_support_overrides_the_bundle(query, reference):
+    bundle = _bundle(reference)
+    support = bundle['support'].iloc[::-1]
+    via_bundle = estimate_reference_similarity(query, bundle, support=support, **BUNDLE_ARGS)
+    explicit = estimate_reference_similarity(
+        query, bundle['reference'], support=support, reference_source='X', **BUNDLE_ARGS)
+    assert list(via_bundle['reference_support'].index) == list(support.index)
+    pd.testing.assert_frame_equal(via_bundle['reference_support'], explicit['reference_support'])
+    pd.testing.assert_frame_equal(via_bundle['annotation'], explicit['annotation'])
+
+
+@pytest.mark.parametrize('bad', [{}, {'reference': 'not an object'}, {'support': pd.DataFrame()}])
+def test_invalid_reference_mapping(query, bad):
+    with pytest.raises(ValueError, match='reference'):
+        estimate_reference_similarity(query, bad, **BUNDLE_ARGS)

@@ -3132,7 +3132,7 @@ class sctidy_object:
 
     @single_threaded
     def annotate_subclusters_by_similarity(
-            self, *, groupby=None, groups, reference, support,
+            self, *, groupby=None, groups, reference, support=None,
             resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000,
             exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
             g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30,
@@ -3169,9 +3169,13 @@ class sctidy_object:
         reference : required
             Reference pseudobulk unit AnnData, as in ``estimate_reference_similarity`` (raw counts
             in ``X`` or ``reference_source``; obs ``reference_cell_type_column``,
-            ``reference_dataset_column`` and ``reference_n_cells_column``).
-        support : required
-            Reference support table, as in ``annotate_by_similarity``.
+            ``reference_dataset_column`` and ``reference_n_cells_column``), or a reference bundle
+            returned by ``read_reference`` (a standard reference resolves ``reference_source=None``
+            to ``X``).
+        support : default None
+            Reference support table, as in ``annotate_by_similarity``; ``None`` uses the
+            ``'support'`` entry of a reference bundle and raises ``ValueError`` for a plain
+            reference object.
         resolutions : default None
             Optional explicit sequence of unique positive resolutions; ``None`` builds the grid
             from ``resolution_start``, ``resolution_end`` and ``resolution_step``.
@@ -3311,7 +3315,7 @@ class sctidy_object:
             score_column=score_column, inplace=inplace)
 
     def annotate_celltype_subclusters(
-            self, *, groupby=None, celltypes=None, invert=False, reference, support,
+            self, *, groupby=None, celltypes=None, invert=False, reference, support=None,
             resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000,
             exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
             g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30,
@@ -3345,9 +3349,13 @@ class sctidy_object:
             Bool; ``True`` keeps the complement of ``celltypes`` in ``obs[groupby]`` appearance
             order. Requires ``celltypes``; an empty complement raises ``ValueError``.
         reference : required
-            Reference pseudobulk unit AnnData, as in ``estimate_reference_similarity``.
-        support : required
-            Reference support table, as in ``annotate_by_similarity``.
+            Reference pseudobulk unit AnnData, as in ``estimate_reference_similarity``, or a
+            reference bundle returned by ``read_reference`` (a standard reference resolves
+            ``reference_source=None`` to ``X``).
+        support : default None
+            Reference support table, as in ``annotate_by_similarity``; ``None`` uses the
+            ``'support'`` entry of a reference bundle and raises ``ValueError`` for a plain
+            reference object.
         resolutions : default None
             Optional explicit sequence of unique positive resolutions; ``None`` builds the grid
             from ``resolution_start``, ``resolution_end`` and ``resolution_step``.
@@ -9860,10 +9868,16 @@ class sctidy_object:
             ``stage_value``), such as the ``signatures`` table of an earlier result. Ensembl
             versions are removed.
         reference : default None
-            Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages; a pseudobulk
-            reference from ``build_maturity_reference`` is accepted directly (its
-            ``obs['n_cells']`` is the cell count per unit for ``min_cells``). At least one of
-            ``signatures`` and ``reference`` is required.
+            Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages, or a reference
+            bundle returned by ``read_reference`` (its ``'support'``/``'lodo'`` tables are used
+            when ``support``/``lodo`` are ``None`` and ``similarity`` is given). A pseudobulk
+            reference from ``build_maturity_reference`` or ``read_reference`` is accepted directly:
+            its ``obs['n_cells']`` gives each unit's cell count for
+            ``min_cells``/``min_reference_cells``, and a standard reference fills unset
+            ``reference_cell_type_column``, ``reference_donor_column``, ``reference_age_column``
+            and ``reference_batch_column`` with ``'cell_type'``, ``'donor'``, ``'age'`` and
+            ``'dataset'`` when those obs columns exist. At least one of ``signatures`` and
+            ``reference`` is required.
         source : default None
             Query counts (``'X'``, ``'raw'``, ``'layer:<key>'``); ``None`` takes the registered
             counts source.
@@ -9877,14 +9891,18 @@ class sctidy_object:
             Reference counts, as ``source``.
         reference_age_column : default None
             Reference obs column of donor ages (numbers, or week+day strings such as ``'12+3'``);
-            required with ``reference``.
+            required with a plain ``reference``; ``None`` uses ``'age'`` when the reference carries
+            a standard reference record and has that obs column.
         reference_donor_column : default None
-            Reference obs column of donors; required with ``reference``.
+            Reference obs column of donors; required with a plain ``reference``; ``None`` uses
+            ``'donor'`` for a standard reference with that obs column.
         reference_batch_column : default None
             Reference obs column of datasets: cross-validation folds, validation and
-            ``reference_rho``.
+            ``reference_rho``; ``None`` uses ``'dataset'`` for a standard reference with that obs
+            column.
         reference_cell_type_column : default None
-            Reference obs column of cell types; set together with ``cell_type_column``.
+            Reference obs column of cell types; set together with ``cell_type_column``. ``None``
+            uses ``'cell_type'`` for a standard reference with that obs column.
         cell_type_map : default None
             ``{query cell type: reference cell type}``; unlisted types keep their name.
         celltypes : default None
@@ -9940,10 +9958,14 @@ class sctidy_object:
             (not ``level='sample'``).
         support : default None
             Reference support table (index reference cell type; ``'n_datasets'`` when present,
-            otherwise ``'datasets_ge20'``) giving ``mapped_n_datasets`` in ``'mapping'``.
+            otherwise ``'datasets_ge20'``) giving ``mapped_n_datasets`` in ``'mapping'``. ``None``
+            uses the ``'support'`` entry of a reference bundle (with ``similarity`` and a level
+            other than ``'sample'``).
         lodo : default None
             Leave-one-dataset-out table (index reference cell type; ``mae``, ``baseline_mae``,
-            ``spearman``, ``confidence``) giving the ``lodo_*`` columns in ``'mapping'``.
+            ``spearman``, ``confidence``) giving the ``lodo_*`` columns in ``'mapping'``. ``None``
+            uses the ``'lodo'`` entry of a reference bundle (with ``similarity`` and a level other
+            than ``'sample'``).
         sensitivity_exclude : default None
             Cell type names dropped in a whole-sample sensitivity refit returned under
             ``'sensitivity'`` (needs ``reference``, ``cell_type_map`` and ``level`` ``'sample'`` or
@@ -10027,8 +10049,8 @@ class sctidy_object:
         Parameters
         ----------
         reference : required
-            Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages, as in
-            ``estimate_maturity``.
+            Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages, or a reference
+            bundle returned by ``read_reference``, as in ``estimate_maturity``.
         cell_type_map : required
             ``{query cell type: reference cell type}``; non-empty, string keys and values. Only
             query cells whose type is a key are kept; the mapping values do not affect the
@@ -10123,7 +10145,10 @@ class sctidy_object:
         ----------
         reference : required
             Reference unit table (``AnnData`` or ``sctidy_object``), one pseudobulk unit per row
-            (dataset or donor × cell type) with raw counts and a cell-count column; never modified.
+            (dataset or donor × cell type) with raw counts and a cell-count column, or a reference
+            bundle returned by ``read_reference`` (a mapping holding ``'reference'``, ``'support'``
+            and ``'lodo'``); a standard reference registers ``X`` as counts, so
+            ``reference_source=None`` resolves to ``X``; never modified.
         sample_column : default None
             Metadata column of ``data`` holding the sample of each cell (query units with fewer
             than ``min_query_cells`` cells are dropped); ``None`` treats all cells as one sample
@@ -10136,7 +10161,8 @@ class sctidy_object:
             ``'layer:<name>'``); ``None`` needs a registered default counts source, otherwise
             ``ValueError``.
         reference_source : default None
-            Name of the scTidy source for the reference counts, as ``source``.
+            Name of the scTidy source for the reference counts, as ``source``; ``None`` resolves to
+            ``X`` for a standard reference (its ``sources`` register ``X`` as counts).
         reference_cell_type_column : default 'cell_type'
             Metadata column of ``reference`` holding the reference cell type.
         reference_dataset_column : default 'dataset'
@@ -10168,7 +10194,8 @@ class sctidy_object:
         support : default None
             Optional reference support table passed to ``annotate_by_similarity`` with its default
             arguments; when given, the returned dict also has an ``'annotation'`` key and
-            ``reference_support`` rows follow the order of ``support.index``.
+            ``reference_support`` rows follow the order of ``support.index``. ``None`` uses the
+            ``'support'`` entry of a reference bundle (an explicit argument wins).
         sensitivity_sizes : default None
             Optional gene-set sizes passed to ``similarity_gene_set_sensitivity``; when given, the
             returned dict also has a ``'sensitivity'`` key.

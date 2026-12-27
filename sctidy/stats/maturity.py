@@ -259,9 +259,10 @@ def _signature_for(table, cell_type):
 # --------------------------------------------------------------------------- units
 
 def _is_pseudobulk_reference(reference):
-    """True when ``reference`` was built by ``build_maturity_reference``."""
-    record = _registry.section(reference, _registry.MATURITY_REFERENCE)
-    return isinstance(record, Mapping) and record.get('kind') == 'sctidy_maturity_reference_v1'
+    """True when ``reference`` carries a standard pseudobulk reference record
+    (``build_maturity_reference`` or ``read_reference``/``write_reference``)."""
+    from sctidy.core._reference import is_standard_reference
+    return is_standard_reference(reference)
 
 
 def _unit_counts(adata, source, sample_labels, type_labels, min_cells, unit_cells=None):
@@ -1050,10 +1051,15 @@ def estimate_maturity(data, *, signatures=None, reference=None,
         or a table with ``gene`` and ``stage`` (optional ``sign``, ``cell_type``, ``stage_value``),
         such as the ``signatures`` table of an earlier result. Ensembl versions are removed.
     reference : default None
-        Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages; a pseudobulk
-        reference from ``build_maturity_reference`` is accepted directly (its ``obs['n_cells']`` is
-        the cell count per unit for ``min_cells``). At least one of ``signatures`` and
-        ``reference`` is required.
+        Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages, or a reference
+        bundle returned by ``read_reference`` (its ``'support'``/``'lodo'`` tables are used when
+        ``support``/``lodo`` are ``None`` and ``similarity`` is given). A pseudobulk reference from
+        ``build_maturity_reference`` or ``read_reference`` is accepted directly: its
+        ``obs['n_cells']`` gives each unit's cell count for ``min_cells``/``min_reference_cells``,
+        and a standard reference fills unset ``reference_cell_type_column``,
+        ``reference_donor_column``, ``reference_age_column`` and ``reference_batch_column`` with
+        ``'cell_type'``, ``'donor'``, ``'age'`` and ``'dataset'`` when those obs columns exist. At
+        least one of ``signatures`` and ``reference`` is required.
     source : default None
         Query counts (``'X'``, ``'raw'``, ``'layer:<key>'``); ``None`` takes the registered counts
         source.
@@ -1067,13 +1073,17 @@ def estimate_maturity(data, *, signatures=None, reference=None,
         Reference counts, as ``source``.
     reference_age_column : default None
         Reference obs column of donor ages (numbers, or week+day strings such as ``'12+3'``);
-        required with ``reference``.
+        required with a plain ``reference``; ``None`` uses ``'age'`` when the reference carries a
+        standard reference record and has that obs column.
     reference_donor_column : default None
-        Reference obs column of donors; required with ``reference``.
+        Reference obs column of donors; required with a plain ``reference``; ``None`` uses
+        ``'donor'`` for a standard reference with that obs column.
     reference_batch_column : default None
-        Reference obs column of datasets: cross-validation folds, validation and ``reference_rho``.
+        Reference obs column of datasets: cross-validation folds, validation and ``reference_rho``;
+        ``None`` uses ``'dataset'`` for a standard reference with that obs column.
     reference_cell_type_column : default None
-        Reference obs column of cell types; set together with ``cell_type_column``.
+        Reference obs column of cell types; set together with ``cell_type_column``. ``None`` uses
+        ``'cell_type'`` for a standard reference with that obs column.
     cell_type_map : default None
         ``{query cell type: reference cell type}``; unlisted types keep their name.
     celltypes : default None
@@ -1128,10 +1138,14 @@ def estimate_maturity(data, *, signatures=None, reference=None,
         ``level='sample'``).
     support : default None
         Reference support table (index reference cell type; ``'n_datasets'`` when present,
-        otherwise ``'datasets_ge20'``) giving ``mapped_n_datasets`` in ``'mapping'``.
+        otherwise ``'datasets_ge20'``) giving ``mapped_n_datasets`` in ``'mapping'``. ``None`` uses
+        the ``'support'`` entry of a reference bundle (with ``similarity`` and a level other than
+        ``'sample'``).
     lodo : default None
         Leave-one-dataset-out table (index reference cell type; ``mae``, ``baseline_mae``,
-        ``spearman``, ``confidence``) giving the ``lodo_*`` columns in ``'mapping'``.
+        ``spearman``, ``confidence``) giving the ``lodo_*`` columns in ``'mapping'``. ``None`` uses
+        the ``'lodo'`` entry of a reference bundle (with ``similarity`` and a level other than
+        ``'sample'``).
     sensitivity_exclude : default None
         Cell type names dropped in a whole-sample sensitivity refit returned under
         ``'sensitivity'`` (needs ``reference``, ``cell_type_map`` and ``level`` ``'sample'`` or
@@ -1198,6 +1212,25 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     _validate(data)
     if data.isbacked:
         raise ValueError('backed AnnData unsupported; call to_memory() explicitly')
+    if reference is not None:
+        from sctidy.core._reference import is_standard_reference, unpack_reference
+        bundle = isinstance(reference, Mapping)
+        reference, bundle_support, bundle_lodo = unpack_reference(reference)
+        if bundle and similarity is not None and level != 'sample':
+            if support is None:
+                support = bundle_support
+            if lodo is None:
+                lodo = bundle_lodo
+        if _registry.as_adata(reference) is not None and is_standard_reference(reference):
+            columns = reference.obs.columns
+            if reference_cell_type_column is None and 'cell_type' in columns:
+                reference_cell_type_column = 'cell_type'
+            if reference_donor_column is None and 'donor' in columns:
+                reference_donor_column = 'donor'
+            if reference_age_column is None and 'age' in columns:
+                reference_age_column = 'age'
+            if reference_batch_column is None and 'dataset' in columns:
+                reference_batch_column = 'dataset'
     if not isinstance(age_unit, str) or not age_unit.strip():
         raise ValueError('age_unit must be a non-empty string')
     min_cells = _int(min_cells, 'min_cells', 1)
@@ -1553,8 +1586,8 @@ def sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(),
     data : required
         Query ``AnnData`` or ``sctidy_object`` with counts.
     reference : required
-        Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages, as in
-        ``estimate_maturity``.
+        Reference ``AnnData`` or ``sctidy_object`` with counts and donor ages, or a reference
+        bundle returned by ``read_reference``, as in ``estimate_maturity``.
     cell_type_map : required
         ``{query cell type: reference cell type}``; non-empty, string keys and values. Only query
         cells whose type is a key are kept; the mapping values do not affect the whole-sample fit.
@@ -1618,6 +1651,8 @@ def sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(),
     >>> base = estimate_maturity(query, reference=ref, sample_column='sample', cell_type_column='celltype', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type', level='both')
     >>> sens = sample_clock_sensitivity(query, reference=ref, cell_type_map=cell_type_map, exclude=('DistalTubule',), sample_column='sample', cell_type_column='celltype', reference_age_column='pf_day', reference_donor_column='donor', reference_batch_column='dataset', reference_cell_type_column='cell_type', baseline=base)
     """
+    from sctidy.core._reference import unpack_reference
+    reference, _, _ = unpack_reference(reference)
     if reference is None:
         raise ValueError('reference is required')
     if cell_type_column is None:
