@@ -3265,6 +3265,33 @@
     },
     "top_level_functions": {}
   },
+  "core._registry": {
+    "public": {
+      "as_adata": "data",
+      "root": "data, *, strict=False",
+      "section": "data, key, *, strict=False",
+      "field": "data, key, *, section=None, default=None",
+      "string": "data, key, *, section=None, default=None",
+      "set_field": "data, key, value, *, section=None, on_malformed='replace'",
+      "drop_field": "data, key, *, section=None, drop_empty_section=False, on_malformed='replace'",
+      "update_root": "data, values, *, overwrite=True, on_malformed='replace'"
+    },
+    "private": [
+      "_mapping",
+      "_prepare"
+    ],
+    "internal_from_imports": {},
+    "top_level_functions": {
+      "as_adata": "as_adata(data)",
+      "root": "root(data, *, strict=False) -> Mapping",
+      "section": "section(data, key, *, strict=False) -> Mapping",
+      "field": "field(data, key, *, section=None, default=None)",
+      "string": "string(data, key, *, section=None, default=None)",
+      "set_field": "set_field(data, key, value, *, section=None, on_malformed='replace') -> bool",
+      "drop_field": "drop_field(data, key, *, section=None, drop_empty_section=False, on_malformed='replace') -> bool",
+      "update_root": "update_root(data, values, *, overwrite=True, on_malformed='replace') -> bool"
+    }
+  },
   "core._sex_genes_data": {
     "public": {},
     "private": [],
