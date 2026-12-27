@@ -28,6 +28,8 @@ from collections.abc import Mapping
 
 import pandas as pd
 
+from sctidy.core import _registry as registry
+
 SPECIES = ('human', 'mouse')
 
 _INFO = {
@@ -115,17 +117,13 @@ def _adata(data):
 def recorded_species(data):
     """Species recorded on an object (``uns['sctidy']['species']``), or None."""
     adata = _adata(data)
-    root = adata.uns.get('sctidy') if adata is not None else None
-    value = root.get('species') if isinstance(root, Mapping) else None
+    value = registry.field(adata, registry.SPECIES)
     return None if value is None else check_species(value, param="uns['sctidy']['species']")
 
 
 def record_species(adata, species):
     """Write ``species`` to ``uns['sctidy']['species']`` (the uns root is copied, not mutated)."""
-    root = adata.uns.get('sctidy')
-    root = dict(root) if isinstance(root, Mapping) else {}
-    root['species'] = check_species(species)
-    adata.uns['sctidy'] = root
+    registry.set_field(adata, registry.SPECIES, check_species(species))
 
 
 def ensembl_species(data, *, caller='species'):

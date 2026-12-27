@@ -6,9 +6,9 @@ or chosen cluster column, and the R import records the Seurat ``Idents``.
 Functions that group the cells of one object by identity resolve ``None`` with
 :func:`resolve_groupby`; an explicit column is always used as given.
 """
-from collections.abc import Mapping
-
 import pandas as pd
+
+from sctidy.core import _registry as registry
 
 
 def _adata(data):
@@ -27,9 +27,7 @@ def active_ident(data):
     adata = _adata(data)
     if adata is None:
         return None
-    root = adata.uns.get('sctidy')
-    defaults = root.get('defaults') if isinstance(root, Mapping) else None
-    column = defaults.get('idents') if isinstance(defaults, Mapping) else None
+    column = registry.string(adata, 'idents', section=registry.DEFAULTS)
     return column if isinstance(column, str) and column in adata.obs else None
 
 
@@ -46,11 +44,7 @@ def resolve_groupby(data, groupby, *, name='groupby', caller):
     if column is not None:
         return column
     adata = _adata(data)
-    recorded = None
-    if adata is not None:
-        root = adata.uns.get('sctidy')
-        defaults = root.get('defaults') if isinstance(root, Mapping) else None
-        recorded = defaults.get('idents') if isinstance(defaults, Mapping) else None
+    recorded = registry.field(adata, 'idents', section=registry.DEFAULTS)
     reason = (f"the active identity {recorded!r} is not an obs column" if recorded is not None
               else 'no active identity is recorded')
     raise ValueError(f"{caller}: {name}=None uses the active identity "
@@ -99,18 +93,16 @@ def identity_values(obs, column, *, levels=None, ordered=None):
 
 def record_idents(adata, column, values):
     """Write ``values`` to ``obs[column]`` and record ``column`` as the active identity (in place)."""
-    root = adata.uns.get('sctidy', {})
-    if not root and 'sctidy' not in adata.uns:
-        root = {}
+    root = registry.root(adata, strict=True)
     if not isinstance(root, dict):
         raise ValueError('uns[sctidy] must be a mapping')
-    if 'defaults' in root and not isinstance(root.get('defaults'), dict):
+    defaults = registry.section(adata, registry.DEFAULTS, strict=True)
+    if not isinstance(defaults, dict):
         raise ValueError("uns[sctidy]['defaults'] must be a mapping")
-    # Copy the root and defaults: a result may share nested uns dicts with its input.
-    root = dict(root)
-    for key in ('sources', 'reductions'):
-        root.setdefault(key, {})
-    root.setdefault('schema_version', '1.0')
-    root['defaults'] = {**root.get('defaults', {}), 'idents': column}
-    adata.uns['sctidy'] = root
+    initial = {
+        registry.SOURCES: {}, registry.REDUCTIONS: {}, 'schema_version': registry.SCHEMA_VERSION,
+    }
+    updates = {key: value for key, value in initial.items() if key not in root}
+    updates[registry.DEFAULTS] = {**defaults, 'idents': column}
+    registry.update_root(adata, updates)
     adata.obs[column] = values

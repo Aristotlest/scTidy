@@ -10,13 +10,15 @@ objects are not modified; the call is not added to the analysis history.
 """
 import numbers
 
+from sctidy.core import _registry as registry
+
 __all__ = ['tidy_records']
 
-_ROOT = 'sctidy'
-_SAMPLES = 'samples'
+_ROOT = registry.ROOT
+_SAMPLES = registry.SAMPLES
 # scTidy bookkeeping (registries, history): listed last
-_BOOKKEEPING = frozenset({'sources', 'defaults', 'schema_version', 'history', 'reductions',
-                          'native_baseline'})
+_BOOKKEEPING = frozenset({registry.SOURCES, registry.DEFAULTS, 'schema_version',
+                          registry.HISTORY, registry.REDUCTIONS, 'native_baseline'})
 
 
 def tidy_records(data, path=None, *, keys=None):
@@ -106,7 +108,7 @@ def _uns_record(value, label):
         value = value.adata
     if not isinstance(value, AnnData):
         raise TypeError(f'{label} must be a sctidy_object or AnnData, not {type(value).__name__}')
-    record = value.uns.get(_ROOT, {})
+    record = registry.root(value)
     return record if isinstance(record, dict) else {}
 
 

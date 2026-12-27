@@ -14,6 +14,7 @@ import warnings
 import pandas as pd
 
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
+from sctidy.core import _registry as registry
 
 COUNTS = 'counts'
 LOG1P = 'log1p_normalized'
@@ -24,14 +25,8 @@ _HINT = {COUNTS: "'layer:counts' as loaded",
 
 
 def _registry(adata):
-    uns = getattr(adata, 'uns', None)
-    root = uns.get('sctidy') if isinstance(uns, Mapping) else None
-    if not isinstance(root, Mapping):
-        return {}, None
-    sources = root.get('sources')
-    defaults = root.get('defaults')
-    sources = sources if isinstance(sources, Mapping) else {}
-    default = defaults.get('source') if isinstance(defaults, Mapping) else None
+    sources = registry.section(adata, registry.SOURCES)
+    default = registry.field(adata, 'source', section=registry.DEFAULTS)
     return sources, default
 
 

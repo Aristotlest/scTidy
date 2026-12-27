@@ -20,6 +20,8 @@ raises, naming the parameter, when it is absent or its target no longer exists.
 """
 from collections.abc import Mapping
 
+from sctidy.core import _registry as registry
+
 
 def _adata(data):
     for name in ('_adata', 'adata'):
@@ -30,23 +32,18 @@ def _adata(data):
 
 
 def _recorded(adata, field):
-    root = adata.uns.get('sctidy') if adata is not None else None
-    defaults = root.get('defaults') if isinstance(root, Mapping) else None
-    value = defaults.get(field) if isinstance(defaults, Mapping) else None
-    return value if isinstance(value, str) else None
+    return registry.string(adata, field, section=registry.DEFAULTS)
 
 
 def _write(adata, field, value):
     """Set (or with ``value=None`` drop) ``uns['sctidy']['defaults'][field]``; root and defaults are copied."""
-    root = adata.uns.get('sctidy')
-    root = dict(root) if isinstance(root, Mapping) else {}
-    defaults = root.get('defaults')
-    defaults = {k: v for k, v in (defaults.items() if isinstance(defaults, Mapping) else ())
-                if k != field}
-    if value is not None:
-        defaults[field] = value
-    root['defaults'] = defaults
-    adata.uns['sctidy'] = root
+    if value is None:
+        if not registry.drop_field(adata, field, section=registry.DEFAULTS):
+            # Clearing an absent artifact historically still normalized defaults.
+            defaults = dict(registry.section(adata, registry.DEFAULTS))
+            registry.set_field(adata, registry.DEFAULTS, defaults)
+    else:
+        registry.set_field(adata, field, value, section=registry.DEFAULTS)
 
 
 # ------------------------------------------------------------------ reduction
@@ -179,16 +176,15 @@ def prune_artifact_records(adata):
 
 def _rename_obs_records(adata, mapping):
     """Move live obs references once, including simultaneous swaps. Keep past step records intact."""
-    root = adata.uns.get('sctidy')
-    if not isinstance(root, Mapping):
-        return
-    for section, fields in (('defaults', ('idents', 'pseudotime')), ('spatial', ('library_column',))):
-        values = root.get(section)
-        if not isinstance(values, Mapping):
-            continue
-        updates = {field: mapping[values[field]] for field in fields
-                   if isinstance(values.get(field), str) and values[field] in mapping}
-        if updates:
-            root = {**root, section: {**values, **updates}}
-    if root is not adata.uns['sctidy']:
-        adata.uns['sctidy'] = root
+    updates = {}
+    for section, fields in ((registry.DEFAULTS, ('idents', 'pseudotime')),
+                            (registry.SPATIAL, ('library_column',))):
+        values = registry.section(adata, section)
+        for field in fields:
+            value = values.get(field)
+            if isinstance(value, str) and value in mapping:
+                if section not in updates:
+                    updates[section] = dict(values)
+                updates[section][field] = mapping[value]
+    if updates:
+        registry.update_root(adata, updates)

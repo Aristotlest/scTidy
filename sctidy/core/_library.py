@@ -10,7 +10,7 @@ from a sample whose ``obs`` no longer holds the column. Single-cell objects
 record none. Spatial functions that separate libraries resolve ``None`` with
 :func:`resolve_library_column`; an explicit column is always used as given.
 """
-from collections.abc import Mapping
+from sctidy.core import _registry as registry
 
 READER_COLUMN = 'library_id'
 
@@ -24,10 +24,7 @@ def _adata(data):
 
 
 def _record(adata):
-    root = adata.uns.get('sctidy') if adata is not None else None
-    spatial = root.get('spatial') if isinstance(root, Mapping) else None
-    column = spatial.get('library_column') if isinstance(spatial, Mapping) else None
-    return column if isinstance(column, str) else None
+    return registry.string(adata, 'library_column', section=registry.SPATIAL)
 
 
 def recorded_library_column(data):
@@ -42,11 +39,7 @@ def recorded_library_column(data):
 
 def record_library_column(adata, column):
     """Record ``column`` in ``uns['sctidy']['spatial']['library_column']`` (the uns root is copied)."""
-    root = adata.uns.get('sctidy')
-    root = dict(root) if isinstance(root, Mapping) else {}
-    spatial = root.get('spatial')
-    root['spatial'] = {**(spatial if isinstance(spatial, Mapping) else {}), 'library_column': column}
-    adata.uns['sctidy'] = root
+    registry.set_field(adata, 'library_column', column, section=registry.SPATIAL)
 
 
 def prune_library_record(adata):
@@ -54,13 +47,7 @@ def prune_library_record(adata):
     column = _record(adata)
     if column is None or column in adata.obs:
         return
-    root = dict(adata.uns['sctidy'])
-    spatial = {k: v for k, v in root['spatial'].items() if k != 'library_column'}
-    if spatial:
-        root['spatial'] = spatial
-    else:
-        del root['spatial']
-    adata.uns['sctidy'] = root
+    registry.drop_field(adata, 'library_column', section=registry.SPATIAL, drop_empty_section=True)
 
 
 def shared_library_column(parts):

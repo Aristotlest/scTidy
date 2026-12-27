@@ -45,7 +45,9 @@ import sys
 import threading
 from collections import deque
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
+from sctidy.core import _registry as registry
 from sctidy.core import _workflow
 
 __all__ = ['get_history', 'session_history', 'clear_session_history',
@@ -407,10 +409,9 @@ def _record_native(function, name, args, kwargs, source, result, base, input_sum
 
 
 def _history_of(adata):
-    record = adata.uns.get('sctidy') if hasattr(adata.uns, 'get') else None
-    if not isinstance(record, dict):
+    if not isinstance(registry.root(adata), dict):
         return {}
-    history = record.get('history')
+    history = registry.section(adata, registry.HISTORY)
     return history if isinstance(history, dict) else {}
 
 
@@ -424,17 +425,16 @@ def _write(adata, base, entry, shared):
     if shared is not None and any(uns is u for u in shared):
         uns = dict(uns)  # the result shares the input's uns mapping; detach it
         adata.uns = uns
-    record = uns.get('sctidy')
-    if record is None:
-        record = {}
-    elif not isinstance(record, dict):
-        return  # unexpected layout: leave it untouched
+    # Bind the registry to the backing mapping: assigning through a view's
+    # public .uns proxy would materialize the view and emit a warning.
+    target = SimpleNamespace(uns=uns)
+    if not isinstance(registry.root(target), dict):
+        return  # History also skips non-dict mappings accepted by the registry.
     step = _next_step(base)
     history = dict(base)
     history[f'{step:04d}'] = {'step': step, **entry}
-    record = dict(record)
-    record['history'] = history
-    uns['sctidy'] = record
+    # Replace history as a whole: only a malformed root should skip the write.
+    registry.set_field(target, registry.HISTORY, history, on_malformed='skip')
 
 
 # ------------------------------------------------------------ summarisation

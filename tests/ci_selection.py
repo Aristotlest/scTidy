@@ -357,6 +357,7 @@ CI_TEST_FILES = [
     'tests/plotting/test_flowchart.py',
     'tests/plotting/test_topic_regulatory_map.py',
     'tests/workflows/test_subcluster_annotation.py',
+    'tests/core/test_registry.py',
 ]
 
 
