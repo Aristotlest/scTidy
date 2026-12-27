@@ -13,6 +13,7 @@ from scipy import sparse
 
 from sctidy._utils.checks import _bool_flag as _bool
 from sctidy._utils.typing import Data
+from sctidy.core import _registry
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._sources import COUNTS, resolve_source
 from sctidy.core._threads import single_threaded
@@ -506,13 +507,14 @@ def build_state_reference(data: Data, *, state_map, dataset_column='dataset', do
     summary_table = summary_table.astype({
         'units': np.int64, 'donors': np.int64, 'datasets': np.int64, 'n_cells': np.int64,
         'age_min': np.float64, 'age_max': np.float64})
-    ref.uns['sctidy'] = {
-        'data_type': 'bulk', 'value_type': 'counts', 'sources': {'X': {'kind': 'counts'}},
-        'state_reference': {
+    _registry.update_root(ref, {
+        'data_type': 'bulk', 'value_type': 'counts',
+        _registry.SOURCES: {'X': {'kind': 'counts'}},
+        _registry.STATE_REFERENCE: {
             'kind': _KIND, 'parameters': dict(parameters), 'n_units': int(ref.n_obs),
             'n_genes': int(ref.n_vars), 'states': list(states_sorted),
             'datasets': datasets_table, 'summary': summary_table,
             'support': support.copy(),
-            'lodo_summary': None if lodo_summary is None else lodo_summary.copy()}}
+            'lodo_summary': None if lodo_summary is None else lodo_summary.copy()}})
     return {'reference': ref, 'support': support, 'lodo': lodo, 'excluded': excluded,
             'parameters': parameters}

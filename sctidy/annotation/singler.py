@@ -20,6 +20,7 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy.annotation import _singler_core as core
+from sctidy.core import _registry
 from sctidy.core._threads import single_threaded
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core._adata_utils import _copy_uns
@@ -247,8 +248,8 @@ def run_singler(data, reference, *, label_column, source=None, reference_source=
     r_genes = _source(r, reference_source)
 
     owned_obs = [f'{key}_labels', f'{key}_pruned_labels', f'{key}_delta_next']
-    root = _mapping(q.uns.get('sctidy', {}), "uns['sctidy']")
-    annotation = _mapping(root.get('annotation', {}), 'annotation')
+    root = _registry.root(q, strict=True)
+    annotation = _registry.section(q, _registry.ANNOTATION, strict=True)
     records = _mapping(annotation.get('run_singler', {}), 'run_singler records')
     if return_type != 'predictions':
         exists = [c for c in owned_obs if c in q.obs] + [f'{key}_scores'] * (f'{key}_scores' in q.obsm)
@@ -389,7 +390,7 @@ def run_singler(data, reference, *, label_column, source=None, reference_source=
     if stored:
         config['markers'] = marker_frame
     candidate = _copy_uns(root)
-    candidate.setdefault('annotation', {})['run_singler'] = {**_copy_uns(records), key: config}
+    candidate.setdefault(_registry.ANNOTATION, {})['run_singler'] = {**_copy_uns(records), key: config}
 
     if groups is not None:
         cell_rows = groups
@@ -397,7 +398,6 @@ def run_singler(data, reference, *, label_column, source=None, reference_source=
         cell_rows = np.arange(q.n_obs)
     target = _target(q, not inplace)
     uns = dict(target.uns) if inplace else _copy_uns(q.uns)
-    uns['sctidy'] = candidate
     obs = target.obs.drop(columns=[c for c in owned_obs if c in target.obs])
     obs[f'{key}_labels'] = pd.Categorical(names[best[cell_rows]], categories=ulabels)
     if prune:
@@ -409,5 +409,6 @@ def run_singler(data, reference, *, label_column, source=None, reference_source=
     target.obsm[f'{key}_scores'] = pd.DataFrame(scores[cell_rows], index=target.obs_names.copy(),
                                                 columns=pd.Index(ulabels, dtype=object))
     target.uns = uns
+    _registry.update_root(target, candidate)
     result = data if inplace else (sctidy_object(target) if wrapped else target)
     return result if return_type == 'query' else {'query': result, 'predictions': table}

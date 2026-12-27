@@ -255,11 +255,11 @@ def annotate_subclusters_by_similarity(
         default_resolution=default_resolution, umap_min_dist=umap_min_dist,
         n_neighbors=n_neighbors, spread=spread, random_seed=random_seed,
         max_dense_bytes=max_dense_bytes)
-    child_root = child.uns['sctidy']
-    sub = child_root['subcluster']
+    sub = _registry.section(child, _registry.SUBCLUSTER)
     columns = list(sub['cluster_columns'])
-    values = [float(v) for v in child_root['workflows']['run_samples_clustering']['resolutions']]
-    selected = child_root['defaults']['idents']
+    values = [float(v) for v in
+              _registry.section(child, _registry.WORKFLOWS)['run_samples_clustering']['resolutions']]
+    selected = _registry.section(child, _registry.DEFAULTS)['idents']
     if selected not in columns:
         raise ValueError(f'the active identity {selected!r} is not a resolution column')
     resolution_selection = sub.get('resolution_selection')

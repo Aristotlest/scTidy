@@ -12,6 +12,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
+from sctidy.core import _registry
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core._adata_utils import _copy_uns, _target
 from sctidy._utils.checks import _mapping
@@ -213,8 +214,8 @@ def consensus_labels(data, columns, *, hierarchy, min_agree=None, abstain=None,
     owned_obs = [f'{key}_{x}' for x in ('label', 'status', 'n_agree', 'n_voters', 'depth')]
     if set(owned_obs) & set(columns):
         raise ValueError('key_added would overwrite an input column')
-    root = _mapping(q.uns.get('sctidy', {}), "uns['sctidy']")
-    annotation = _mapping(root.get('annotation', {}), 'annotation')
+    root = _registry.root(q, strict=True)
+    annotation = _registry.section(q, _registry.ANNOTATION, strict=True)
     records = _mapping(annotation.get('consensus_labels', {}), 'consensus_labels records')
     if return_type != 'predictions':
         exists = [c for c in owned_obs if c in q.obs] + [f'record {key}'] * (key in records)
@@ -281,11 +282,10 @@ def consensus_labels(data, columns, *, hierarchy, min_agree=None, abstain=None,
                   n_cells=int(n), status_counts={s: int(counts.get(s, 0)) for s in _STATUS},
                   key_added=key)
     candidate = _copy_uns(root)
-    candidate.setdefault('annotation', {})['consensus_labels'] = {**_copy_uns(records), key: config}
+    candidate.setdefault(_registry.ANNOTATION, {})['consensus_labels'] = {**_copy_uns(records), key: config}
 
     target = _target(q, not inplace)
     uns = dict(target.uns) if inplace else _copy_uns(q.uns)
-    uns['sctidy'] = candidate
     obs = target.obs.drop(columns=[c for c in owned_obs if c in target.obs])
     for name in ('label', 'status', 'n_agree', 'n_voters', 'depth'):
         obs[f'{key}_{name}'] = table[name].to_numpy() if name not in ('label', 'status') else \
@@ -293,5 +293,6 @@ def consensus_labels(data, columns, *, hierarchy, min_agree=None, abstain=None,
     obs.index = target.obs_names
     target.obs = obs
     target.uns = uns
+    _registry.update_root(target, candidate)
     result = data if inplace else (sctidy_object(target) if wrapped else target)
     return result if return_type == 'query' else {'query': result, 'predictions': table}

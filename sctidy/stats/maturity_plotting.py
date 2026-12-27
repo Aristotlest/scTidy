@@ -8,6 +8,7 @@ from numbers import Integral
 import numpy as np
 import pandas as pd
 
+from sctidy.core import _registry
 from sctidy.core._threads import single_threaded
 from sctidy.plotting._plotnine_compat import free_facet_wrap, theme_sctidy
 
@@ -81,7 +82,7 @@ def _result_level(result):
     """``level`` recorded in the result's query ``uns``, when available."""
     query = result.get('query')
     try:
-        stored = query.uns.get('sctidy', {}).get('maturity', {})
+        stored = _registry.section(query, _registry.MATURITY)
         for entry in stored.values():
             level = entry.get('parameters', {}).get('level')
             if level in ('cell_type', 'sample', 'both'):
@@ -266,7 +267,7 @@ def _age_unit(result):
     """Age unit recorded in the result's query ``uns``, defaulting to ``'days'``."""
     query = result.get('query')
     try:
-        stored = query.uns.get('sctidy', {}).get('maturity', {})
+        stored = _registry.section(query, _registry.MATURITY)
         for entry in stored.values():
             unit = entry.get('parameters', {}).get('age_unit')
             if isinstance(unit, str) and unit.strip():

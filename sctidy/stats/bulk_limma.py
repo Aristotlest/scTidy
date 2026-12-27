@@ -6,6 +6,7 @@ from sctidy._vendor.limma import voom, lm_fit, contrasts_fit, e_bayes
 
 from sctidy._vendor.tmm import tmm_normalization, filter_by_cpm
 from sctidy._vendor.expression_filter import filter_by_expr, required_sample_support
+from sctidy.core import _registry
 from sctidy.core._threads import single_threaded
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._species import tag_table_species
@@ -31,7 +32,7 @@ def _bulk_frames(data, samples, data_name, *, role, counts):
     if isinstance(data, pd.DataFrame):
         return data, samples
     adata = getattr(data, '_adata', data)
-    record = getattr(adata, 'uns', {}).get('sctidy') if hasattr(adata, 'uns') else None
+    record = _registry.root(data)
     if not hasattr(adata, 'obs_names') or not isinstance(record, dict) or record.get('data_type') != 'bulk':
         raise TypeError(f'{data_name} must be a DataFrame or a bulk sctidy_object/AnnData '
                         "(read_sc_object(..., platform='bulk') or aggregate_pseudobulk)")
@@ -55,8 +56,7 @@ def _bulk_frames(data, samples, data_name, *, role, counts):
 
 
 def _value_type(data):
-    record = getattr(getattr(data, '_adata', data), 'uns', None)
-    record = record.get('sctidy') if isinstance(record, dict) or hasattr(record, 'get') else None
+    record = _registry.root(data)
     return record.get('value_type') if isinstance(record, dict) else None
 
 

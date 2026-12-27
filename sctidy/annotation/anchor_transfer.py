@@ -19,6 +19,7 @@ import warnings
 from scipy import sparse
 from sctidy._utils._neighbors import _knn as _neighbors, _knn_workspace
 
+from sctidy.core import _registry
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.annotation.label_prediction import _labels
 from sctidy.core._adata_utils import _source_axis as _source, _dense
@@ -81,8 +82,7 @@ def _sct_reference(a, key):
     """Validated run_sctransform record, its scale.data and model columns of the reference."""
     if not isinstance(key, str) or not key:
         raise ValueError('sct_key must be a non-empty string')
-    root = a.uns.get('sctidy', {})
-    records = root.get('sctransform', {}) if isinstance(root, Mapping) else {}
+    records = _registry.section(a, _registry.SCTRANSFORM)
     record = records.get(key) if isinstance(records, Mapping) else None
     if not isinstance(record, Mapping) or record.get('function') != 'run_sctransform':
         raise ValueError(f"reference has no run_sctransform record {key!r} in uns['sctidy']['sctransform']; "

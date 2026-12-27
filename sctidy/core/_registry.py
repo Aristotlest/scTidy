@@ -22,6 +22,17 @@ SPATIAL = 'spatial'
 SPECIES = 'species'
 CLUSTER_COLUMNS = 'cluster_columns'
 SUBCLUSTER_ANNOTATION = 'subcluster_annotation'
+WORKFLOWS = 'workflows'
+IMPORT = 'import'
+ANNOTATION = 'annotation'
+MANUAL_ANNOTATION = 'manual_annotation'
+PSEUDOBULK = 'pseudobulk'
+SCTRANSFORM = 'sctransform'
+MATURITY = 'maturity'
+MATURITY_REFERENCE = 'maturity_reference'
+STATE_REFERENCE = 'state_reference'
+AMBIENT_RNA = 'ambient_rna'
+SUBCLUSTER = 'subcluster'
 
 
 def as_adata(data):

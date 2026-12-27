@@ -25,6 +25,7 @@ from sklearn.linear_model import ElasticNetCV
 from sklearn.model_selection import GroupKFold
 
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES
+from sctidy.core import _registry
 from sctidy.core._api_utils import is_name_sequence
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._threads import single_threaded
@@ -259,14 +260,7 @@ def _signature_for(table, cell_type):
 
 def _is_pseudobulk_reference(reference):
     """True when ``reference`` was built by ``build_maturity_reference``."""
-    adata = getattr(reference, 'adata', reference)
-    uns = getattr(adata, 'uns', None)
-    if not isinstance(uns, Mapping):
-        return False
-    root = uns.get('sctidy')
-    if not isinstance(root, Mapping):
-        return False
-    record = root.get('maturity_reference')
+    record = _registry.section(reference, _registry.MATURITY_REFERENCE)
     return isinstance(record, Mapping) and record.get('kind') == 'sctidy_maturity_reference_v1'
 
 
@@ -1247,8 +1241,7 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     names = [f'{prefix}_{name}'
              for prefix in [key_added] + ([f'{key_added}_sample'] if level == 'both' else [])
              for name in (('index', 'age', 'age_low', 'age_high') if has_reference else ('index',))]
-    stored = (data.uns.get('sctidy', {}).get('maturity', {})
-              if isinstance(data.uns.get('sctidy'), Mapping) else {})
+    stored = _registry.section(data, _registry.MATURITY)
     if not overwrite and (any(n in data.obs for n in names) or key_added in stored):
         raise ValueError(f'{key_added!r} results already exist in obs/uns; pass overwrite=True '
                          'or another key_added')
@@ -1330,10 +1323,11 @@ def estimate_maturity(data, *, signatures=None, reference=None,
                   'reference_batch_column': reference_batch_column,
                   'reference_cell_type_column': reference_cell_type_column, 'age_unit': age_unit,
                   'min_cells': min_cells, 'min_coverage': min_coverage, 'n_bootstrap': n_bootstrap, 'random_seed': int(random_seed)}
-    root = query.uns.setdefault('sctidy', {})
-    root.setdefault('maturity', {})[key_added] = {
+    maturity = dict(_registry.section(query, _registry.MATURITY))
+    maturity[key_added] = {
         'parameters': {k: v for k, v in parameters.items() if v is not None},
         'obs_columns': obs_columns}
+    _registry.set_field(query, _registry.MATURITY, maturity)
     if level == 'both':
         result['sample_level'] = {name: sample_result[name] for name in
                                   ('estimates', 'signatures', 'calibration', 'validation')}

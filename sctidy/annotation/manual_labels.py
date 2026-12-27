@@ -10,6 +10,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
+from sctidy.core import _registry
 from sctidy.core._adata_utils import _memory_only
 from sctidy.core.single_cell import set_metadata, _validate
 from sctidy._utils.checks import _strings
@@ -202,15 +203,9 @@ def annotate_cells_manual(data, *, groupby=None, mapping, column, evidence=None,
         raise ValueError('annotation column must differ from groupby so original clusters are preserved')
     labels = _mapping(mapping, 'mapping')
     evidence_map = _evidence(evidence)
-    root = a.uns.get('sctidy', {})
-    if not isinstance(root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
-    records = root.get('manual_annotation', {})
-    if not isinstance(records, dict):
-        raise ValueError("uns['sctidy']['manual_annotation'] must be a dict")
-    defaults = root.get('defaults', {})
-    if not isinstance(defaults, dict):
-        raise ValueError("uns['sctidy']['defaults'] must be a dict")
+    _registry.root(a, strict=True)
+    records = _registry.section(a, _registry.MANUAL_ANNOTATION, strict=True)
+    defaults = _registry.section(a, _registry.DEFAULTS, strict=True)
     if column == defaults.get('idents'):
         raise ValueError('annotation output cannot overwrite active identities')
     if column in records and not overwrite:
@@ -271,14 +266,9 @@ def annotate_cells_manual(data, *, groupby=None, mapping, column, evidence=None,
         # Native AnnData copies retain Python objects inside pandas uns cells.
         from sctidy.core._adata_utils import _copy_uns
         result.uns = _copy_uns(result.uns)
-    new_root = result.uns.get('sctidy', {})
-    if not isinstance(new_root, dict):
-        raise ValueError("uns['sctidy'] must be a dict")
-    new_root = dict(new_root)
-    new_records = dict(new_root.get('manual_annotation', {}))
+    new_records = dict(_registry.section(result, _registry.MANUAL_ANNOTATION, strict=True))
     new_records[column] = record
-    new_root['manual_annotation'] = new_records
-    result.uns['sctidy'] = new_root
+    _registry.set_field(result, _registry.MANUAL_ANNOTATION, new_records, on_malformed='raise')
     if inplace:
         return data
     return sctidy_object(result, validate=False) if wrapper else result

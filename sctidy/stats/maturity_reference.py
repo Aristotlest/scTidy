@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
+from sctidy.core import _registry
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._threads import single_threaded
 from sctidy.stats.maturity import _int, _parse_ages, _strip_gene_versions
@@ -477,8 +478,9 @@ def build_maturity_reference(reference, *, donor_column, age_column=None, donor_
             'age_min': float(part['age'].min()), 'age_max': float(part['age'].max())})
     summary_table = pd.DataFrame(summary_rows, columns=['cell_type', 'units', 'donors', 'datasets',
                                                         'n_cells', 'age_min', 'age_max'])
-    root = {'data_type': 'bulk', 'value_type': 'counts', 'sources': {'X': {'kind': 'counts'}},
-            'maturity_reference': {
+    root = {'data_type': 'bulk', 'value_type': 'counts',
+            _registry.SOURCES: {'X': {'kind': 'counts'}},
+            _registry.MATURITY_REFERENCE: {
                 'kind': _KIND,
                 'parameters': {
                     'donor_column': donor_column, 'age_column': age_column,
@@ -489,6 +491,6 @@ def build_maturity_reference(reference, *, donor_column, age_column=None, donor_
                 'n_units': int(len(obs)), 'n_genes': int(len(shared)),
                 'datasets': datasets_table, 'summary': summary_table}}
     if species is not None:
-        root['species'] = species
-    out.uns['sctidy'] = root
+        root[_registry.SPECIES] = species
+    _registry.update_root(out, root)
     return out

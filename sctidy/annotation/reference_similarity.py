@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from sctidy._utils.checks import _positive_int
+from sctidy.core import _registry
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._threads import single_threaded
 
@@ -428,7 +429,7 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
     q_sc_pb = _aggregate_pseudobulk(
         work, sample_column=sample_col, groupby=cell_type_column,
         source=source, min_cells=min_query_cells)
-    query_support = q_sc_pb.uns['sctidy']['pseudobulk']['support']
+    query_support = _registry.section(q_sc_pb, _registry.PSEUDOBULK)['support']
     kept = query_support[query_support['included']].reset_index(drop=True)
     q_sc_pb = normalize_log1p(q_sc_pb, source='X', target_sum=1e6, layer='logcpm')
     q_sc_index = (kept['sample_id'].astype(str) + '|' + kept['group'].astype(str)).to_numpy(dtype=object)

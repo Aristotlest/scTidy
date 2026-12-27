@@ -24,6 +24,7 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy._utils.checks import _mapping, _positive_integral, _python_bool, _real
+from sctidy.core import _registry
 from sctidy.core._adata_utils import _copy_uns, _native_adata, _source_axis, _target
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._sources import LOG1P, resolve_source
@@ -457,8 +458,8 @@ def run_celltypist(data, model, *, source=None, mode='best match', p_threshold=0
     source = resolve_source(q, source, LOG1P)
     genes = _source_axis(q, source)
     owned_obs = [f'{key}_{s}' for s in ('labels', 'conf_score', 'over_clustering', 'majority_voting')]
-    root = _mapping(q.uns.get('sctidy', {}), "uns['sctidy']")
-    annotation = _mapping(root.get('annotation', {}), 'annotation')
+    root = _registry.root(q, strict=True)
+    annotation = _registry.section(q, _registry.ANNOTATION, strict=True)
     records = _mapping(annotation.get('run_celltypist', {}), 'run_celltypist records')
     if return_type != 'predictions':
         exists = [c for c in owned_obs if c in q.obs] + [f'{key}_probabilities'] * (f'{key}_probabilities' in q.obsm)
@@ -535,11 +536,10 @@ def run_celltypist(data, model, *, source=None, mode='best match', p_threshold=0
             config['over_clustering'] = 'upstream leiden (2500 HVGs, 50 PCs, 10 neighbours)'
             config['over_clustering_resolution'] = _default_resolution(q.n_obs)
     candidate = _copy_uns(root)
-    candidate.setdefault('annotation', {})['run_celltypist'] = {**_copy_uns(records), key: config}
+    candidate.setdefault(_registry.ANNOTATION, {})['run_celltypist'] = {**_copy_uns(records), key: config}
 
     target = _target(q, not inplace)
     uns = dict(target.uns) if inplace else _copy_uns(q.uns)
-    uns['sctidy'] = candidate
     obs = target.obs.drop(columns=[c for c in owned_obs if c in target.obs])
     obs[f'{key}_labels'] = table['labels'].to_numpy()
     obs[f'{key}_conf_score'] = conf
@@ -552,6 +552,7 @@ def run_celltypist(data, model, *, source=None, mode='best match', p_threshold=0
                                                        index=target.obs_names.copy(),
                                                        columns=pd.Index(classes, dtype=object))
     target.uns = uns
+    _registry.update_root(target, candidate)
     out = data if inplace else (sctidy_object(target) if wrapped else target)
     return out if return_type == 'query' else {'query': out, 'predictions': table}
 

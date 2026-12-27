@@ -22,7 +22,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
-from sctidy.core import _workflow
+from sctidy.core import _registry, _workflow
 from sctidy.core._threads import single_threaded
 from sctidy.core._sources import COUNTS, registered_kind, resolve_source
 from sctidy.core._idents import active_ident, identity_values, record_idents
@@ -32,7 +32,6 @@ from sctidy.core._artifacts import prune_artifact_records, record_default_reduct
 from sctidy.core._species import (check_species, ensembl_species, mitochondrial_pattern,
                                   record_species, recorded_species, resolve_species, samples_species)
 from sctidy.core._adata_utils import _copy_uns
-from sctidy._utils.checks import _mapping
 from sctidy.core.single_cell import _detach_target_metadata, _shared_copy, _writable
 from sctidy._utils.tidy_table import _copy_metadata
 from sctidy._utils.checks import _warn_user as _warn
@@ -200,10 +199,13 @@ def _merge_samples(samples, batch_column, *, source=None):
         merged = merged[:, features].copy()
         merged.var = first
         # concat drops uns; keep each sample's scTidy records (import, QC, ambient RNA, ...).
-        records = {name: _copy_uns(part.uns['sctidy']) for name, part in zip(names, parts)
-                   if isinstance(part.uns.get('sctidy'), Mapping) and part.uns['sctidy']}
+        records = {}
+        for name, part in zip(names, parts):
+            record = _registry.root(part)
+            if record:
+                records[name] = _copy_uns(record)
         if records:
-            merged.uns['sctidy'] = {'samples': records}
+            _registry.update_root(merged, {_registry.SAMPLES: records})
         # Spatial libraries (scale factors, images, coordinate metadata) are keyed by
         # library_id, as squidpy/scanpy expect after concatenating slides.
         spatial = {}
@@ -216,7 +218,7 @@ def _merge_samples(samples, batch_column, *, source=None):
             merged.uns['spatial'] = spatial
         workflow = _shared_workflow(dict(zip(names, parts)))
         if workflow is not None:   # the samples' workflow carries over to the merged object
-            merged.uns.setdefault('sctidy', {})['defaults'] = {'workflow': workflow}
+            _registry.set_field(merged, _registry.DEFAULTS, {'workflow': workflow})
         species = samples_species(dict(zip(names, parts)), caller='merging samples')
         if species is not None:    # so is the samples' common species
             record_species(merged, species)
@@ -235,12 +237,9 @@ def _shared_workflow(samples):
 
 
 def _set_workflow_on(adata, workflow):
-    root = adata.uns.get('sctidy')
-    root = _copy_uns(_mapping(root, "uns['sctidy']")) if root is not None else {}
-    defaults = dict(_mapping(root.get('defaults', {}), "uns['sctidy']['defaults']"))
+    defaults = dict(_registry.section(adata, _registry.DEFAULTS, strict=True))
     defaults['workflow'] = workflow
-    root['defaults'] = defaults
-    adata.uns['sctidy'] = root
+    _registry.set_field(adata, _registry.DEFAULTS, defaults, on_malformed='raise')
 
 
 @single_threaded
@@ -559,13 +558,9 @@ def _commit(data, adata, candidate, wrapped):
 
 
 def _record(candidate, name, config):
-    root = _copy_uns(_mapping(candidate.uns.get('sctidy', {}), "uns['sctidy']"))
-    workflows = dict(_mapping(root.get('workflows', {}), 'workflows'))
+    workflows = dict(_registry.section(candidate, _registry.WORKFLOWS, strict=True))
     workflows[name] = config
-    root['workflows'] = workflows
-    uns = dict(candidate.uns)
-    uns['sctidy'] = root
-    candidate.uns = uns
+    _registry.set_field(candidate, _registry.WORKFLOWS, workflows, on_malformed='raise')
 
 
 @sctidy_io(wrap='input')
@@ -815,7 +810,7 @@ def run_samples_integration(data, *, source=None, route=None, batch_column='samp
             registered_kind(part, source) in (None, 'unknown', COUNTS) for part in data.values()):
         # Restore just the validated matrix. An explicit source can override
         # selection, but must never promote a known non-counts input to counts.
-        candidate.uns['sctidy']['sources'][source] = {'kind': COUNTS}
+        _registry.set_field(candidate, source, {'kind': COUNTS}, section=_registry.SOURCES)
     # Seurat vst ranks counts; Scanpy's dispersion rule reads the log-normalised layer.
     select_highly_variable(candidate, source=source if flavor == 'seurat' else 'layer:' + _LOGNORM,
                            route=flavor, n_top_genes=min(n_features, candidate.n_vars),
@@ -970,11 +965,11 @@ def _scanpy_clustering(data, *, reduction, dims, resolutions, resolution_start, 
     use_rep, n_dims = _usable_dims(adata, reduction, requested)
     columns = [cluster_column('scanpy', cluster_method, v, prefix=cluster_prefix) for v in values]
     candidate = _private_copy(adata)
-    root = candidate.uns.get('sctidy')
-    if overwrite and isinstance(root, dict) and isinstance(root.get('defaults'), dict) \
-            and root['defaults'].get('idents') in columns:
+    defaults = _registry.section(candidate, _registry.DEFAULTS)
+    if overwrite and defaults.get('idents') in columns:
         # An earlier run made one of these columns the active identity; it is replaced below.
-        root['defaults'] = {k: v for k, v in root['defaults'].items() if k != 'idents'}
+        _registry.set_field(candidate, _registry.DEFAULTS,
+                            {k: v for k, v in defaults.items() if k != 'idents'})
     candidate = _run_clustering(candidate, reduction=reduction, resolutions=values, n_pcs=n_dims,
                                cluster_method=cluster_method, cluster_prefix=cluster_prefix,
                                n_neighbors=neighbors, min_dist=min_dist, spread=spread,
@@ -1252,7 +1247,7 @@ def _umap_spec(adata, rows, key, before):
             return route, kwargs, origin
         if name in ('run_samples_clustering', 'rerun_subclustering'):
             # rerun_subclustering ends with run_samples_clustering on its child.
-            config = adata.uns.get('sctidy', {}).get('workflows', {}).get('run_samples_clustering')
+            config = _registry.section(adata, _registry.WORKFLOWS).get('run_samples_clustering')
             if not isinstance(config, Mapping) or 'umap_min_dist' not in config:
                 raise ValueError("the run_samples_clustering record (uns['sctidy']['workflows']) is "
                                  'missing; call run_seurat_umap or run_scanpy_umap with explicit arguments')
@@ -1384,8 +1379,8 @@ def _fresh_child(a, ids, groupby):
     with warnings.catch_warnings():
         warnings.filterwarnings('ignore', message='subset inherits representations')
         child = _detach(subset_by_ids(a, obs_ids=ids))
-    root = dict(child.uns.get('sctidy', {}))
-    clusters = dict(root.get('cluster_columns', {}))
+    root = dict(_registry.root(child))
+    clusters = dict(_registry.section(child, _registry.CLUSTER_COLUMNS))
     old = [c for c in clusters if c != groupby]
     child.obs = child.obs.drop(columns=[c for c in old if c in child.obs])
     child.var = child.var.drop(columns=[c for c in HVG_COLUMNS if c in child.var])
@@ -1401,16 +1396,20 @@ def _fresh_child(a, ids, groupby):
                 or (isinstance(value, Mapping) and 'connectivities_key' in value)
                 or (key.endswith('_colors') and key[:-len('_colors')] in old)):
             del uns[key]
-    for key in _PARENT_RECORDS:
-        root.pop(key, None)
-    root.pop('cluster_columns', None)
-    if groupby in clusters:
-        root['cluster_columns'] = {groupby: clusters[groupby]}
-    root['defaults'] = {k: v for k, v in dict(root.get('defaults', {})).items() if k != 'idents'}
-    root['sources'] = {k: v for k, v in dict(root.get('sources', {})).items()
-                       if k not in ('layer:' + _LOGNORM, 'layer:' + _SCALED)}
-    uns['sctidy'] = root
     child.uns = uns
+    for key in _PARENT_RECORDS:
+        if root.pop(key, None) is not None:
+            _registry.drop_field(child, key)
+    if root.pop(_registry.CLUSTER_COLUMNS, None) is not None:
+        _registry.drop_field(child, _registry.CLUSTER_COLUMNS)
+    updates = {}
+    if groupby in clusters:
+        updates[_registry.CLUSTER_COLUMNS] = {groupby: clusters[groupby]}
+    updates[_registry.DEFAULTS] = {k: v for k, v in dict(root.get(_registry.DEFAULTS, {})).items()
+                                   if k != 'idents'}
+    updates[_registry.SOURCES] = {k: v for k, v in dict(root.get(_registry.SOURCES, {})).items()
+                                  if k not in ('layer:' + _LOGNORM, 'layer:' + _SCALED)}
+    _registry.update_root(child, updates)
     prune_artifact_records(child)   # the parent's embeddings are gone; drop records naming them
     return child
 
@@ -1560,7 +1559,7 @@ def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, s
                 or not np.isfinite(default_resolution) or default_resolution <= 0):
             raise ValueError("default_resolution must be None, a positive number or 'stability'")
         default_resolution = float(default_resolution)
-    parent = a.uns.get('sctidy', {}).get('workflows', {}).get('run_samples_integration', {})
+    parent = _registry.section(a, _registry.WORKFLOWS).get('run_samples_integration', {})
     parent = parent if isinstance(parent, dict) else {}
     if batch_column is None:
         recorded = parent.get('batch_column')
@@ -1595,7 +1594,7 @@ def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, s
         default_resolution=None if stability else default_resolution, umap_min_dist=umap_min_dist,
         n_neighbors=n_neighbors, spread=spread, cluster_method=cluster_method,
         leiden_method=leiden_method, inplace=True)
-    workflows = child.uns['sctidy']['workflows']
+    workflows = _registry.section(child, _registry.WORKFLOWS)
     integration = workflows['run_samples_integration']
     clustering = workflows['run_samples_clustering']
     columns = list(clustering['cluster_columns'])
@@ -1609,8 +1608,8 @@ def rerun_subclustering(data: Data, *, groupby=None, groups, resolutions=None, s
         set_idents(child, selected, inplace=True)
         clustering = {**clustering, 'default_resolution': 'stability',
                       'default_column': selected, 'idents': selected}
-        child.uns['sctidy']['workflows'] = {
-            **child.uns['sctidy']['workflows'], 'run_samples_clustering': clustering}
+        _registry.set_field(child, _registry.WORKFLOWS,
+                            {**workflows, 'run_samples_clustering': clustering})
         idents = selected
     elif default_resolution is not None:
         matches = [c for v, c in zip(values, columns)

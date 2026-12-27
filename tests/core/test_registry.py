@@ -35,6 +35,17 @@ def test_constants():
     assert registry.SPECIES == 'species'
     assert registry.CLUSTER_COLUMNS == 'cluster_columns'
     assert registry.SUBCLUSTER_ANNOTATION == 'subcluster_annotation'
+    assert registry.WORKFLOWS == 'workflows'
+    assert registry.IMPORT == 'import'
+    assert registry.ANNOTATION == 'annotation'
+    assert registry.MANUAL_ANNOTATION == 'manual_annotation'
+    assert registry.PSEUDOBULK == 'pseudobulk'
+    assert registry.SCTRANSFORM == 'sctransform'
+    assert registry.MATURITY == 'maturity'
+    assert registry.MATURITY_REFERENCE == 'maturity_reference'
+    assert registry.STATE_REFERENCE == 'state_reference'
+    assert registry.AMBIENT_RNA == 'ambient_rna'
+    assert registry.SUBCLUSTER == 'subcluster'
 
 
 def test_as_adata_and_wrapped_writes(a):

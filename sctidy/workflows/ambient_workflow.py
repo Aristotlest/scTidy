@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
+from sctidy.core import _registry
 from sctidy.core._api_utils import require_cells
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._species import qc_patterns, resolve_species
@@ -23,7 +24,7 @@ from sctidy._utils.checks import _python_bool as _bool, _warn_user as _warn
 
 __all__ = ['remove_ambient_rna']
 
-_RECORD = 'ambient_rna'
+_RECORD = _registry.AMBIENT_RNA
 _REMOVED_COLUMN = 'ambient_removed_fraction'
 _OLD_RHO_COLUMN = 'ambient_rho'          # written by earlier versions; dropped on overwrite
 _CONTAMINATION_COLUMN = 'ambient_contamination'   # per-cell DecontX estimate
@@ -86,9 +87,8 @@ def _raw_counts(spec, sample, genes, source, counts_source):
 
 def _check_unfiltered(adata, sample):
     """Raise when a raw object from load_samples holds called cells or filtered droplets."""
-    record = adata.uns.get('sctidy', {})
-    record = record.get('import', {}) if isinstance(record, Mapping) else {}
-    if not isinstance(record, Mapping) or record.get('format') not in ('10x-mtx', '10x-h5'):
+    record = _registry.section(adata, _registry.IMPORT)
+    if record.get('format') not in ('10x-mtx', '10x-h5'):
         return
     fix = "read them with load_samples(..., platform='10x_chromium', matrix='raw')"
     if record.get('matrix') == 'filtered':
@@ -106,9 +106,8 @@ def _raw_source(spec):
     if isinstance(spec, Path):
         from sctidy.io.object_io import _vendor_matrix
         return str(_vendor_matrix(spec, 'raw')[0])
-    record = spec.uns.get('sctidy', {})
-    record = record.get('import', {}) if isinstance(record, Mapping) else {}
-    path = record.get('path') if isinstance(record, Mapping) else None
+    record = _registry.section(spec, _registry.IMPORT)
+    path = record.get('path')
     return str(path) if isinstance(path, str) else 'object'
 
 
@@ -118,8 +117,10 @@ def _bare(csr, obs_names, var_names, obs=None):
     a = ad.AnnData(csr, obs=pd.DataFrame(obs or {}, index=pd.Index(obs_names)),
                    var=pd.DataFrame(index=pd.Index(var_names)))
     a.layers['counts'] = csr
-    a.uns['sctidy'] = {'sources': {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
-                       'defaults': {'source': 'layer:counts'}, 'schema_version': '1.0'}
+    _registry.update_root(a, {
+        _registry.SOURCES: {'X': {'kind': 'counts'}, 'layer:counts': {'kind': 'counts'}},
+        _registry.DEFAULTS: {'source': 'layer:counts'},
+        'schema_version': _registry.SCHEMA_VERSION})
     return a
 
 
@@ -217,8 +218,7 @@ def _one(adata, sample, raw, *, method, source, counts_source, cluster_column, c
         raise ValueError(f'sample {sample!r}: backed input unsupported; call .to_memory() first')
     if adata.n_obs < 2:
         raise ValueError(f'sample {sample!r} has fewer than two cells')
-    root = adata.uns.get('sctidy', {})
-    if isinstance(root, Mapping) and _RECORD in root and not overwrite:
+    if _RECORD in _registry.root(adata) and not overwrite:
         raise ValueError(f'sample {sample!r} already carries an ambient RNA correction record '
                          f"(uns['sctidy'][{_RECORD!r}]); pass overwrite=True only if {source} "
                          'holds uncorrected counts again')
@@ -395,9 +395,7 @@ def _finish(adata, csr, matrix, record, per_cell, *, source, round_to_int, recom
                 out.obs[column] = fresh[column]
             updated += present
         record['qc_recomputed'] = updated
-    reg = dict(out.uns.get('sctidy', {}))
-    reg[_RECORD] = record
-    out.uns['sctidy'] = reg
+    _registry.set_field(out, _RECORD, record)
     return sctidy_object(out, validate=False)
 
 
