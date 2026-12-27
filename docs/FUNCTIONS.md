@@ -2993,14 +2993,14 @@ obj = obj.annotate_subclusters_by_similarity(groupby='celltype', groups=['T cell
 ##### `sctidy_object.annotate_celltype_subclusters`
 
 ```python
-sctidy_object.annotate_celltype_subclusters(*, groupby=None, celltypes, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, inplace=False)
+sctidy_object.annotate_celltype_subclusters(*, groupby=None, celltypes=None, invert=False, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5)
 ```
 
-Annotate subclusters of several cell types and collect the results into one dict.
+Annotate subclusters of several cell types against a reference state table.
 
 Delegates to `sctidy.workflows.subcluster_annotation.annotate_celltype_subclusters`.
 
-**Returns:** Dict with `object` (this object or its update when `inplace=True`), `summary`, `annotations`, `resolution_summary`, `resolution_ari`, `cell_states`, `similarity` and `parameters`, as in the module function.
+**Returns:** `sctidy_dict` keyed by the selected cell type strings, in selection order; each value is a `sctidy_object` with the cells of that cell type only, the original obs columns plus `<ct>_state`, `<ct>_state_subcluster` and `<ct>_state_score`, and `uns['sctidy']['subcluster_annotation']`, as in the module function.
 
 **Example:**
 
@@ -11990,16 +11990,17 @@ adata = annotate_subclusters_by_similarity(adata, groupby='celltype', groups=['T
 #### `annotate_celltype_subclusters`
 
 ```python
-annotate_celltype_subclusters(data: Data, *, groupby=None, celltypes, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5, inplace=False)
+annotate_celltype_subclusters(data: Data, *, groupby=None, celltypes=None, invert=False, reference, support, resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000, exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None, g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30, resolution_start=0.1, resolution_end=0.9, resolution_step=0.1, cluster_method=None, leiden_method=None, cluster_prefix=None, default_resolution='stability', umap_min_dist=None, n_neighbors=None, spread=None, random_seed=42, max_dense_bytes=20000000000, sample_column=None, reference_source=None, reference_cell_type_column='cell_type', reference_dataset_column='dataset', reference_n_cells_column='n_cells', min_reference_cells=20, min_query_cells=20, exclude_technical_genes=True, n_top_matches=5, dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier', compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01, min_datasets=5, min_agree=0.5)
 ```
 
-Annotate subclusters of several cell types against a reference state table. Runs `annotate_subclusters_by_similarity` once per cell type, chaining the returned object, and collects the per-cell-type annotations, resolution summaries, upper-triangle adjusted Rand indices, per-cell states and similarity matrices into one dict. No files are written.
+Annotate the subclusters of several cell types against a reference state table. Runs `annotate_subclusters_by_similarity` once per selected cell type, each time on the unmodified input object, and returns one `sctidy_object` per cell type in a `sctidy_dict`. Each value holds only that cell type's cells, the original obs columns plus the three output columns, and its `uns['sctidy']['subcluster_annotation']` record (`selected_column`, `selected_resolution`, `resolution_summary`, `ari_matrix`, `annotations`, `similarity`, `n_cells`, `parameters`, ...). No aggregate keys are added; summary tables are assembled by the caller from each object's record. No files are written.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `data` | — | AnnData or sctidy_object (same type returned). |
+| `data` | — | AnnData or sctidy_object; never modified. |
 | `groupby` | `None` | Existing obs column holding cell type labels. `None` uses the active identity (`uns['sctidy']['defaults']['idents']`) and raises when none is recorded. |
-| `celltypes` | — | Nonempty sequence of unique strings; labels of `obs[groupby]` to annotate in order. |
+| `celltypes` | `None` | Optional nonempty sequence of unique strings; labels of `obs[groupby]` to annotate, in this order. `None` keeps every label of `obs[groupby]` in order of appearance. |
+| `invert` | `False` | Bool; `True` keeps the complement of `celltypes` in `obs[groupby]` appearance order. Requires `celltypes`; an empty complement raises `ValueError`. |
 | `reference` | — | Reference pseudobulk unit AnnData, as in `estimate_reference_similarity`. |
 | `support` | — | Reference support table, as in `annotate_by_similarity`. |
 | `resolutions` | `None` | Optional explicit sequence of unique positive resolutions; `None` builds the grid from `resolution_start`, `resolution_end` and `resolution_step`. |
@@ -12044,9 +12045,8 @@ Annotate subclusters of several cell types against a reference state table. Runs
 | `moderate_margin` | `0.01` | Margin at or above which a call is `'moderate'`. |
 | `min_datasets` | `5` | Minimum supporting datasets. |
 | `min_agree` | `0.5` | Minimum sample agreement fraction. |
-| `inplace` | `False` | Modify `data` instead of returning a copy. |
 
-**Returns:** Dict with keys, in order: `object` (the final object; `data` itself when `inplace`), `summary` (one row per cell type: `celltype`, `n_cells`, `selected_resolution`, `selected_column`, `n_clusters`, `n_clusters_annotated`, `n_strong`, `n_moderate`, `n_weak`, `n_uncertain_cells`, `median_margin`, `max_margin`, `states_called`), `annotations` (concatenated per-cell-type annotation tables with a leading `celltype` column), `resolution_summary` (concatenated per-resolution summaries with `celltype`), `resolution_ari` (`celltype`, `column_a`, `column_b`, `ari` upper-triangle pairs), `cell_states` (index `cell_id`; `celltype`, optional `sample_id`, `subcluster`, `state`, `score`; non-selected cells have `subcluster`/`state` `'nan'` and missing `score`), `similarity` (`{celltype: DataFrame}` of subcluster-by-reference similarity from the selected resolution) and `parameters` (all resolved inputs). No files written.
+**Returns:** `sctidy_dict` keyed by the selected cell type strings, in selection order. Each value is a `sctidy_object` with the cells of that cell type only (input order), the original obs columns plus `<ct>_state`, `<ct>_state_subcluster` (the selected stable resolution's subcluster labels) and `<ct>_state_score`, and `uns['sctidy']['subcluster_annotation']` as written by `annotate_subclusters_by_similarity` (`selected_column`, `selected_resolution`, `resolution_summary`, `ari_matrix`, `annotations`, `similarity`, `n_cells`, `parameters`, ...). No aggregate keys are added; summary tables are assembled by the caller from each object's record. No files written.
 
 **Example:**
 
@@ -12061,12 +12061,12 @@ res = annotate_celltype_subclusters(adata, groupby='celltype', celltypes=['T cel
 plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, ncol=None, title=None, annotate=True, highlight_best=True, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Heatmap panels of subcluster-by-reference similarity, one panel per cell type. The panels come from the `'similarity'` and `'annotations'` entries of the dict returned by `annotate_celltype_subclusters`. Rows are the subclusters of the stable resolution of each cell type; columns are the reference cell types related to it, drawn on a shared symmetric colour scale (`RdBu_r`, missing values grey). `highlight_best` boxes the highest displayed value in each row. Nothing is computed and no file is written unless `save` is given.
+Heatmap panels of subcluster-by-reference similarity, one panel per cell type. The panels come straight from the `sctidy_dict` returned by `annotate_celltype_subclusters`: each panel draws `obj.uns['sctidy']['subcluster_annotation']['similarity']` (subclusters of the selected resolution as rows, reference types as columns) and uses `obj.uns['sctidy']['subcluster_annotation']['annotations'][selected_column]` (from `['selected_column']`) to pick the displayed reference columns. Rows are the subclusters of the stable resolution of each cell type; columns are the reference cell types related to it, drawn on a shared symmetric colour scale (`RdBu_r`, missing values grey). `highlight_best` boxes the highest displayed value in each row. Nothing is computed and no file is written unless `save` is given.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `result` | — | Mapping returned by `annotate_celltype_subclusters` with `'similarity'` (nonempty `{celltype: DataFrame}` of numeric subcluster-by-reference values without infinities) and `'annotations'` (`pandas.DataFrame` with `celltype`, `similarity_call` and `top2_ref_type`). Never modified. |
-| `celltypes` | `None` | Sequence of unique cell type names to draw, in this order; unknown or duplicate names raise `ValueError`. `None` draws every cell type of `result['similarity']` in table order. |
+| `result` | — | Mapping returned by `annotate_celltype_subclusters` (`{celltype: sctidy_object}`, or plain AnnData values). Every value must carry `uns['sctidy']['subcluster_annotation']` with `'similarity'` (nonempty numeric DataFrame without infinities or duplicate labels), `'annotations'` (`Mapping` of DataFrames) and `'selected_column'` (a key of `'annotations'` whose table has `similarity_call` and `top2_ref_type`). Never modified. |
+| `celltypes` | `None` | Sequence of unique cell type names to draw, in this order; unknown or duplicate names raise `ValueError`. `None` draws every cell type of `result` in key order. |
 | `reference_types` | `None` | Reference columns to show. `None` derives them per cell type from the `similarity_call` and `top2_ref_type` values of its annotation rows (falling back to all columns), ordered by decreasing column maximum. A sequence of unique column names applies the same order to every panel; a `Mapping` gives one such sequence per selected cell type. Names absent from a panel's matrix raise `ValueError`. |
 | `ncol` | `None` | Positive integer number of panel columns; `None` uses `min(3, n_panels)`. |
 | `title` | `None` | String heading; `None` draws no heading. |

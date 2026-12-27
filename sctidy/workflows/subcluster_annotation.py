@@ -6,6 +6,7 @@ called (``annotate_by_similarity``). The default (stability centre by default) r
 is written back to the parent object as three obs columns and one uns record.
 """
 from collections.abc import Mapping
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -15,7 +16,9 @@ from scipy.stats import rankdata
 from sctidy.annotation.reference_similarity import (
     _similarity_table, _symmetric_limit, annotate_by_similarity, estimate_reference_similarity,
 )
+from sctidy.core import _registry
 from sctidy.core._adata_utils import _detach
+from sctidy.core._api_utils import accepts_sctidy_object
 from sctidy.core._idents import resolve_groupby
 from sctidy.core._threads import single_threaded
 from sctidy.core.single_cell import _shared_copy, _writable
@@ -366,8 +369,7 @@ def annotate_subclusters_by_similarity(
         'strong_margin': strong_margin, 'moderate_margin': moderate_margin,
         'min_datasets': min_datasets, 'min_agree': min_agree,
     }
-    root = dict(out.uns.get('sctidy', {}))
-    root['subcluster_annotation'] = {
+    _registry.set_field(out, _registry.SUBCLUSTER_ANNOTATION, {
         'groupby': groupby, 'groups': list(groups), 'target_label': target,
         'state_column': state_column, 'subcluster_column': subcluster_column,
         'score_column': score_column, 'selected_column': selected,
@@ -381,16 +383,16 @@ def annotate_subclusters_by_similarity(
         'n_cells': int(child.n_obs), 'n_genes': int(len(genes)),
         'parameters': parameters,
         'reference': {'n_states': int(len(states)), 'states': list(states)},
-    }
-    out.uns['sctidy'] = root
+    })
     if inplace:
         return data
     return sctidy_object(out) if wrapped else out
 
 
 @single_threaded
+@accepts_sctidy_object
 def annotate_celltype_subclusters(
-        data: Data, *, groupby=None, celltypes, reference, support,
+        data: Data, *, groupby=None, celltypes=None, invert=False, reference, support,
         resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000,
         exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
         g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30,
@@ -404,23 +406,26 @@ def annotate_celltype_subclusters(
         exclude_technical_genes=True, n_top_matches=5,
         dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier',
         compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01,
-        min_datasets=5, min_agree=0.5, inplace=False):
-    """Annotate subclusters of several cell types against a reference state table.
+        min_datasets=5, min_agree=0.5):
+    """Annotate the subclusters of several cell types against a reference state table.
 
-    Runs ``annotate_subclusters_by_similarity`` once per cell type, chaining the returned
-    object, and collects the per-cell-type annotations, resolution summaries, upper-triangle
-    adjusted Rand indices, per-cell states and similarity matrices into one dict. No files are
-    written.
+    Runs ``annotate_subclusters_by_similarity`` once per selected cell type, each time on the
+    unmodified input object, and returns one ``sctidy_object`` per cell type holding only that
+    type's cells. ``data`` is never modified. No files are written.
 
     Parameters
     ----------
     data : required
-        AnnData or sctidy_object (same type returned).
+        AnnData or sctidy_object; never modified.
     groupby : default None
         Existing obs column holding cell type labels. ``None`` uses the active identity
         (``uns['sctidy']['defaults']['idents']``) and raises when none is recorded.
-    celltypes : required
-        Nonempty sequence of unique strings; labels of ``obs[groupby]`` to annotate in order.
+    celltypes : default None
+        Optional nonempty sequence of unique strings; labels of ``obs[groupby]`` to annotate, in
+        this order. ``None`` keeps every label of ``obs[groupby]`` in order of appearance.
+    invert : default False
+        Bool; ``True`` keeps the complement of ``celltypes`` in ``obs[groupby]`` appearance order.
+        Requires ``celltypes``; an empty complement raises ``ValueError``.
     reference : required
         Reference pseudobulk unit AnnData, as in ``estimate_reference_similarity``.
     support : required
@@ -512,22 +517,17 @@ def annotate_celltype_subclusters(
         Minimum supporting datasets.
     min_agree : default 0.5
         Minimum sample agreement fraction.
-    inplace : default False
-        Modify ``data`` instead of returning a copy.
 
     Returns
     -------
-    Dict with keys, in order: ``object`` (the final object; ``data`` itself when ``inplace``),
-    ``summary`` (one row per cell type: ``celltype``, ``n_cells``, ``selected_resolution``,
-    ``selected_column``, ``n_clusters``, ``n_clusters_annotated``, ``n_strong``, ``n_moderate``,
-    ``n_weak``, ``n_uncertain_cells``, ``median_margin``, ``max_margin``, ``states_called``),
-    ``annotations`` (concatenated per-cell-type annotation tables with a leading ``celltype``
-    column), ``resolution_summary`` (concatenated per-resolution summaries with ``celltype``),
-    ``resolution_ari`` (``celltype``, ``column_a``, ``column_b``, ``ari`` upper-triangle pairs),
-    ``cell_states`` (index ``cell_id``; ``celltype``, optional ``sample_id``, ``subcluster``,
-    ``state``, ``score``; non-selected cells have ``subcluster``/``state`` ``'nan'`` and missing
-    ``score``), ``similarity`` (``{celltype: DataFrame}`` of subcluster-by-reference similarity
-    from the selected resolution) and ``parameters`` (all resolved inputs). No files written.
+    ``sctidy_dict`` keyed by the selected cell type strings, in selection order. Each value is a
+    ``sctidy_object`` with the cells of that cell type only (input order), the original obs columns
+    plus ``<ct>_state``, ``<ct>_state_subcluster`` (the selected stable resolution's subcluster
+    labels) and ``<ct>_state_score``, and ``uns['sctidy']['subcluster_annotation']`` as written by
+    ``annotate_subclusters_by_similarity`` (``selected_column``, ``selected_resolution``,
+    ``resolution_summary``, ``ari_matrix``, ``annotations``, ``similarity``, ``n_cells``,
+    ``parameters``, ...). No aggregate keys are added; summary tables are assembled by the caller
+    from each object's record. No files written.
 
     Examples
     --------
@@ -535,33 +535,45 @@ def annotate_celltype_subclusters(
     >>> res = annotate_celltype_subclusters(adata, groupby='celltype', celltypes=['T cell', 'B cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
     """
     from sctidy.core._api_utils import is_name_sequence
+    from sctidy.core.tidy_dict import sctidy_dict
     from sctidy.core.tidy_object import sctidy_object
-    if not is_name_sequence(celltypes) or len(celltypes) == 0 or \
-            len(set(celltypes)) != len(celltypes) or \
-            not all(isinstance(c, str) for c in celltypes):
-        raise ValueError('celltypes must be a nonempty sequence of unique strings')
-    celltypes = list(celltypes)
+    invert = _prep._bool(invert, 'invert')
+    if celltypes is not None:
+        if not is_name_sequence(celltypes) or len(celltypes) == 0 or \
+                len(set(celltypes)) != len(celltypes) or \
+                not all(isinstance(c, str) for c in celltypes):
+            raise ValueError('celltypes must be a nonempty sequence of unique strings')
+        celltypes = list(celltypes)
+    elif invert:
+        raise ValueError('invert=True requires celltypes')
     groupby = resolve_groupby(data, groupby, caller='annotate_celltype_subclusters')
-    wrapped = isinstance(data, sctidy_object)
-    base_obs = data.adata.obs if wrapped else data.obs
+    base_obs = data.obs
     if groupby not in base_obs.columns:
         raise ValueError(f'groupby column {groupby!r} is not in obs')
     labels = base_obs[groupby].astype(str)
-    missing = [ct for ct in celltypes if ct not in set(labels.unique())]
-    if missing:
-        raise ValueError(f'celltype(s) {missing} not found in obs[{groupby!r}]')
-    conflicts = [f'{ct}{suffix}' for ct in celltypes
+    order = list(dict.fromkeys(labels.unique()))
+    if celltypes is not None:
+        missing = [ct for ct in celltypes if ct not in set(order)]
+        if missing:
+            raise ValueError(f'celltype(s) {missing} not found in obs[{groupby!r}]')
+    if invert:
+        chosen = [ct for ct in order if ct not in set(celltypes)]
+        if not chosen:
+            raise ValueError('invert=True leaves no cell type to annotate')
+    elif celltypes is None:
+        chosen = list(order)
+    else:
+        chosen = list(celltypes)
+    conflicts = [f'{ct}{suffix}' for ct in chosen
                  for suffix in ('_state', '_state_subcluster', '_state_score')
                  if f'{ct}{suffix}' in base_obs.columns]
     if conflicts:
         raise ValueError(f'column(s) {conflicts} already exist in obs')
 
-    out = data
-    ann_parts, rsum_parts, state_parts, ari_rows, summary_rows = [], [], [], [], []
-    similarity = {}
-    for ct in celltypes:
-        out = annotate_subclusters_by_similarity(
-            out, groupby=groupby, groups=[ct], reference=reference, support=support,
+    result = sctidy_dict()
+    for ct in chosen:
+        full = annotate_subclusters_by_similarity(
+            data, groupby=groupby, groups=[ct], reference=reference, support=support,
             resolutions=resolutions, source=source, route=route, batch_column=batch_column,
             n_top_genes=n_top_genes, exclude_genes=exclude_genes,
             exclude_sex_genes=exclude_sex_genes, run_cell_cycle=run_cell_cycle,
@@ -581,100 +593,18 @@ def annotate_celltype_subclusters(
             dataset_column=dataset_column, lodo_column=lodo_column, tier_column=tier_column,
             compartment_column=compartment_column, strong_margin=strong_margin,
             moderate_margin=moderate_margin, min_datasets=min_datasets,
-            min_agree=min_agree, inplace=inplace)
-        obs = out.adata.obs if isinstance(out, sctidy_object) else out.obs
-        uns = out.adata.uns if isinstance(out, sctidy_object) else out.uns
-        rec = uns['sctidy']['subcluster_annotation']
-        selected = rec['selected_column']
-        picked = rec['resolution_summary'].set_index('column').loc[selected]
-        ann = rec['annotations'][selected].copy()
-        ann.insert(0, 'celltype', ct)
-        ann_parts.append(ann)
-        mask = obs[rec['groupby']].astype(str) == ct
-        states_all = pd.Series(obs[rec['state_column']], index=obs.index).astype(str)
-        summary_rows.append({
-            'celltype': ct, 'n_cells': int(rec['n_cells']),
-            'selected_resolution': float(rec['selected_resolution']),
-            'selected_column': selected, 'n_clusters': int(picked['n_clusters']),
-            'n_clusters_annotated': int(len(ann)),
-            'n_strong': int(picked['n_strong']), 'n_moderate': int(picked['n_moderate']),
-            'n_weak': int(picked['n_weak']),
-            'n_uncertain_cells': int((states_all[mask] == 'uncertain').sum()),
-            'median_margin': float(picked['median_margin']),
-            'max_margin': float(picked['max_margin']),
-            'states_called': '; '.join(sorted(ann['similarity_call'].astype(str).unique())),
-        })
-        rs = rec['resolution_summary'].copy()
-        rs.insert(0, 'celltype', ct)
-        rsum_parts.append(rs)
-        ari = rec['ari_matrix']
-        for i in range(len(ari)):
-            for j in range(i, len(ari.columns)):
-                ari_rows.append({'celltype': ct, 'column_a': ari.index[i],
-                                 'column_b': ari.columns[j], 'ari': float(ari.iloc[i, j])})
-        frag = pd.DataFrame({
-            'subcluster': obs[rec['subcluster_column']].astype(str),
-            'state': obs[rec['state_column']].astype(str),
-            'score': obs[rec['score_column']].astype(float),
-        }, index=obs.index)
-        frag = frag[mask]
-        frag.index = frag.index.astype(str)
-        state_parts.append(frag)
-        similarity[ct] = rec['similarity'].copy()
-
-    obs_str = obs.copy()
-    obs_str.index = obs_str.index.astype(str)
-    cell_ids = pd.Index(obs_str.index, name='cell_id')
-    states_df = pd.concat(state_parts).reindex(cell_ids)
-    cell_states = pd.DataFrame(index=cell_ids)
-    cell_states['celltype'] = obs_str[groupby].astype(str).reindex(cell_ids)
-    if sample_column is not None:
-        cell_states['sample_id'] = obs_str[sample_column].astype(str).reindex(cell_ids)
-    elif 'sample_id' in obs_str.columns:
-        cell_states['sample_id'] = obs_str['sample_id'].astype(str).reindex(cell_ids)
-    cell_states['subcluster'] = states_df['subcluster'].fillna('nan')
-    cell_states['state'] = states_df['state'].fillna('nan')
-    cell_states['score'] = states_df['score']
-
-    summary = pd.DataFrame(summary_rows, columns=[
-        'celltype', 'n_cells', 'selected_resolution', 'selected_column', 'n_clusters',
-        'n_clusters_annotated', 'n_strong', 'n_moderate', 'n_weak', 'n_uncertain_cells',
-        'median_margin', 'max_margin', 'states_called'])
-    parameters = {
-        'groupby': groupby, 'celltypes': list(celltypes), 'resolutions': resolutions,
-        'source': source, 'route': route, 'batch_column': batch_column,
-        'n_top_genes': n_top_genes, 'exclude_genes': exclude_genes,
-        'exclude_sex_genes': exclude_sex_genes, 'run_cell_cycle': run_cell_cycle,
-        's_genes': s_genes, 'g2m_genes': g2m_genes, 'vars_to_regress': vars_to_regress,
-        'harmony_lambda': harmony_lambda, 'dims': dims,
-        'resolution_start': resolution_start, 'resolution_end': resolution_end,
-        'resolution_step': resolution_step, 'cluster_method': cluster_method,
-        'leiden_method': leiden_method, 'cluster_prefix': cluster_prefix,
-        'default_resolution': default_resolution, 'umap_min_dist': umap_min_dist,
-        'n_neighbors': n_neighbors, 'spread': spread, 'random_seed': random_seed,
-        'max_dense_bytes': max_dense_bytes, 'sample_column': sample_column,
-        'reference_source': reference_source,
-        'reference_cell_type_column': reference_cell_type_column,
-        'reference_dataset_column': reference_dataset_column,
-        'reference_n_cells_column': reference_n_cells_column,
-        'min_reference_cells': min_reference_cells, 'min_query_cells': min_query_cells,
-        'exclude_technical_genes': exclude_technical_genes, 'n_top_matches': n_top_matches,
-        'dataset_column': dataset_column, 'lodo_column': lodo_column,
-        'tier_column': tier_column, 'compartment_column': compartment_column,
-        'strong_margin': strong_margin, 'moderate_margin': moderate_margin,
-        'min_datasets': min_datasets, 'min_agree': min_agree,
-    }
-    return {
-        'object': out,
-        'summary': summary,
-        'annotations': pd.concat(ann_parts),
-        'resolution_summary': pd.concat(rsum_parts, ignore_index=True),
-        'resolution_ari': pd.DataFrame(ari_rows, columns=['celltype', 'column_a', 'column_b',
-                                                          'ari']),
-        'cell_states': cell_states,
-        'similarity': similarity,
-        'parameters': parameters,
-    }
+            min_agree=min_agree)
+        rec = _registry.section(full, _registry.SUBCLUSTER_ANNOTATION, strict=True)
+        obj = sctidy_object(full)
+        obs = obj.adata.obs
+        ids = list(obs.index[obs[groupby].astype(str) == ct])
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', UserWarning)
+            sub = obj.subset_by_ids(obs_ids=ids)
+        if _registry.section(sub, _registry.SUBCLUSTER_ANNOTATION) is not rec:
+            _registry.set_field(sub, _registry.SUBCLUSTER_ANNOTATION, rec)
+        result[ct] = sub
+    return result
 
 
 def _name_sequence(value, label):
@@ -699,35 +629,48 @@ def _check_columns(names, frame, label):
 
 
 def _checked_result(result):
-    """Validated ``(similarity, annotations)`` of an ``annotate_celltype_subclusters`` dict."""
-    if not isinstance(result, Mapping):
-        raise ValueError('result must be a Mapping with similarity and annotations')
-    absent = [key for key in ('similarity', 'annotations') if key not in result]
-    if absent:
-        raise ValueError(f'result is missing key(s): {absent}')
-    similarity = result['similarity']
-    if not isinstance(similarity, Mapping) or not similarity:
-        raise ValueError('result["similarity"] must be a nonempty Mapping of DataFrames')
-    for celltype, frame in similarity.items():
+    """Validated ``{celltype: (similarity, annotation table)}`` of a ``sctidy_dict`` result."""
+    if not isinstance(result, Mapping) or not result:
+        raise ValueError('result must be a nonempty Mapping {celltype: object}')
+    tables = {}
+    for celltype, value in result.items():
         if not isinstance(celltype, str) or not celltype:
-            raise ValueError(f'similarity keys must be nonempty strings: {celltype!r}')
-        _similarity_table(frame, None, None)
-    annotations = result['annotations']
-    if not isinstance(annotations, pd.DataFrame):
-        raise ValueError('result["annotations"] must be a pandas DataFrame')
-    needed = ['celltype', 'similarity_call', 'top2_ref_type']
-    missing = [column for column in needed if column not in annotations.columns]
-    if missing:
-        raise ValueError(f'annotations is missing column(s): {missing}')
-    return similarity, annotations
+            raise ValueError(f'result keys must be nonempty strings: {celltype!r}')
+        adata = _registry.as_adata(value)
+        if adata is None:
+            raise ValueError(f'result[{celltype!r}] has no uns Mapping')
+        record = _registry.section(adata, _registry.SUBCLUSTER_ANNOTATION)
+        if not record:
+            raise ValueError(f'result[{celltype!r}] has no uns["sctidy"]["subcluster_annotation"] '
+                             'record; run annotate_subclusters_by_similarity first')
+        absent = [key for key in ('similarity', 'annotations', 'selected_column')
+                  if key not in record]
+        if absent:
+            raise ValueError(f'record of {celltype!r} is missing key(s): {absent}')
+        similarity = _similarity_table(record['similarity'], None, None)
+        annotations = record['annotations']
+        if not isinstance(annotations, Mapping) or \
+                not all(isinstance(frame, pd.DataFrame) for frame in annotations.values()):
+            raise ValueError(f'record of {celltype!r}: "annotations" must be a Mapping of '
+                             'DataFrames')
+        selected_column = record['selected_column']
+        if not isinstance(selected_column, str) or selected_column not in annotations:
+            raise ValueError(f'record of {celltype!r}: selected_column {selected_column!r} is not '
+                             'in "annotations"')
+        table = annotations[selected_column]
+        missing = [name for name in ('similarity_call', 'top2_ref_type')
+                   if name not in table.columns]
+        if missing:
+            raise ValueError(f'annotation table of {celltype!r} is missing column(s): {missing}')
+        tables[celltype] = (similarity, table)
+    return tables
 
 
-def _related_reference_types(celltype, frame, annotations):
+def _related_reference_types(frame, annotations):
     """Related reference columns of one cell type, ordered by their column maximum."""
-    rows = annotations[annotations['celltype'].astype(str) == celltype]
     wanted = set()
     for column in ('similarity_call', 'top2_ref_type'):
-        for value in rows[column]:
+        for value in annotations[column]:
             if isinstance(value, str) and value.strip():
                 wanted.add(value)
     names = [name for name in frame.columns if name in wanted]
@@ -742,11 +685,10 @@ def _related_reference_types(celltype, frame, annotations):
     return sorted(names, key=lambda name: (-best[name], order[name]))
 
 
-def _panel_columns(reference_types, selected, similarity, annotations):
+def _panel_columns(reference_types, selected, tables):
     """Displayed reference columns per selected cell type."""
     if reference_types is None:
-        return {ct: _related_reference_types(ct, similarity[ct], annotations)
-                for ct in selected}
+        return {ct: _related_reference_types(tables[ct][0], tables[ct][1]) for ct in selected}
     if isinstance(reference_types, Mapping):
         unknown = [key for key in reference_types if key not in set(selected)]
         if unknown:
@@ -758,12 +700,12 @@ def _panel_columns(reference_types, selected, similarity, annotations):
         for ct in selected:
             label = f'reference_types[{ct!r}]'
             names = _name_sequence(reference_types[ct], label)
-            _check_columns(names, similarity[ct], label)
+            _check_columns(names, tables[ct][0], label)
             columns[ct] = names
         return columns
     names = _name_sequence(reference_types, 'reference_types')
     for ct in selected:
-        _check_columns(names, similarity[ct], 'reference_types')
+        _check_columns(names, tables[ct][0], 'reference_types')
     return {ct: list(names) for ct in selected}
 
 
@@ -774,21 +716,26 @@ def plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, 
                                show=True, save=None, dpi=300):
     """Heatmap panels of subcluster-by-reference similarity, one panel per cell type.
 
-    The panels come from the ``'similarity'`` and ``'annotations'`` entries of the dict
-    returned by ``annotate_celltype_subclusters``. Rows are the subclusters of the stable
-    resolution of each cell type; columns are the reference cell types related to it, drawn
-    on a shared symmetric colour scale.
+    Data come straight from the ``sctidy_dict`` returned by ``annotate_celltype_subclusters``:
+    each panel draws ``obj.uns['sctidy']['subcluster_annotation']['similarity']`` (subclusters of
+    the selected resolution as rows, reference types as columns) and uses
+    ``obj.uns['sctidy']['subcluster_annotation']['annotations'][selected_column]`` (``selected_column``
+    from ``obj.uns['sctidy']['subcluster_annotation']['selected_column']``) to pick the displayed
+    reference columns. That annotation table belongs to the cell type itself and must hold
+    ``similarity_call`` and ``top2_ref_type``. Values are drawn on a shared symmetric colour scale.
 
     Parameters
     ----------
     result : required
-        Mapping returned by ``annotate_celltype_subclusters`` with ``'similarity'`` (nonempty
-        ``{celltype: DataFrame}`` of numeric subcluster-by-reference values without infinities) and
-        ``'annotations'`` (``pandas.DataFrame`` with ``celltype``, ``similarity_call`` and
-        ``top2_ref_type``). Never modified.
+        Mapping returned by ``annotate_celltype_subclusters`` (``{celltype: sctidy_object}``, or
+        plain AnnData values). Every value must carry ``uns['sctidy']['subcluster_annotation']``
+        with ``'similarity'`` (nonempty numeric DataFrame without infinities or duplicate labels),
+        ``'annotations'`` (``Mapping`` of DataFrames) and ``'selected_column'`` (a key of
+        ``'annotations'`` whose table has ``similarity_call`` and ``top2_ref_type``). Never
+        modified.
     celltypes : default None
         Sequence of unique cell type names to draw, in this order; unknown or duplicate names raise
-        ``ValueError``. ``None`` draws every cell type of ``result['similarity']`` in table order.
+        ``ValueError``. ``None`` draws every cell type of ``result`` in key order.
     reference_types : default None
         Reference columns to show. ``None`` derives them per cell type from the ``similarity_call``
         and ``top2_ref_type`` values of its annotation rows (falling back to all columns), ordered
@@ -826,15 +773,15 @@ def plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, 
     >>> from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     >>> fig = plot_subcluster_similarity(result, show=False)
     """
-    similarity, annotations = _checked_result(result)
+    tables = _checked_result(result)
     if celltypes is None:
-        selected = list(similarity)
+        selected = list(tables)
     else:
         selected = _name_sequence(celltypes, 'celltypes')
-        unknown = [ct for ct in selected if ct not in similarity]
+        unknown = [ct for ct in selected if ct not in tables]
         if unknown:
             raise ValueError(f'unknown celltype(s): {unknown}')
-    columns = _panel_columns(reference_types, selected, similarity, annotations)
+    columns = _panel_columns(reference_types, selected, tables)
     if ncol is None:
         ncol = min(3, len(selected))
     elif isinstance(ncol, (bool, np.bool_)) or not isinstance(ncol, (int, np.integer)) \
@@ -848,14 +795,14 @@ def plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, 
     annotate = bool(annotate)
     highlight_best = bool(highlight_best)
 
-    tables = [(ct, _similarity_table(similarity[ct], None, list(columns[ct])))
+    panels = [(ct, _similarity_table(tables[ct][0], None, list(columns[ct])))
               for ct in selected]
-    stacked = np.concatenate([table.to_numpy(dtype=float).ravel() for _, table in tables])
+    stacked = np.concatenate([table.to_numpy(dtype=float).ravel() for _, table in panels])
     limit = _symmetric_limit(stacked)
-    nrow = int(np.ceil(len(tables) / ncol))
+    nrow = int(np.ceil(len(panels) / ncol))
     if figsize is None:
-        max_cols = max(table.shape[1] for _, table in tables)
-        max_rows = max(table.shape[0] for _, table in tables)
+        max_cols = max(table.shape[1] for _, table in panels)
+        max_rows = max(table.shape[0] for _, table in panels)
         size = (max(5.0, 0.5 * ncol * max_cols + 2.0),
                 max(3.0, 0.35 * nrow * max_rows + 1.2))
     else:
@@ -872,7 +819,7 @@ def plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, 
         cmap = matplotlib.colormaps['RdBu_r'].copy()
         cmap.set_bad('lightgrey')
         axes, meshes = [], []
-        for k, (ct, table) in enumerate(tables):
+        for k, (ct, table) in enumerate(panels):
             values = table.to_numpy(dtype=float)
             n_rows, n_cols = values.shape
             label = 'subcluster_similarity' if k == 0 else f'subcluster_similarity_{k + 1}'

@@ -34,6 +34,7 @@ def test_constants():
     assert registry.SPATIAL == 'spatial'
     assert registry.SPECIES == 'species'
     assert registry.CLUSTER_COLUMNS == 'cluster_columns'
+    assert registry.SUBCLUSTER_ANNOTATION == 'subcluster_annotation'
 
 
 def test_as_adata_and_wrapped_writes(a):

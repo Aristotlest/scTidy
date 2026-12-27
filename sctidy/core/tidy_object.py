@@ -3313,7 +3313,7 @@ class sctidy_object:
             score_column=score_column, inplace=inplace)
 
     def annotate_celltype_subclusters(
-            self, *, groupby=None, celltypes, reference, support,
+            self, *, groupby=None, celltypes=None, invert=False, reference, support,
             resolutions=None, source=None, route=None, batch_column=None, n_top_genes=2000,
             exclude_genes=None, exclude_sex_genes=False, run_cell_cycle=False, s_genes=None,
             g2m_genes=None, vars_to_regress=None, harmony_lambda=1.0, dims=30,
@@ -3327,11 +3327,11 @@ class sctidy_object:
             exclude_technical_genes=True, n_top_matches=5,
             dataset_column=None, lodo_column='lodo_confidence', tier_column='support_tier',
             compartment_column='compartment', strong_margin=0.02, moderate_margin=0.01,
-            min_datasets=5, min_agree=0.5, inplace=False) -> dict:
+            min_datasets=5, min_agree=0.5) -> dict:
         """Annotate subclusters of several cell types against a reference state table.
 
-        Runs ``annotate_subclusters_by_similarity`` once per cell type and collects the
-        results into one dict. See
+        Runs ``annotate_subclusters_by_similarity`` once per selected cell type and returns one
+        ``sctidy_object`` per cell type in a ``sctidy_dict``. See
         ``sctidy.workflows.subcluster_annotation.annotate_celltype_subclusters`` for parameters
         and return value.
 
@@ -3340,8 +3340,12 @@ class sctidy_object:
         groupby : default None
             Existing obs column holding cell type labels. ``None`` uses the active identity
             (``uns['sctidy']['defaults']['idents']``) and raises when none is recorded.
-        celltypes : required
-            Nonempty sequence of unique strings; labels of ``obs[groupby]`` to annotate in order.
+        celltypes : default None
+            Optional nonempty sequence of unique strings; labels of ``obs[groupby]`` to annotate,
+            in this order. ``None`` keeps every label of ``obs[groupby]`` in order of appearance.
+        invert : default False
+            Bool; ``True`` keeps the complement of ``celltypes`` in ``obs[groupby]`` appearance
+            order. Requires ``celltypes``; an empty complement raises ``ValueError``.
         reference : required
             Reference pseudobulk unit AnnData, as in ``estimate_reference_similarity``.
         support : required
@@ -3434,14 +3438,13 @@ class sctidy_object:
             Minimum supporting datasets.
         min_agree : default 0.5
             Minimum sample agreement fraction.
-        inplace : default False
-            Modify ``data`` instead of returning a copy.
 
         Returns
         -------
-        Dict with ``object`` (this object or its update when ``inplace=True``), ``summary``,
-        ``annotations``, ``resolution_summary``, ``resolution_ari``, ``cell_states``,
-        ``similarity`` and ``parameters``, as in the module function.
+        ``sctidy_dict`` keyed by the selected cell type strings, in selection order; each value is
+        a ``sctidy_object`` with the cells of that cell type only, the original obs columns plus
+        ``<ct>_state``, ``<ct>_state_subcluster`` and ``<ct>_state_score``, and
+        ``uns['sctidy']['subcluster_annotation']``, as in the module function.
 
         Examples
         --------
@@ -3449,7 +3452,8 @@ class sctidy_object:
         """
         from sctidy.workflows.subcluster_annotation import annotate_celltype_subclusters
         return annotate_celltype_subclusters(
-            self, groupby=groupby, celltypes=celltypes, reference=reference, support=support,
+            self, groupby=groupby, celltypes=celltypes, invert=invert, reference=reference,
+            support=support,
             resolutions=resolutions, source=source, route=route, batch_column=batch_column,
             n_top_genes=n_top_genes, exclude_genes=exclude_genes,
             exclude_sex_genes=exclude_sex_genes, run_cell_cycle=run_cell_cycle,
@@ -3469,7 +3473,7 @@ class sctidy_object:
             dataset_column=dataset_column, lodo_column=lodo_column, tier_column=tier_column,
             compartment_column=compartment_column, strong_margin=strong_margin,
             moderate_margin=moderate_margin, min_datasets=min_datasets,
-            min_agree=min_agree, inplace=inplace)
+            min_agree=min_agree)
 
     @single_threaded
     def rerun_subclustering(self, *, groupby=None, groups, resolutions=None, source=None, route=None,

@@ -21,6 +21,7 @@ SAMPLES = 'samples'
 SPATIAL = 'spatial'
 SPECIES = 'species'
 CLUSTER_COLUMNS = 'cluster_columns'
+SUBCLUSTER_ANNOTATION = 'subcluster_annotation'
 
 
 def as_adata(data):

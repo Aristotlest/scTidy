@@ -331,89 +331,54 @@ def _ct(data, reference, support, **kw):
             data, reference=reference, support=support, **args)
 
 
+def _record(obj):
+    adata = obj.adata if isinstance(obj, sctidy_object) else obj
+    return adata.uns['sctidy']['subcluster_annotation']
+
+
 def test_celltype_subclusters_record(query, reference, support):
-    before = query.copy()
-    res = _ct(query, reference, support, celltypes=['T1', 'Other'])
-    assert list(res) == ['object', 'summary', 'annotations', 'resolution_summary',
-                         'resolution_ari', 'cell_states', 'similarity', 'parameters']
-    out = res['object']
-    assert isinstance(out, ad.AnnData)
-    pd.testing.assert_frame_equal(query.obs, before.obs)
-    for ct in ('T1', 'Other'):
-        for suffix in ('_state', '_state_subcluster', '_state_score'):
-            assert f'{ct}{suffix}' in out.obs
-    assert res['parameters']['celltypes'] == ['T1', 'Other']
-    assert res['parameters']['groupby'] == 'celltype'
-    summary = res['summary']
-    assert list(summary.columns) == [
-        'celltype', 'n_cells', 'selected_resolution', 'selected_column', 'n_clusters',
-        'n_clusters_annotated', 'n_strong', 'n_moderate', 'n_weak', 'n_uncertain_cells',
-        'median_margin', 'max_margin', 'states_called']
-    assert list(summary['celltype']) == ['T1', 'Other']
-    for _, row in summary.iterrows():
-        ct = row['celltype']
-        assert isinstance(row['n_uncertain_cells'], int) and row['n_uncertain_cells'] >= 0
-        mask = query.obs['celltype'].astype(str) == ct
-        expected = (out.obs[f'{ct}_state'].astype(str)[mask] == 'uncertain').sum()
-        assert row['n_uncertain_cells'] == int(expected)
-        assert isinstance(row['states_called'], str)
-    anns = res['annotations']
-    assert anns.columns[0] == 'celltype'
-    assert set(anns['celltype']) == {'T1', 'Other'}
-    rsum = res['resolution_summary']
-    assert rsum.columns[0] == 'celltype'
-    assert list(rsum.groupby('celltype').size()) == [3, 3]
-    ari = res['resolution_ari']
-    assert list(ari.columns) == ['celltype', 'column_a', 'column_b', 'ari']
-    assert list(ari.groupby('celltype').size()) == [6, 6]
-    cs = res['cell_states']
-    assert cs.index.name == 'cell_id'
-    assert list(cs.index) == list(query.obs_names.astype(str))
-    assert len(cs) == query.n_obs
-    assert list(cs.columns) == ['celltype', 'subcluster', 'state', 'score']
-    t1 = cs['celltype'] == 'T1'
-    assert (cs.loc[t1, 'subcluster'] != 'nan').all()
-    assert np.isfinite(cs.loc[t1, 'score'].to_numpy(float)).all()
-    sim = res['similarity']
-    assert list(sim) == ['T1', 'Other']
-    for ct, frame in sim.items():
-        n_rows = int((anns['celltype'] == ct).sum())
-        assert frame.shape == (n_rows, len(support.index))
-    for ct in ('T1', 'Other'):
-        single = _run(query, reference, support, groups=[ct])
-        expected = single.uns['sctidy']['subcluster_annotation']['similarity']
-        assert sim[ct].equals(expected)
-
-
-def test_celltype_subclusters_inplace_and_sample_id(query, reference, support):
-    res = _ct(query, reference, support, celltypes=['T1', 'Other'],
-              sample_column='sample')
-    assert 'sample_id' in res['cell_states'].columns
-    assert (res['cell_states']['sample_id'] == query.obs['sample'].astype(str)).all()
-    data = query.copy()
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        res_in = sctidy.annotate_celltype_subclusters(
-            data, reference=reference, support=support, celltypes=['T1', 'Other'],
-            inplace=True, **KW_CT)
-    assert res_in['object'] is data
-    assert 'T1_state' in data.obs and 'Other_state' in data.obs
-    with pytest.raises((ValueError, TypeError)):
-        _ct(query, reference, support, celltypes=['T1', 'Other'], inplace='yes')
-
-
-def test_celltype_subclusters_wrapped_and_method(query, reference, support):
-    obj = sctidy_object(query.copy())
+    from sctidy.core.tidy_dict import sctidy_dict
     before = query.obs.copy()
-    res = _ct(obj, reference, support, celltypes=['T1', 'Other'])
-    assert isinstance(res['object'], sctidy_object)
-    pd.testing.assert_frame_equal(obj.adata.obs, before)
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        res_m = obj.annotate_celltype_subclusters(
-            reference=reference, support=support, celltypes=['T1', 'Other'], **KW_CT)
-    assert res_m['summary'].equals(res['summary'])
-    assert res_m['similarity']['T1'].equals(res['similarity']['T1'])
+    res = _ct(query, reference, support, celltypes=['T1', 'Other'])
+    assert isinstance(res, sctidy_dict)
+    assert list(res) == ['T1', 'Other']
+    pd.testing.assert_frame_equal(query.obs, before)
+    for ct in ('T1', 'Other'):
+        obj = res[ct]
+        assert isinstance(obj, sctidy_object)
+        obs = obj.adata.obs
+        expected_ids = list(query.obs_names[query.obs['celltype'].astype(str) == ct])
+        assert list(obs.index) == expected_ids
+        assert (obs['celltype'].astype(str) == ct).all()
+        for suffix in ('_state', '_state_subcluster', '_state_score'):
+            assert f'{ct}{suffix}' in obs
+        rec = _record(obj)
+        selected = rec['selected_column']
+        assert selected in rec['annotations']
+        assert rec['n_cells'] == len(expected_ids)
+        single = _run(query, reference, support, groups=[ct])
+        srec = single.uns['sctidy']['subcluster_annotation']
+        assert rec['similarity'].equals(srec['similarity'])
+        assert rec['selected_column'] == srec['selected_column']
+        assert rec['selected_resolution'] == srec['selected_resolution']
+        assert (obs[f'{ct}_state_subcluster'].astype(str)
+                == single.obs.loc[expected_ids, srec['subcluster_column']].astype(str)).all()
+        assert (obs[f'{ct}_state'].astype(str)
+                == single.obs.loc[expected_ids, srec['state_column']].astype(str)).all()
+
+
+def test_celltype_subclusters_selection_and_invert(query, reference, support):
+    res_all = _ct(query, reference, support)
+    assert list(res_all) == ['T1', 'Other']
+    res_inv = _ct(query, reference, support, celltypes=['T1'], invert=True)
+    assert list(res_inv) == ['Other']
+    res_other = _ct(query, reference, support, celltypes=['Other'], invert=True)
+    assert list(res_other) == ['T1']
+    for res in (res_all, res_inv, res_other):
+        for ct, obj in res.items():
+            assert isinstance(obj, sctidy_object)
+            mask = query.obs['celltype'].astype(str) == ct
+            assert list(obj.adata.obs.index) == list(query.obs_names[mask])
 
 
 def test_celltype_subclusters_validation(query, reference, support):
@@ -423,6 +388,16 @@ def test_celltype_subclusters_validation(query, reference, support):
         _ct(query, reference, support, celltypes=['T1', 'T1'])
     with pytest.raises(ValueError):
         _ct(query, reference, support, celltypes=['Missing'])
+    with pytest.raises(ValueError):
+        _ct(query, reference, support, invert=True)
+    with pytest.raises(ValueError):
+        _ct(query, reference, support, celltypes=['T1', 'Other'], invert=True)
+    with pytest.raises(ValueError):
+        _ct(query, reference, support, celltypes=['Missing'], invert=True)
+    with pytest.raises(ValueError):
+        _ct(query, reference, support, invert='yes')
+    with pytest.raises(TypeError):
+        _ct(query, reference, support, celltypes=['T1'], inplace=True)
     bad = query.copy()
     bad.obs['T1_state'] = 'x'
     before = bad.obs.copy()
@@ -431,11 +406,41 @@ def test_celltype_subclusters_validation(query, reference, support):
     pd.testing.assert_frame_equal(bad.obs, before)
 
 
+def test_celltype_subclusters_wrapped_and_method(query, reference, support):
+    import inspect
+    from sctidy.core.tidy_dict import sctidy_dict
+    obj = sctidy_object(query.copy())
+    before = query.obs.copy()
+    res = _ct(obj, reference, support, celltypes=['T1', 'Other'])
+    assert isinstance(res, sctidy_dict)
+    assert all(isinstance(value, sctidy_object) for value in res.values())
+    pd.testing.assert_frame_equal(obj.adata.obs, before)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        res_m = obj.annotate_celltype_subclusters(
+            reference=reference, support=support, celltypes=['T1', 'Other'], **KW_CT)
+    assert list(res_m) == list(res)
+    for ct in res:
+        pd.testing.assert_frame_equal(res_m[ct].adata.obs, res[ct].adata.obs)
+        assert _record(res_m[ct])['similarity'].equals(_record(res[ct])['similarity'])
+    mod = list(inspect.signature(sctidy.annotate_celltype_subclusters).parameters)
+    meth = list(inspect.signature(sctidy_object.annotate_celltype_subclusters).parameters)
+    assert ['self'] + mod[1:] == meth
+
+
 def test_celltype_subclusters_export():
     assert 'annotate_celltype_subclusters' in sctidy.__all__
 
 
+def _fake_object(sim, ann, selected='res_0.5'):
+    obj = sctidy_object(ad.AnnData(np.zeros((1, 1))))
+    obj.adata.uns['sctidy'] = {'subcluster_annotation': {
+        'similarity': sim, 'annotations': {selected: ann}, 'selected_column': selected}}
+    return obj
+
+
 def _fake_subcluster_result():
+    from sctidy.core.tidy_dict import sctidy_dict
     rows = ['S1', 'S2', 'S3']
     cols = ['R1', 'R2', 'R3', 'R4', 'R5']
     t1 = pd.DataFrame([[0.90, 0.70, 0.10, 0.05, 0.20],
@@ -444,11 +449,14 @@ def _fake_subcluster_result():
     t2 = pd.DataFrame([[0.10, 0.05, 0.60, 0.85, 0.20],
                        [0.05, 0.00, 0.70, 0.90, 0.25],
                        [0.15, 0.10, 0.55, 0.80, 0.30]], index=rows, columns=cols)
-    ann = pd.DataFrame({'celltype': ['T1'] * 3 + ['T2'] * 3,
-                        'query_cell_type': ['S1', 'S2', 'S3'] * 2,
-                        'similarity_call': ['R1'] * 3 + ['R4'] * 3,
-                        'top2_ref_type': ['R2'] * 3 + ['R3'] * 3})
-    return {'similarity': {'T1': t1, 'T2': t2}, 'annotations': ann}
+    ann1 = pd.DataFrame({'query_cell_type': rows, 'similarity_call': ['R1'] * 3,
+                         'top2_ref_type': ['R2'] * 3})
+    ann2 = pd.DataFrame({'query_cell_type': rows, 'similarity_call': ['R4'] * 3,
+                         'top2_ref_type': ['R3'] * 3})
+    res = sctidy_dict()
+    res['T1'] = _fake_object(t1, ann1)
+    res['T2'] = _fake_object(t2, ann2)
+    return res
 
 
 def _xlabels(ax):
@@ -492,6 +500,7 @@ def test_plot_subcluster_similarity_default_columns():
             assert 'R5' not in _xlabels(ax)
         assert _ylabels(fig.axes[0]) == ['S1', 'S2', 'S3']
         assert _ylabels(fig.axes[1]) == ['S1', 'S2', 'S3']
+        assert [ax.get_title() for ax in fig.axes[:2]] == ['T1', 'T2']
     finally:
         plt.close(fig)
 
@@ -603,27 +612,66 @@ def test_plot_subcluster_similarity_does_not_modify_input():
     from matplotlib import pyplot as plt
     from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     res = _fake_subcluster_result()
-    before = {k: v.copy() for k, v in res['similarity'].items()}
-    ann_before = res['annotations'].copy()
+    before = {ct: (_record(obj)['similarity'].copy(),
+                   _record(obj)['annotations']['res_0.5'].copy())
+              for ct, obj in res.items()}
     keys = set(res)
     fig = plot_subcluster_similarity(res, show=False)
     plt.close(fig)
     assert set(res) == keys
-    for key in before:
-        assert_frame_equal(res['similarity'][key], before[key])
-    assert_frame_equal(res['annotations'], ann_before)
+    for ct, (sim, ann) in before.items():
+        assert_frame_equal(_record(res[ct])['similarity'], sim)
+        assert_frame_equal(_record(res[ct])['annotations']['res_0.5'], ann)
 
 
 def test_plot_subcluster_similarity_bad_result():
     from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
-    df = _fake_subcluster_result()['similarity']['T1']
+    res = _fake_subcluster_result()
+    df = _record(res['T1'])['similarity']
+    ann = _record(res['T1'])['annotations']['res_0.5']
     dup = df.copy()
     dup.columns = ['R1', 'R1', 'R2', 'R3', 'R4']
-    bad = [{}, {'similarity': []}, {'similarity': {'T1': df}, 'annotations': 'x'},
-           {'similarity': {'T1': dup}, 'annotations': _fake_subcluster_result()['annotations']}]
+
+    def _with_record(record):
+        obj = sctidy_object(ad.AnnData(np.zeros((1, 1))))
+        obj.adata.uns['sctidy'] = {'subcluster_annotation': record}
+        return {'T1': obj}
+
+    no_record = sctidy_object(ad.AnnData(np.zeros((1, 1))))
+    bad = [
+        {}, [], 'x',
+        {'T1': no_record}, {'T1': 5}, {1: res['T1']},
+        _with_record({'similarity': df, 'annotations': {'res_0.5': ann}}),
+        _with_record({'similarity': df, 'selected_column': 'res_0.5'}),
+        _with_record({'similarity': df, 'annotations': {'res_0.5': ann},
+                      'selected_column': 'missing'}),
+        _with_record({'similarity': df, 'annotations': {'res_0.5': ann.drop(columns=['top2_ref_type'])},
+                      'selected_column': 'res_0.5'}),
+        _with_record({'similarity': df, 'annotations': 'x', 'selected_column': 'res_0.5'}),
+        _with_record({'similarity': dup, 'annotations': {'res_0.5': ann},
+                      'selected_column': 'res_0.5'}),
+        _with_record({'annotations': {'res_0.5': ann}, 'selected_column': 'res_0.5'}),
+    ]
     for value in bad:
         with pytest.raises(ValueError):
             plot_subcluster_similarity(value, show=False)
+
+
+def test_plot_subcluster_similarity_real_result(query, reference, support):
+    from matplotlib import pyplot as plt
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
+    res = _ct(query, reference, support, celltypes=['T1', 'Other'])
+    fig = plot_subcluster_similarity(res, show=False)
+    try:
+        assert len(fig.axes) == 3
+        fig.canvas.draw()
+        assert [ax.get_title() for ax in fig.axes[:2]] == ['T1', 'Other']
+        for ct, ax in zip(('T1', 'Other'), fig.axes[:2]):
+            sim = _record(res[ct])['similarity']
+            assert _ylabels(ax) == [str(r) for r in sim.index]
+            assert set(_xlabels(ax)) <= set(sim.columns)
+    finally:
+        plt.close(fig)
 
 
 def test_plot_subcluster_similarity_exported():

@@ -14,14 +14,18 @@
   for `sensitivity_exclude`) to the returned dict after `summary`.
 - `plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, ncol=None, ...)`
   (`sctidy.workflows.subcluster_annotation`, top-level export): multi-panel heatmap of
-  subcluster-by-reference similarity from an `annotate_celltype_subclusters` result, one
-  panel per cell type, related reference columns only, shared symmetric colour scale and
-  highlighted row maximum; returns one Figure and writes nothing unless `save` is given.
-- `annotate_celltype_subclusters(data, *, groupby=None, celltypes, reference, support, ...)`
+  subcluster-by-reference similarity from the `sctidy_dict` returned by
+  `annotate_celltype_subclusters` (each object's
+  `uns['sctidy']['subcluster_annotation']` record), one panel per cell type, related
+  reference columns only, shared symmetric colour scale and highlighted row maximum;
+  returns one Figure and writes nothing unless `save` is given.
+- `annotate_celltype_subclusters(data, *, groupby=None, celltypes=None, invert=False, reference, support, ...)`
   (`sctidy.workflows.subcluster_annotation`, top-level export and `sctidy_object` method):
-  runs `annotate_subclusters_by_similarity` for several cell types and returns one dict
-  (`object`, `summary`, `annotations`, `resolution_summary`, `resolution_ari`,
-  `cell_states`, `similarity`, `parameters`); `annotate_subclusters_by_similarity` now
+  runs `annotate_subclusters_by_similarity` for each selected cell type and returns a
+  `sctidy_dict` `{celltype: sctidy_object}`; each object holds that cell type's cells,
+  the three `<ct>_state*` obs columns and its own `uns['sctidy']['subcluster_annotation']`
+  record. `celltypes=None` selects every label and `invert=True` the complement; the
+  aggregate dict keys and `inplace` are removed. `annotate_subclusters_by_similarity` now
   records `similarity` and `similarities` in `uns['sctidy']['subcluster_annotation']`.
 - `estimate_reference_similarity(..., support=None, sensitivity_sizes=None)`: optional
   `support` appends the `annotate_by_similarity` `annotation` table and
