@@ -463,7 +463,7 @@ def test_plot_subcluster_similarity_figure_and_axes():
     import matplotlib
     from matplotlib.figure import Figure
     from matplotlib import pyplot as plt
-    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     res = _fake_subcluster_result()
     fig = plot_subcluster_similarity(res, show=False)
     try:
@@ -481,7 +481,7 @@ def test_plot_subcluster_similarity_figure_and_axes():
 
 def test_plot_subcluster_similarity_default_columns():
     from matplotlib import pyplot as plt
-    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     res = _fake_subcluster_result()
     fig = plot_subcluster_similarity(res, show=False)
     try:
@@ -498,14 +498,14 @@ def test_plot_subcluster_similarity_default_columns():
 
 @pytest.mark.parametrize('celltypes', [['T1', 'T1'], ['X'], [], 'T1'])
 def test_plot_subcluster_similarity_bad_celltypes(celltypes):
-    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     with pytest.raises(ValueError):
         plot_subcluster_similarity(_fake_subcluster_result(), celltypes=celltypes, show=False)
 
 
 def test_plot_subcluster_similarity_single_celltype():
     from matplotlib import pyplot as plt
-    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     fig = plot_subcluster_similarity(_fake_subcluster_result(), celltypes=['T2'], show=False)
     try:
         assert len(fig.axes) == 2
@@ -517,7 +517,7 @@ def test_plot_subcluster_similarity_single_celltype():
 
 def test_plot_subcluster_similarity_reference_types():
     from matplotlib import pyplot as plt
-    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     res = _fake_subcluster_result()
     fig = plot_subcluster_similarity(res, reference_types=['R5', 'R1'], show=False)
     try:
@@ -541,7 +541,7 @@ def test_plot_subcluster_similarity_reference_types():
 
 def test_plot_subcluster_similarity_ncol():
     from matplotlib import pyplot as plt
-    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     res = _fake_subcluster_result()
     fig = plot_subcluster_similarity(res, ncol=1, show=False)
     try:
@@ -556,7 +556,7 @@ def test_plot_subcluster_similarity_ncol():
 def test_plot_subcluster_similarity_annotate_and_highlight():
     import re
     from matplotlib import pyplot as plt
-    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     res = _fake_subcluster_result()
     fig = plot_subcluster_similarity(res, annotate=False, show=False)
     try:
@@ -589,7 +589,7 @@ def test_plot_subcluster_similarity_annotate_and_highlight():
 
 def test_plot_subcluster_similarity_save(tmp_path):
     from matplotlib import pyplot as plt
-    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     target = tmp_path / 'sub.png'
     fig = plot_subcluster_similarity(_fake_subcluster_result(), save=str(target), show=False)
     plt.close(fig)
@@ -601,7 +601,7 @@ def test_plot_subcluster_similarity_save(tmp_path):
 def test_plot_subcluster_similarity_does_not_modify_input():
     from pandas.testing import assert_frame_equal
     from matplotlib import pyplot as plt
-    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     res = _fake_subcluster_result()
     before = {k: v.copy() for k, v in res['similarity'].items()}
     ann_before = res['annotations'].copy()
@@ -615,7 +615,7 @@ def test_plot_subcluster_similarity_does_not_modify_input():
 
 
 def test_plot_subcluster_similarity_bad_result():
-    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     df = _fake_subcluster_result()['similarity']['T1']
     dup = df.copy()
     dup.columns = ['R1', 'R1', 'R2', 'R3', 'R4']

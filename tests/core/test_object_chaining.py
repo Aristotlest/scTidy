@@ -33,7 +33,7 @@ FORWARDED = {
     'add_monocle2_trajectory_to_anndata': 'trajectory.monocle2_ext_anndata',
     'map_umap_to_monocle3': 'trajectory.monocle3_trajectory', 'run_monocle3_trajectory': 'trajectory.monocle3_trajectory',
     'annotate_clusters': 'annotation.manual_labels',
-    'annotate_subclusters_by_similarity': 'annotation.subcluster_annotation', 'run_infercnv': 'annotation.cnv', 'score_cnv': 'annotation.cnv',
+    'annotate_subclusters_by_similarity': 'workflows.subcluster_annotation', 'run_infercnv': 'annotation.cnv', 'score_cnv': 'annotation.cnv',
     'score_ithgex': 'annotation.cnv', 'score_ithcna': 'annotation.cnv', 'run_fastmnn': 'integration.fastmnn',
     'build_milo_nhoods': 'stats.milo', 'add_qc_metrics': 'qc.metrics', 'run_singler': 'annotation.singler',
     'run_slingshot': 'trajectory.slingshot', 'set_metadata': 'core.single_cell',
@@ -52,7 +52,7 @@ FORWARDED_OTHER = {
     'build_maturity_reference': 'stats.maturity_reference',
     'build_state_reference': 'annotation.state_reference',
     'harmonize_author_labels': 'annotation.label_harmonization',
-    'annotate_celltype_subclusters': 'annotation.subcluster_annotation',
+    'annotate_celltype_subclusters': 'workflows.subcluster_annotation',
 }
 FORWARDED_METHODS = {**FORWARDED, **FORWARDED_OTHER}
 

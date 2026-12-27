@@ -93,9 +93,9 @@ _LAZY_EXPORTS = {
     'similarity_gene_set_sensitivity': 'sctidy.annotation.reference_similarity',
     'estimate_reference_similarity': 'sctidy.annotation.reference_similarity',
     'plot_reference_similarity': 'sctidy.annotation.reference_similarity',
-    'annotate_subclusters_by_similarity': 'sctidy.annotation.subcluster_annotation',
-    'annotate_celltype_subclusters': 'sctidy.annotation.subcluster_annotation',
-    'plot_subcluster_similarity': 'sctidy.annotation.subcluster_annotation',
+    'annotate_subclusters_by_similarity': 'sctidy.workflows.subcluster_annotation',
+    'annotate_celltype_subclusters': 'sctidy.workflows.subcluster_annotation',
+    'plot_subcluster_similarity': 'sctidy.workflows.subcluster_annotation',
     'build_state_reference': 'sctidy.annotation.state_reference',
     'harmonize_author_labels': 'sctidy.annotation.label_harmonization',
     # One-call wrappers (each composes the steps above)
@@ -193,9 +193,9 @@ if TYPE_CHECKING:
     from sctidy.annotation.reference_similarity import similarity_gene_set_sensitivity as similarity_gene_set_sensitivity
     from sctidy.annotation.reference_similarity import estimate_reference_similarity as estimate_reference_similarity
     from sctidy.annotation.reference_similarity import plot_reference_similarity as plot_reference_similarity
-    from sctidy.annotation.subcluster_annotation import annotate_subclusters_by_similarity as annotate_subclusters_by_similarity
-    from sctidy.annotation.subcluster_annotation import annotate_celltype_subclusters as annotate_celltype_subclusters
-    from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity as plot_subcluster_similarity
+    from sctidy.workflows.subcluster_annotation import annotate_subclusters_by_similarity as annotate_subclusters_by_similarity
+    from sctidy.workflows.subcluster_annotation import annotate_celltype_subclusters as annotate_celltype_subclusters
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity as plot_subcluster_similarity
     from sctidy.annotation.state_reference import build_state_reference as build_state_reference
     from sctidy.annotation.label_harmonization import harmonize_author_labels as harmonize_author_labels
     from sctidy.workflows.samples_workflow import set_workflow as set_workflow

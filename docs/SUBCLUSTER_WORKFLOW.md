@@ -48,7 +48,7 @@ Outputs keep the standard names, so plotting, markers and `rerun_umap` work on t
 ## annotate_subclusters_by_similarity
 
 ```python
-from sctidy.annotation.subcluster_annotation import annotate_subclusters_by_similarity
+from sctidy.workflows.subcluster_annotation import annotate_subclusters_by_similarity
 adata = annotate_subclusters_by_similarity(
     adata, groupby='celltype', groups=['Podocyte'], reference=state_reference, support=support)
 # adata.obs['Podocyte_state']: state call per Podocyte cell ('uncertain' when weak); NaN elsewhere
@@ -68,7 +68,7 @@ R `run_seurat_subclustering` also reprocesses the subset from counts and integra
 
 ## annotate_celltype_subclusters
 
-`annotate_celltype_subclusters(adata, *, groupby, celltypes, reference, support, ...)` (`sctidy.annotation.subcluster_annotation`, top-level export and `sctidy_object` method) runs `annotate_subclusters_by_similarity` once per label in `celltypes`, chaining the returned object, and returns one dict with keys `object`, `summary`, `annotations`, `resolution_summary`, `resolution_ari`, `cell_states`, `similarity` and `parameters`. `similarity` maps each cell type to its subcluster-by-reference similarity DataFrame; `uns['sctidy']['subcluster_annotation']` also records `similarity` (selected resolution) and `similarities` (per resolution column). Nothing is written to disk.
+`annotate_celltype_subclusters(adata, *, groupby, celltypes, reference, support, ...)` (`sctidy.workflows.subcluster_annotation`, top-level export and `sctidy_object` method) runs `annotate_subclusters_by_similarity` once per label in `celltypes`, chaining the returned object, and returns one dict with keys `object`, `summary`, `annotations`, `resolution_summary`, `resolution_ari`, `cell_states`, `similarity` and `parameters`. `similarity` maps each cell type to its subcluster-by-reference similarity DataFrame; `uns['sctidy']['subcluster_annotation']` also records `similarity` (selected resolution) and `similarities` (per resolution column). Nothing is written to disk.
 ## plot_subcluster_similarity
 
-`plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, ncol=None, ...)` (`sctidy.annotation.subcluster_annotation`, top-level export) draws the `similarity` matrices of `annotate_celltype_subclusters` as one heatmap panel per cell type. Columns default to the reference types called or ranked second in that cell type's `annotations` (ordered by column maximum); rows are the selected-resolution subclusters. Returns a `matplotlib.figure.Figure`; no file is written unless `save` is given.
+`plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, ncol=None, ...)` (`sctidy.workflows.subcluster_annotation`, top-level export) draws the `similarity` matrices of `annotate_celltype_subclusters` as one heatmap panel per cell type. Columns default to the reference types called or ranked second in that cell type's `annotations` (ordered by column maximum); rows are the selected-resolution subclusters. Returns a `matplotlib.figure.Figure`; no file is written unless `save` is given.

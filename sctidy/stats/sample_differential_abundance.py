@@ -4,7 +4,8 @@ import pandas as pd
 import statsmodels.api as sm
 from statsmodels.stats.multitest import multipletests
 
-from sctidy.stats.sample_analysis import _RESERVED, summarize_composition
+from sctidy.core._pseudobulk import _RESERVED
+from sctidy.stats.sample_analysis import summarize_composition
 from sctidy._utils.checks import _bool_flag, _column, _strings
 from sctidy._utils._leave_one_out import _audit, _design_signature, _RefitUnavailable, _unit_refits
 from sctidy.core.single_cell import _input_table, _ids

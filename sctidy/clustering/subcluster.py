@@ -19,7 +19,7 @@ from sctidy.core.single_cell import subset_by_ids, _shared_copy, _writable
 from sctidy.core._threads import single_threaded
 from sctidy._utils.typing import Data
 from sctidy.core._adata_utils import _detach
-from sctidy.core._idents import resolve_groupby
+from sctidy.core._idents import identity_values, record_idents, resolve_groupby
 
 
 def _label(value):
@@ -271,8 +271,9 @@ def find_subclusters(data: Data, *, groupby=None, groups, resolutions, route=Non
     root['subcluster'] = subcluster_record
     out.uns['sctidy'] = root
     if selected_column is not None:
-        from sctidy.workflows.samples_workflow import set_idents
-        set_idents(out, selected_column, inplace=True)
+        # Same effect as ``workflows.samples_workflow.set_idents(out, selected_column, inplace=True)``
+        # (validated categorical identity plus ``defaults.idents``), without an upward import.
+        record_idents(out, selected_column, identity_values(out.obs, selected_column))
     if wrapped:
         from sctidy.core.tidy_object import sctidy_object
         return data if inplace else sctidy_object(out)

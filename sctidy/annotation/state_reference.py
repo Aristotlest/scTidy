@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
+from sctidy._utils.checks import _bool_flag as _bool
 from sctidy._utils.typing import Data
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._sources import COUNTS, resolve_source
@@ -35,12 +36,6 @@ def _int(value, name, minimum=1):
     if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < minimum:
         raise ValueError(f'{name} must be a non-bool integer >= {minimum}')
     return int(value)
-
-
-def _bool(value, name):
-    if type(value) is not bool:
-        raise ValueError(f'{name} must be a bool')
-    return value
 
 
 def _unit_float(value, name):
@@ -271,8 +266,8 @@ def build_state_reference(data: Data, *, state_map, dataset_column='dataset', do
     >>> from sctidy.annotation.state_reference import build_state_reference
     >>> out = build_state_reference(podocytes, state_map={('fetal1', 'podocyte_mature'): 'mature'}, age_column='age')
     """
+    from sctidy.core._pseudobulk import _aggregate_pseudobulk
     from sctidy.core.single_cell import _shared_copy
-    from sctidy.stats.sample_analysis import aggregate_pseudobulk
 
     states = _parse_state_map(state_map)
     _obs_column(data, dataset_column, 'dataset_column')
@@ -324,8 +319,8 @@ def build_state_reference(data: Data, *, state_map, dataset_column='dataset', do
         work = _shared_copy(data[cell_idx[mask]])
         work.obs[_SAMPLE] = np.asarray(dn[mask], dtype=object)
         work.obs[_GROUP] = np.asarray(st[mask], dtype=object)
-        pb = aggregate_pseudobulk(work, sample_column=_SAMPLE, groupby=_GROUP, source=src,
-                                  min_cells=1, missing='error')
+        pb = _aggregate_pseudobulk(work, sample_column=_SAMPLE, groupby=_GROUP, source=src,
+                                   min_cells=1, missing='error')
         labels_of = {}
         for d0, s0, l0 in zip(dn[mask], st[mask], lb[mask]):
             labels_of.setdefault((str(d0), str(s0)), set()).add(str(l0))

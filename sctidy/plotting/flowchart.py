@@ -7,7 +7,7 @@ refer to a particular query dataset or sample set. The Figure is returned undraw
 """
 from collections.abc import Mapping, Sequence
 from math import isfinite
-from numbers import Integral, Real
+from numbers import Real
 import textwrap
 
 from sctidy.core._threads import single_threaded

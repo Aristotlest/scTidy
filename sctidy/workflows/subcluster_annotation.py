@@ -215,7 +215,7 @@ def annotate_subclusters_by_similarity(
 
     Examples
     --------
-    >>> from sctidy.annotation.subcluster_annotation import annotate_subclusters_by_similarity
+    >>> from sctidy.workflows.subcluster_annotation import annotate_subclusters_by_similarity
     >>> adata = annotate_subclusters_by_similarity(adata, groupby='celltype', groups=['T cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
     """
     from sctidy.core.tidy_object import sctidy_object
@@ -531,7 +531,7 @@ def annotate_celltype_subclusters(
 
     Examples
     --------
-    >>> from sctidy.annotation.subcluster_annotation import annotate_celltype_subclusters
+    >>> from sctidy.workflows.subcluster_annotation import annotate_celltype_subclusters
     >>> res = annotate_celltype_subclusters(adata, groupby='celltype', celltypes=['T cell', 'B cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
     """
     from sctidy.core._api_utils import is_name_sequence
@@ -823,7 +823,7 @@ def plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, 
 
     Examples
     --------
-    >>> from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+    >>> from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     >>> fig = plot_subcluster_similarity(result, show=False)
     """
     similarity, annotations = _checked_result(result)

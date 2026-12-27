@@ -352,6 +352,11 @@ CI_TEST_FILES = [
     'tests/annotation/test_sc_anchor_transfer_sct.py',
     'tests/annotation/test_consensus_labels.py',
     'tests/annotation/test_anchor_mapping.py',
+    'tests/annotation/test_label_harmonization.py',
+    'tests/annotation/test_state_reference.py',
+    'tests/plotting/test_flowchart.py',
+    'tests/plotting/test_topic_regulatory_map.py',
+    'tests/workflows/test_subcluster_annotation.py',
 ]
 
 

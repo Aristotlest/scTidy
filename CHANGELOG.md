@@ -5,12 +5,12 @@
 ### Added
 
 - `plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, ncol=None, ...)`
-  (`sctidy.annotation.subcluster_annotation`, top-level export): multi-panel heatmap of
+  (`sctidy.workflows.subcluster_annotation`, top-level export): multi-panel heatmap of
   subcluster-by-reference similarity from an `annotate_celltype_subclusters` result, one
   panel per cell type, related reference columns only, shared symmetric colour scale and
   highlighted row maximum; returns one Figure and writes nothing unless `save` is given.
 - `annotate_celltype_subclusters(data, *, groupby=None, celltypes, reference, support, ...)`
-  (`sctidy.annotation.subcluster_annotation`, top-level export and `sctidy_object` method):
+  (`sctidy.workflows.subcluster_annotation`, top-level export and `sctidy_object` method):
   runs `annotate_subclusters_by_similarity` for several cell types and returns one dict
   (`object`, `summary`, `annotations`, `resolution_summary`, `resolution_ari`,
   `cell_states`, `similarity`, `parameters`); `annotate_subclusters_by_similarity` now
@@ -56,7 +56,7 @@
   `parameters`); no file is written and the input is unchanged.
 - `annotate_subclusters_by_similarity(data, *, groupby=None, groups, reference, support, ...,
   default_resolution='stability', ..., state_column=None, subcluster_column=None,
-  score_column=None, inplace=False)` (`sctidy.annotation.subcluster_annotation`, top-level export
+  score_column=None, inplace=False)` (`sctidy.workflows.subcluster_annotation`, top-level export
   and `sctidy_object` method): level-3 state annotation of a target cell type from subcluster
   similarity. The selected cells are reclustered with `rerun_subclustering`, every resolution
   column is scored with `estimate_reference_similarity` and called with

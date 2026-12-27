@@ -8,9 +8,10 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from matplotlib.colors import is_color_like, to_rgb
 
+from sctidy._utils.checks import _real
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._threads import single_threaded
-from sctidy.core._api_utils import resolve_reduction, accepts_sctidy_object
+from sctidy.core._api_utils import accepts_sctidy_object
 from sctidy.plotting._palette_data import (TOPIC_REGULATORY_PALETTE as TP,
     TOPIC_REGULATORY_STATE_COLORS as SP, TOPIC_REGULATORY_RING_COLORS as RP,
     TOPIC_REGULATORY_CLOUD_COLORS as CP)
@@ -28,12 +29,6 @@ def _real_values(df, label):
     if not ok.all():
         raise ValueError(f'{label} must be finite real values')
     return arr.astype(float)
-
-def _real(v, name, positive=False):
-    if isinstance(v, (bool, np.bool_)) or not isinstance(v, numbers.Real): raise ValueError(f'{name} must be a real number')
-    v=float(v)
-    if not np.isfinite(v) or (positive and v <= 0): raise ValueError(f'invalid {name}')
-    return v
 
 def _colors(mapping, keys, defaults, label, *, derived=None, limit=None):
     if mapping is None:

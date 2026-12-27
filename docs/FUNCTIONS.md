@@ -2980,7 +2980,7 @@ sctidy_object.annotate_subclusters_by_similarity(*, groupby=None, groups, refere
 
 Annotate subclusters of the selected groups against a reference state table and write the result back to the full object.
 
-Delegates to `sctidy.annotation.subcluster_annotation.annotate_subclusters_by_similarity`.
+Delegates to `sctidy.workflows.subcluster_annotation.annotate_subclusters_by_similarity`.
 
 **Returns:** sctidy_object with all cells and the subcluster annotation columns.
 
@@ -2998,7 +2998,7 @@ sctidy_object.annotate_celltype_subclusters(*, groupby=None, celltypes, referenc
 
 Annotate subclusters of several cell types and collect the results into one dict.
 
-Delegates to `sctidy.annotation.subcluster_annotation.annotate_celltype_subclusters`.
+Delegates to `sctidy.workflows.subcluster_annotation.annotate_celltype_subclusters`.
 
 **Returns:** Dict with `object` (this object or its update when `inplace=True`), `summary`, `annotations`, `resolution_summary`, `resolution_ari`, `cell_states`, `similarity` and `parameters`, as in the module function.
 
@@ -11914,7 +11914,7 @@ from sctidy.annotation.reference_similarity import similarity_gene_set_sensitivi
 sensitivity = similarity_gene_set_sensitivity(similarity, sizes=(1000, 2000, 4000))
 ```
 
-### `sctidy.annotation.subcluster_annotation`
+### `sctidy.workflows.subcluster_annotation`
 
 #### `annotate_subclusters_by_similarity`
 
@@ -11983,7 +11983,7 @@ Level-3 state annotation of a target cell type from subcluster similarity. The s
 **Example:**
 
 ```python
-from sctidy.annotation.subcluster_annotation import annotate_subclusters_by_similarity
+from sctidy.workflows.subcluster_annotation import annotate_subclusters_by_similarity
 adata = annotate_subclusters_by_similarity(adata, groupby='celltype', groups=['T cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
 ```
 
@@ -12051,7 +12051,7 @@ Annotate subclusters of several cell types against a reference state table. Runs
 **Example:**
 
 ```python
-from sctidy.annotation.subcluster_annotation import annotate_celltype_subclusters
+from sctidy.workflows.subcluster_annotation import annotate_celltype_subclusters
 res = annotate_celltype_subclusters(adata, groupby='celltype', celltypes=['T cell', 'B cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
 ```
 
@@ -12084,7 +12084,7 @@ Heatmap panels of subcluster-by-reference similarity, one panel per cell type. T
 **Example:**
 
 ```python
-from sctidy.annotation.subcluster_annotation import plot_subcluster_similarity
+from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
 fig = plot_subcluster_similarity(result, show=False)
 ```
 

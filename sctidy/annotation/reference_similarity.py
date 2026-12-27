@@ -6,6 +6,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
+from sctidy._utils.checks import _positive_int
 from sctidy.core._boundary import sctidy_io
 from sctidy.core._threads import single_threaded
 
@@ -162,13 +163,6 @@ _TECH_GENE_RE = re.compile(
 )
 
 
-def _positive_int(value, name, minimum=1):
-    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)) \
-            or int(value) < minimum:
-        raise ValueError(f'{name} must be an integer >= {minimum}')
-    return int(value)
-
-
 def _check_adata(obj, name):
     if not isinstance(obj, ad.AnnData):
         raise TypeError(f'{name} must be an AnnData or sctidy_object')
@@ -323,8 +317,8 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
     """
     from sctidy.core._idents import resolve_groupby
     from sctidy.core._sources import COUNTS, resolve_source
+    from sctidy.core._pseudobulk import _aggregate_pseudobulk
     from sctidy.pp.scanpy_workflow import normalize_log1p
-    from sctidy.stats.sample_analysis import aggregate_pseudobulk
 
     _check_adata(data, 'data')
     _check_adata(reference, 'reference')
@@ -337,7 +331,8 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
 
     cell_type_column = resolve_groupby(data, cell_type_column, caller='estimate_reference_similarity')
     query_labels = _labels(data.obs, cell_type_column, 'cell_type_column')
-    sample_labels = None if sample_column is None else _labels(data.obs, sample_column, 'sample_column')
+    if sample_column is not None:
+        _labels(data.obs, sample_column, 'sample_column')
     ref_ct_labels = _labels(reference.obs, reference_cell_type_column, 'reference_cell_type_column')
     if not isinstance(reference_n_cells_column, str) or not reference_n_cells_column.strip() \
             or reference_n_cells_column not in reference.obs:
@@ -363,7 +358,7 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
         dataset_col = reference_dataset_column
         units.obs[dataset_col] = ref_ds_labels.to_numpy()[mask].astype(object)
 
-    ref_ds = aggregate_pseudobulk(
+    ref_ds = _aggregate_pseudobulk(
         units, sample_column=dataset_col, groupby=reference_cell_type_column,
         source=reference_source, min_cells=1)
     ref_ds = normalize_log1p(ref_ds, source='X', target_sum=1e6, layer='logcpm')
@@ -405,13 +400,13 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
         layers={key: data.layers[key] for key in data.layers},
     )
 
-    q_ct_pb = aggregate_pseudobulk(
+    q_ct_pb = _aggregate_pseudobulk(
         work, sample_column=cell_type_column, groupby=cell_type_column,
         source=source, min_cells=1)
     q_ct_pb = normalize_log1p(q_ct_pb, source='X', target_sum=1e6, layer='logcpm')
     q_ct = _layer_frame(q_ct_pb, q_ct_pb.obs['group'].astype(str).to_numpy(), 'query_cell_type')
 
-    q_sc_pb = aggregate_pseudobulk(
+    q_sc_pb = _aggregate_pseudobulk(
         work, sample_column=sample_col, groupby=cell_type_column,
         source=source, min_cells=min_query_cells)
     query_support = q_sc_pb.uns['sctidy']['pseudobulk']['support']

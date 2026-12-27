@@ -3157,7 +3157,7 @@ class sctidy_object:
         with ``estimate_reference_similarity`` and ``annotate_by_similarity`` and writes the
         default resolution result back to the full object as obs columns and a
         ``uns['sctidy']['subcluster_annotation']`` record. See
-        ``sctidy.annotation.subcluster_annotation.annotate_subclusters_by_similarity`` for
+        ``sctidy.workflows.subcluster_annotation.annotate_subclusters_by_similarity`` for
         parameters and return value.
 
         Parameters
@@ -3287,7 +3287,7 @@ class sctidy_object:
         --------
         >>> obj = obj.annotate_subclusters_by_similarity(groupby='celltype', groups=['T cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
         """
-        from sctidy.annotation.subcluster_annotation import annotate_subclusters_by_similarity
+        from sctidy.workflows.subcluster_annotation import annotate_subclusters_by_similarity
         return annotate_subclusters_by_similarity(
             self, groupby=groupby, groups=groups, reference=reference, support=support,
             resolutions=resolutions, source=source, route=route, batch_column=batch_column,
@@ -3332,7 +3332,7 @@ class sctidy_object:
 
         Runs ``annotate_subclusters_by_similarity`` once per cell type and collects the
         results into one dict. See
-        ``sctidy.annotation.subcluster_annotation.annotate_celltype_subclusters`` for parameters
+        ``sctidy.workflows.subcluster_annotation.annotate_celltype_subclusters`` for parameters
         and return value.
 
         Parameters
@@ -3447,7 +3447,7 @@ class sctidy_object:
         --------
         >>> res = obj.annotate_celltype_subclusters(groupby='celltype', celltypes=['T cell', 'B cell'], reference=ref, support=support, source='layer:counts', reference_source='X')
         """
-        from sctidy.annotation.subcluster_annotation import annotate_celltype_subclusters
+        from sctidy.workflows.subcluster_annotation import annotate_celltype_subclusters
         return annotate_celltype_subclusters(
             self, groupby=groupby, celltypes=celltypes, reference=reference, support=support,
             resolutions=resolutions, source=source, route=route, batch_column=batch_column,
