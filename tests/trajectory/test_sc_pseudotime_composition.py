@@ -16,6 +16,8 @@ from sctidy.trajectory.pseudotime_composition import (
     select_pseudotime_composition_bins as select,
     compare_pseudotime_composition_bin_sensitivity as sensitivity,
     apply_pseudotime_composition_bins as apply,
+    stratify_pseudotime_composition_bins as stratify,
+    compare_pseudotime_composition_conditions as compare_conditions,
     _optimize,
 )
 
@@ -369,8 +371,9 @@ class CompositionTests(unittest.TestCase):
         recorded = json.loads((Path(__file__).resolve().parents[2] / 'docs/api_manifest.json').read_text())
         self.assertEqual(recorded, current)
         public = current['trajectory.pseudotime_composition']['public']
-        self.assertEqual(set(public), {select.__name__, sensitivity.__name__, apply.__name__})
-        for method in (select, sensitivity, apply):
+        self.assertEqual(set(public), {select.__name__, sensitivity.__name__, apply.__name__,
+                                       stratify.__name__, compare_conditions.__name__})
+        for method in (select, sensitivity, apply, stratify, compare_conditions):
             signature = inspect.signature(method)
             self.assertEqual(list(signature.parameters)[0], 'data')
             self.assertNotIn('Monocle', method.__name__)

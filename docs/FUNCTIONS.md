@@ -1080,7 +1080,7 @@ Analysis methods: each has the name of the function it delegates to, with the ob
 - Sample-level inference and sketching: `sketch_data`, `sketch_data_by_group`, `quick_cor_test`, `run_pls`, `find_sm_nn`, `find_mm_nn`, `prepare_sample_object`.
 - Spatial: `spatial_autocorrelation`, `summarize_spatial_neighborhoods`, `spatial_neighborhood_enrichment`, `find_spatially_variable_features`, `sctransform_glmgampoi`, `sctransform_glmgampoi_offset`, `sctransform_v2`, `sctransform_nb`, `sctransform_nb_offset`, `sctransform_nb_theta_given` (SCTransform variants).
 - Sample handling: `split_by_sample`, `split_by_ident`, `rename_cells_to_barcode`, `remove_cell_prefix`.
-- Trajectories: `preprocess_monocle3_cds`, `align_monocle3_cds`, `reduce_monocle3_dimension`, `cluster_monocle3_cells`, `learn_monocle3_graph`, `order_monocle3_cells` (Monocle 3), `find_monocle3_gene_modules`, `aggregate_monocle3_gene_expression`, `compute_monocle3_graph_weights`, `run_monocle3_graph_test`, `fit_monocle3_models`, `run_monocle2_trajectory` (Monocle 2), `run_trajectory_de` (TrajDETest), `trajectory_sample_statistics`, `downsample_cells`, `build_trajectory_input`, `prepare_trajectory_input`, `run_paga`, `run_dpt`, `select_pseudotime_composition_bins`, `compare_pseudotime_composition_bin_sensitivity`, `apply_pseudotime_composition_bins`.
+- Trajectories: `preprocess_monocle3_cds`, `align_monocle3_cds`, `reduce_monocle3_dimension`, `cluster_monocle3_cells`, `learn_monocle3_graph`, `order_monocle3_cells` (Monocle 3), `find_monocle3_gene_modules`, `aggregate_monocle3_gene_expression`, `compute_monocle3_graph_weights`, `run_monocle3_graph_test`, `fit_monocle3_models`, `run_monocle2_trajectory` (Monocle 2), `run_trajectory_de` (TrajDETest), `trajectory_sample_statistics`, `downsample_cells`, `build_trajectory_input`, `prepare_trajectory_input`, `run_paga`, `run_dpt`, `select_pseudotime_composition_bins`, `compare_pseudotime_composition_bin_sensitivity`, `apply_pseudotime_composition_bins`, `stratify_pseudotime_composition_bins`, `compare_pseudotime_composition_conditions`.
 - Velocity and fate: `add_velocity_layers_from_loom`, `prepare_velocity_input`, `run_velocity`, `plot_rna_velocity`, `plot_velocity_result`, `run_cellrank_transition`, `run_cellrank_fate`, `plot_cellrank_result`.
 - Cell-cell communication: `run_nichenet`, `get_expressed_genes`, `generate_info_tables`, `infer_cellchat_communication`, `infer_cellchat_native` (CellChat), `run_cellphonedb_statistical` (CellPhoneDB).
 
@@ -4106,6 +4106,70 @@ Delegates to `sctidy.trajectory.pseudotime_composition.apply_pseudotime_composit
 ```python
 bins = obj.select_pseudotime_composition_bins(pseudotime_column='trajectory_dpt_pseudotime', groupby='celltype')
 applied = obj.apply_pseudotime_composition_bins(binning=bins['binning'], pseudotime_column='trajectory_dpt_pseudotime', groupby='celltype')
+```
+
+##### `sctidy_object.stratify_pseudotime_composition_bins`
+
+```python
+sctidy_object.stratify_pseudotime_composition_bins(*, pseudotime_column=None, groupby, strata_columns, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None)
+```
+
+Runs the composition selector separately within each observed combination of `strata_columns` (e.g. trajectory branch and condition); cells with a missing stratum label are excluded. Per-stratum specifications in `binning` replay with `apply_pseudotime_composition_bins` on the stratum subset. The input is not modified.
+
+Delegates to `sctidy.trajectory.pseudotime_composition.stratify_pseudotime_composition_bins`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `pseudotime_column` | `None` | Real numeric (non-boolean) metadata column of pseudotime. `None` uses the pseudotime column recorded on an AnnData/`sctidy_object` (`uns['sctidy']['defaults']['pseudotime']`, written by `run_dpt`, `run_slingshot`, `order_monocle3_cells`/`run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`) and raises when none is recorded or the column is gone; DataFrame input needs it explicitly. |
+| `groupby` | — | String or categorical metadata column of group labels (e.g. cell types). |
+| `strata_columns` | — | Nonempty sequence of unique metadata column names of string or categorical labels; each observed label combination is one stratum. Columns must differ from `pseudotime_column`, `groupby` and `sample_column`. |
+| `sample_column` | `None` | Optional metadata column of sample labels used only for each stratum's descriptive `sample_support` table; missing labels do not exclude cells. |
+| `bin_candidates` | `None` | Grid of positive integer seed bin counts passed to each stratum selector (sorted, deduplicated, not clipped by `max_bins`). `None` uses 10 through `min(40, max_bins)` (1 through that bound when it is below 10). |
+| `min_cells_candidates` | `None` | Grid of positive integer minimum cells per seed bin passed to each stratum selector. `None` uses 10 through 40. |
+| `max_bins` | `40` | Positive integer upper bound for the default seed grid. |
+| `auto_merge` | `True` | Bool; `True` merges seed bins by dynamic programming, `False` scores the unmerged seed partition. |
+| `group_order` | `None` | Unique nonblank group labels placed first in the level order in every stratum; remaining observed labels follow lexically. |
+
+**Returns:** dict with `strata` (one row per stratum: `stratum_id`, the stratum columns, cell counts, selector status, selected counts and score), `results` (`{stratum_id: selector result}`, `None` for a stratum without usable cells), `bin_table`, `composition_table`, `boundary_table`, `assignments`, `sample_support` and `candidate_table` (the selector tables concatenated with leading `stratum_id` and stratum columns), `cell_groups` (all input rows with the composition columns and `composition_stratum_id`), `binning` (`{stratum_id: specification or None}`), `configuration` and `diagnostics`.
+
+**Example:**
+
+```python
+stratified = obj.stratify_pseudotime_composition_bins(pseudotime_column='trajectory_dpt_pseudotime', groupby='celltype', strata_columns=['branch', 'condition'], sample_column='sample')
+```
+
+##### `sctidy_object.compare_pseudotime_composition_conditions`
+
+```python
+sctidy_object.compare_pseudotime_composition_conditions(*, pseudotime_column=None, groupby, condition_column, sample_column, branch_column=None, binning=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None, n_permutations=1000, random_seed=0)
+```
+
+Selects regions per branch, compares the `groupby` composition across conditions with a sample-level permutation test (condition labels permuted among samples; statistic `0.5 * sum_c sum_g |p_cg - p_g|`), and reports per-condition breakpoint shifts. The input is not modified and no file is written.
+
+Delegates to `sctidy.trajectory.pseudotime_composition.compare_pseudotime_composition_conditions`.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `pseudotime_column` | `None` | Real numeric (non-boolean) metadata column of pseudotime. `None` uses the pseudotime column recorded on an AnnData/`sctidy_object` (`uns['sctidy']['defaults']['pseudotime']`, written by `run_dpt`, `run_slingshot`, `order_monocle3_cells`/`run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`) and raises when none is recorded or the column is gone; DataFrame input needs it explicitly. |
+| `groupby` | — | String or categorical metadata column of group labels (e.g. cell types or branches). |
+| `condition_column` | — | String or categorical metadata column of experimental condition labels; cells with a missing or blank label are excluded from the comparison. |
+| `sample_column` | — | Metadata column of sample labels (the permutation unit). Samples in analyzed strata must have nonmissing labels and each sample must map to a single condition. |
+| `branch_column` | `None` | Optional string or categorical metadata column of trajectory branch labels; regions are selected per branch and condition comparisons are made within each branch. `None` treats all cells as one stratum. |
+| `binning` | `None` | `None` selects regions; a single specification (from a selector result) when `branch_column` is `None`, or a `{branch_label: specification}` mapping when `branch_column` is given (a branch without an entry is selected automatically). Cannot be combined with `bin_candidates` or `min_cells_candidates`. |
+| `bin_candidates` | `None` | Grid of positive integer seed bin counts passed to each selector call. `None` uses 10 through `min(40, max_bins)` (1 through that bound when it is below 10). |
+| `min_cells_candidates` | `None` | Grid of positive integer minimum cells per seed bin. `None` uses 10 through 40. |
+| `max_bins` | `40` | Positive integer upper bound for the default seed grid. |
+| `auto_merge` | `True` | Bool; `True` merges seed bins by dynamic programming, `False` scores the unmerged seed partition. |
+| `group_order` | `None` | Unique nonblank group labels placed first in the level order. |
+| `n_permutations` | `1000` | Positive integer number of sample-level condition permutations (at most 100000). |
+| `random_seed` | `0` | Nonnegative integer seed for the local NumPy generator; caller RNG state is not used or modified. |
+
+**Returns:** dict with `strata` (one row per branch stratum with the pooled selector status), `results` (`{stratum_id: pooled selector or replay result}`), `bin_table`, `composition_table`, `boundary_table`, `assignments`, `sample_support`, `candidate_table`, `binning` (`{stratum_id: specification or None}`), `condition_segmentation` (per branch and condition selector status), `condition_boundary_table` (per-condition breakpoints with `breakpoint_shift` against the pooled breakpoint of the same `boundary_id`), `condition_composition_table` (region composition by condition), `condition_group_shift_table` (per-group proportions and differences), `condition_test_table` (permutation statistic, `p_value`, Benjamini-Hochberg `q_value`), `cell_groups` (all input rows with composition columns and `composition_stratum_id`), `configuration`, `diagnostics`, `status` and `recommendation_available`.
+
+**Example:**
+
+```python
+compared = obj.compare_pseudotime_composition_conditions(pseudotime_column='trajectory_dpt_pseudotime', groupby='branch', condition_column='condition', sample_column='sample', branch_column='State')
 ```
 
 ##### `sctidy_object.calculate_gene_score_correlation`
@@ -16562,6 +16626,70 @@ Replays a stored `binning` specification after validating its version, source ce
 ```python
 from sctidy.trajectory.pseudotime_composition import apply_pseudotime_composition_bins
 binned = apply_pseudotime_composition_bins(adata, binning=bin_selection['binning'], pseudotime_column='Pseudotime', groupby='celltype')
+```
+
+#### `stratify_pseudotime_composition_bins`
+
+```python
+stratify_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby, strata_columns, sample_column=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None)
+```
+
+Runs the composition selector separately within each observed combination of string/categorical `strata_columns` (e.g. trajectory branch and condition columns). Cells with a missing or blank stratum label are excluded and counted in diagnostics. Each stratum reuses the selector unchanged (same objective, grids, ordering and work limits); per-stratum specifications in `binning` replay with `apply_pseudotime_composition_bins` on the stratum subset. The input is not modified and no file is written.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | Barcode-indexed metadata DataFrame, AnnData (`obs`) or `sctidy_object` (`meta`); not modified. |
+| `pseudotime_column` | `None` | Real numeric (non-boolean) metadata column of pseudotime. `None` uses the pseudotime column recorded on an AnnData/`sctidy_object` (`uns['sctidy']['defaults']['pseudotime']`, written by `run_dpt`, `run_slingshot`, `order_monocle3_cells`/`run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`) and raises when none is recorded or the column is gone; DataFrame input needs it explicitly. |
+| `groupby` | — | String or categorical metadata column of group labels (e.g. cell types). |
+| `strata_columns` | — | Nonempty sequence of unique metadata column names of string or categorical labels; each observed label combination is one stratum. Columns must differ from `pseudotime_column`, `groupby` and `sample_column`. |
+| `sample_column` | `None` | Optional metadata column of sample labels used only for each stratum's descriptive `sample_support` table; missing labels do not exclude cells. |
+| `bin_candidates` | `None` | Grid of positive integer seed bin counts passed to each stratum selector (sorted, deduplicated, not clipped by `max_bins`). `None` uses 10 through `min(40, max_bins)` (1 through that bound when it is below 10). |
+| `min_cells_candidates` | `None` | Grid of positive integer minimum cells per seed bin passed to each stratum selector. `None` uses 10 through 40. |
+| `max_bins` | `40` | Positive integer upper bound for the default seed grid. |
+| `auto_merge` | `True` | Bool; `True` merges seed bins by dynamic programming, `False` scores the unmerged seed partition. |
+| `group_order` | `None` | Unique nonblank group labels placed first in the level order in every stratum; remaining observed labels follow lexically. |
+
+**Returns:** dict with `strata` (one row per stratum: `stratum_id`, the stratum columns, cell counts, selector status, selected counts and score), `results` (`{stratum_id: selector result}`, `None` for a stratum without usable cells), `bin_table`, `composition_table`, `boundary_table`, `assignments`, `sample_support` and `candidate_table` (the selector tables concatenated with leading `stratum_id` and stratum columns), `cell_groups` (all input rows with the composition columns and `composition_stratum_id`), `binning` (`{stratum_id: specification or None}`), `configuration` and `diagnostics`.
+
+**Example:**
+
+```python
+from sctidy.trajectory.pseudotime_composition import stratify_pseudotime_composition_bins
+stratified = stratify_pseudotime_composition_bins(adata, pseudotime_column='Pseudotime', groupby='celltype', strata_columns=['branch', 'condition'], sample_column='sample')
+```
+
+#### `compare_pseudotime_composition_conditions`
+
+```python
+compare_pseudotime_composition_conditions(data, *, pseudotime_column=None, groupby, condition_column, sample_column, branch_column=None, binning=None, bin_candidates=None, min_cells_candidates=None, max_bins=40, auto_merge=True, group_order=None, n_permutations=1000, random_seed=0)
+```
+
+Selects regions once per trajectory branch (`branch_column`; all cells as one stratum when `None`) with the selector (or replays `binning`), compares the `groupby` composition across `condition_column` within each branch region with a sample-level permutation test (condition labels permuted among samples; statistic `0.5 * sum_c sum_g |p_cg - p_g|`, the total-variation distance for two conditions), and selects per-condition breakpoints separately as descriptive `breakpoint_shift` values against the pooled breakpoint of the same `boundary_id`. Each sample must map to a single condition; inputs are not modified and no file is written.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `data` | — | Barcode-indexed metadata DataFrame, AnnData (`obs`) or `sctidy_object` (`meta`); not modified. |
+| `pseudotime_column` | `None` | Real numeric (non-boolean) metadata column of pseudotime. `None` uses the pseudotime column recorded on an AnnData/`sctidy_object` (`uns['sctidy']['defaults']['pseudotime']`, written by `run_dpt`, `run_slingshot`, `order_monocle3_cells`/`run_monocle3_trajectory` and `add_monocle2_trajectory_to_anndata`) and raises when none is recorded or the column is gone; DataFrame input needs it explicitly. |
+| `groupby` | — | String or categorical metadata column of group labels (e.g. cell types or branches). |
+| `condition_column` | — | String or categorical metadata column of experimental condition labels; cells with a missing or blank label are excluded from the comparison. |
+| `sample_column` | — | Metadata column of sample labels (the permutation unit). Samples in analyzed strata must have nonmissing labels and each sample must map to a single condition. |
+| `branch_column` | `None` | Optional string or categorical metadata column of trajectory branch labels; regions are selected per branch and condition comparisons are made within each branch. `None` treats all cells as one stratum. |
+| `binning` | `None` | `None` selects regions; a single specification (from a selector result) when `branch_column` is `None`, or a `{branch_label: specification}` mapping when `branch_column` is given (a branch without an entry is selected automatically). Cannot be combined with `bin_candidates` or `min_cells_candidates`. |
+| `bin_candidates` | `None` | Grid of positive integer seed bin counts passed to each selector call. `None` uses 10 through `min(40, max_bins)` (1 through that bound when it is below 10). |
+| `min_cells_candidates` | `None` | Grid of positive integer minimum cells per seed bin. `None` uses 10 through 40. |
+| `max_bins` | `40` | Positive integer upper bound for the default seed grid. |
+| `auto_merge` | `True` | Bool; `True` merges seed bins by dynamic programming, `False` scores the unmerged seed partition. |
+| `group_order` | `None` | Unique nonblank group labels placed first in the level order. |
+| `n_permutations` | `1000` | Positive integer number of sample-level condition permutations (at most 100000). |
+| `random_seed` | `0` | Nonnegative integer seed for the local NumPy generator; caller RNG state is not used or modified. |
+
+**Returns:** dict with `strata` (one row per branch stratum with the pooled selector status), `results` (`{stratum_id: pooled selector or replay result}`), `bin_table`, `composition_table`, `boundary_table`, `assignments`, `sample_support`, `candidate_table`, `binning` (`{stratum_id: specification or None}`), `condition_segmentation` (per branch and condition selector status), `condition_boundary_table` (per-condition breakpoints with `breakpoint_shift` against the pooled breakpoint of the same `boundary_id`), `condition_composition_table` (region composition by condition), `condition_group_shift_table` (per-group proportions and differences), `condition_test_table` (permutation statistic, `p_value`, Benjamini-Hochberg `q_value`), `cell_groups` (all input rows with composition columns and `composition_stratum_id`), `configuration`, `diagnostics`, `status` and `recommendation_available`.
+
+**Example:**
+
+```python
+from sctidy.trajectory.pseudotime_composition import compare_pseudotime_composition_conditions
+compared = compare_pseudotime_composition_conditions(adata, pseudotime_column='Pseudotime', groupby='branch', condition_column='condition', sample_column='sample', branch_column='State')
 ```
 
 ### `sctidy.trajectory.pseudotime_composition_plotting`

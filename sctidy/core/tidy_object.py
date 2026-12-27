@@ -5519,6 +5519,157 @@ class sctidy_object:
             sample_column=sample_column, group_order=group_order)
 
     @single_threaded
+    def stratify_pseudotime_composition_bins(self, *, pseudotime_column=None, groupby, strata_columns,
+                                              sample_column=None, bin_candidates=None,
+                                              min_cells_candidates=None, max_bins=40,
+                                              auto_merge=True, group_order=None):
+        """Runs the composition selector separately within each observed combination of
+        ``strata_columns`` (e.g. trajectory branch and condition); cells with a missing stratum
+        label are excluded. Per-stratum specifications in ``binning`` replay with
+        ``apply_pseudotime_composition_bins`` on the stratum subset. The input is not modified.
+
+        Method form of ``sctidy.trajectory.pseudotime_composition.stratify_pseudotime_composition_bins`` applied to this object.
+
+        Parameters
+        ----------
+        pseudotime_column : default None
+            Real numeric (non-boolean) metadata column of pseudotime. ``None`` uses the pseudotime
+            column recorded on an AnnData/``sctidy_object``
+            (``uns['sctidy']['defaults']['pseudotime']``, written by ``run_dpt``,
+            ``run_slingshot``, ``order_monocle3_cells``/``run_monocle3_trajectory`` and
+            ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column
+            is gone; DataFrame input needs it explicitly.
+        groupby : required
+            String or categorical metadata column of group labels (e.g. cell types).
+        strata_columns : required
+            Nonempty sequence of unique metadata column names of string or categorical labels; each
+            observed label combination is one stratum. Columns must differ from
+            ``pseudotime_column``, ``groupby`` and ``sample_column``.
+        sample_column : default None
+            Optional metadata column of sample labels used only for each stratum's descriptive
+            ``sample_support`` table; missing labels do not exclude cells.
+        bin_candidates : default None
+            Grid of positive integer seed bin counts passed to each stratum selector (sorted,
+            deduplicated, not clipped by ``max_bins``). ``None`` uses 10 through ``min(40,
+            max_bins)`` (1 through that bound when it is below 10).
+        min_cells_candidates : default None
+            Grid of positive integer minimum cells per seed bin passed to each stratum selector.
+            ``None`` uses 10 through 40.
+        max_bins : default 40
+            Positive integer upper bound for the default seed grid.
+        auto_merge : default True
+            Bool; ``True`` merges seed bins by dynamic programming, ``False`` scores the unmerged
+            seed partition.
+        group_order : default None
+            Unique nonblank group labels placed first in the level order in every stratum;
+            remaining observed labels follow lexically.
+
+        Returns
+        -------
+        dict with ``strata`` (one row per stratum: ``stratum_id``, the stratum columns, cell
+        counts, selector status, selected counts and score), ``results`` (``{stratum_id: selector
+        result}``, ``None`` for a stratum without usable cells), ``bin_table``,
+        ``composition_table``, ``boundary_table``, ``assignments``, ``sample_support`` and
+        ``candidate_table`` (the selector tables concatenated with leading ``stratum_id`` and
+        stratum columns), ``cell_groups`` (all input rows with the composition columns and
+        ``composition_stratum_id``), ``binning`` (``{stratum_id: specification or None}``),
+        ``configuration`` and ``diagnostics``.
+
+        Examples
+        --------
+        >>> stratified = obj.stratify_pseudotime_composition_bins(pseudotime_column='trajectory_dpt_pseudotime', groupby='celltype', strata_columns=['branch', 'condition'], sample_column='sample')
+        """
+        from sctidy.trajectory.pseudotime_composition import stratify_pseudotime_composition_bins
+        return stratify_pseudotime_composition_bins(self, pseudotime_column=pseudotime_column,
+            groupby=groupby, strata_columns=strata_columns, sample_column=sample_column,
+            bin_candidates=bin_candidates, min_cells_candidates=min_cells_candidates,
+            max_bins=max_bins, auto_merge=auto_merge, group_order=group_order)
+
+    @single_threaded
+    def compare_pseudotime_composition_conditions(self, *, pseudotime_column=None, groupby,
+                                                  condition_column, sample_column,
+                                                  branch_column=None, binning=None,
+                                                  bin_candidates=None, min_cells_candidates=None,
+                                                  max_bins=40, auto_merge=True, group_order=None,
+                                                  n_permutations=1000, random_seed=0):
+        """Selects regions per branch, compares the ``groupby`` composition across conditions with
+        a sample-level permutation test (condition labels permuted among samples; statistic
+        ``0.5 * sum_c sum_g |p_cg - p_g|``), and reports per-condition breakpoint shifts. The
+        input is not modified and no file is written.
+
+        Method form of ``sctidy.trajectory.pseudotime_composition.compare_pseudotime_composition_conditions`` applied to this object.
+
+        Parameters
+        ----------
+        pseudotime_column : default None
+            Real numeric (non-boolean) metadata column of pseudotime. ``None`` uses the pseudotime
+            column recorded on an AnnData/``sctidy_object``
+            (``uns['sctidy']['defaults']['pseudotime']``, written by ``run_dpt``,
+            ``run_slingshot``, ``order_monocle3_cells``/``run_monocle3_trajectory`` and
+            ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column
+            is gone; DataFrame input needs it explicitly.
+        groupby : required
+            String or categorical metadata column of group labels (e.g. cell types or branches).
+        condition_column : required
+            String or categorical metadata column of experimental condition labels; cells with a
+            missing or blank label are excluded from the comparison.
+        sample_column : required
+            Metadata column of sample labels (the permutation unit). Samples in analyzed strata
+            must have nonmissing labels and each sample must map to a single condition.
+        branch_column : default None
+            Optional string or categorical metadata column of trajectory branch labels; regions are
+            selected per branch and condition comparisons are made within each branch. ``None``
+            treats all cells as one stratum.
+        binning : default None
+            ``None`` selects regions; a single specification (from a selector result) when
+            ``branch_column`` is ``None``, or a ``{branch_label: specification}`` mapping when
+            ``branch_column`` is given (a branch without an entry is selected automatically).
+            Cannot be combined with ``bin_candidates`` or ``min_cells_candidates``.
+        bin_candidates : default None
+            Grid of positive integer seed bin counts passed to each selector call. ``None`` uses 10
+            through ``min(40, max_bins)`` (1 through that bound when it is below 10).
+        min_cells_candidates : default None
+            Grid of positive integer minimum cells per seed bin. ``None`` uses 10 through 40.
+        max_bins : default 40
+            Positive integer upper bound for the default seed grid.
+        auto_merge : default True
+            Bool; ``True`` merges seed bins by dynamic programming, ``False`` scores the unmerged
+            seed partition.
+        group_order : default None
+            Unique nonblank group labels placed first in the level order.
+        n_permutations : default 1000
+            Positive integer number of sample-level condition permutations (at most 100000).
+        random_seed : default 0
+            Nonnegative integer seed for the local NumPy generator; caller RNG state is not used or
+            modified.
+
+        Returns
+        -------
+        dict with ``strata`` (one row per branch stratum with the pooled selector status),
+        ``results`` (``{stratum_id: pooled selector or replay result}``), ``bin_table``,
+        ``composition_table``, ``boundary_table``, ``assignments``, ``sample_support``,
+        ``candidate_table``, ``binning`` (``{stratum_id: specification or None}``),
+        ``condition_segmentation`` (per branch and condition selector status),
+        ``condition_boundary_table`` (per-condition breakpoints with ``breakpoint_shift`` against
+        the pooled breakpoint of the same ``boundary_id``), ``condition_composition_table`` (region
+        composition by condition), ``condition_group_shift_table`` (per-group proportions and
+        differences), ``condition_test_table`` (permutation statistic, ``p_value``,
+        Benjamini-Hochberg ``q_value``), ``cell_groups`` (all input rows with composition columns
+        and ``composition_stratum_id``), ``configuration``, ``diagnostics``, ``status`` and
+        ``recommendation_available``.
+
+        Examples
+        --------
+        >>> compared = obj.compare_pseudotime_composition_conditions(pseudotime_column='trajectory_dpt_pseudotime', groupby='branch', condition_column='condition', sample_column='sample', branch_column='State')
+        """
+        from sctidy.trajectory.pseudotime_composition import compare_pseudotime_composition_conditions
+        return compare_pseudotime_composition_conditions(self, pseudotime_column=pseudotime_column,
+            groupby=groupby, condition_column=condition_column, sample_column=sample_column,
+            branch_column=branch_column, binning=binning, bin_candidates=bin_candidates,
+            min_cells_candidates=min_cells_candidates, max_bins=max_bins, auto_merge=auto_merge,
+            group_order=group_order, n_permutations=n_permutations, random_seed=random_seed)
+
+    @single_threaded
     def calculate_gene_score_correlation(self, gene_vec1, gene_vec2, *, score_names=('score1', 'score2'),
                                        source='X', groupby=None, sample_column=None,
                                        correlation_method='spearman', max_rank=1500,
