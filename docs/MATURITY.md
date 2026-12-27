@@ -13,7 +13,9 @@ estimate_maturity(data, *, signatures=None, reference=None, source=None, sample_
                   reference_donor_column=None, reference_batch_column=None,
                   reference_cell_type_column=None, cell_type_map=None, level='cell_type',
                   condition=None, age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
-                  n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False)
+                  n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False,
+                  markers=None, mapping_reason=None, similarity=None, support=None, lodo=None,
+                  sensitivity_exclude=None)
 plot_maturity(result, *, kind='calibration', n_top_genes=20)   # 'calibration', 'estimates', 'samples', 'genes'
 sample_clock_sensitivity(data, *, reference, cell_type_map, exclude=(), condition=None,
                         sample_column=None, cell_type_column=None, source=None,
@@ -78,6 +80,8 @@ row; a `level='cell_type'` result shows only the cell-type rows. It needs a resu
 with a reference (estimated ages) and is display only.
 
 `condition` attaches sample-level experimental labels (`None` uses the sample ids, a mapping or `pandas.Series` maps samples to labels, or an obs column name unique within each sample) as a trailing `condition` column of `estimates` and, for `level='both'`, `sample_level['estimates']`; it does not change the clocks. The returned dict also contains `summary`: `by_cell_type`, `overall`, `by_condition` and `by_condition_overall` tables (all `None` without a reference; the two overall tables are `None` at `level='cell_type'`).
+
+Optional `markers` (marker gene sets per query cell type), `mapping_reason` (mapping notes), `similarity`, `support` and `lodo` (the `estimate_reference_similarity` result and tables) append `mapping` (one row per query cell type with the reference mapping, top-1/top-2 match, mapped rank and score, dataset support and LODO metrics) and `markers` (query and reference marker expression per gene) after `summary`. `sensitivity_exclude` runs `sample_clock_sensitivity` on the same inputs with the current result as `baseline` and appends its dict as `sensitivity`. Each extra key is `None` without the needed inputs.
 
 `sample_clock_sensitivity` repeats the whole-sample clock (`level='sample'`) after
 restricting the query to the cell types of `cell_type_map` minus `exclude`, to check how

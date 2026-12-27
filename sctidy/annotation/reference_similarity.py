@@ -71,14 +71,17 @@ def plot_reference_similarity(similarity, *, query_order=None, reference_order=N
     similarity : required
         ``pandas.DataFrame`` (query cell types as rows, reference cell types as columns) with
         numeric values, for example Spearman correlations; a ``Mapping`` with a ``'similarity'``
-        key (the dict returned by ``estimate_reference_similarity``) uses that DataFrame. Values
-        are not assumed to lie in [-1, 1]. Missing values are drawn grey without text. Never
-        modified.
+        key (the dict returned by ``estimate_reference_similarity``) uses that DataFrame, and its
+        ``'reference_support'`` table gives the default column order when ``reference_order`` is
+        ``None``. Values are not assumed to lie in [-1, 1]. Missing values are drawn grey without
+        text. Never modified.
     query_order : default None
         Sequence of row names to draw, in this order; a subset is allowed and unknown or duplicate
         names raise ``ValueError``. ``None`` keeps the table order.
     reference_order : default None
-        Sequence of column names to draw, as ``query_order``.
+        Sequence of column names to draw, as ``query_order``. ``None`` uses the row order of
+        ``reference_support`` when ``similarity`` is an ``estimate_reference_similarity`` dict with
+        that table (the order of ``support`` when it was given), otherwise the table order.
     highlight_best : default True
         Bool; draw a black box on the highest value of each row among the displayed columns (the
         first displayed column wins a tie; a row without values gets no box).
@@ -116,7 +119,12 @@ def plot_reference_similarity(similarity, *, query_order=None, reference_order=N
         if not isinstance(value, (bool, np.bool_)):
             raise ValueError(f'{name} must be bool')
     if isinstance(similarity, Mapping) and 'similarity' in similarity:
+        reference_support = similarity.get('reference_support')
         similarity = similarity['similarity']
+        if (reference_order is None and isinstance(reference_support, pd.DataFrame)
+                and isinstance(similarity, pd.DataFrame)):
+            # No overlap keeps the table order.
+            reference_order = [t for t in reference_support.index if t in similarity.columns] or None
     table = _similarity_table(similarity, query_order, reference_order)
     values = table.to_numpy()
     n_rows, n_cols = values.shape
@@ -288,7 +296,8 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
         cell types.
     support : default None
         Optional reference support table passed to ``annotate_by_similarity`` with its default
-        arguments; when given, the returned dict also has an ``'annotation'`` key.
+        arguments; when given, the returned dict also has an ``'annotation'`` key and
+        ``reference_support`` rows follow the order of ``support.index``.
     sensitivity_sizes : default None
         Optional gene-set sizes passed to ``similarity_gene_set_sensitivity``; when given, the
         returned dict also has a ``'sensitivity'`` key.
@@ -302,13 +311,18 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
     rounded to 3 decimals), ``sample_consistency`` (``sample``, ``query_cell_type``, ``n_cells``,
     ``top1_type``, ``top1_score``, ``top2_type``, ``top2_score``, ``matches_pooled_top1``,
     ``pooled_top1_type``, ``pooled_top1_rank_in_sample``, ``pooled_top1_score_in_sample``),
-    ``reference_support`` (index ``reference_cell_type``; ``n_units``, ``n_datasets``,
-    ``n_cells``), ``genes`` (``list[str]``), ``query_profile`` (log1p CPM of the pooled query cell
-    types), ``reference_profile`` (reference consensus profiles) and ``parameters``; when
-    ``support`` is given, ``annotation`` (the ``annotate_by_similarity`` table) follows, and when
-    ``sensitivity_sizes`` is given, ``sensitivity`` (the ``similarity_gene_set_sensitivity`` long
-    table) follows in that order. Called from outside an object it returns a ``sctidy_dict``
-    (``dict`` subclass). One variable, nothing written to disk.
+    ``cons_summary`` (``sample_consistency`` per query cell type, rows as ``similarity``:
+    ``n_samples``, ``n_top1_agree``, ``worst_pooled_top1_rank``, ``min_pooled_top1_score``; ``NaN``
+    for a type without sample units, all ``NaN`` when there are none), ``reference_support`` (index
+    ``reference_cell_type``; ``n_units``, ``n_datasets``, ``n_cells``; rows in the order of
+    ``support`` when given, other types last), ``genes`` (``list[str]``), ``query_profile`` (log1p
+    CPM of the pooled query cell types), ``reference_profile`` (reference consensus profiles),
+    ``sample_profile`` (log1p CPM per query sample and cell type, index as ``sample_similarity``,
+    columns named ``gene``) and ``parameters``; when ``support`` is given, ``annotation`` (the
+    ``annotate_by_similarity`` table) follows, and when ``sensitivity_sizes`` is given,
+    ``sensitivity`` (the ``similarity_gene_set_sensitivity`` long table) follows in that order.
+    Called from outside an object it returns a ``sctidy_dict`` (``dict`` subclass). One variable,
+    nothing written to disk.
 
     Examples
     --------
@@ -382,6 +396,11 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
     ).reindex(ref_prof.index)
     reference_support.index.name = 'reference_cell_type'
     reference_support['n_cells'] = reference_support['n_cells'].astype('int64')
+    if isinstance(support, pd.DataFrame):   # other types are rejected by annotate_by_similarity
+        listed = [t for t in dict.fromkeys(support.index) if t in reference_support.index]
+        rest = [t for t in reference_support.index if t not in set(listed)]
+        reference_support = reference_support.loc[listed + rest]
+        reference_support.index.name = 'reference_cell_type'
 
     # Query pseudobulks on a shallow wrapper so the input AnnData stays untouched.
     obs_cols = [cell_type_column] + ([] if sample_column is None else [sample_column])
@@ -486,6 +505,16 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
             'pooled_top1_score_in_sample': round(float(sim_sc.loc[unit, pooled_type]), 3),
         })
     sample_consistency = pd.DataFrame(consistency_rows, columns=consistency_columns)
+    if consistency_rows:
+        cons_summary = sample_consistency.groupby('query_cell_type').agg(
+            n_samples=('sample', 'size'),
+            n_top1_agree=('matches_pooled_top1', 'sum'),
+            worst_pooled_top1_rank=('pooled_top1_rank_in_sample', 'max'),
+            min_pooled_top1_score=('pooled_top1_score_in_sample', 'min'),
+        ).reindex(sim.index)
+    else:
+        cons_summary = pd.DataFrame(np.nan, index=sim.index, columns=[
+            'n_samples', 'n_top1_agree', 'worst_pooled_top1_rank', 'min_pooled_top1_score'])
 
     parameters = {
         'sample_column': sample_column,
@@ -508,10 +537,12 @@ def estimate_reference_similarity(data, reference, *, sample_column=None, cell_t
         'sample_similarity': sim_sc,
         'top_matches': top_matches,
         'sample_consistency': sample_consistency,
+        'cons_summary': cons_summary,
         'reference_support': reference_support,
         'genes': genes,
         'query_profile': q_ct.loc[sim.index],
         'reference_profile': ref_prof,
+        'sample_profile': q_sc,
         'parameters': parameters,
     }
     if support is not None:

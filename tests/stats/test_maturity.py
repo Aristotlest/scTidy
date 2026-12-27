@@ -133,8 +133,9 @@ def test_reference_mode_recovers_planted_age(synthetic, reference_result):
 
 def test_result_containers(reference_result):
     res = reference_result
-    assert set(res) == {'estimates', 'signatures', 'calibration', 'validation', 'consistency',
-                        'query', 'summary'}
+    assert list(res) == ['estimates', 'signatures', 'calibration', 'validation', 'consistency',
+                         'query', 'summary', 'mapping', 'markers', 'sensitivity']
+    assert res['mapping'] is None and res['markers'] is None and res['sensitivity'] is None
     query = res['query']
     obs = query.obs
     for column in ('maturity_index', 'maturity_age', 'maturity_age_low', 'maturity_age_high'):
@@ -645,7 +646,8 @@ def test_sample_clock_sensitivity_returns_the_sample_fit(synthetic):
     query, ref, _, _ = synthetic
     res = _sensitivity(query, ref, {'A': 'A', 'B': 'B'})
     assert list(res) == ['estimates', 'signatures', 'calibration', 'validation', 'consistency',
-                         'query', 'summary', 'warnings', 'comparison']
+                         'query', 'summary', 'mapping', 'markers', 'sensitivity',
+                         'warnings', 'comparison']
     assert res['comparison'] is None
     assert isinstance(res['warnings'], list)
     assert all(isinstance(w, str) for w in res['warnings'])
@@ -741,3 +743,213 @@ def test_sample_clock_sensitivity_leaves_inputs_untouched(synthetic):
     _sensitivity(query, ref, {'A': 'A', 'B': 'B'})
     pd.testing.assert_frame_equal(query.obs, before)
     assert not [c for c in query.obs if c.startswith('maturity_')]
+
+
+MAPPING_COLUMNS = ['query_cell_type', 'n_cells', 'reference_cell_type', 'mapping_reason',
+                   'top1_ref_type', 'top1_score', 'top2_ref_type', 'top2_score', 'mapped_rank',
+                   'mapped_score', 'mapped_n_datasets', 'lodo_confidence', 'lodo_mae_days',
+                   'lodo_baseline_mae_days', 'lodo_spearman']
+MARKER_COLUMNS = ['query_cell_type', 'gene', 'query_log1p_cpm', 'top1_ref_type',
+                  'top1_ref_log1p_cpm', 'mapped_ref_type', 'mapped_ref_log1p_cpm']
+
+
+def _fake_similarity():
+    sim = pd.DataFrame([[0.80, 0.20, 0.10], [0.30, 0.90, 0.05]],
+                       index=['A', 'B'], columns=['A', 'B', 'C'])
+    genes = ['G0', 'G1', 'G2']
+    qp = pd.DataFrame([[5.123, 2.457, np.nan], [1.0, 7.891, 0.5]],
+                      index=['A', 'B'], columns=genes)
+    rp = pd.DataFrame([[3.333, 1.111, 0.0], [0.0, 4.444, 2.222], [0.5, 0.5, 0.5]],
+                      index=['A', 'B', 'C'], columns=genes)
+    top = pd.DataFrame({'query_cell_type': ['A', 'B'], 'n_cells': [30, 25]})
+    return {'similarity': sim, 'query_profile': qp, 'reference_profile': rp, 'top_matches': top}
+
+
+def _lodo_table():
+    return pd.DataFrame({'mae': [1.234, 2.345, 3.456], 'baseline_mae': [10.111, 20.222, 30.333],
+                         'spearman': [0.8123, 0.6543, 0.4321],
+                         'confidence': ['high', 'moderate', 'low']}, index=['A', 'B', 'C'])
+
+
+def test_maturity_mapping_table(synthetic):
+    query, ref, _, _ = synthetic
+    support = pd.DataFrame({'n_datasets': [6, 4, 2]}, index=['A', 'B', 'C'])
+    res = estimate_maturity(query, reference=ref, similarity=_fake_similarity(),
+                            cell_type_map={'A': 'A', 'B': 'C'}, mapping_reason={'A': 'same name'},
+                            support=support, lodo=_lodo_table(), **REF_ARGS)
+    mapping = res['mapping']
+    assert list(mapping.columns) == MAPPING_COLUMNS
+    assert list(mapping['query_cell_type']) == ['A', 'B']
+    a = mapping.iloc[0]
+    assert a['n_cells'] == 30 and a['reference_cell_type'] == 'A'
+    assert a['mapping_reason'] == 'same name'
+    assert (a['top1_ref_type'], a['top1_score']) == ('A', 0.8)
+    assert (a['top2_ref_type'], a['top2_score']) == ('B', 0.2)
+    assert a['mapped_rank'] == 1 and a['mapped_score'] == 0.8 and a['mapped_n_datasets'] == 6
+    assert a['lodo_confidence'] == 'high' and a['lodo_mae_days'] == 1.2
+    assert a['lodo_baseline_mae_days'] == 10.1 and a['lodo_spearman'] == 0.81
+    b = mapping.iloc[1]
+    assert b['n_cells'] == 25 and b['reference_cell_type'] == 'C'
+    assert pd.isna(b['mapping_reason'])
+    assert (b['top1_ref_type'], b['top1_score']) == ('B', 0.9)
+    assert (b['top2_ref_type'], b['top2_score']) == ('A', 0.3)
+    assert b['mapped_rank'] == 3 and b['mapped_score'] == 0.05 and b['mapped_n_datasets'] == 2
+    assert b['lodo_confidence'] == 'low' and b['lodo_mae_days'] == 3.5
+    assert b['lodo_baseline_mae_days'] == 30.3 and b['lodo_spearman'] == 0.43
+
+
+def test_maturity_mapping_unmapped_and_missing_tables(synthetic):
+    query, ref, _, _ = synthetic
+    res = estimate_maturity(query, reference=ref, similarity=_fake_similarity(), **REF_ARGS)
+    mapping = res['mapping']
+    assert list(mapping['reference_cell_type']) == ['unmapped', 'unmapped']
+    for column in ('mapped_rank', 'mapped_score', 'mapped_n_datasets', 'lodo_mae_days',
+                   'lodo_baseline_mae_days', 'lodo_spearman'):
+        assert mapping[column].isna().all()
+    assert mapping['lodo_confidence'].isna().all()
+    assert mapping['mapping_reason'].isna().all()
+    support = pd.DataFrame({'datasets_ge20': [7, 3, 1]}, index=['A', 'B', 'C'])
+    lodo = _lodo_table()
+    res2 = estimate_maturity(query, reference=ref, similarity=_fake_similarity(),
+                             cell_type_map={'A': 'Z', 'B': 'B'}, support=support, lodo=lodo,
+                             **REF_ARGS)
+    mapping2 = res2['mapping']
+    z = mapping2.iloc[0]
+    assert z['reference_cell_type'] == 'Z'
+    assert pd.isna(z['mapped_rank']) and pd.isna(z['mapped_score'])
+    assert pd.isna(z['mapped_n_datasets']) and pd.isna(z['lodo_mae_days'])
+    assert pd.isna(z['lodo_confidence'])
+    assert mapping2.iloc[1]['mapped_n_datasets'] == 3
+
+
+def test_maturity_mapping_datasets_column_priority(synthetic):
+    query, ref, _, _ = synthetic
+    both = pd.DataFrame({'n_datasets': [5, 5, 5], 'datasets_ge20': [1, 1, 1]}, index=['A', 'B', 'C'])
+    res = estimate_maturity(query, reference=ref, similarity=_fake_similarity(),
+                            cell_type_map={'A': 'A', 'B': 'B'}, support=both, **REF_ARGS)
+    assert res['mapping']['mapped_n_datasets'].tolist() == [5, 5]
+    only = pd.DataFrame({'datasets_ge20': [7, 3, 1]}, index=['A', 'B', 'C'])
+    res2 = estimate_maturity(query, reference=ref, similarity=_fake_similarity(),
+                             cell_type_map={'A': 'A', 'B': 'B'}, support=only, **REF_ARGS)
+    assert res2['mapping']['mapped_n_datasets'].tolist() == [7, 3]
+    outside = pd.DataFrame({'n_datasets': [4]}, index=['A'])
+    res3 = estimate_maturity(query, reference=ref, similarity=_fake_similarity(),
+                             cell_type_map={'A': 'A', 'B': 'B'}, support=outside, **REF_ARGS)
+    assert res3['mapping']['mapped_n_datasets'].iloc[0] == 4
+    assert pd.isna(res3['mapping']['mapped_n_datasets'].iloc[1])
+
+
+def test_maturity_markers_table(synthetic):
+    query, ref, _, _ = synthetic
+    markers = {'A': ['G0', 'MISSING', 'G1'], 'B': ['G2']}
+    res = estimate_maturity(query, reference=ref, similarity=_fake_similarity(),
+                            markers=markers, cell_type_map={'A': 'A'}, **REF_ARGS)
+    table = res['markers']
+    assert list(table.columns) == MARKER_COLUMNS
+    assert list(table['gene']) == ['G0', 'MISSING', 'G1', 'G2']
+    assert list(table['query_cell_type']) == ['A', 'A', 'A', 'B']
+    a0 = table.iloc[0]
+    assert a0['query_log1p_cpm'] == 5.12
+    assert a0['top1_ref_type'] == 'A' and a0['top1_ref_log1p_cpm'] == 3.33
+    assert a0['mapped_ref_type'] == 'A' and a0['mapped_ref_log1p_cpm'] == 3.33
+    missing = table.iloc[1]
+    assert np.isnan(missing['query_log1p_cpm']) and np.isnan(missing['top1_ref_log1p_cpm'])
+    assert np.isnan(missing['mapped_ref_log1p_cpm'])
+    a1 = table.iloc[2]
+    assert a1['query_log1p_cpm'] == 2.46 and a1['top1_ref_log1p_cpm'] == 1.11
+    b0 = table.iloc[3]
+    assert b0['query_log1p_cpm'] == 0.5 and b0['top1_ref_type'] == 'B'
+    assert b0['top1_ref_log1p_cpm'] == 2.22
+    assert b0['mapped_ref_type'] == 'unmapped' and np.isnan(b0['mapped_ref_log1p_cpm'])
+
+
+def test_maturity_extras_keys_and_early_exit(synthetic):
+    query, ref, _, _ = synthetic
+    sim = _fake_similarity()
+    base_keys = ['estimates', 'signatures', 'calibration', 'validation', 'consistency',
+                 'query', 'summary', 'mapping', 'markers', 'sensitivity']
+    res = estimate_maturity(query, reference=ref, similarity=sim, markers={'A': ['G0']},
+                            **REF_ARGS)
+    assert list(res) == base_keys
+    assert isinstance(res['mapping'], pd.DataFrame) and isinstance(res['markers'], pd.DataFrame)
+    assert res['sensitivity'] is None
+    both = estimate_maturity(query, reference=ref, level='both', similarity=sim, **REF_ARGS)
+    assert list(both) == base_keys[:5] + ['sample_level'] + base_keys[5:]
+    assert both['markers'] is None and both['sensitivity'] is None
+    sig = {'early': ['G0', 'G1', 'G2'], 'late': ['G3', 'G4', 'G5']}
+    early = estimate_maturity(query, signatures=sig, source='X', sample_column='sample',
+                              n_bootstrap=20)
+    assert list(early) == base_keys
+    assert early['mapping'] is None and early['markers'] is None and early['sensitivity'] is None
+
+
+def test_maturity_sensitivity_matches_direct_call(synthetic):
+    query, ref, _, _ = synthetic
+    mapping = {'A': 'A', 'B': 'B'}
+    base = estimate_maturity(query, reference=ref, level='both', cell_type_map=mapping,
+                             **REF_ARGS)
+    res = estimate_maturity(query, reference=ref, level='both', cell_type_map=mapping,
+                            sensitivity_exclude=('B',), **REF_ARGS)
+    direct = sample_clock_sensitivity(query, reference=ref, cell_type_map=mapping,
+                                      exclude=('B',), baseline=base,
+                                      key_added='maturity_sensitivity', **SENS_ARGS)
+    sens = res['sensitivity']
+    assert sens is not None and sens['comparison'] is not None
+    pd.testing.assert_frame_equal(sens['comparison'], direct['comparison'])
+    pd.testing.assert_frame_equal(sens['calibration'], direct['calibration'])
+    np.testing.assert_allclose(sens['estimates']['age'], direct['estimates']['age'])
+    assert len(sens['comparison']) == 3
+    pd.testing.assert_frame_equal(res['estimates'], base['estimates'])
+    pd.testing.assert_frame_equal(res['sample_level']['estimates'],
+                                  base['sample_level']['estimates'])
+
+
+def test_maturity_sensitivity_argument_errors(synthetic):
+    query, ref, _, _ = synthetic
+    mapping = {'A': 'A', 'B': 'B'}
+    with pytest.raises(ValueError):
+        estimate_maturity(query, reference=ref, cell_type_map=mapping, sensitivity_exclude=('B',),
+                          **REF_ARGS)
+    with pytest.raises(ValueError):
+        estimate_maturity(query, reference=ref, level='sample', cell_type_map=None,
+                          sensitivity_exclude=('B',), **REF_ARGS)
+    with pytest.raises(ValueError):
+        estimate_maturity(query, reference=ref, level='sample', cell_type_map=mapping,
+                          sensitivity_exclude=('Missing',), **REF_ARGS)
+    with pytest.raises(ValueError):
+        estimate_maturity(query, reference=ref, level='sample', cell_type_map=mapping,
+                          sensitivity_exclude='A', **REF_ARGS)
+    with pytest.raises(ValueError):
+        estimate_maturity(query, reference=None, level='sample', cell_type_map=mapping,
+                          sensitivity_exclude=('A',), source='X', sample_column='sample',
+                          cell_type_column='cell_type', n_bootstrap=20)
+    with pytest.raises(ValueError):
+        estimate_maturity(query, reference=ref, level='sample', cell_type_map=mapping,
+                          sensitivity_exclude=('A',), **{**REF_ARGS, 'cell_type_column': None})
+
+
+def test_maturity_extra_argument_errors(synthetic):
+    query, ref, _, _ = synthetic
+    sim = _fake_similarity()
+    bad_support = pd.DataFrame({'other': [1]}, index=['A'])
+    bad_lodo = pd.DataFrame({'mae': [1.0]}, index=['A'])
+    cases = [
+        dict(markers={'A': ['G0']}),
+        dict(similarity=sim, markers={'Z': ['G0']}),
+        dict(similarity=sim, markers={'A': 'G0'}),
+        dict(similarity=sim, markers={'A': []}),
+        dict(similarity=sim, markers=['G0']),
+        dict(similarity=sim, mapping_reason={'Z': 'x'}),
+        dict(similarity=sim, mapping_reason={'A': 1}),
+        dict(similarity=sim, lodo=bad_lodo),
+        dict(similarity=sim, support=bad_support),
+        dict(similarity={'similarity': sim['similarity']}),
+        dict(similarity=sim, level='sample'),
+        dict(similarity=sim, **{**REF_ARGS, 'cell_type_column': None}),
+        dict(similarity=sim, **{**REF_ARGS, 'reference_cell_type_column': None}),
+    ]
+    for kwargs in cases:
+        with pytest.raises(ValueError):
+            estimate_maturity(query, reference=ref, **{**REF_ARGS, **kwargs})
+    with pytest.raises(ValueError):
+        estimate_maturity(query, similarity=sim, **REF_ARGS)

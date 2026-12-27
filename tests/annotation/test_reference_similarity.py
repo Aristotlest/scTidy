@@ -253,8 +253,8 @@ def _run(data, reference, **kwargs):
 def test_result_keys_tables_and_design(query, reference):
     result = _run(query, reference)
     assert list(result) == ['similarity', 'sample_similarity', 'top_matches', 'sample_consistency',
-                            'reference_support', 'genes', 'query_profile', 'reference_profile',
-                            'parameters']
+                            'cons_summary', 'reference_support', 'genes', 'query_profile',
+                            'reference_profile', 'sample_profile', 'parameters']
     sim = result['similarity']
     sim_sc = result['sample_similarity']
     assert sim.index.name == 'query_cell_type' and sim.columns.name == 'reference_cell_type'
@@ -961,7 +961,8 @@ def test_sensitivity_inputs_not_modified(query, reference):
 def test_estimate_merges_annotation_and_sensitivity(query, reference):
     base = _run(query, reference)
     base_keys = ['similarity', 'sample_similarity', 'top_matches', 'sample_consistency',
-                 'reference_support', 'genes', 'query_profile', 'reference_profile', 'parameters']
+                 'cons_summary', 'reference_support', 'genes', 'query_profile',
+                 'reference_profile', 'sample_profile', 'parameters']
     assert list(base) == base_keys
     support = _annotation_support([5, 5, 5], compartment=['c1', 'c2', 'c3'],
                                   lodo_confidence=['high', 'high', 'high'],
@@ -996,3 +997,74 @@ def test_plot_accepts_result_dict(query, reference):
         plot_reference_similarity({'other': result['similarity']}, show=False)
     with pytest.raises(ValueError, match='DataFrame'):
         plot_reference_similarity({'similarity': np.ones((2, 2))}, show=False)
+
+
+CONS_COLUMNS = ['n_samples', 'n_top1_agree', 'worst_pooled_top1_rank',
+                'min_pooled_top1_score']
+
+
+def test_cons_summary_and_sample_profile(query, reference):
+    result = _run(query, reference, query_order=['T3', 'T1', 'T4', 'T2'])
+    cons, sim = result['sample_consistency'], result['similarity']
+    summary = result['cons_summary']
+    assert list(summary.columns) == CONS_COLUMNS
+    assert summary.index.name == 'query_cell_type'
+    assert list(summary.index) == list(sim.index) == ['T3', 'T1', 'T4', 'T2']
+    expected = cons.groupby('query_cell_type').agg(
+        n_samples=('sample', 'size'), n_top1_agree=('matches_pooled_top1', 'sum'),
+        worst_pooled_top1_rank=('pooled_top1_rank_in_sample', 'max'),
+        min_pooled_top1_score=('pooled_top1_score_in_sample', 'min')).reindex(sim.index)
+    pd.testing.assert_frame_equal(summary, expected)
+    assert summary['n_samples'].dtype.kind == 'i'
+    assert summary['n_top1_agree'].dtype.kind == 'i'
+    assert summary['worst_pooled_top1_rank'].dtype.kind == 'i'
+    assert summary['min_pooled_top1_score'].dtype.kind == 'f'
+    profile = result['sample_profile']
+    assert profile.index.equals(result['sample_similarity'].index)
+    assert profile.columns.name == 'gene'
+    assert set(result['genes']) <= set(profile.columns)
+    assert profile.index.name == 'sample|cell_type'
+
+
+def test_cons_summary_missing_rows_and_empty(query, reference):
+    q2 = query.copy()
+    t4 = (q2.obs['celltype'] == 'T4').to_numpy()
+    q2.obs.loc[t4, 'sample_id'] = np.repeat([f'x{i}' for i in range(5)], 2)
+    result = _run(q2, reference, min_query_cells=3)
+    summary = result['cons_summary']
+    assert list(summary.index) == list(result['similarity'].index)
+    assert list(summary.index) == ['T1', 'T2', 'T3', 'T4']
+    assert summary.loc['T1', CONS_COLUMNS].notna().all()
+    assert summary.loc['T4', CONS_COLUMNS].isna().all()
+    assert summary.loc['T4', 'n_top1_agree'] != summary.loc['T4', 'n_top1_agree']
+    empty = _run(q2, reference, min_query_cells=3, query_order=['T4'])
+    assert empty['sample_consistency'].empty
+    assert list(empty['similarity'].index) == ['T4']
+    assert list(empty['cons_summary'].index) == ['T4']
+    assert list(empty['cons_summary'].columns) == CONS_COLUMNS
+    assert empty['cons_summary'].isna().all().all()
+
+
+def _reversed_support():
+    return _annotation_support([5, 5, 5], types=('R3', 'R1', 'R2'),
+                               compartment=['c1', 'c2', 'c3'],
+                               lodo_confidence=['high', 'high', 'high'],
+                               support_tier=['validated', 'validated', 'validated'])
+
+
+def test_reference_support_order_and_plot_default_order(query, reference):
+    support = _reversed_support()
+    result = _run(query, reference, support=support)
+    assert list(result['reference_support'].index) == ['R3', 'R1', 'R2']
+    assert list(result['annotation']['query_cell_type']) == list(result['similarity'].index)
+    fig = plot_reference_similarity(result, show=False)
+    ax = next(a for a in fig.axes if a.get_label() == 'reference_similarity')
+    assert [t.get_text() for t in ax.get_xticklabels()] == ['R3', 'R1', 'R2']
+    fig2 = plot_reference_similarity(result, reference_order=['R1', 'R3'], show=False)
+    ax2 = next(a for a in fig2.axes if a.get_label() == 'reference_similarity')
+    assert [t.get_text() for t in ax2.get_xticklabels()] == ['R1', 'R3']
+    fig3 = plot_reference_similarity(result['similarity'], show=False)
+    ax3 = next(a for a in fig3.axes if a.get_label() == 'reference_similarity')
+    assert [t.get_text() for t in ax3.get_xticklabels()] == ['R1', 'R2', 'R3']
+    plain = _run(query, reference)
+    assert list(plain['reference_support'].index) == ['R1', 'R2', 'R3']

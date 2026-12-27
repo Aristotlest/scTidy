@@ -4,6 +4,14 @@
 
 ### Added
 
+- `estimate_reference_similarity` result gains `cons_summary` (per query cell type sample
+  consistency counts and worst pooled top-1 rank/score) and `sample_profile` (sample x cell
+  type pseudobulk profile); with `support`, `reference_support` keeps the support row order and
+  `plot_reference_similarity` uses it as the default column order for result dicts.
+- `estimate_maturity(..., markers=None, mapping_reason=None, similarity=None, support=None,
+  lodo=None, sensitivity_exclude=None)` appends `mapping` (query-to-reference mapping table),
+  `markers` (marker gene evidence) and `sensitivity` (the `sample_clock_sensitivity` result
+  for `sensitivity_exclude`) to the returned dict after `summary`.
 - `plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, ncol=None, ...)`
   (`sctidy.workflows.subcluster_annotation`, top-level export): multi-panel heatmap of
   subcluster-by-reference similarity from an `annotate_celltype_subclusters` result, one

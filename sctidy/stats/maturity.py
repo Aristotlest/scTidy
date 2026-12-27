@@ -830,6 +830,161 @@ def _estimate_units(data, source, q_samples, q_types, mapping, table, reference,
             'validation': validation, 'consistency': consistency}, cell_unit
 
 
+def _check_extras(markers, mapping_reason, similarity, support, lodo, *, has_reference,
+                  cell_type_column, reference_cell_type_column, level):
+    """Validate the similarity evidence arguments; return normalised copies (None when absent)."""
+    if not any(value is not None for value in (markers, mapping_reason, similarity, support, lodo)):
+        return None, None, None, None, None
+    if not has_reference:
+        raise ValueError('markers, mapping_reason, similarity, support and lodo need reference')
+    if cell_type_column is None or reference_cell_type_column is None:
+        raise ValueError('markers, mapping_reason, similarity, support and lodo need '
+                         'cell_type_column and reference_cell_type_column')
+    if level == 'sample':
+        raise ValueError("markers, mapping_reason, similarity, support and lodo cannot be used "
+                         "with level='sample'")
+    if similarity is None:
+        raise ValueError('similarity is required with markers, mapping_reason, support or lodo')
+    if not isinstance(similarity, Mapping):
+        raise ValueError('similarity must be the dict returned by estimate_reference_similarity')
+    for key in ('similarity', 'query_profile', 'reference_profile', 'top_matches'):
+        if key not in similarity or not isinstance(similarity[key], pd.DataFrame):
+            raise ValueError(f'similarity must hold a DataFrame under {key!r}')
+    top = similarity['top_matches']
+    if not {'query_cell_type', 'n_cells'} <= set(top.columns):
+        raise ValueError("similarity['top_matches'] needs 'query_cell_type' and 'n_cells' columns")
+    index = similarity['query_profile'].index
+    if markers is not None:
+        if not isinstance(markers, Mapping):
+            raise ValueError('markers must map query cell types to gene names')
+        out = {}
+        for key, genes in markers.items():
+            if key not in index:
+                raise ValueError(f'markers has an unknown query cell type: {key!r}')
+            if (isinstance(genes, (str, bytes)) or not isinstance(genes, Iterable)
+                    or isinstance(genes, Mapping)):
+                raise ValueError(f'markers of {key!r} must be a sequence of gene names')
+            genes = list(genes)
+            if not genes or any(not isinstance(g, str) or not g for g in genes):
+                raise ValueError(f'markers of {key!r} must be a non-empty sequence of gene names')
+            out[key] = genes
+        markers = out
+    if mapping_reason is not None:
+        if not isinstance(mapping_reason, Mapping) or any(
+                not isinstance(k, str) or not isinstance(v, str)
+                for k, v in mapping_reason.items()):
+            raise ValueError('mapping_reason must map query cell types to reason strings')
+        unknown = [k for k in mapping_reason if k not in index]
+        if unknown:
+            raise ValueError(f'mapping_reason has an unknown query cell type: {unknown[0]!r}')
+        mapping_reason = {str(k): str(v) for k, v in mapping_reason.items()}
+    if support is not None:
+        if not isinstance(support, pd.DataFrame):
+            raise ValueError('support must be a pandas DataFrame')
+        if 'n_datasets' not in support.columns and 'datasets_ge20' not in support.columns:
+            raise ValueError("support needs a 'n_datasets' or 'datasets_ge20' column")
+    if lodo is not None:
+        if not isinstance(lodo, pd.DataFrame):
+            raise ValueError('lodo must be a pandas DataFrame')
+        missing = [c for c in ('mae', 'baseline_mae', 'spearman', 'confidence')
+                   if c not in lodo.columns]
+        if missing:
+            raise ValueError(f'lodo is missing columns: {missing}')
+    return markers, mapping_reason, similarity, support, lodo
+
+
+def _dataset_column(support):
+    return 'n_datasets' if 'n_datasets' in support.columns else 'datasets_ge20'
+
+
+def _number(value, ndigits, where):
+    """Rounded float, NaN for missing or non-numeric values."""
+    if value is None or pd.isna(value):
+        return np.nan
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return np.nan
+    if not np.isfinite(value):
+        return np.nan
+    return round(value, ndigits)
+
+
+def _mapping_table(similarity, cell_type_map, mapping_reason, support, lodo):
+    """One row per query cell type: similarity evidence beside the reference mapping."""
+    matrix = similarity['similarity']
+    top = similarity['top_matches'].drop_duplicates('query_cell_type').set_index('query_cell_type')
+    mapping = dict(cell_type_map or {})
+    dataset_column = _dataset_column(support) if support is not None else None
+    columns = ['query_cell_type', 'n_cells', 'reference_cell_type', 'mapping_reason',
+               'top1_ref_type', 'top1_score', 'top2_ref_type', 'top2_score', 'mapped_rank',
+               'mapped_score', 'mapped_n_datasets', 'lodo_confidence', 'lodo_mae_days',
+               'lodo_baseline_mae_days', 'lodo_spearman']
+    rows = []
+    for qt in similarity['query_profile'].index:
+        row = (matrix.loc[qt].sort_values(ascending=False, kind='mergesort')
+               if qt in matrix.index else pd.Series(dtype=float))
+        ranked = list(row.index)
+        scores = [float(v) for v in row.to_numpy()]
+        record = {
+            'query_cell_type': qt,
+            'n_cells': int(top.loc[qt, 'n_cells']) if qt in top.index else np.nan,
+            'reference_cell_type': mapping.get(qt, 'unmapped'),
+            'mapping_reason': None if mapping_reason is None else mapping_reason.get(qt),
+            'top1_ref_type': ranked[0] if len(ranked) > 0 else None,
+            'top1_score': _number(scores[0], 3, qt) if len(scores) > 0 else np.nan,
+            'top2_ref_type': ranked[1] if len(ranked) > 1 else None,
+            'top2_score': _number(scores[1], 3, qt) if len(scores) > 1 else np.nan,
+            'mapped_rank': np.nan, 'mapped_score': np.nan, 'mapped_n_datasets': np.nan,
+            'lodo_confidence': None, 'lodo_mae_days': np.nan,
+            'lodo_baseline_mae_days': np.nan, 'lodo_spearman': np.nan,
+        }
+        ref_t = record['reference_cell_type']
+        if ref_t != 'unmapped' and ref_t in matrix.columns and qt in matrix.index:
+            record['mapped_rank'] = int(row.rank(ascending=False)[ref_t])
+            record['mapped_score'] = _number(row[ref_t], 3, qt)
+            if support is not None and ref_t in support.index:
+                record['mapped_n_datasets'] = int(support.loc[ref_t, dataset_column])
+            if lodo is not None and ref_t in lodo.index:
+                record['lodo_confidence'] = lodo.loc[ref_t, 'confidence']
+                record['lodo_mae_days'] = _number(lodo.loc[ref_t, 'mae'], 1, ref_t)
+                record['lodo_baseline_mae_days'] = _number(lodo.loc[ref_t, 'baseline_mae'], 1, ref_t)
+                record['lodo_spearman'] = _number(lodo.loc[ref_t, 'spearman'], 2, ref_t)
+        rows.append(record)
+    return pd.DataFrame(rows, columns=columns)
+
+
+def _markers_table(markers, similarity, cell_type_map, top1_types):
+    """Marker gene expression in the query and in the top-1 and mapped reference profiles."""
+    query = similarity['query_profile']
+    reference = similarity['reference_profile']
+    mapping = dict(cell_type_map or {})
+    columns = ['query_cell_type', 'gene', 'query_log1p_cpm', 'top1_ref_type',
+               'top1_ref_log1p_cpm', 'mapped_ref_type', 'mapped_ref_log1p_cpm']
+
+    def value(frame, row, gene):
+        if row is None or row not in frame.index or gene not in frame.columns:
+            return np.nan
+        return _number(frame.loc[row, gene], 2, None)
+
+    rows = []
+    for qt, genes in markers.items():
+        top1 = top1_types.get(qt)
+        mapped = mapping.get(qt, 'unmapped')
+        for gene in genes:
+            rows.append({
+                'query_cell_type': qt,
+                'gene': gene,
+                'query_log1p_cpm': value(query, qt, gene),
+                'top1_ref_type': top1,
+                'top1_ref_log1p_cpm': value(reference, top1, gene),
+                'mapped_ref_type': mapped,
+                'mapped_ref_log1p_cpm': (np.nan if mapped == 'unmapped'
+                                         else value(reference, mapped, gene)),
+            })
+    return pd.DataFrame(rows, columns=columns)
+
+
 @sctidy_io
 @single_threaded
 def estimate_maturity(data, *, signatures=None, reference=None,
@@ -838,7 +993,9 @@ def estimate_maturity(data, *, signatures=None, reference=None,
                       reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None,
                       level='cell_type', condition=None,
                       age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
-                      n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False):
+                      n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False,
+                      markers=None, mapping_reason=None, similarity=None, support=None, lodo=None,
+                      sensitivity_exclude=None):
     """Maturity index and developmental age of query samples from gene signatures and/or an
     aged reference.
 
@@ -951,6 +1108,28 @@ def estimate_maturity(data, *, signatures=None, reference=None,
         Prefix of the obs columns of ``query`` and key in ``uns['sctidy']['maturity']``.
     overwrite : default False
         Bool. Replace existing results under ``key_added``.
+    markers : default None
+        ``{query cell type: [genes]}`` marker genes reported in ``'markers'``; needs ``similarity``
+        and a reference (not ``level='sample'``). Keys must be query cell types of
+        ``similarity['query_profile']``.
+    mapping_reason : default None
+        ``{query cell type: reason}`` strings added to ``'mapping'``; needs ``similarity``. Keys
+        must be query cell types of ``similarity['query_profile']``.
+    similarity : default None
+        The dict returned by ``estimate_reference_similarity`` (with ``similarity``,
+        ``query_profile``, ``reference_profile`` and ``top_matches``); with it, ``'mapping'`` is
+        returned. Needs a reference and ``cell_type_column``/``reference_cell_type_column`` (not
+        ``level='sample'``).
+    support : default None
+        Reference support table (index reference cell type; ``'n_datasets'`` when present,
+        otherwise ``'datasets_ge20'``) giving ``mapped_n_datasets`` in ``'mapping'``.
+    lodo : default None
+        Leave-one-dataset-out table (index reference cell type; ``mae``, ``baseline_mae``,
+        ``spearman``, ``confidence``) giving the ``lodo_*`` columns in ``'mapping'``.
+    sensitivity_exclude : default None
+        Cell type names dropped in a whole-sample sensitivity refit returned under
+        ``'sensitivity'`` (needs ``reference``, ``cell_type_map`` and ``level`` ``'sample'`` or
+        ``'both'``; names must be keys of ``cell_type_map``).
 
     Returns
     -------
@@ -973,12 +1152,22 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     ``by_condition_overall`` (per condition, whole-sample clock: ``n_samples``, summed ``n_cells``,
     age summary, ``min_age_low``, ``max_age_high``, ``n_extrapolated``); all four are ``None``
     without a reference, and ``overall``/``by_condition_overall`` are ``None`` at
-    ``level='cell_type'``. Parts that do not apply are ``None``. The whole-sample age is a fitted
-    clock, not an average of cell-type ages, and reflects cell composition as well as cell-type
-    maturity. ``age_low`` and ``age_high`` use the 90% split-conformal quantile of absolute
-    held-out errors; these bounds are neither standard errors nor independent confidence intervals.
-    The ``beyond_intervals`` flags and inverse-width weighted sample summaries are descriptive
-    diagnostics only and do not establish statistical significance.
+    ``level='cell_type'``. After ``summary`` come ``mapping`` (one row per query cell type of
+    ``similarity['query_profile']``: ``query_cell_type``, ``n_cells``, ``reference_cell_type``,
+    ``mapping_reason``, ``top1_ref_type``, ``top1_score``, ``top2_ref_type``, ``top2_score``,
+    ``mapped_rank``, ``mapped_score``, ``mapped_n_datasets``, ``lodo_confidence``,
+    ``lodo_mae_days``, ``lodo_baseline_mae_days``, ``lodo_spearman``; ``None`` without
+    ``similarity``), ``markers`` (one row per query cell type and gene of ``markers``:
+    ``query_cell_type``, ``gene``, ``query_log1p_cpm``, ``top1_ref_type``, ``top1_ref_log1p_cpm``,
+    ``mapped_ref_type``, ``mapped_ref_log1p_cpm``; ``None`` without ``markers``) and
+    ``sensitivity`` (the ``sample_clock_sensitivity`` result with ``baseline`` this result;
+    ``None`` without ``sensitivity_exclude``). Parts that do not apply are ``None``. The
+    whole-sample age is a fitted clock, not an average of cell-type ages, and reflects cell
+    composition as well as cell-type maturity. ``age_low`` and ``age_high`` use the 90%
+    split-conformal quantile of absolute held-out errors; these bounds are neither standard errors
+    nor independent confidence intervals. The ``beyond_intervals`` flags and inverse-width weighted
+    sample summaries are descriptive diagnostics only and do not establish statistical
+    significance.
 
     Examples
     --------
@@ -1009,6 +1198,20 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     n_bootstrap = _int(n_bootstrap, 'n_bootstrap', 2)
     min_coverage = _fraction(min_coverage, 'min_coverage')
     overwrite = _flag(overwrite, 'overwrite')
+    markers, mapping_reason, similarity, support, lodo = _check_extras(
+        markers, mapping_reason, similarity, support, lodo, has_reference=reference is not None,
+        cell_type_column=cell_type_column,
+        reference_cell_type_column=reference_cell_type_column, level=level)
+    mapping = None
+    if sensitivity_exclude is not None:
+        if reference is None:
+            raise ValueError('sensitivity_exclude needs reference')
+        if cell_type_column is None:
+            raise ValueError('sensitivity_exclude needs cell_type_column')
+        if level not in ('sample', 'both'):
+            raise ValueError("sensitivity_exclude needs level='sample' or 'both'")
+        mapping = _sensitivity_map(cell_type_map)
+        _sensitivity_exclude(sensitivity_exclude, mapping)
     if isinstance(random_seed, (bool, np.bool_)) or not isinstance(random_seed, Integral) or random_seed < 0:
         raise ValueError('random_seed must be a non-negative integer')
     if not isinstance(key_added, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', key_added):
@@ -1153,10 +1356,19 @@ def estimate_maturity(data, *, signatures=None, reference=None,
     result['estimates'] = with_condition(result['estimates'])
     if 'sample_level' in result:
         result['sample_level']['estimates'] = with_condition(result['sample_level']['estimates'])
+    mapping_table = markers_table = None
+    if similarity is not None:
+        mapping_table = _mapping_table(similarity, cell_type_map, mapping_reason, support, lodo)
+        if markers is not None:
+            top1 = mapping_table.set_index('query_cell_type')['top1_ref_type'].to_dict()
+            markers_table = _markers_table(markers, similarity, cell_type_map, top1)
     est = result['estimates']
     if 'age' not in est:
         result['summary'] = {'by_cell_type': None, 'overall': None,
                              'by_condition': None, 'by_condition_overall': None}
+        result['mapping'] = mapping_table
+        result['markers'] = markers_table
+        result['sensitivity'] = None
         return result
     aged = est[est['age'].notna()]
     by_cell_type = (aged.groupby(['cell_type', 'reference_cell_type'])
@@ -1188,6 +1400,19 @@ def estimate_maturity(data, *, signatures=None, reference=None,
                     .round(2).reset_index())
     result['summary'] = {'by_cell_type': by_cell_type, 'overall': overall,
                          'by_condition': by_condition, 'by_condition_overall': by_condition_overall}
+    result['mapping'] = mapping_table
+    result['markers'] = markers_table
+    result['sensitivity'] = None
+    if sensitivity_exclude is not None:
+        result['sensitivity'] = sample_clock_sensitivity(
+            data, reference=reference, cell_type_map=cell_type_map,
+            exclude=sensitivity_exclude, condition=condition, sample_column=sample_column,
+            cell_type_column=cell_type_column, source=source, reference_source=reference_source,
+            reference_age_column=reference_age_column, reference_donor_column=reference_donor_column,
+            reference_batch_column=reference_batch_column,
+            reference_cell_type_column=reference_cell_type_column, age_unit=age_unit,
+            min_cells=min_cells, min_coverage=min_coverage, n_bootstrap=n_bootstrap,
+            random_seed=random_seed, key_added=f'{key_added}_sensitivity', baseline=result)
     return result
 
 

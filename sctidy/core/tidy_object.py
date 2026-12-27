@@ -9835,7 +9835,9 @@ class sctidy_object:
                           reference_batch_column=None, reference_cell_type_column=None, cell_type_map=None,
                           level='cell_type', condition=None,
                           age_unit='days', exclude_genes='default', min_cells=20, min_coverage=0.5,
-                          n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False):
+                          n_bootstrap=200, random_seed=0, key_added='maturity', overwrite=False,
+                          markers=None, mapping_reason=None, similarity=None, support=None,
+                          lodo=None, sensitivity_exclude=None):
         """Maturity index and developmental age of this object's samples from gene signatures
         and/or an aged reference (pseudobulk per sample x cell type).
 
@@ -9910,6 +9912,28 @@ class sctidy_object:
             Prefix of the obs columns of ``query`` and key in ``uns['sctidy']['maturity']``.
         overwrite : default False
             Bool. Replace existing results under ``key_added``.
+        markers : default None
+            ``{query cell type: [genes]}`` marker genes reported in ``'markers'``; needs
+            ``similarity`` and a reference (not ``level='sample'``). Keys must be query cell types
+            of ``similarity['query_profile']``.
+        mapping_reason : default None
+            ``{query cell type: reason}`` strings added to ``'mapping'``; needs ``similarity``.
+            Keys must be query cell types of ``similarity['query_profile']``.
+        similarity : default None
+            The dict returned by ``estimate_reference_similarity`` (with ``similarity``,
+            ``query_profile``, ``reference_profile`` and ``top_matches``); with it, ``'mapping'``
+            is returned. Needs a reference and ``cell_type_column``/``reference_cell_type_column``
+            (not ``level='sample'``).
+        support : default None
+            Reference support table (index reference cell type; ``'n_datasets'`` when present,
+            otherwise ``'datasets_ge20'``) giving ``mapped_n_datasets`` in ``'mapping'``.
+        lodo : default None
+            Leave-one-dataset-out table (index reference cell type; ``mae``, ``baseline_mae``,
+            ``spearman``, ``confidence``) giving the ``lodo_*`` columns in ``'mapping'``.
+        sensitivity_exclude : default None
+            Cell type names dropped in a whole-sample sensitivity refit returned under
+            ``'sensitivity'`` (needs ``reference``, ``cell_type_map`` and ``level`` ``'sample'`` or
+            ``'both'``; names must be keys of ``cell_type_map``).
 
         Returns
         -------
@@ -9933,13 +9957,22 @@ class sctidy_object:
         index) and ``by_condition_overall`` (per condition, whole-sample clock: ``n_samples``,
         summed ``n_cells``, age summary, ``min_age_low``, ``max_age_high``, ``n_extrapolated``);
         all four are ``None`` without a reference, and ``overall``/``by_condition_overall`` are
-        ``None`` at ``level='cell_type'``. Parts that do not apply are ``None``. The whole-sample
-        age is a fitted clock, not an average of cell-type ages, and reflects cell composition as
-        well as cell-type maturity. ``age_low`` and ``age_high`` use the 90% split-conformal
-        quantile of absolute held-out errors; these bounds are neither standard errors nor
-        independent confidence intervals. The ``beyond_intervals`` flags and inverse-width weighted
-        sample summaries are descriptive diagnostics only and do not establish statistical
-        significance.
+        ``None`` at ``level='cell_type'``. After ``summary`` come ``mapping`` (one row per query
+        cell type of ``similarity['query_profile']``: ``query_cell_type``, ``n_cells``,
+        ``reference_cell_type``, ``mapping_reason``, ``top1_ref_type``, ``top1_score``,
+        ``top2_ref_type``, ``top2_score``, ``mapped_rank``, ``mapped_score``,
+        ``mapped_n_datasets``, ``lodo_confidence``, ``lodo_mae_days``, ``lodo_baseline_mae_days``,
+        ``lodo_spearman``; ``None`` without ``similarity``), ``markers`` (one row per query cell
+        type and gene of ``markers``: ``query_cell_type``, ``gene``, ``query_log1p_cpm``,
+        ``top1_ref_type``, ``top1_ref_log1p_cpm``, ``mapped_ref_type``, ``mapped_ref_log1p_cpm``;
+        ``None`` without ``markers``) and ``sensitivity`` (the ``sample_clock_sensitivity`` result
+        with ``baseline`` this result; ``None`` without ``sensitivity_exclude``). Parts that do not
+        apply are ``None``. The whole-sample age is a fitted clock, not an average of cell-type
+        ages, and reflects cell composition as well as cell-type maturity. ``age_low`` and
+        ``age_high`` use the 90% split-conformal quantile of absolute held-out errors; these bounds
+        are neither standard errors nor independent confidence intervals. The ``beyond_intervals``
+        flags and inverse-width weighted sample summaries are descriptive diagnostics only and do
+        not establish statistical significance.
 
         Examples
         --------
@@ -9955,7 +9988,9 @@ class sctidy_object:
             level=level, condition=condition,
             age_unit=age_unit, exclude_genes=exclude_genes, min_cells=min_cells,
             min_coverage=min_coverage, n_bootstrap=n_bootstrap, random_seed=random_seed,
-            key_added=key_added, overwrite=overwrite)
+            key_added=key_added, overwrite=overwrite, markers=markers,
+            mapping_reason=mapping_reason, similarity=similarity, support=support, lodo=lodo,
+            sensitivity_exclude=sensitivity_exclude)
 
     def sample_clock_sensitivity(self, *, reference, cell_type_map, exclude=(),
                                  condition=None, sample_column=None, cell_type_column=None,
@@ -10112,7 +10147,8 @@ class sctidy_object:
             cell types.
         support : default None
             Optional reference support table passed to ``annotate_by_similarity`` with its default
-            arguments; when given, the returned dict also has an ``'annotation'`` key.
+            arguments; when given, the returned dict also has an ``'annotation'`` key and
+            ``reference_support`` rows follow the order of ``support.index``.
         sensitivity_sizes : default None
             Optional gene-set sizes passed to ``similarity_gene_set_sensitivity``; when given, the
             returned dict also has a ``'sensitivity'`` key.
@@ -10126,14 +10162,19 @@ class sctidy_object:
         rounded to 3 decimals), ``sample_consistency`` (``sample``, ``query_cell_type``,
         ``n_cells``, ``top1_type``, ``top1_score``, ``top2_type``, ``top2_score``,
         ``matches_pooled_top1``, ``pooled_top1_type``, ``pooled_top1_rank_in_sample``,
-        ``pooled_top1_score_in_sample``), ``reference_support`` (index ``reference_cell_type``;
-        ``n_units``, ``n_datasets``, ``n_cells``), ``genes`` (``list[str]``), ``query_profile``
-        (log1p CPM of the pooled query cell types), ``reference_profile`` (reference consensus
-        profiles) and ``parameters``; when ``support`` is given, ``annotation`` (the
-        ``annotate_by_similarity`` table) follows, and when ``sensitivity_sizes`` is given,
-        ``sensitivity`` (the ``similarity_gene_set_sensitivity`` long table) follows in that order.
-        Called from outside an object it returns a ``sctidy_dict`` (``dict`` subclass). One
-        variable, nothing written to disk.
+        ``pooled_top1_score_in_sample``), ``cons_summary`` (``sample_consistency`` per query cell
+        type, rows as ``similarity``: ``n_samples``, ``n_top1_agree``, ``worst_pooled_top1_rank``,
+        ``min_pooled_top1_score``; ``NaN`` for a type without sample units, all ``NaN`` when there
+        are none), ``reference_support`` (index ``reference_cell_type``; ``n_units``,
+        ``n_datasets``, ``n_cells``; rows in the order of ``support`` when given, other types
+        last), ``genes`` (``list[str]``), ``query_profile`` (log1p CPM of the pooled query cell
+        types), ``reference_profile`` (reference consensus profiles), ``sample_profile`` (log1p CPM
+        per query sample and cell type, index as ``sample_similarity``, columns named ``gene``) and
+        ``parameters``; when ``support`` is given, ``annotation`` (the ``annotate_by_similarity``
+        table) follows, and when ``sensitivity_sizes`` is given, ``sensitivity`` (the
+        ``similarity_gene_set_sensitivity`` long table) follows in that order. Called from outside
+        an object it returns a ``sctidy_dict`` (``dict`` subclass). One variable, nothing written
+        to disk.
 
         Examples
         --------
