@@ -18643,22 +18643,22 @@ Port of the py_scripts helper `plot_cpdb_interactions`. It draws horizontal bars
 | --- | --- | --- |
 | `interactions` | — | Long table from `tidy_cellphonedb_interactions`, with `interacting_pair`, `cell_pair` and `means` columns. It must contain at least one numeric mean. |
 | `top_n` | `20` | Positive integer number of interacting pairs to show. |
-| `ax` | `None` | Existing `matplotlib.axes.Axes` to draw on. With `None`, a new figure is created. |
+| `ax` | `None` | Optional `matplotlib.axes.Axes` to draw on. A ggplot cannot draw into existing Axes, so the same bars are then drawn with Matplotlib and this `Axes` is returned. |
 | `title` | `None` | String heading. None preserves the default. |
 | `axis_labels` | `True` | Set False to hide axis labels, tick marks and tick text. |
 | `legend_position` | `'right'` | One of right, left, top, bottom or none. This bar chart has no legend. |
-| `figsize` | `None` | Positive finite (width, height) tuple in inches. None keeps the default. |
+| `figsize` | `None` | Positive finite (width, height) tuple in inches. None uses 9 x max(3, 0.35 x number of pairs shown), or keeps the size of the supplied `ax`. |
 | `show` | `True` | Display once after optional export. |
 | `save` | `None` | Matplotlib image path (PNG, PDF, SVG). None skips export. |
 | `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
-**Returns:** `matplotlib.axes.Axes` containing the bar chart.
+**Returns:** plotnine `ggplot` that accepts `+ theme(...)`; the supplied `Axes` when `ax` is given.
 
 **Example:**
 
 ```python
 from sctidy.communication.cellphonedb import plot_cellphonedb_interactions
-ax = plot_cellphonedb_interactions(interactions, top_n=20)
+plot = plot_cellphonedb_interactions(interactions, top_n=20)
 result = plot_cellphonedb_interactions(interactions, show=False, save='plot_cellphonedb_interactions.png')
 ```
 

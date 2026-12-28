@@ -205,8 +205,8 @@ def test_cellphonedb_table_chains():
                          'rank': [0.25, 0.5], 'A|B': [0.8, 2.4], 'B|A': [np.nan, 0.9]})
     tidy = tidy_cellphonedb_interactions(wide)
     assert type(tidy) is sctidy_plot_table
-    ax = tidy.plot_cellphonedb_interactions(top_n=2)
-    assert type(ax).__name__ == 'Axes'
+    plot = tidy.plot_cellphonedb_interactions(top_n=2)
+    assert type(plot).__name__ == 'ggplot'
 
 
 def test_conditional_results():

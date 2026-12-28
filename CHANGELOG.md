@@ -219,6 +219,11 @@
   keep the `ax=` argument as a Matplotlib exception that draws the same points on the given
   `Axes` and returns it; otherwise they return the ggplot. `show=False`/`save=`/`dpi=` and
   missing-parent-directory creation through `save=` are unchanged; drawn content is unchanged.
+- `plot_cellphonedb_interactions` is now implemented with plotnine and returns a `ggplot` that
+  accepts `+ theme(...)` and displays once in a notebook; code that used the returned `Axes`
+  (for example `.figure`) should pass its own `ax=`, which is still drawn with Matplotlib and
+  returned. Ranking, bar order, labels, default size and parameters are unchanged. Without `ax`,
+  `save=` now writes the exact `figsize` instead of cropping to the drawn content.
 
 ## 0.9.0
 

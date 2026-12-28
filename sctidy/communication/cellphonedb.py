@@ -301,7 +301,7 @@ def plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None,
     Port of py_scripts ``plot_cpdb_interactions`` for the long table from
     ``tidy_cellphonedb_interactions``. Each interacting pair is ranked by its
     maximum significant mean across cell-type pairs (pandas ``nlargest``);
-    the largest is drawn on top. Draws on ``ax`` or a new figure; displays by default. Returns the Matplotlib Axes. The bar length is a descriptive mean
+    the largest is drawn on top. Displays by default. The bar length is a descriptive mean
     expression, not a test statistic.
 
     Parameters
@@ -312,7 +312,8 @@ def plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None,
     top_n : default 20
         Positive integer number of interacting pairs to show.
     ax : default None
-        Existing ``matplotlib.axes.Axes`` to draw on. With ``None``, a new figure is created.
+        Optional ``matplotlib.axes.Axes`` to draw on. A ggplot cannot draw into existing Axes, so
+        the same bars are then drawn with Matplotlib and this ``Axes`` is returned.
     title : default None
         String heading. None preserves the default.
     axis_labels : default True
@@ -320,7 +321,8 @@ def plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None,
     legend_position : default 'right'
         One of right, left, top, bottom or none. This bar chart has no legend.
     figsize : default None
-        Positive finite (width, height) tuple in inches. None keeps the default.
+        Positive finite (width, height) tuple in inches. None uses 9 x max(3, 0.35 x number of
+        pairs shown), or keeps the size of the supplied ``ax``.
     show : default True
         Display once after optional export.
     save : default None
@@ -330,12 +332,12 @@ def plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None,
 
     Returns
     -------
-    ``matplotlib.axes.Axes`` containing the bar chart.
+    plotnine ``ggplot`` that accepts ``+ theme(...)``; the supplied ``Axes`` when ``ax`` is given.
 
     Examples
     --------
     >>> from sctidy.communication.cellphonedb import plot_cellphonedb_interactions
-    >>> ax = plot_cellphonedb_interactions(interactions, top_n=20)
+    >>> plot = plot_cellphonedb_interactions(interactions, top_n=20)
     >>> result = plot_cellphonedb_interactions(interactions, show=False, save='plot_cellphonedb_interactions.png')
     """
     if not isinstance(interactions, pd.DataFrame):
@@ -356,14 +358,31 @@ def plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None,
     if data.empty:
         raise ValueError('no significant interactions are available to plot')
     grouped = data.groupby('interacting_pair', sort=False)['means'].max().nlargest(int(top_n))
+    # Smallest first: both backends place the first category at the bottom.
+    pairs, means = grouped.index.astype(str)[::-1], grouped.to_numpy()[::-1]
+    value_name = 'Maximum significant mean across cell-type pairs'
+    pair_name = 'Ligand-receptor pair'
+    heading = 'Top significant CellPhoneDB interactions'
+    options = (title, axis_labels, legend_position, figsize, show, save, dpi)
     from sctidy.plotting._plot_common import _plot_output
-    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
-        if ax is None:
-            from matplotlib import pyplot as plt
-            _, ax = plt.subplots(figsize=figsize or (9, max(3, 0.35 * len(grouped))))
-        ax.barh(grouped.index.astype(str)[::-1], grouped.to_numpy()[::-1])
-        ax.set_xlabel('Maximum significant mean across cell-type pairs')
-        ax.set_ylabel('Ligand-receptor pair')
-        ax.set_title('Top significant CellPhoneDB interactions')
-        ax.figure.tight_layout()
-        return finish(ax)
+    # Entering _plot_output validates the options, so errors are the same with and without ax.
+    with _plot_output(*options) as finish:
+        if ax is not None:
+            ax.barh(pairs, means)
+            ax.set(xlabel=value_name, ylabel=pair_name, title=heading)
+            ax.figure.tight_layout()
+            return finish(ax)
+
+    from plotnine import aes, geom_tile, ggplot, labs, theme
+    from sctidy.plotting._plotnine_compat import _plot_output_options, theme_sctidy
+    finish = _plot_output_options(*options, add_title=True, create_parents=True)
+    frame = pd.DataFrame({'pair': pd.Categorical(pairs, categories=pairs.unique()), 'means': means})
+    frame['middle'] = frame['means'] / 2
+    # Tiles from 0 to the mean instead of coord_flip, which swaps the axis titles of the same
+    # ggplot on every draw (plotnine 0.15.1).
+    plot = (ggplot(frame, aes('middle', 'pair', width='means'))
+            + geom_tile(height=0.8, fill='#1f77b4')
+            + labs(x=value_name, y=pair_name, title=heading)
+            + theme_sctidy()
+            + theme(figure_size=(9, max(3, 0.35 * len(grouped)))))
+    return finish(plot)

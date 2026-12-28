@@ -2284,7 +2284,7 @@ No top-level public (non-underscore) functions.
 | --- | --- |
 | `sc_cellphonedb.run_cellphonedb_statistical` | `data` [K], `*`, `source` [B], `groupby` [U], `species` [K], `counts_data` [K], `database_zip` [K], `n_permutations` [R], `threshold` [K], `p_value_cutoff` [R], `n_jobs` [R], `random_seed` [R], `max_memory_bytes` [B] |
 | `sc_cellphonedb.tidy_cellphonedb_interactions` | `significant_means` [K], `*`, `separator` [K] |
-| `sc_cellphonedb.plot_cellphonedb_interactions` | `interactions` [K], `*`, `top_n` [K], `ax` [K] |
+| `sc_cellphonedb.plot_cellphonedb_interactions` | `interactions` [K], `*`, `top_n` [K], `ax` [K] (returns a plotnine `ggplot`; with `ax`, draws with Matplotlib and returns that `Axes`) |
 
 ### `clustering/cluster_plots.py`
 

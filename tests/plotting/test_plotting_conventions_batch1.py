@@ -7,7 +7,6 @@ import numpy as np
 import pandas as pd
 import pytest
 from matplotlib import pyplot as plt
-from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from PIL import Image
 from plotnine import ggplot
@@ -48,7 +47,7 @@ def test_options(kind, tmp_path, monkeypatch):
     if kind == 'rank':
         assert set(result) == {'terminal_states', 'fate_probabilities'}
     else:
-        assert isinstance(result, ggplot if kind in ('embedding', 'feature', 'heat') else Axes)
+        assert isinstance(result, ggplot)
     for key, item in (result.items() if kind == 'rank' else [(None, result)]):
         if isinstance(item, ggplot):
             assert item.labels.title == 'test'
@@ -84,10 +83,45 @@ def test_options(kind, tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         plot(save=path)
     assert plt.get_fignums() == before
-    if isinstance(result, Axes):
+    if kind == 'bars':
+        _, axis = plt.subplots()
+        before = plt.get_fignums()
         with pytest.raises(ValueError):
-            plot(ax=result, save=path)
+            plot(ax=axis, save=path)
         assert plt.get_fignums() == before
+
+
+def test_bars_on_axes(tmp_path, monkeypatch):
+    table = pd.DataFrame(dict(interacting_pair=['A'], cell_pair=['B'], means=[1.]))
+    show = Mock()
+    monkeypatch.setattr(plt, 'show', show)
+    _, axis = plt.subplots()
+    path = tmp_path / 'out.png'
+    result = plot_cellphonedb_interactions(
+        table, ax=axis, title='test', axis_labels=False, figsize=(8, 4), save=path, dpi=80)
+    show.assert_called_once_with()
+    assert result is axis and axis.get_title() == 'test'
+    assert tuple(axis.figure.get_size_inches()) == (8, 4)
+    assert not axis.get_xticklabels() and not axis.get_yticklabels()
+    with Image.open(path) as im:
+        assert im.format == 'PNG' and im.info['dpi'][0] == pytest.approx(80, abs=.1)
+
+
+@pytest.mark.parametrize('options,message', [
+    (dict(dpi=True), 'dpi must be positive and finite'),
+    (dict(figsize=(0, 2)), 'figsize must be a positive finite pair'),
+    (dict(show=1), 'show and axis_labels must be bool'),
+    (dict(title=8), 'invalid title or panel name'),
+    (dict(legend_position='bad'), 'invalid legend_position'),
+    (dict(save='a.bad'), 'save requires a supported image file extension'),
+])
+def test_bars_option_messages(options, message):
+    table = pd.DataFrame(dict(interacting_pair=['A'], cell_pair=['B'], means=[1.]))
+    _, axis = plt.subplots()
+    for ax in (None, axis):
+        with pytest.raises(ValueError) as error:
+            plot_cellphonedb_interactions(table, ax=ax, **options)
+        assert str(error.value) == message
 
 
 def test_colors():

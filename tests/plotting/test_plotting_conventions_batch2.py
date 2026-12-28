@@ -680,6 +680,7 @@ ip.user_ns.update(
     rank=sctidy_object(mocked_fate(), validate=False).plot_cellrank_result,
     bars=partial(plot_cellphonedb_interactions, pd.DataFrame(dict(
         interacting_pair=['A'], cell_pair=['B'], means=[1.]))),
+    axes=lambda: plt.subplots()[1],
     theme=theme, labs=labs, scale=scale_x_continuous, copy=copy, deepcopy=deepcopy,
     path=sys.argv[1])
 
@@ -913,9 +914,12 @@ check('obj.plot_embedding(color="group", show=True)', 'show')
 check('obj.plot_feature(source="X", feature="g1", show=True)', 'show')
 check('obj.plot_embedding(color="group", show=False)', 'auto')
 check('obj.plot_feature(source="X", feature="g1", show=False)', 'auto')
-check('bars(show=True).figure', 'show')
-check('bars(show=True)', 'show', 'auto')  # Axes still gets its ordinary text repr
-check('bars(show=False).figure', 'auto')
+check('bars(show=True)', 'show')
+check('bars(show=False)', 'auto')
+check('bars(show=True) + theme(figure_size=(7, 6))', 'show')
+check('bars(show=True, ax=axes()).figure', 'show')
+check('bars(show=True, ax=axes())', 'show', 'auto')  # Axes still gets its ordinary text repr
+check('bars(show=False, ax=axes()).figure', 'auto')
 
 check("saved = obj.plot_umap(cell_type_column='group', show=True) + theme()", 'show')
 saved = ip.user_ns['saved']

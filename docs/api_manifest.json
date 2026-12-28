@@ -2570,6 +2570,10 @@
       ],
       "plotting._plot_common": [
         "_plot_output"
+      ],
+      "plotting._plotnine_compat": [
+        "_plot_output_options",
+        "theme_sctidy"
       ]
     },
     "top_level_functions": {

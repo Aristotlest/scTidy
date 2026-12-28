@@ -215,3 +215,71 @@ for name, plot in plots.items():
     result = subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)],
                             capture_output=True, text=True, timeout=500)
     assert result.returncode == 0, result.stdout + '\n' + result.stderr
+
+
+def test_ipython_cellphonedb_theme_size_and_single_display(tmp_path):
+    """CellPhoneDB bars: one display, appended theme size."""
+    code = r"""
+import sys
+from functools import partial
+from pathlib import Path
+from IPython.testing.globalipapp import start_ipython
+ip = start_ipython()
+import matplotlib.pyplot as plt
+import pandas as pd
+from PIL import Image
+from plotnine import ggplot, theme
+from sctidy.communication.cellphonedb import plot_cellphonedb_interactions
+
+table = pd.DataFrame(dict(interacting_pair=['A_B', 'C_D', 'A_B'], cell_pair=['x|y', 'x|y', 'y|x'],
+                          means=[1., 2., 3.]))
+plots = dict(bars=partial(plot_cellphonedb_interactions, table))
+out = Path(sys.argv[1])
+ip.user_ns.update(theme=theme)
+
+events = []
+def fake_show(*args, **kwargs):
+    assert len(plt.get_fignums()) == 1
+    size = tuple(round(float(x), 3) for x in plt.gcf().get_size_inches())
+    events.append(('show', size))
+plt.show = fake_show
+ip.displayhook.compute_format_data = lambda value: ({'text/plain': 'plot'}, {})
+ip.displayhook.write_format_data = lambda *args, **kwargs: events.append(('auto',))
+
+def check(cell, *expected):
+    events.clear()
+    ip.run_cell(cell).raise_error()
+    assert events == list(expected), (cell, events, expected)
+    plt.close('all')
+
+ten = ('show', (10.0, 10.0))
+for name, plot in plots.items():
+    quiet = plot(show=False)
+    assert isinstance(quiet, ggplot) and not plt.get_fignums(), name
+    default = ('show', tuple(round(float(x), 3) for x in quiet.theme.getp('figure_size')))
+    path = out / (name + '.png')
+    ip.user_ns.update(plot=plot, path=path, later=out / (name + '_later.png'))
+    assert default == ('show', (9.0, 3.0))
+    check('plot()', default)
+    check('fig = plot()', default)
+    check('plot() + theme(figure_size=(10, 10))', ten)
+    check('fig = plot() + theme(figure_size=(10, 10))', ten)
+    check('plot(figsize=(7, 5))', ('show', (7.0, 5.0)))
+    check('plot(figsize=(7, 5), save=path, dpi=50) + theme(figure_size=(10, 10))', ten)
+    assert Image.open(path).size == (350, 250), name
+    check('fig = plot(show=False)')
+    check('plot(show=False)', ('auto',))
+    check('fig = plot(show=False) + theme(figure_size=(10, 10))')
+    check('fig.save(later, dpi=50, verbose=False)')
+    assert Image.open(ip.user_ns['later']).size == (500, 500), name
+    check('fig.draw(show=True)', ten)
+
+# The ax exception shows the supplied figure once and returns that Axes.
+_, axis = plt.subplots(figsize=(4, 3))
+ip.user_ns.update(axis=axis)
+check('same = plot(ax=axis)', ('show', (4.0, 3.0)))
+assert ip.user_ns['same'] is axis
+"""
+    result = subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)],
+                            capture_output=True, text=True, timeout=500)
+    assert result.returncode == 0, result.stdout + '\n' + result.stderr

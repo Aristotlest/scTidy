@@ -184,7 +184,7 @@ When CPDB 5.0.1 has no active TF, the two empty CellSign results can be the `pd.
 `max_memory_bytes` is in bytes. It is a lower bound for a single matrix, checked before scanning; it is not a hard RSS limit.
 The native uncorrected p-values are not FDR; permuting cell labels is not inference over biological replicates. The categorical shuffle matches the upstream RNG sequence,
 and upstream warnings are kept. This does not claim that the full permutation distribution or any biological conclusion has been validated.
-`tidy_cellphonedb_interactions(significant_means, *, separator='|')` turns the native wide significant_means table into a long DataFrame of significant interactions (NaN/0 dropped); `plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)` returns a bar-chart Axes of the top_n interactions with the largest mean. Both are ports of py_scripts `tidy_significant_interactions` / `plot_cpdb_interactions`; both preserve their input.
+`tidy_cellphonedb_interactions(significant_means, *, separator='|')` turns the native wide significant_means table into a long DataFrame of significant interactions (NaN/0 dropped); `plot_cellphonedb_interactions(interactions, *, top_n=20, ax=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)` returns a plotnine `ggplot` bar chart of the top_n interactions with the largest mean (the supplied Matplotlib `Axes` when `ax` is given). Both are ports of py_scripts `tidy_significant_interactions` / `plot_cpdb_interactions`; both preserve their input.
 See [CELLPHONEDB.md](CELLPHONEDB.md).
 
 ## Feature CV (read-only descriptive statistics)

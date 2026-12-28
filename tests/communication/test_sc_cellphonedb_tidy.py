@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from matplotlib import pyplot as plt
-from matplotlib.axes import Axes
+from plotnine import ggplot
 
 from sctidy.communication.cellphonedb import plot_cellphonedb_interactions, tidy_cellphonedb_interactions
 
@@ -116,21 +116,34 @@ def bars(axis):
     return labels, widths
 
 
+def ggplot_bars(figure):
+    """Labels and bar lengths of a drawn horizontal ggplot, bottom to top."""
+    axis, = figure.axes
+    labels = [t.get_text() for t in axis.get_yticklabels()]
+    boxes = sorted((path.get_extents() for item in axis.collections for path in item.get_paths()),
+                   key=lambda box: box.y0)
+    np.testing.assert_allclose([box.x0 for box in boxes], 0, atol=1e-12)
+    np.testing.assert_allclose([(box.y0 + box.y1) / 2 for box in boxes], axis.get_yticks())
+    return labels, [box.width for box in boxes]
+
+
 @pytest.mark.parametrize('top_n', [1, 3, 20])
 def test_plot_matches_oracle(oracle, tmp_path, monkeypatch, top_n):
     monkeypatch.chdir(tmp_path)
     tidy = tidy_cellphonedb_interactions(significant_means())
     before = tidy.copy()
     ours = plot_cellphonedb_interactions(tidy, top_n=top_n)
-    assert isinstance(ours, Axes)
+    assert isinstance(ours, ggplot) and plt.get_fignums() == []
     assert os.listdir(tmp_path) == []
     pd.testing.assert_frame_equal(tidy, before)
     figure, theirs = oracle.plot_cpdb_interactions(tidy.copy(), top_n=top_n)
-    assert bars(ours) == bars(theirs)
-    assert tuple(ours.figure.get_size_inches()) == tuple(figure.get_size_inches())
-    assert (ours.get_title(), ours.get_xlabel(), ours.get_ylabel()) == (
+    drawn = ours.draw(show=False)
+    labels, widths = ggplot_bars(drawn)
+    assert labels == bars(theirs)[0]
+    np.testing.assert_allclose(widths, bars(theirs)[1], rtol=1e-12)
+    assert tuple(drawn.get_size_inches()) == tuple(figure.get_size_inches())
+    assert (ours.labels.title, ours.labels.x, ours.labels.y) == (
         theirs.get_title(), theirs.get_xlabel(), theirs.get_ylabel())
-    labels, widths = bars(ours)
     assert labels[-1] == 'TGFB1_TGFBR1' and widths[-1] == pytest.approx(3.1)
 
 
@@ -139,6 +152,36 @@ def test_plot_on_existing_axes():
     tidy = tidy_cellphonedb_interactions(significant_means())
     assert plot_cellphonedb_interactions(tidy, top_n=np.int64(2), ax=axis) is axis
     assert len(plt.get_fignums()) == 1
+    labels, widths = ggplot_bars(
+        plot_cellphonedb_interactions(tidy, top_n=2, show=False).draw(show=False))
+    assert labels == bars(axis)[0]
+    np.testing.assert_allclose(widths, bars(axis)[1], rtol=1e-12)
+
+
+def test_ggplot_bars_rank_by_maximum_without_oracle():
+    table = pd.DataFrame({'interacting_pair': ['low', 'top', 'mid', 'top', 'low', 'cut'],
+                          'cell_pair': list('ABCDEF'),
+                          'means': [.5, 1., 2., 3., .7, .1]})
+    plot = plot_cellphonedb_interactions(table, top_n=3, show=False)
+    assert isinstance(plot, ggplot) and plt.get_fignums() == []
+    assert (plot.labels.title, plot.labels.x, plot.labels.y) == (
+        'Top significant CellPhoneDB interactions',
+        'Maximum significant mean across cell-type pairs', 'Ligand-receptor pair')
+    labels, widths = ggplot_bars(plot.draw(show=False))
+    assert labels == ['low', 'mid', 'top']      # bottom to top
+    np.testing.assert_allclose(widths, [.7, 2., 3.])
+    # Drawing the same object again must not swap the axis titles.
+    for _ in range(2):
+        plot.draw(show=False)
+        assert plot.theme.targets.axis_title_x.get_text() == plot.labels.x == (
+            'Maximum significant mean across cell-type pairs')
+        assert plot.theme.targets.axis_title_y.get_text() == plot.labels.y == 'Ligand-receptor pair'
+    many = pd.DataFrame({'interacting_pair': [f'p{i}' for i in range(20)], 'cell_pair': 'A|B',
+                         'means': np.arange(1., 21.)})
+    for count, height in [(1, 3), (20, 7)]:
+        size = plot_cellphonedb_interactions(many, top_n=count, show=False).draw(
+            show=False).get_size_inches()
+        np.testing.assert_allclose(size, (9, height))
 
 
 @pytest.mark.parametrize('value,kwargs,error', [
