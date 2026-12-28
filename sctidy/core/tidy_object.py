@@ -4300,7 +4300,7 @@ class sctidy_object:
     def plot_cellrank_result(self, *,
                              title=None, axis_labels=True, legend_position='right', figsize=None,
                              show=True, save=None, dpi=300):
-        """Read-only terminal-state and fate-probability figures; see cellrank_analysis.
+        """Read-only terminal-state and fate-probability plots, displayed as one figure; see cellrank_analysis.
 
         Parameters
         ----------
@@ -4311,7 +4311,7 @@ class sctidy_object:
         legend_position : default 'right'
             One of right, left, top, bottom or none.
         figsize : default None
-            Positive finite (width, height) tuple in inches. None keeps the default.
+            Positive finite (width, height) tuple in inches of each entry. None keeps the default.
         show : default True
             Display once after optional export.
         save : default None
@@ -4321,11 +4321,12 @@ class sctidy_object:
 
         Returns
         -------
-        dict with ``terminal_states`` and ``fate_probabilities`` (Matplotlib Figures).
+        dict with ``terminal_states`` and ``fate_probabilities`` (plotnine compositions that accept
+        ``+ theme(figure_size=...)`` and ``& theme(...)``).
 
         Examples
         --------
-        >>> figs = obj.plot_cellrank_result()
+        >>> result = obj.plot_cellrank_result()
         >>> result = obj.plot_cellrank_result(show=False, save='fate')
         """
         from sctidy.trajectory.cellrank_analysis import plot_cellrank_result

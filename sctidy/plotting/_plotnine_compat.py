@@ -19,9 +19,41 @@ def stacked_plots(plots):
     return StableStack(plots)
 
 
+def _panel_grid(plots, ncol):
+    """Rows of at most ``ncol`` panels; empty cells of the last row stay blank.
+
+    Every plot must carry the same ``figure_size``: the last cell sizes the whole figure.
+    """
+    from plotnine import theme
+    from plotnine.composition import Beside, Stack, plot_spacer
+
+    ncol = min(ncol, len(plots))
+    blanks = -len(plots) % ncol
+    size = plots[0].theme.getp('figure_size')
+    cells = [*plots, *(plot_spacer() + theme(figure_size=size) for _ in range(blanks))]
+    return Stack([Beside(cells[i:i + ncol]) for i in range(0, len(cells), ncol)])
+
+
+def _combined_plots(plots):
+    """Fresh vertical composition of ``plots`` in which each keeps its own height."""
+    from plotnine import ggplot, theme
+    from plotnine.composition import Stack
+    from sctidy.core._figures import _undrawn
+
+    items = [_undrawn(deepcopy(plot)) for plot in plots]
+    if len(items) == 1:
+        return items[0]
+    sizes = [(item if isinstance(item, ggplot) else item.last_plot).theme.getp('figure_size')
+             for item in items]
+    return Stack(items) & theme(figure_size=(max(w for w, _ in sizes), sum(h for _, h in sizes)))
+
+
 @cache
-def _titled_stack_class():
-    """Load plotnine lazily and reuse one class for scTidy's save wrapper."""
+def _titled_stack_class(subject='UMAP'):
+    """Load plotnine lazily and reuse one class for scTidy's save wrapper.
+
+    ``subject`` names the plot in the messages about a title that does not fit.
+    """
     from contextlib import nullcontext
     from warnings import warn
     from matplotlib import rcParams
@@ -33,7 +65,7 @@ def _titled_stack_class():
     from plotnine.composition import Stack
     from plotnine.exceptions import PlotnineError, PlotnineWarning
 
-    message = ('The UMAP title leaves insufficient space for the feature panels; '
+    message = (f'The {subject} title leaves insufficient space for the feature panels; '
                'increase figsize or shorten the title.')
 
     def check_panel_bounds(panels, renderer, grid_bounds, heading_bounds):
@@ -110,7 +142,7 @@ def _titled_stack_class():
                 (params.left, params.bottom), (params.right, params.top)])
             heading = self.heading.get_window_extent(renderer)
             if not self._heading_clip_warned and (heading.x0 < left or heading.x1 > right):
-                warn('The UMAP title may be clipped; increase the width in figsize '
+                warn(f'The {subject} title may be clipped; increase the width in figsize '
                      'or split the title across lines.', PlotnineWarning)
                 self._heading_clip_warned = True
 
@@ -160,7 +192,7 @@ def _titled_stack_class():
                 (params.left, params.bottom), (params.right, params.top)])
             check_panel_bounds(spaces.keys(), renderer, (left, bottom, right, grid_top), heading)
             if bounds.x0 < 0 or bounds.x1 > 1:
-                warn('The UMAP title may be clipped; increase the width in figsize '
+                warn(f'The {subject} title may be clipped; increase the width in figsize '
                      'or split the title across lines.', PlotnineWarning)
 
     class TitledStack(Stack):
@@ -290,12 +322,18 @@ def theme_sctidy(base_size=11, *, frame=True, grid=False):
 
 
 def _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi, *,
-                         add_title, allow_default_legend=False, create_parents=False):
+                         add_title, allow_default_legend=False, create_parents=False, panels=()):
     """Validate before building panels and return a single whole-figure renderer.
 
     ``create_parents``: create the missing parent directories of ``save`` and report a failed
     write as ``ValueError`` (the export policy of the former Matplotlib heatmaps).
+    ``panels``: names of the plots of a function that returns a dict. ``finish`` then takes and
+    returns that dict, ``title`` may map names to text, ``save`` is a directory for
+    ``<name>.png``, and all plots share one display (one combined figure).
     """
+    if panels:
+        return _plot_group_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                   add_title=add_title, panels=panels)
     from math import isfinite
     from numbers import Real
     from pathlib import Path
@@ -333,72 +371,115 @@ def _plot_output_options(title, axis_labels, legend_position, figsize, show, sav
             raise ValueError('invalid save path') from exc
 
     def finish(plot):
-        from plotnine import element_blank, ggplot, labs, theme
+        from plotnine import ggplot, labs
 
-        def panels(item):
-            if isinstance(item, ggplot):
-                yield item
-            else:
-                for child in item:
-                    if child is not None:
-                        yield from panels(child)
-
-        children = list(panels(plot))
-        for panel in children:
-            settings = {}
-            current = panel.theme.getp('legend_position')
-            if current != 'none' and legend_position is not None:
-                settings['legend_position'] = legend_position
-            if figsize is not None:
-                settings['figure_size'] = figsize
-            if not axis_labels:
-                settings.update(axis_title=element_blank(), axis_text=element_blank(),
-                                axis_ticks=element_blank())
-            if settings:
-                panel += theme(**settings)
+        children = _style_plot(plot, axis_labels, legend_position, figsize)
         if add_title and title is not None:
             if isinstance(plot, ggplot):
                 plot += labs(title=title)
             elif children and type(plot).__name__ != 'FacetStack':
                 first = children[0]
                 first += labs(title=title + '\n' + (first.labels.title or ''))
-        if not show and save is None:
-            return plot
-
-        def show_plot(target):
-            import matplotlib.pyplot as plt
-            from plotnine._utils.context import reopen
-            before = set(plt.get_fignums())
-            try:
-                # Drawing trains scales and installs axes. Keep the returned spec pristine.
-                figure = deepcopy(target).draw(show=False)
-                reopen(figure)
-                plt.show()
-            finally:
-                for number in set(plt.get_fignums()) - before:
-                    plt.close(number)
-
         if save is not None:
-            import matplotlib.pyplot as plt
-            before = set(plt.get_fignums())
-            try:
-                # Saving happens before any appended theme can be known.
-                figure = deepcopy(plot).draw(show=False)
-                try:
-                    if create_parents:
-                        path.parent.mkdir(parents=True, exist_ok=True)
-                    figure.savefig(path, dpi=dpi)
-                except OSError as exc:
-                    if not create_parents:
-                        raise
-                    raise ValueError(f'cannot save figure to {path}') from exc
-            finally:
-                for number in set(plt.get_fignums()) - before:
-                    plt.close(number)
+            _export_plot(plot, path, dpi, create_parents)
         if show:
             # In IPython the show waits for the cell value so that an appended
             # ``+ theme(figure_size=...)`` is applied and only one plot is shown.
-            _note_pending_plot(plot, show_plot)
+            _note_pending_plot(plot, _show_plot)
         return plot
+
+    return finish
+
+
+def _style_plot(plot, axis_labels, legend_position, figsize):
+    """Apply the shared appearance options in place; return the ggplots of ``plot``."""
+    from plotnine import element_blank, ggplot, theme
+
+    def panels(item):
+        if isinstance(item, ggplot):
+            yield item
+        else:
+            for child in item:
+                if child is not None:
+                    yield from panels(child)
+
+    children = list(panels(plot))
+    for panel in children:
+        settings = {}
+        current = panel.theme.getp('legend_position')
+        if current != 'none' and legend_position is not None:
+            settings['legend_position'] = legend_position
+        if figsize is not None:
+            settings['figure_size'] = figsize
+        if not axis_labels:
+            settings.update(axis_title=element_blank(), axis_text=element_blank(),
+                            axis_ticks=element_blank())
+        if settings:
+            panel += theme(**settings)
+    return children
+
+
+def _show_plot(target):
+    import matplotlib.pyplot as plt
+    from plotnine._utils.context import reopen
+    before = set(plt.get_fignums())
+    try:
+        # Drawing trains scales and installs axes. Keep the returned spec pristine.
+        figure = deepcopy(target).draw(show=False)
+        reopen(figure)
+        plt.show()
+    finally:
+        for number in set(plt.get_fignums()) - before:
+            plt.close(number)
+
+
+def _export_plot(plot, path, dpi, create_parents):
+    import matplotlib.pyplot as plt
+    before = set(plt.get_fignums())
+    try:
+        # Saving happens before any appended theme can be known.
+        figure = deepcopy(plot).draw(show=False)
+        try:
+            if create_parents:
+                path.parent.mkdir(parents=True, exist_ok=True)
+            figure.savefig(path, dpi=dpi)
+        except OSError as exc:
+            if not create_parents:
+                raise
+            raise ValueError(f'cannot save figure to {path}') from exc
+    finally:
+        for number in set(plt.get_fignums()) - before:
+            plt.close(number)
+
+
+def _plot_group_options(title, axis_labels, legend_position, figsize, show, save, dpi, *,
+                        add_title, panels):
+    """``_plot_output_options`` for a dict of plots shown together as one figure."""
+    from collections.abc import Mapping
+    from sctidy.plotting._plot_common import _destination, _plot_output
+
+    # Entering the context validates every option with the messages of the dict functions.
+    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi, panels=panels):
+        path = _destination(save, panels)
+
+    def titled(plot, heading):
+        from plotnine import ggplot, labs
+        if isinstance(plot, ggplot):
+            return plot + labs(title=heading)
+        return _titled_stack_class('figure')(plot.items, heading)
+
+    def finish(plots):
+        plots = dict(plots)
+        for name, plot in plots.items():
+            _style_plot(plot, axis_labels, legend_position, figsize)
+            heading = title.get(name) if isinstance(title, Mapping) else title
+            if add_title and heading is not None:
+                plots[name] = titled(plot, heading)
+        if path is not None:
+            for name, plot in plots.items():
+                _export_plot(plot, path / f'{name}.png', dpi, True)
+        if show:
+            _note_pending_plot(plots, lambda shown: _show_plot(_combined_plots(shown.values())))
+        return plots
 
     return finish

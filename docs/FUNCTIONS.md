@@ -3444,16 +3444,16 @@ obj = obj.run_cellrank_fate(terminal_states={'Plasma': plasma_cells})
 sctidy_object.plot_cellrank_result(*, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Read-only terminal-state and fate-probability figures; see cellrank_analysis.
+Read-only terminal-state and fate-probability plots, displayed as one figure; see cellrank_analysis.
 
 Delegates to `sctidy.trajectory.cellrank_analysis.plot_cellrank_result`.
 
-**Returns:** dict with `terminal_states` and `fate_probabilities` (Matplotlib Figures).
+**Returns:** dict with `terminal_states` and `fate_probabilities` (plotnine compositions that accept `+ theme(figure_size=...)` and `& theme(...)`).
 
 **Example:**
 
 ```python
-figs = obj.plot_cellrank_result()
+result = obj.plot_cellrank_result()
 result = obj.plot_cellrank_result(show=False, save='fate')
 ```
 
@@ -17198,7 +17198,7 @@ fate_adata = run_cellrank_fate(transition_adata, terminal_states={'Erythroid': e
 plot_cellrank_result(data, *, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Plots terminal-state memberships (1 for supplied terminal barcodes, 0 elsewhere) and fate probabilities on `obsm['X_umap']`, one viridis panel per terminal state (up to three columns), as 10 x 8 inch figures. Displays by default and preserves the input.
+Plots terminal-state memberships (1 for supplied terminal barcodes, 0 elsewhere) and fate probabilities on `obsm['X_umap']`, one viridis panel per terminal state (up to three columns, own colour limits per panel). Each entry is a 10 x 8 inch plotnine composition. By default the dict is displayed once as one figure, `terminal_states` above `fate_probabilities`; ending a cell with one entry, such as `result['terminal_states'] + theme(figure_size=(10, 10))`, displays only that entry. `+ theme(figure_size=...)` sizes the whole entry; use `& theme(...)` to apply other theme elements to every panel. Preserves the input.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -17206,20 +17206,21 @@ Plots terminal-state memberships (1 for supplied terminal barcodes, 0 elsewhere)
 | `title` | `None` | String heading or mapping from terminal_states or fate_probabilities to text. |
 | `axis_labels` | `True` | Set False to hide axis labels, tick marks and tick text. |
 | `legend_position` | `'right'` | One of right, left, top, bottom or none. |
-| `figsize` | `None` | Positive finite (width, height) tuple in inches. None keeps the default. |
+| `figsize` | `None` | Positive finite (width, height) tuple in inches of each entry. None keeps the default. |
 | `show` | `True` | Display once after optional export. |
 | `save` | `None` | Directory for terminal_states.png and fate_probabilities.png. None skips export. |
 | `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
-**Returns:** dict with `terminal_states` and `fate_probabilities` (Matplotlib Figures).
+**Returns:** dict with `terminal_states` and `fate_probabilities` (plotnine compositions that accept `+ theme(figure_size=...)` and `& theme(...)`).
 
 **Example:**
 
 ```python
+from plotnine import theme
 from sctidy.trajectory.cellrank_analysis import plot_cellrank_result
-fig = plot_cellrank_result(fate_adata)
+result = plot_cellrank_result(fate_adata)
+result['terminal_states'] + theme(figure_size=(10, 10))
 result = plot_cellrank_result(fate_adata, show=False, save='fate')
-result = obj.plot_cellrank_result()
 ```
 
 ## Gene regulatory networks and cell-cell communication

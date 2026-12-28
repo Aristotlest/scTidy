@@ -75,17 +75,17 @@ def _compose_class(base):
         from plotnine import theme
         from plotnine._utils import to_inches
         from plotnine.exceptions import PlotnineError
+        from sctidy.core.object_display import _untracked_copies
         if (width is None) != (height is None):
             raise PlotnineError('You must specify both width and height')
-        if width is None:
-            target = deepcopy(self)
-        else:
+        if width is not None:
             size = (to_inches(width, units), to_inches(height, units))
             if limitsize and max(size) > _LIMIT:
                 raise PlotnineError(f'Dimensions (width={size[0]}, height={size[1]}) exceed '
                                     f'{_LIMIT} inches; use limitsize=False')
-            target = self & theme(figure_size=size)          # a deep copy
-        return super(cls, _undrawn(target)).save(filename, format=format, dpi=dpi, **kwargs)
+        with _untracked_copies():
+            target = deepcopy(self) if width is None else self & theme(figure_size=size)    # a deep copy
+            return super(cls, _undrawn(target)).save(filename, format=format, dpi=dpi, **kwargs)
 
     def __add__(self, rhs):
         # plotnine adds rhs to the last plot only; a figure_size there makes the panels lay

@@ -283,3 +283,75 @@ assert ip.user_ns['same'] is axis
     result = subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)],
                             capture_output=True, text=True, timeout=500)
     assert result.returncode == 0, result.stdout + '\n' + result.stderr
+
+
+def test_ipython_plot_group_theme_size_and_single_display(tmp_path):
+    """CellRank dict: one combined display, or only the entry a cell ends with."""
+    code = r"""
+import sys
+from pathlib import Path
+from IPython.testing.globalipapp import start_ipython
+ip = start_ipython()
+import matplotlib.pyplot as plt
+from PIL import Image
+from plotnine import element_text, theme
+from sctidy.core.tidy_object import sctidy_object
+from sctidy.trajectory.cellrank_analysis import plot_cellrank_result
+from tests.trajectory.test_cellrank_plotting import mocked_fate
+
+out = Path(sys.argv[1])
+data = mocked_fate()
+ip.user_ns.update(data=data, obj=sctidy_object(data, validate=False), plot=plot_cellrank_result,
+                  theme=theme, element_text=element_text, out=out)
+
+events = []
+def fake_show(*args, **kwargs):
+    assert len(plt.get_fignums()) == 1
+    figure = plt.gcf()
+    figure.canvas.draw()
+    titles = sorted(t.get_text().split(':')[0] for t in figure.findobj(plt.Text) if ': ' in t.get_text())
+    events.append((tuple(round(float(x), 3) for x in figure.get_size_inches()),
+                   titles.count('terminal state'), titles.count('fate probability')))
+plt.show = fake_show
+ip.displayhook.compute_format_data = lambda value: ({'text/plain': 'plot'}, {})
+ip.displayhook.write_format_data = lambda *args, **kwargs: events.append('auto')
+
+def check(cell, *expected):
+    events.clear()
+    ip.run_cell(cell).raise_error()
+    assert events == list(expected), (cell, events, expected)
+    assert 'draw(' in cell or not plt.get_fignums(), cell
+    plt.close('all')
+
+both = ((10.0, 16.0), 3, 3)
+for call in ('plot(data)', 'obj.plot_cellrank_result()'):
+    check(call, both)
+    check('fig = ' + call, both)
+    check('fig', 'auto')
+    check(call + "['terminal_states'] + theme(figure_size=(10, 10))", ((10.0, 10.0), 3, 0))
+    check(call + "['fate_probabilities']", ((10.0, 8.0), 0, 3))
+check('fig = plot(data); fig', both)
+check("fig = plot(data)\nfig['terminal_states'] + theme(figure_size=(10, 10))", ((10.0, 10.0), 3, 0))
+check("fig = plot(data)\nfig['fate_probabilities'] & theme(text=element_text(size=7))", ((10.0, 8.0), 0, 3))
+check("fig = plot(data)\nfig['fate_probabilities']", ((10.0, 8.0), 0, 3))
+check("big = plot(data)['terminal_states'] + theme(figure_size=(10, 10))", ((10.0, 10.0), 3, 0))
+check("fig = plot(data)\n{'a': 1}", both, 'auto')
+check("fig = plot(data)\n42", both, 'auto')
+check('[plot(data), plot(data)]', both, both)
+check('plot(data, figsize=(7, 5))', ((7.0, 10.0), 3, 3))
+check("plot(data, title='heading')", both)
+check('plot(data, show=False)', 'auto')
+check('fig = plot(data, show=False)')
+check("fig['terminal_states'] + theme(figure_size=(10, 10))", 'auto')
+check("fig['terminal_states'].draw(show=True)", ((10.0, 8.0), 3, 0))
+check("plot(data, figsize=(7, 5), save=out / 'a', dpi=50)['terminal_states'] + theme(figure_size=(10, 10))",
+      ((10.0, 10.0), 3, 0))
+for name in ('terminal_states', 'fate_probabilities'):
+    assert Image.open(out / 'a' / (name + '.png')).size == (350, 250)
+# Saving an entry in the same cell does not replace the display of the dict.
+check("fig = plot(data)\nfig['terminal_states'].save(out / 'b.png', dpi=50)", both)
+assert Image.open(out / 'b.png').size == (500, 400)
+"""
+    result = subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)],
+                            capture_output=True, text=True, timeout=500)
+    assert result.returncode == 0, result.stdout + '\n' + result.stderr

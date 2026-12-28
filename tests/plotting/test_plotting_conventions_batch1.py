@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
+from matplotlib.offsetbox import AnchoredOffsetbox
 from PIL import Image
 from plotnine import ggplot
 
@@ -49,17 +50,11 @@ def test_options(kind, tmp_path, monkeypatch):
     else:
         assert isinstance(result, ggplot)
     for key, item in (result.items() if kind == 'rank' else [(None, result)]):
-        if isinstance(item, ggplot):
-            assert item.labels.title == 'test'
-            fig = item.draw(show=False)
-        else:
-            fig = item if isinstance(item, Figure) else item.figure
-            assert (fig.get_suptitle() if item is fig else item.get_title()) == 'test'
+        fig = item.draw(show=False)
+        assert (item.labels.title if key is None else fig.get_suptitle()) == 'test'
         assert tuple(fig.get_size_inches()) == (8, 4)
         assert len(fig.axes) == (3 if key else 1)
-        if isinstance(item, ggplot):
-            from matplotlib.offsetbox import AnchoredOffsetbox
-            assert not any(isinstance(child, AnchoredOffsetbox) for child in fig.get_children())
+        assert not any(isinstance(child, AnchoredOffsetbox) for child in fig.get_children())
         for ax in fig.axes:
             assert not ax.get_legend() and not ax.get_xticklabels() and not ax.get_yticklabels()
         with Image.open(path / (key + '.png') if key else path) as im:

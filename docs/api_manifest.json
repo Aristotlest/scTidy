@@ -2945,6 +2945,9 @@
     "internal_from_imports": {
       "core._plot_display": [
         "_plot_display"
+      ],
+      "core.object_display": [
+        "_untracked_copies"
       ]
     },
     "top_level_functions": {
@@ -3944,7 +3947,12 @@
       "_release_handle",
       "_clear_shown",
       "_writable_shown_marker",
+      "_GroupMember",
+      "_contained_ids",
+      "_group_targets",
+      "_pending_displays",
       "_remember_shown",
+      "_untracked_copies",
       "_inherit_shown",
       "_plot_children",
       "_printed_here",
@@ -6163,16 +6171,29 @@
       "theme_sctidy": "base_size=11, *, frame=True, grid=False"
     },
     "private": [
+      "_panel_grid",
+      "_combined_plots",
       "_titled_stack_class",
       "_preserved_facet",
       "_restore_facet",
       "_panel_scales",
       "_preserved_class",
-      "_plot_output_options"
+      "_plot_output_options",
+      "_style_plot",
+      "_show_plot",
+      "_export_plot",
+      "_plot_group_options"
     ],
     "internal_from_imports": {
+      "core._figures": [
+        "_undrawn"
+      ],
       "core.object_display": [
         "_note_pending_plot"
+      ],
+      "plotting._plot_common": [
+        "_destination",
+        "_plot_output"
       ]
     },
     "top_level_functions": {
@@ -10667,8 +10688,10 @@
         "require_single_thread",
         "single_threaded"
       ],
-      "plotting._plot_common": [
-        "_plot_output"
+      "plotting._plotnine_compat": [
+        "_panel_grid",
+        "_plot_output_options",
+        "theme_sctidy"
       ],
       "trajectory.paga": [
         "_csr_fingerprint"

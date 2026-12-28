@@ -1,7 +1,9 @@
 """Bounded, stdout-only inspection of native objects; imports only stdlib."""
 from collections.abc import Mapping as _Mapping
+from contextlib import contextmanager as _contextmanager
 from contextvars import ContextVar as _ContextVar
 import datetime as _datetime
+from functools import partial as _partial
 import inspect as _inspect
 import itertools as _itertools
 import sys as _sys
@@ -391,19 +393,14 @@ def _clear_shown(*_):
         _shown.set(None)
         for owned in ([handle] if handle is not None else []) + foreign:
             entries = _shown_records.get(owned, ())
-            pending.extend((ref, extra) for ref, _, kind, extra in entries
-                           if kind == _PENDING_KIND)
+            pending.extend(entry for entry in entries if entry[2] == _PENDING_KIND)
             if owned is handle and owned.token is not None:
                 _context_guard.reset(owned.token)
             _release_handle(owned)
     # Deferred plotnine displays whose cell ended without a displayhook (e.g.
     # ``fig = plot_umap(..., show=True)``) still show once.
-    seen = set()
-    for ref, show in pending:
-        target = ref()
-        if target is not None and id(target) not in seen:
-            seen.add(id(target))
-            show(target)
+    for _, _, _, display in _pending_displays(pending):
+        display()
 
 
 def _writable_shown_marker(value):
@@ -428,6 +425,78 @@ def _writable_shown_marker(value):
 
 
 _PENDING_KIND = 'plotnine-pending'
+
+
+class _GroupMember:
+    """One named plot of a returned dict whose plots share a single pending display."""
+    __slots__ = ('group', 'key', 'copied')
+
+    def __init__(self, group, key, copied=False):
+        self.group = group      # (names in display order, show callback taking {name: plot})
+        self.key = key
+        self.copied = copied    # a later copy, e.g. with an appended theme
+
+
+def _contained_ids(value):
+    """Ids of ``value`` and everything nested in its mappings, lists and tuples."""
+    visited, stack = {}, [value]
+    while stack:
+        item = stack.pop()
+        if id(item) not in visited:
+            visited[id(item)] = item    # keeps temporary containers alive, so ids stay unique
+            stack.extend(_plot_children(item))
+    return visited
+
+
+def _group_targets(entries, contained):
+    """Choose the plots one group displays: ({name: plot}, whether the cell value holds them).
+
+    Copies follow their original in ``entries``. Plots found in the cell value win, then
+    copies (``result['name'] + theme(...)``), then every plot of the group.
+    """
+    versions = {}
+    for ref, _, _, member in entries:
+        target = ref()
+        if target is not None:
+            versions.setdefault(member.key, []).append((target, member.copied))
+    held = {key: [t for t, _ in items if id(t) in contained] for key, items in versions.items()}
+    # A copy that owns a figure is a leftover of an explicit draw or save.
+    copies = {key: [t for t, copied in items if copied and 'figure' not in getattr(t, '__dict__', ())]
+              for key, items in versions.items()}
+    originals = {key: [t for t, copied in items if not copied] for key, items in versions.items()}
+    for choice in (held, copies, originals):
+        chosen = {key: choice[key][-1] for key in entries[0][3].group[0] if choice.get(key)}
+        if chosen:
+            return chosen, choice is held
+    return {}, False
+
+
+def _pending_displays(entries, value=None):
+    """[(plots, codes, held, display)] with one item per single plot or group of plots."""
+    displays, seen, groups = [], set(), {}
+    for entry in entries:
+        ref, codes, _, show = entry
+        if isinstance(show, _GroupMember):
+            key = id(show.group)
+            if key not in groups:
+                groups[key] = []
+                displays.append(groups[key])
+            groups[key].append(entry)
+            continue
+        target = ref()
+        if target is not None and id(target) not in seen:
+            seen.add(id(target))
+            displays.append(((target,), codes, False, _partial(show, target)))
+    contained = _contained_ids(value) if groups and value is not None else {}
+    out = []
+    for item in displays:
+        if isinstance(item, list):
+            chosen, held = _group_targets(item, contained)
+            if not chosen:
+                continue
+            item = (tuple(chosen.values()), item[0][1], held, _partial(item[0][3].group[1], chosen))
+        out.append(item)
+    return out
 
 
 def _remember_shown(value, codes, kind, completed=None):
@@ -456,12 +525,28 @@ def _remember_shown(value, codes, kind, completed=None):
         _shown_records[handle] = (*entries, (ref, codes, kind, completed))
 
 
+_private_copies = _ContextVar('_sctidy_private_copies', default=False)
+
+
+@_contextmanager
+def _untracked_copies():
+    """Copies made here (e.g. to save a plot) never take over the display of their source."""
+    token = _private_copies.set(True)
+    try:
+        yield
+    finally:
+        _private_copies.reset(token)
+
+
 def _inherit_shown(source, target):
     """Only copies made *after* a plot was shown inherit its statement scope.
 
     A pending display is moved to the copy, so an expression such as
     ``plot_umap(...) + theme(figure_size=(10, 10))`` shows the final object.
+    A plot of a group keeps its own record too: the group chooses what to show.
     """
+    if _private_copies.get():
+        return target
     inherited = []
     try:
         handle = _owned_shown()
@@ -473,8 +558,10 @@ def _inherit_shown(source, target):
             for entry in entries:
                 ref, codes, kind, extra = entry
                 if ref() is source and kind == _PENDING_KIND:
-                    inherited.append((codes, kind, extra))
-                    continue
+                    if not isinstance(extra, _GroupMember):
+                        inherited.append((codes, kind, extra))
+                        continue
+                    inherited.append((codes, kind, _GroupMember(extra.group, extra.key, True)))
                 if ref() is source and kind == 'plotnine' and not found_shown:
                     found_shown = True
                     inherited.append((codes, kind, None))
@@ -558,16 +645,13 @@ def _resolve_pending(result, code):
     pending = _pending_entries()
     if not pending:
         return
-    seen = set()
-    for ref, codes, _, show in pending:
-        target = ref()
-        if target is None or id(target) in seen:
-            continue
-        seen.add(id(target))
-        show(target)
-        # Only a display produced by this statement suppresses the cell value.
-        if code in codes:
-            _remember_shown(target, codes, 'plotnine')
+    for plots, codes, held, display in _pending_displays(pending, result):
+        display()
+        # Only a display produced by this statement suppresses the cell value; for a
+        # group, so does a display of the very plots the cell value holds.
+        if held or code in codes:
+            for plot in plots:
+                _remember_shown(plot, codes | {code}, 'plotnine')
 
 
 def _suppressing_call(self, result=None):
@@ -650,12 +734,23 @@ def _note_shown(data, *, plotnine=False, figure=False, completed=None):
 
 
 def _note_pending_plot(data, show):
-    """Defer a plotnine show until the cell value (and appended themes) is known."""
+    """Defer a plotnine show until the cell value (and appended themes) is known.
+
+    A mapping of named plots is one display group: ``show`` receives ``{name: plot}``
+    once, holding every plot or only those the cell value uses. The mapping itself is
+    not tracked, because the public wrappers return a converted copy of it.
+    """
     try:
         if not _install_display_hook():
             show(data)
             return
-        _remember_shown(data, _caller_codes(), _PENDING_KIND, show)
+        codes = _caller_codes()
+        if not isinstance(data, _Mapping):
+            _remember_shown(data, codes, _PENDING_KIND, show)
+            return
+        group = (tuple(data), show)
+        for name, plot in data.items():
+            _remember_shown(plot, codes, _PENDING_KIND, _GroupMember(group, name))
     except Exception:
         # Without usable display tracking, keep the immediate show semantics.
         show(data)

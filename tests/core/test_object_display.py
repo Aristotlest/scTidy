@@ -596,6 +596,57 @@ class ShownContextTests(unittest.TestCase):
         self.post_run_cell(None)
         self.assertFalse(ctx.run(display._printed_here, value, code))
 
+    def plot_group(self, *names):
+        """A registered group of weakly referenceable plots and its list of displays."""
+        class Plot:
+            pass
+
+        shown = []
+        plots = {name: Plot() for name in names}
+        self.display._note_pending_plot(plots, lambda group: shown.append(dict(group)))
+        self.assertEqual(shown, [])
+        return plots, shown
+
+    def test_plot_group_is_shown_once_and_suppresses_the_mapping(self):
+        plots, shown = self.plot_group('a', 'b')
+        # Public wrappers return a converted copy, so only the values identify the group.
+        self.assertIsNone(self.shell.displayhook(dict(plots)))
+        self.assertEqual(shown, [plots])
+        self.assertEqual(self.shell.displayhook(plots), plots)
+        self.post_run_cell(None)
+        self.assertEqual(shown, [plots])
+
+    def test_plot_group_shows_only_the_entry_in_the_cell_value(self):
+        plots, shown = self.plot_group('a', 'b')
+        self.assertIsNone(self.shell.displayhook(plots['b']))
+        self.post_run_cell(None)
+        self.assertEqual(shown, [{'b': plots['b']}])
+
+        plots, shown = self.plot_group('a', 'b')
+        themed = type(plots['a'])()
+        self.assertIs(self.display._inherit_shown(plots['a'], themed), themed)
+        self.assertIsNone(self.shell.displayhook(themed))
+        self.post_run_cell(None)
+        self.assertEqual(shown, [{'a': themed}])
+
+    def test_plot_group_at_cell_end_and_plain_mappings(self):
+        plots, shown = self.plot_group('a', 'b')
+        self.post_run_cell(None)
+        self.assertEqual(shown, [plots])
+        self.post_run_cell(None)
+        self.assertEqual(shown, [plots])
+
+        # A temporary copy that is gone leaves the whole group to show.
+        plots, shown = self.plot_group('a', 'b')
+        self.display._inherit_shown(plots['a'], type(plots['a'])())
+        self.post_run_cell(None)
+        self.assertEqual(shown, [plots])
+
+        plots, shown = self.plot_group('a', 'b')
+        for plain in ({'x': 1}, {}):
+            self.assertIs(self.shell.displayhook(plain), plain)
+        self.assertEqual(shown, [plots])
+
     def test_reload_migrates_hook_and_clear_callback(self):
         from sctidy.core import object_display as display
 

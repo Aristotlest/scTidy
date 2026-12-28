@@ -224,6 +224,13 @@
   (for example `.figure`) should pass its own `ax=`, which is still drawn with Matplotlib and
   returned. Ranking, bar order, labels, default size and parameters are unchanged. Without `ax`,
   `save=` now writes the exact `figsize` instead of cropping to the drawn content.
+- `plot_cellrank_result` is now implemented with plotnine. It still returns a dict with
+  `terminal_states` and `fate_probabilities`, but each entry is a plotnine composition instead
+  of a Matplotlib `Figure` (use `result['terminal_states'] + theme(figure_size=(w, h))` instead
+  of `set_size_inches`, and `& theme(...)` for other theme elements). A notebook displays the
+  dict once as one combined figure, or only the entry a cell ends with. Points, per-panel colour
+  limits, default size and parameters are unchanged; `save=` writes the exact `figsize` instead
+  of cropping to the drawn content.
 
 ## 0.9.0
 
