@@ -1655,7 +1655,7 @@ def score_markers(data, *, source=None, groupby=None, features=None):
 
 @sctidy_io
 @single_threaded
-def summarize_marker_consistency(data, *, source=None, groupby=None, sample_column,
+def summarize_marker_consistency(data, *, source=None, groupby=None, sample_column=None,
                                  markers, min_cells=3, leave_one_out=False):
     """Describe within-sample detection direction, never a replicate DE test.
 
@@ -1681,8 +1681,11 @@ def summarize_marker_consistency(data, *, source=None, groupby=None, sample_colu
         ``obs`` column with the cluster labels used in ``markers``. ``None`` uses the active
         identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters``
         or ``run_samples_clustering``) and raises when none is recorded.
-    sample_column : required
-        ``obs`` column with sample IDs.
+    sample_column : default None
+        ``obs`` column with sample IDs. ``None`` uses the default sample column
+        (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+        else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in ``obs``;
+        it raises when there is none or several.
     markers : required
         DataFrame with ``cluster`` and ``gene_id`` columns (e.g. ``find_all_markers`` output);
         other columns are ignored.
@@ -1709,6 +1712,8 @@ def summarize_marker_consistency(data, *, source=None, groupby=None, sample_colu
     >>> from sctidy.annotation.markers import summarize_marker_consistency
     >>> consistency = summarize_marker_consistency(adata, source='layer:lognorm', groupby='seurat_louvain_res_0_5', sample_column='sample', markers=markers)
     """
+    from sctidy.core._idents import resolve_sample_column
+    sample_column = resolve_sample_column(data, sample_column, caller='summarize_marker_consistency')
     groupby = resolve_groupby(data, groupby, caller='summarize_marker_consistency')
     leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
     from sctidy.core.tidy_object import sctidy_object

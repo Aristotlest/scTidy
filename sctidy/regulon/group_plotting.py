@@ -3,6 +3,8 @@ import warnings
 from collections.abc import Mapping
 import numpy as np
 import pandas as pd
+from anndata import AnnData
+from sctidy.core._idents import resolve_groupby
 from sctidy.regulon.regulon_io import _auc
 from sctidy._utils.tidy_table import _table_ids as _ids
 from sctidy._utils.facets import _facet_factor
@@ -14,7 +16,7 @@ from sctidy.core.plot_data import _plot_data_decorator as plot_data
 @plot_data
 @sctidy_io
 @single_threaded
-def prepare_pyscenic_auc_by_group(auc, metadata, cell_type_column, regulon_names,
+def prepare_pyscenic_auc_by_group(auc, metadata, cell_type_column=None, regulon_names=None,
         *, thresholds=None, group_order=None, facet_column=None):
     """Match overlapping barcodes in metadata order; keep all original metadata.
 
@@ -31,13 +33,18 @@ def prepare_pyscenic_auc_by_group(auc, metadata, cell_type_column, regulon_names
     auc : required
         Cells x regulons AUC ``pandas.DataFrame`` (unique string labels).
     metadata : required
-        Barcode-indexed ``pandas.DataFrame``; only barcodes also in ``auc`` are used.
-    cell_type_column : required
+        Barcode-indexed ``pandas.DataFrame``; only barcodes also in ``auc`` are used. AnnData or
+        ``sctidy_object`` input uses its ``obs``.
+    cell_type_column : default None
         Metadata column with group labels (nonblank strings or NA); levels are present categories
-        or sorted labels.
-    regulon_names : required
+        or sorted labels. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded. A DataFrame records no
+        identity, so it needs the column name.
+    regulon_names : default None
         Sequence (not a string) of regulons to plot; absent names warn and are skipped, none
-        present raises.
+        present raises. Must be given; the ``None`` default only allows ``cell_type_column`` to be
+        omitted.
     thresholds : default None
         Optional ``pandas.Series`` (unique index) or mapping regulon -> finite threshold or NA,
         drawn as a reference line.
@@ -62,9 +69,16 @@ def prepare_pyscenic_auc_by_group(auc, metadata, cell_type_column, regulon_names
     >>> prepared = prepare_pyscenic_auc_by_group(auc_matrix, cell_metadata, 'celltype', ['STAT1(+)', 'IRF7(+)'], thresholds=thresholds)
     """
     _auc(auc)
+    if regulon_names is None:
+        raise TypeError('prepare_pyscenic_auc_by_group: regulon_names is required')
+    source_object = metadata
+    if isinstance(metadata, AnnData):
+        metadata = metadata.obs
     if not isinstance(metadata,pd.DataFrame) or not metadata.columns.is_unique:
-        raise TypeError('metadata must be a DataFrame with unique columns')
+        raise TypeError('metadata must be a DataFrame with unique columns, AnnData or sctidy_object')
     _ids(metadata.index,'metadata index')
+    cell_type_column = resolve_groupby(source_object, cell_type_column, name='cell_type_column',
+                                       caller='prepare_pyscenic_auc_by_group')
     if cell_type_column not in metadata:
         raise ValueError('cell_type_column must name a metadata column')
     if isinstance(regulon_names,str):raise ValueError('regulon_names must be a sequence')

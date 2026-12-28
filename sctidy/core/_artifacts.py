@@ -177,7 +177,7 @@ def prune_artifact_records(adata):
 def _rename_obs_records(adata, mapping):
     """Move live obs references once, including simultaneous swaps. Keep past step records intact."""
     updates = {}
-    for section, fields in ((registry.DEFAULTS, ('idents', 'pseudotime')),
+    for section, fields in ((registry.DEFAULTS, ('idents', 'pseudotime', 'sample')),
                             (registry.SPATIAL, ('library_column',))):
         values = registry.section(adata, section)
         for field in fields:

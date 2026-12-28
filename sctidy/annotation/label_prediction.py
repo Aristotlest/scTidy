@@ -50,8 +50,8 @@ def _charge(r, q, p, c):
 
 
 @single_threaded
-def predict_cell_labels(reference, query, *, label_column, reference_source,
-                        query_source, same_scale, scale_description, features=None,
+def predict_cell_labels(reference, query, *, label_column, reference_source=None,
+                        query_source=None, same_scale, scale_description, features=None,
                         n_components=30, n_neighbors=15, min_support=None,
                         max_dense_bytes=268435456, random_seed=42,
                         min_score_margin=None):
@@ -70,10 +70,17 @@ def predict_cell_labels(reference, query, *, label_column, reference_source,
         Query AnnData or ``sctidy_object`` (in memory).
     label_column : required
         Reference ``obs`` column with at least two classes (non-blank strings or integers).
-    reference_source : required
-        ``'X'``, ``'layer:<key>'`` or ``'raw'``; real numeric ndarray/CSR/CSC storage.
-    query_source : required
-        Same choices as ``reference_source``.
+    reference_source : default None
+        ``'X'``, ``'layer:<key>'`` or ``'raw'``; real numeric ndarray/CSR/CSC storage. ``None``
+        picks the one source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+        (``'layer:lognorm'`` after ``normalize_log1p``); among several the object default
+        (``set_default_source``) chooses, otherwise it raises, as it does when there is none.
+        Resolved on the reference.
+    query_source : default None
+        Same choices as ``reference_source``. ``None`` picks the one source registered as
+        natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+        ``normalize_log1p``); among several the object default (``set_default_source``) chooses,
+        otherwise it raises, as it does when there is none. Resolved on the query.
     same_scale : required
         Must be ``True``: caller's declaration that both sources are on the same scale.
     scale_description : required
@@ -113,6 +120,9 @@ def predict_cell_labels(reference, query, *, label_column, reference_source,
     domain, classes = _labels(a.obs[label_column])
     if len(classes) < 2:
         raise ValueError('at least two observed classes are required')
+    from sctidy.core._sources import LOG1P, resolve_source
+    reference_source = resolve_source(a, reference_source, LOG1P)
+    query_source = resolve_source(b, query_source, LOG1P)
     ra, qa = _source(a, reference_source), _source(b, query_source)
     if features is None:
         selected = ra[ra.isin(qa)].tolist()

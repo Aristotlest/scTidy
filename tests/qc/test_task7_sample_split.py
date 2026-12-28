@@ -82,8 +82,11 @@ def test_invalid_labels_atomic(bad):
 def test_invalid_arguments_empty_view_backed(monkeypatch):
     from sctidy.qc.sample_split import split_by_sample
     a=fixture()
-    for column in ['absent', None, ['sample']]:
+    for column in ['absent', 123, ['sample'], 'nested']:
         with pytest.raises(ValueError): split_by_sample(a,sample_column=column)
+    # None resolves the only recognised sample column ('sample') instead of failing
+    assert [c.obs_names.tolist() for c in split_by_sample(a,sample_column=None)] == [['c0','c2'],['c1','c3']]
+    assert [c.obs_names.tolist() for c in split_by_sample(a,sample_column=None)] == [c.obs_names.tolist() for c in split(a)]
     with pytest.raises(ValueError): split(a,missing='drop')
     with pytest.raises(ValueError): split(a[:0].copy())
     with pytest.raises(TypeError): split_by_sample({},sample_column='sample')

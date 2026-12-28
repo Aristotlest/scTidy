@@ -445,7 +445,7 @@ def _annotated_heatmap_data(adata, *, features, sort_by, source, annotation_colu
 
 @sctidy_io(wrap='input')
 @single_threaded
-def plot_annotated_heatmap(data, *, features, sort_by, source, annotation_columns=None,
+def plot_annotated_heatmap(data, *, features, sort_by, source=None, annotation_columns=None,
                            annotation_colors=None, limits=(-2, 0, 2),
                            colors=('#4575b4', 'white', '#d73027'), cluster_rows=False,
                            cluster_columns=False, show_column_names=False, row_font_size=12,
@@ -464,9 +464,10 @@ def plot_annotated_heatmap(data, *, features, sort_by, source, annotation_column
         ``obs`` columns ordering the cells (R ``order``: later columns break
         ties, missing values last, ties keep ``obs`` order).  Strings sort in
         C-locale byte order, categoricals by category order, bool False first.
-    source : str
-        ``'X'``, ``'layer:<key>'`` or ``'raw'``; Seurat's default is the
-        ``scale.data`` layer, so pass the scaled matrix explicitly.
+    source : str or None, default None
+        ``'X'``, ``'layer:<key>'`` or ``'raw'``.  ``None`` uses ``'layer:scaled'``
+        (the ``scale_data`` output, Seurat's ``scale.data``) and raises when that
+        layer is absent.
     annotation_columns : str or sequence of str, optional
         ``obs`` columns drawn as top annotation bars (R ``anno.var``).
         Numeric columns use a three-colour ``colorRamp2`` at (min, median,
@@ -525,6 +526,8 @@ def plot_annotated_heatmap(data, *, features, sort_by, source, annotation_column
     >>> result = plot_annotated_heatmap(adata, features=['CD3E'], source='X', sort_by='celltype', show=False, save='heat.png')
     >>> result = obj.plot_annotated_heatmap(features=['CD3E'], source='X', sort_by='celltype')
     """
+    from sctidy.core._sources import resolve_scaled_source
+    source = resolve_scaled_source(data, source, caller='plot_annotated_heatmap')
     import matplotlib.pyplot as plt
     from matplotlib.collections import LineCollection
     from matplotlib.patches import Patch

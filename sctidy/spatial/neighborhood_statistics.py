@@ -256,7 +256,7 @@ def spatial_neighborhood_enrichment(data, *, graph_key, library_column=None,
 @sctidy_io
 @single_threaded
 def compare_spatial_neighborhoods(library_statistics, *, libraries, patient_column,
-                                  sample_column, condition_column, reference, contrast,
+                                  sample_column=None, condition_column, reference, contrast,
                                   design, library_replicates='error',
                                   categorical_covariates=None, numeric_covariates=None,
                                   alpha=0.05, leave_one_out=False):
@@ -283,9 +283,10 @@ def compare_spatial_neighborhoods(library_statistics, *, libraries, patient_colu
         condition and covariate columns; its libraries must match ``library_statistics`` exactly.
     patient_column : required
         Column in ``libraries`` with patient IDs (nonblank strings).
-    sample_column : required
+    sample_column : default None
         Column in ``libraries`` with sample IDs; a sample may not map to several patients or
-        conditions.
+        conditions. ``None`` uses the only one of ``sample_id``, ``sample``, ``orig.ident``,
+        ``orig_ident`` among the columns of this table; it raises when there is none or several.
     condition_column : required
         Column in ``libraries`` with conditions; observed values must be exactly ``reference`` and
         ``contrast``.
@@ -330,6 +331,8 @@ def compare_spatial_neighborhoods(library_statistics, *, libraries, patient_colu
     s, meta = library_statistics.copy(deep=True), libraries.copy(deep=True)
     if not s.columns.is_unique or not meta.columns.is_unique:
         raise ValueError('duplicate column names')
+    from sctidy.core._idents import resolve_sample_column
+    sample_column = resolve_sample_column(meta, sample_column, caller='compare_spatial_neighborhoods')
     roles = ['library', patient_column, sample_column, condition_column]
     if len(set(roles)) != 4:
         raise ValueError('library/sample/patient/condition roles must be distinct columns')

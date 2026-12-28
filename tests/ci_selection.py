@@ -338,6 +338,7 @@ CI_TEST_FILES = [
     'tests/clustering/test_clustree_tree.py',
     'tests/core/test_public_functions.py',
     'tests/core/test_source_auto_resolution.py',
+    'tests/core/test_minimal_inputs.py',
     'tests/core/test_param_defaults_aligned.py',
     'tests/core/test_source_scale_species_defaults.py',
     'tests/core/test_groupby_active_idents.py',

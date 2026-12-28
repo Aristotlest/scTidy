@@ -150,6 +150,31 @@
   recomputes the top-1 call at each of `sizes` similarity gene-set sizes and returns a long table
   with `same_top1_as_default` and `top1_stable_across_sizes`; no file is written.
 
+- Minimal external inputs across the public API: `source=None` resolves from the source
+  registry in counts functions (`layer:counts`, else `X`, else the only counts source; the
+  object default from `set_default_source` chooses among several) and log1p functions (the
+  only registered log1p source), covering `get_expression`, `feature_cv`, `summarize_expression`,
+  both `summarize_*_state_expression` functions, `run_pca`, `predict_cell_labels`,
+  `run_scanpy_label_transfer`, `find_transfer_anchors`, `run_seurat_label_transfer`,
+  `fit_monocle3_models` (count families), `trajectory_sample_statistics` and
+  `prepare_velocity_input`; `run_diffusion_map`, `run_pls` and `plot_annotated_heatmap` use
+  `layers['scaled']` only and raise when it is absent (`resolve_scaled_source`).
+  `sample_column=None` uses `uns['sctidy']['defaults']['sample']`, else the only recognised
+  sample column (`sample_id`, `sample`, `orig.ident`, `orig_ident`), and raises when there is
+  none or several (`resolve_sample_column`); the two `summarize_*_state_expression` functions
+  keep sample counts unknown with the `sample_labels_unknown` diagnostic instead of raising;
+  `sctidy_object.set_default_sample(column, *, inplace=False)` records the default.
+  `groupby=None`/`cell_type_column=None` use the active identity (`resolve_groupby`);
+  `run_pseudobulk_de` and `run_pseudobulk_design_de` fall back to `group` when no active
+  identity is recorded (`resolve_pseudobulk_groupby`); `generate_sample_object` resolves the
+  sample column; `prepare_pyscenic_auc_by_group` accepts `AnnData`/`sctidy_object` metadata
+  with `cell_type_column=None` (`regulon_names` is required); `run_rctd`/`run_rctd_list`
+  resolve `cell_type_column` from the reference identity.
+- `read_sc_object` on `.h5ad` registers an unregistered integer `layers['counts']` as
+  `layer:counts` (kind `counts`, default source when unset; existing registrations and
+  defaults are kept; non-integer counts warn and are not registered) and records a unique
+  recognised sample column as `uns['sctidy']['defaults']['sample']`.
+
 ### Changed
 
 - The global default categorical palette is now `'hue'` (`scales::hue_pal()`): the default of
@@ -165,6 +190,12 @@
   colour table), `'lancet'`, `'nejm'`, `'jama'`, `'bmj'`, `'jco'`, `'d3'`, `'ucscgb'`, `'igv'`,
   `'cosmic'`, `'uchicago'` and `'material'` (Material Design 500 hues), or the `'style:'` prefix.
   They raise `ValueError` above their colour count like RColorBrewer/`tab*`.
+- `source`, `sample_column`, `groupby` and `cell_type_column` default to `None` (resolved
+  from the registry, metadata or active identity) where they used to be required keyword
+  arguments; explicit values keep their previous behaviour. `prepare_velocity_input` still
+  requires explicit `spliced_source` and `unspliced_source` (`None` raises because the
+  registry has no spliced/unspliced kind). Resolving `source=None` on an object without a
+  registered source now raises `ValueError` rather than `TypeError` for a missing argument.
 
 ## 0.9.0
 

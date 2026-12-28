@@ -318,7 +318,7 @@ def _design_covariates(a, design, sample_column):
 
 @sctidy_io
 @single_threaded
-def run_milo_da(data, *, sample_column, design, nhoods_key='nhoods', model_contrasts=None,
+def run_milo_da(data, *, sample_column=None, design, nhoods_key='nhoods', model_contrasts=None,
                 solver='pydeseq2', reml=True, max_iter=50, tol=1e-5):
     """Test neighbourhoods for differential abundance (pertpy 1.4.0 ``count_nhoods`` + ``da_nhoods``).
 
@@ -339,8 +339,10 @@ def run_milo_da(data, *, sample_column, design, nhoods_key='nhoods', model_contr
     ----------
     data : AnnData or sctidy_object
         Cells with neighbourhoods from ``build_milo_nhoods``. Not modified.
-    sample_column : str
+    sample_column : str or None, default None
         obs column of biological replicate sample IDs (nonempty strings).
+        ``None`` uses the default sample column (``set_default_sample``) or the
+        only recognised one, and raises otherwise.
     design : str
         Formula, e.g. ``'~ condition'``, ``'~ batch + condition'`` or
         ``'~ condition + (1 | donor)'``. Terms must be obs columns joined by
@@ -389,6 +391,8 @@ def run_milo_da(data, *, sample_column, design, nhoods_key='nhoods', model_contr
     >>> milo_res = run_milo_da(adata_nh, sample_column='sample', design='~ condition')
     >>> nhood_results = milo_res['results']
     """
+    from sctidy.core._idents import resolve_sample_column
+    sample_column = resolve_sample_column(data, sample_column, caller='run_milo_da')
     from sctidy._vendor.milo import Milo
 
     a, _ = _object(data)

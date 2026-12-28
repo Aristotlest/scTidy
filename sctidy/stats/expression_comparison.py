@@ -100,6 +100,18 @@ def _mean(matrix, rows):
     return result
 
 
+def _optional_sample(data, sample_column, used, caller):
+    """Resolved sample column, or None (samples unknown) when there is no usable one."""
+    if sample_column is not None:
+        return sample_column
+    from sctidy.core._idents import resolve_sample_column
+    try:
+        column = resolve_sample_column(data, None, caller=caller)
+    except ValueError:
+        return None
+    return None if column in used else column
+
+
 def _summarize(a, *, source, masks, labels, cell_type_column, state_column,
                sample_column, expression_scale, normalization, size_factor_column,
                pseudocount, feature_ids, max_values, invert):
@@ -107,6 +119,8 @@ def _summarize(a, *, source, masks, labels, cell_type_column, state_column,
         raise ValueError("expression_scale must be 'linear_nonnegative'")
     if normalization not in ('none', 'size_factor'):
         raise ValueError("normalization_method must be 'none' or 'size_factor'")
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(a, source, COUNTS)
     pc = _real(pseudocount, 'pseudocount')
     if isinstance(max_values, (bool, np.bool_)) or not isinstance(max_values, Integral) or max_values <= 0:
         raise ValueError('max_values must be a positive nonbool integer')
@@ -245,8 +259,8 @@ def _summarize(a, *, source, masks, labels, cell_type_column, state_column,
 
 @sctidy_io
 @single_threaded
-def summarize_celltype_state_expression(data, *, source, group_1, group_2,
-        cell_type_column=None, state_column, sample_column, expression_scale,
+def summarize_celltype_state_expression(data, *, source=None, group_1, group_2,
+        cell_type_column=None, state_column, sample_column=None, expression_scale,
         normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False):
     """Compare two explicit (cell type, State) intersections descriptively.
 
@@ -254,8 +268,11 @@ def summarize_celltype_state_expression(data, *, source, group_1, group_2,
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    source : required
+    source : default None
         ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite non-negative linear expression.
+        ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
     group_1 : required
         Two values ``(cell_type, state)`` defining group 1 (strings, booleans or finite numbers;
         typed matching).
@@ -267,8 +284,12 @@ def summarize_celltype_state_expression(data, *, source, group_1, group_2,
         ``run_samples_clustering``) and raises when none is recorded.
     state_column : required
         ``obs`` column with state labels.
-    sample_column : required
-        ``obs`` column with sample IDs for per-sample means, or ``None`` (sample counts unknown).
+    sample_column : default None
+        ``obs`` column with sample IDs for per-sample means. ``None`` uses the default sample
+        column (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on
+        reading), else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in
+        ``obs``; when there is none or several, or that column is already used by another role,
+        sample counts are unknown (diagnostic ``sample_labels_unknown``).
     expression_scale : required
         Must be ``'linear_nonnegative'``.
     normalization_method : required
@@ -306,6 +327,8 @@ def summarize_celltype_state_expression(data, *, source, group_1, group_2,
     groups = [_pair(group_1, 'group_1'), _pair(group_2, 'group_2')]
     if cell_type_column is None or state_column is None:
         raise ValueError('selector columns are required')
+    sample_column = _optional_sample(data, sample_column, (cell_type_column, state_column, size_factor_column),
+                                     'summarize_celltype_state_expression')
     a = _prepare(data, [cell_type_column, state_column, sample_column, size_factor_column])
     types = [_key(v, missing=True) for v in a.obs[cell_type_column]]
     states = [_key(v, missing=True) for v in a.obs[state_column]]
@@ -318,8 +341,8 @@ def summarize_celltype_state_expression(data, *, source, group_1, group_2,
 
 @sctidy_io
 @single_threaded
-def summarize_state_expression(data, *, source, state_values, state_column,
-        sample_column, expression_scale, normalization_method, size_factor_column,
+def summarize_state_expression(data, *, source=None, state_values, state_column,
+        sample_column=None, expression_scale, normalization_method, size_factor_column,
         pseudocount, feature_ids=None, max_values=1000000, invert=False):
     """Compare all cells in two distinct typed States; return five tables only.
 
@@ -330,14 +353,21 @@ def summarize_state_expression(data, *, source, state_values, state_column,
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    source : required
+    source : default None
         ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite non-negative linear expression.
+        ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
     state_values : required
         Two distinct state values: group 1 and group 2.
     state_column : required
         ``obs`` column with state labels.
-    sample_column : required
-        ``obs`` column with sample IDs, or ``None``.
+    sample_column : default None
+        ``obs`` column with sample IDs. ``None`` uses the default sample column
+        (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+        else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in ``obs``;
+        when there is none or several, or that column is already used by another role, sample
+        counts are unknown (diagnostic ``sample_labels_unknown``).
     expression_scale : required
         Must be ``'linear_nonnegative'``.
     normalization_method : required
@@ -371,6 +401,8 @@ def summarize_state_expression(data, *, source, state_values, state_column,
         raise ValueError('state_values must be distinct')
     if state_column is None:
         raise ValueError('state_column is required')
+    sample_column = _optional_sample(data, sample_column, (state_column, size_factor_column),
+                                     'summarize_state_expression')
     a = _prepare(data, [state_column, sample_column, size_factor_column])
     keys = [_key(v, missing=True) for v in a.obs[state_column]]
     masks = [np.array([k == _key(s) for k in keys]) for s in states]

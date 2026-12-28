@@ -44,6 +44,9 @@ def resolve_groupby(data, groupby, *, name='groupby', caller):
     if column is not None:
         return column
     adata = _adata(data)
+    if adata is None:
+        raise ValueError(f"{caller}: {name}=None reads the active identity of an AnnData or "
+                         f"sctidy_object, but got {type(data).__name__}; pass {name} explicitly")
     recorded = registry.field(adata, 'idents', section=registry.DEFAULTS)
     reason = (f"the active identity {recorded!r} is not an obs column" if recorded is not None
               else 'no active identity is recorded')
@@ -51,6 +54,73 @@ def resolve_groupby(data, groupby, *, name='groupby', caller):
                      f"(uns['sctidy']['defaults']['idents']), but {reason}; pass {name} "
                      "explicitly or set the active identity with set_idents (find_clusters and "
                      "run_samples_clustering set it)")
+
+
+#: obs names recognised as the sample column; readers rename ``orig.ident`` to ``orig_ident``.
+SAMPLE_CANDIDATES = ('sample_id', 'sample', 'orig.ident', 'orig_ident')
+
+
+def sample_candidates(data):
+    """Recognised sample column names in ``obs`` (or in a metadata DataFrame), in fixed order."""
+    adata = _adata(data)
+    frame = data if isinstance(data, pd.DataFrame) else None if adata is None else adata.obs
+    return [] if frame is None else [c for c in SAMPLE_CANDIDATES if c in frame]
+
+
+def default_sample(data):
+    """Recorded default sample column when it is still in ``obs``, else None."""
+    adata = _adata(data)
+    if adata is None:
+        return None
+    column = registry.string(adata, 'sample', section=registry.DEFAULTS)
+    return column if column is not None and column in adata.obs else None
+
+
+def resolve_sample_column(data, sample_column, *, name='sample_column', caller):
+    """Return ``sample_column``, or for ``None`` the sample column of ``data``.
+
+    An explicit value is returned unchanged (the caller validates it). ``None``
+    takes ``uns['sctidy']['defaults']['sample']`` when that column is in ``obs``,
+    else the only ``SAMPLE_CANDIDATES`` column; several or none raise. A metadata
+    DataFrame has no recorded default, so only its column names are used.
+    """
+    if sample_column is not None:
+        return sample_column
+    column = default_sample(data)
+    if column is not None:
+        return column
+    found = sample_candidates(data)
+    if len(found) == 1:
+        return found[0]
+    where = 'the metadata table' if isinstance(data, pd.DataFrame) else 'obs'
+    if found:
+        reason = f"{where} has several sample columns ({', '.join(found)})"
+    else:
+        reason = f"{where} has none of {', '.join(SAMPLE_CANDIDATES)}"
+    raise ValueError(f"{caller}: {name}=None uses the default sample column "
+                     f"(uns['sctidy']['defaults']['sample']) or the only recognised one, but "
+                     f"no usable default is recorded and {reason}; pass {name} explicitly or "
+                     "record it with set_default_sample")
+
+
+def resolve_pseudobulk_groupby(data, groupby, *, caller):
+    """``resolve_groupby``, falling back to the ``group`` column ``aggregate_pseudobulk`` writes."""
+    try:
+        return resolve_groupby(data, groupby, caller=caller)
+    except ValueError:
+        if 'group' in _adata(data).obs:
+            return 'group'
+        raise
+
+
+def record_default_sample(adata):
+    """Reader hook: record the only recognised sample column unless a default exists (in place)."""
+    adata = _adata(adata)
+    if adata is None or registry.field(adata, 'sample', section=registry.DEFAULTS) is not None:
+        return
+    found = sample_candidates(adata)
+    if len(found) == 1:
+        registry.set_field(adata, 'sample', found[0], section=registry.DEFAULTS, on_malformed='skip')
 
 
 def identity_values(obs, column, *, levels=None, ordered=None):

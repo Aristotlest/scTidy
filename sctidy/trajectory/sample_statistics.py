@@ -91,8 +91,8 @@ def _support(meta, basis, branch, donor, df, min_cells):
 
 @sctidy_io
 @single_threaded
-def trajectory_sample_statistics(data, metadata=None, *, source, response_scale,
-        pseudotime_column=None, donor_column, sample_column, features=None,
+def trajectory_sample_statistics(data, metadata=None, *, source=None, response_scale,
+        pseudotime_column=None, donor_column, sample_column=None, features=None,
         numeric_covariates=(), categorical_covariates=(), branch_column=None,
         branches=None, group_column=None, group_value=None, spline_df=3,
         min_donors=6, min_cells=20, min_cells_per_donor=5,
@@ -114,9 +114,12 @@ def trajectory_sample_statistics(data, metadata=None, *, source, response_scale,
     metadata : default None
         Cell metadata DataFrame indexed by exactly the same cell IDs (reordered by ID); required
         for DataFrame input. ``None`` uses ``obs``.
-    source : required
+    source : default None
         ``'X'``, ``'raw'`` (own feature axis) or ``'layer:<name>'`` for AnnData; ``'table'`` for
-        DataFrame input.
+        DataFrame input. ``None`` picks the one source registered as natural-log1p normalized in
+        ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``); among several
+        the object default (``set_default_source``) chooses, otherwise it raises, as it does when
+        there is none. For DataFrame input ``None`` means ``'table'``.
     response_scale : required
         Caller declaration: ``'continuous_expression'`` or ``'continuous_score'``; raw counts are
         not supported or transformed.
@@ -129,9 +132,12 @@ def trajectory_sample_statistics(data, metadata=None, *, source, response_scale,
         gone; DataFrame input needs it explicitly.
     donor_column : required
         Metadata column of biological donor IDs (nonblank strings); the cluster unit for inference.
-    sample_column : required
+    sample_column : default None
         Metadata column of sample IDs (nonblank strings); each sample must map to exactly one
-        donor.
+        donor. ``None`` uses the default sample column (``uns['sctidy']['defaults']['sample']``,
+        set by ``set_default_sample`` or on reading), else the only one of ``sample_id``,
+        ``sample``, ``orig.ident``, ``orig_ident`` in ``obs``; it raises when there is none or
+        several. With ``metadata``, its columns are searched instead.
     features : default None
         Exact feature IDs to test, in order; ``None`` uses all source features.
     numeric_covariates : default ()
@@ -197,7 +203,13 @@ def trajectory_sample_statistics(data, metadata=None, *, source, response_scale,
                          'explicitly; None reads the column recorded on an AnnData/sctidy_object')
     pseudotime_column = resolve_pseudotime_column(data, pseudotime_column,
                                                   caller='trajectory_sample_statistics')
+    if source is None:
+        from sctidy.core._sources import LOG1P, resolve_source
+        source = 'table' if isinstance(data, pd.DataFrame) else resolve_source(data, None, LOG1P)
     matrix, cells, positions, feature_ids, meta = _input(data, metadata, source, features, invert=invert)
+    from sctidy.core._idents import resolve_sample_column
+    sample_column = resolve_sample_column(data if metadata is None else metadata, sample_column,
+                                          caller='trajectory_sample_statistics')
     numeric = _ids(numeric_covariates, 'numeric covariates').tolist()
     categorical = _ids(categorical_covariates, 'categorical covariates').tolist()
     roles = [pseudotime_column, donor_column, sample_column] + numeric + categorical

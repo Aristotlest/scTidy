@@ -6,7 +6,7 @@ from sctidy.core._threads import single_threaded
 
 
 @single_threaded
-def feature_cv(data, *, source, feature_ids=None, max_values=1000000, invert=False):
+def feature_cv(data, *, source=None, feature_ids=None, max_values=1000000, invert=False):
     """Compute signed sample CV across observations, without mutating data.
 
     source uses single_cell.get_expression's X/layer:<key>/raw semantics.
@@ -16,8 +16,11 @@ def feature_cv(data, *, source, feature_ids=None, max_values=1000000, invert=Fal
     ----------
     data : required
         In-memory AnnData or sctidy_object.
-    source : required
-        ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` (raw feature axis).
+    source : default None
+        ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` (raw feature axis). ``None`` picks the
+        source registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else
+        ``X``, else the only counts source (the object default from ``set_default_source`` chooses
+        among several); it raises when there is none.
     feature_ids : default None
         Nonempty unique feature IDs of the source; ``None`` selects all.
     max_values : default 1000000
@@ -49,6 +52,8 @@ def feature_cv(data, *, source, feature_ids=None, max_values=1000000, invert=Fal
         raise ValueError('feature_cv requires in-memory data')
     if isinstance(max_values, (bool, np.bool_)) or not isinstance(max_values, (int, np.integer)) or max_values < 0:
         raise ValueError('max_values must be a nonnegative integer')
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(a, source, COUNTS)
     if source == 'X':
         axis = a.var_names
     elif isinstance(source, str) and source.startswith('layer:') and source[6:] in a.layers:

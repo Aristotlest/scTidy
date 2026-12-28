@@ -166,7 +166,7 @@ def _fit_deseq2(fitted, x, vector, alpha, cooks_two_group_heuristic):
 @_record_aliases(method=DE_METHOD_ALIASES)
 def run_pseudobulk_de(data, *, source=None, group, condition, biological_unit, reference,
                       contrast, design_mode='independent', sample_column='sample_id',
-                      groupby='group', categorical_covariates=None, numeric_covariates=None,
+                      groupby=None, categorical_covariates=None, numeric_covariates=None,
                       min_count=10, min_samples=2, alpha=0.05, max_values=1000000,
                       method='deseq2', robust=False, leave_one_out=False):
     """Return all source features, LFC=contrast/reference; never mutate ``data``.
@@ -245,8 +245,10 @@ def run_pseudobulk_de(data, *, source=None, group, condition, biological_unit, r
         reference/contrast pairs per unit, at least 2 pairs, no extra covariates).
     sample_column : default 'sample_id'
         ``obs`` column of sample IDs.
-    groupby : default 'group'
-        ``obs`` column of group labels.
+    groupby : default None
+        ``obs`` column of group labels. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``), else the ``'group'`` column written by
+        ``aggregate_pseudobulk``; it raises when neither exists.
     categorical_covariates : default None
         List of string ``obs`` covariates (independent mode only).
     numeric_covariates : default None
@@ -289,6 +291,8 @@ def run_pseudobulk_de(data, *, source=None, group, condition, biological_unit, r
     """
     leave_one_out = _bool_flag(leave_one_out, 'leave_one_out')
     _validate(data)
+    from sctidy.core._idents import resolve_pseudobulk_groupby
+    groupby = resolve_pseudobulk_groupby(data, groupby, caller='run_pseudobulk_de')
     from sctidy.core._sources import COUNTS, resolve_source
     source = resolve_source(data, source, COUNTS)
     method = _method(method, robust)

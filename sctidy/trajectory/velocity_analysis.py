@@ -452,8 +452,8 @@ def _preparation_registry(adata):
 
 @single_threaded
 @single_cell_only
-def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
-                           unspliced_source, obs_ids=None, feature_ids=None,
+def prepare_velocity_input(data, velocity_data, *, source=None, spliced_source=None,
+                           unspliced_source=None, obs_ids=None, feature_ids=None,
                            barcode_map=None, cell_policy='exact', gene_policy='exact',
                            overwrite=False, inplace=False, invert=False):
     """Attach ID-aligned splice counts on a detached target copy; never fit a model.
@@ -471,12 +471,17 @@ def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
         Target AnnData or ``sctidy_object``.
     velocity_data : required
         Donor AnnData or ``sctidy_object`` holding the splice counts.
-    source : required
+    source : default None
         Target count matrix copied to X: ``'X'`` or ``'layer:<key>'`` (``raw`` unsupported).
-    spliced_source : required
-        Donor spliced counts: ``'X'`` or ``'layer:<key>'``.
-    unspliced_source : required
-        Donor unspliced counts: ``'X'`` or ``'layer:<key>'``.
+        ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
+    spliced_source : default None
+        Donor spliced counts: ``'X'`` or ``'layer:<key>'``. Must be given: ``None`` raises, because
+        the registry has no spliced/unspliced kind and layers are not guessed.
+    unspliced_source : default None
+        Donor unspliced counts: ``'X'`` or ``'layer:<key>'``. Must be given: ``None`` raises,
+        because the registry has no spliced/unspliced kind and layers are not guessed.
     obs_ids : default None
         Optional target cell IDs to keep; ``None`` uses all target cells.
     feature_ids : default None
@@ -532,6 +537,13 @@ def prepare_velocity_input(data, velocity_data, *, source, spliced_source,
             _columns(a.raw.var)
         _preparation_registry(a)
     registry = _preparation_registry(target)
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(target, source, COUNTS)
+    for label, value in (('spliced_source', spliced_source), ('unspliced_source', unspliced_source)):
+        if value is None:
+            raise ValueError(f'{label}=None cannot be resolved: the source registry has no spliced/unspliced '
+                             f"kind and layers are not guessed; pass {label} explicitly, e.g. "
+                             f"'layer:{label.removesuffix('_source')}'")
     target_matrix = _preparation_source(target, source)
     splice_matrix = _preparation_source(donor, spliced_source)
     unsplice_matrix = _preparation_source(donor, unspliced_source)

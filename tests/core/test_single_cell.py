@@ -259,8 +259,11 @@ class SingleCellTests(unittest.TestCase):
         self.a.raw = None
         with self.assertRaisesRegex(ValueError, 'raw is absent'):
             st.get_expression(self.a, source='raw')
-        with self.assertRaises(TypeError):
+        # source=None needs a registered counts source; this plain AnnData has none
+        with self.assertRaisesRegex(ValueError, 'source'):
             st.get_expression(self.a)
+        with self.assertRaises(TypeError):
+            st.get_expression(np.ones((2, 2)))
 
     def test_expression_raw_extra_order_and_sparse_copy(self):
         with patch.object(sparse.csr_matrix, 'toarray', side_effect=AssertionError('no densification')):

@@ -750,7 +750,7 @@ def quick_cor_test(data, *, source=None, response, groupby=None, cor_cutoff=None
 # ==========================================================================
 @sctidy_io
 @single_threaded
-def run_pls(data, *, source, response, features=None, n_comps=20, method='plsr'):
+def run_pls(data, *, source=None, response, features=None, n_comps=20, method='plsr'):
     """Partial least squares reduction: port of Seurat 6.0.1 ``RunPLS`` (``plsr``).
 
     Fits ``pls::plsr(Y ~ X, ncomp, validation = "none")`` with the default
@@ -761,8 +761,9 @@ def run_pls(data, *, source, response, features=None, n_comps=20, method='plsr')
 
     Parameters
     ----------
-    source : str
-        Seurat's ``scale.data`` equivalent (the scaled matrix).  Must be dense:
+    source : str or None, default None
+        Seurat's ``scale.data`` equivalent (the scaled matrix).  ``None`` uses
+        ``'layer:scaled'`` and raises when that layer is absent.  Must be dense:
         R ``RunPLS`` rejects in-memory sparse matrices.  The CSR layer written
         by ``scale_data(mask_var=...)`` is accepted as its exact dense
         equivalent (only the requested features are densified).
@@ -821,6 +822,8 @@ def run_pls(data, *, source, response, features=None, n_comps=20, method='plsr')
     if method != 'plsr':
         raise ValueError("method must be 'plsr'")
     n_comps = _int(n_comps, 'n_comps')
+    from sctidy.core._sources import resolve_scaled_source
+    source = resolve_scaled_source(data, source, caller='run_pls')
     matrix = _matrix(data, source)
     scaled_columns = _selected_csr_columns(matrix)
     if sparse.issparse(matrix) and scaled_columns is None:
@@ -1126,7 +1129,7 @@ def _neighbor_result(neighbors):
 
 @sctidy_io(wrap='input')
 @single_threaded
-def generate_sample_object(data: Data, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared',
+def generate_sample_object(data: Data, *, neighbors, groupby=None, k_nn=5, normalization_method='ChiSquared',
                            scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None) -> Data:
     """Landmark x sample neighbour counts: port of Seurat 6.0.1 ``GenerateSampleObject``.
 
@@ -1142,8 +1145,9 @@ def generate_sample_object(data: Data, *, neighbors, groupby, k_nn=5, normalizat
         Source of ``groupby`` / ``rename_column`` / metadata (not modified).
     neighbors : dict
         :func:`find_mm_nn` or :func:`find_sm_nn` result.
-    groupby : str
-        obs column of samples (R ``group.by``); cells with missing labels are
+    groupby : str or None, default None
+        obs column of samples (R ``group.by``); ``None`` uses the default sample
+        column (``set_default_sample``) or the only recognised one; cells with missing labels are
         dropped; at least two levels are required.  Levels: categorical order,
         else C-locale sort; integer columns sort numerically.
     k_nn : int
@@ -1190,6 +1194,8 @@ def generate_sample_object(data: Data, *, neighbors, groupby, k_nn=5, normalizat
     add_metadata = _flag(add_metadata, 'add_metadata')
     if not nn_cells.isin(data.obs_names).all() or not lms.isin(data.obs_names).all():
         raise ValueError('neighbors cells and landmarks must be obs names of data')
+    from sctidy.core._idents import resolve_sample_column
+    groupby = resolve_sample_column(data, groupby, name='groupby', caller='generate_sample_object')
     levels, labels = _factor(_obs_column(data, groupby, 'groupby'), 'groupby', allow_missing=True)
     pos = data.obs_names.get_indexer(nn_cells)
     cell_labels = labels[pos]

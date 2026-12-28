@@ -153,7 +153,7 @@ def _obs_column(adata, name):
 @plot_data
 @sctidy_io(wrap='input')
 @single_threaded
-def summarize_expression(data, *, source, features, groupby=None, groups=None,
+def summarize_expression(data, *, source=None, features, groupby=None, groups=None,
                          expression_threshold=0.0, missing_groups='error', statistics=None,
                          sample_column=None, nonzero_only=False):
     """Seven-column group × feature table; means/percent use feature-valid cells.
@@ -167,8 +167,11 @@ def summarize_expression(data, *, source, features, groupby=None, groups=None,
     ----------
     data : required
         In-memory AnnData or ``sctidy_object``.
-    source : required
-        Explicit expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``.
+    source : default None
+        Expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``. ``None`` picks the source
+        registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``,
+        else the only counts source (the object default from ``set_default_source`` chooses among
+        several); it raises when there is none.
     features : required
         Non-empty sequence of unique feature IDs, matched exactly on the source feature axis.
     groupby : default None
@@ -213,6 +216,8 @@ def summarize_expression(data, *, source, features, groupby=None, groups=None,
     """
     groupby = resolve_groupby(data, groupby, caller='summarize_expression')
     _start(data)
+    from sctidy.core._sources import COUNTS, resolve_source
+    source = resolve_source(data, source, COUNTS)
     threshold = _real(expression_threshold, 'expression_threshold')
     if missing_groups not in ('error', 'exclude'):
         raise ValueError("missing_groups must be 'error' or 'exclude'")

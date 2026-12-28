@@ -121,6 +121,9 @@ class sctidy_object:
     - ``set_default_source(source, *, inplace=False)``: registers ``'X'``, ``'raw'`` or
     ``'layer:<name>'`` as the default expression source.
 
+    - ``set_default_sample(column, *, inplace=False)``: registers the obs column used when
+    ``sample_column=None``.
+
     - ``get_history()``, ``methods_text()``: recorded analysis history and Methods text (see
     ``sctidy.core.history``).
 
@@ -1530,15 +1533,46 @@ class sctidy_object:
         return target
 
     @single_threaded
-    def summarize_celltype_state_expression(self, *, source, group_1, group_2,
-            cell_type_column=None, state_column, sample_column, expression_scale,
+    def set_default_sample(self, column, *, inplace=False) -> 'sctidy_object':
+        """Records the obs column used by methods called with ``sample_column=None``.
+
+        Parameters
+        ----------
+        column : required
+            Existing ``obs`` column of sample IDs.
+        inplace : default False
+            Modify this object instead of returning a copy.
+
+        Returns
+        -------
+        ``sctidy_object`` with the default registered (``self`` when ``inplace=True``).
+
+        Examples
+        --------
+        >>> obj = obj.set_default_sample('sample')
+        """
+        if not isinstance(inplace, bool): raise TypeError('inplace must be bool')
+        if not isinstance(column, str) or column not in self._adata.obs:
+            raise ValueError(f'column {column!r} must name an existing obs column')
+        _mapping(_record(self._adata), 'defaults')
+        target = self if inplace else _metadata_copy(self._adata)
+        _registry.set_field(target._adata, 'sample', column, section=_registry.DEFAULTS, on_malformed='raise')
+        _registry.update_root(target._adata, {'schema_version': _registry.SCHEMA_VERSION}, overwrite=False)
+        return target
+
+    @single_threaded
+    def summarize_celltype_state_expression(self, *, source=None, group_1, group_2,
+            cell_type_column=None, state_column, sample_column=None, expression_scale,
             normalization_method, size_factor_column, pseudocount, feature_ids=None, max_values=1000000, invert=False):
         """Return descriptive expression tables without changing this object.
 
         Parameters
         ----------
-        source : required
+        source : default None
             ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite non-negative linear expression.
+            ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+            ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+            ``set_default_source`` chooses among several); it raises when there is none.
         group_1 : required
             Two values ``(cell_type, state)`` defining group 1 (strings, booleans or finite
             numbers; typed matching).
@@ -1550,9 +1584,12 @@ class sctidy_object:
             ``run_samples_clustering``) and raises when none is recorded.
         state_column : required
             ``obs`` column with state labels.
-        sample_column : required
-            ``obs`` column with sample IDs for per-sample means, or ``None`` (sample counts
-            unknown).
+        sample_column : default None
+            ``obs`` column with sample IDs for per-sample means. ``None`` uses the default sample
+            column (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on
+            reading), else the only one of ``sample_id``, ``sample``, ``orig.ident``,
+            ``orig_ident`` in ``obs``; when there is none or several, or that column is already
+            used by another role, sample counts are unknown (diagnostic ``sample_labels_unknown``).
         expression_scale : required
             Must be ``'linear_nonnegative'``.
         normalization_method : required
@@ -1593,21 +1630,28 @@ class sctidy_object:
             pseudocount=pseudocount, feature_ids=feature_ids, max_values=max_values, invert=invert)
 
     @single_threaded
-    def summarize_state_expression(self, *, source, state_values, state_column,
-            sample_column, expression_scale, normalization_method, size_factor_column,
+    def summarize_state_expression(self, *, source=None, state_values, state_column,
+            sample_column=None, expression_scale, normalization_method, size_factor_column,
             pseudocount, feature_ids=None, max_values=1000000, invert=False):
         """Return cell-weighted pooled and observed sample/group means.
 
         Parameters
         ----------
-        source : required
+        source : default None
             ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite non-negative linear expression.
+            ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+            ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+            ``set_default_source`` chooses among several); it raises when there is none.
         state_values : required
             Two distinct state values: group 1 and group 2.
         state_column : required
             ``obs`` column with state labels.
-        sample_column : required
-            ``obs`` column with sample IDs, or ``None``.
+        sample_column : default None
+            ``obs`` column with sample IDs. ``None`` uses the default sample column
+            (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+            else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in
+            ``obs``; when there is none or several, or that column is already used by another role,
+            sample counts are unknown (diagnostic ``sample_labels_unknown``).
         expression_scale : required
             Must be ``'linear_nonnegative'``.
         normalization_method : required
@@ -2789,8 +2833,8 @@ class sctidy_object:
             output_column=output_column, fallback_column=fallback_column)
 
     @single_threaded
-    def predict_cell_labels(self, reference, *, label_column, reference_source,
-                          query_source, same_scale, scale_description, features=None,
+    def predict_cell_labels(self, reference, *, label_column, reference_source=None,
+                          query_source=None, same_scale, scale_description, features=None,
                           n_components=30, n_neighbors=15, min_support=None,
                           min_score_margin=None, max_dense_bytes=268435456, random_seed=42):
         """Predict query labels from a reference without changing either object.
@@ -2801,10 +2845,17 @@ class sctidy_object:
             Reference AnnData or ``sctidy_object`` (in memory).
         label_column : required
             Reference ``obs`` column with at least two classes (non-blank strings or integers).
-        reference_source : required
-            ``'X'``, ``'layer:<key>'`` or ``'raw'``; real numeric ndarray/CSR/CSC storage.
-        query_source : required
-            Same choices as ``reference_source``.
+        reference_source : default None
+            ``'X'``, ``'layer:<key>'`` or ``'raw'``; real numeric ndarray/CSR/CSC storage. ``None``
+            picks the one source registered as natural-log1p normalized in
+            ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``); among
+            several the object default (``set_default_source``) chooses, otherwise it raises, as it
+            does when there is none. Resolved on the reference.
+        query_source : default None
+            Same choices as ``reference_source``. ``None`` picks the one source registered as
+            natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+            ``normalize_log1p``); among several the object default (``set_default_source``)
+            chooses, otherwise it raises, as it does when there is none. Resolved on the query.
         same_scale : required
             Must be ``True``: caller's declaration that both sources are on the same scale.
         scale_description : required
@@ -2844,7 +2895,7 @@ class sctidy_object:
             min_score_margin=min_score_margin)
 
     @single_threaded
-    def find_transfer_anchors(self, reference, *, features=None, reference_source=None, query_source,
+    def find_transfer_anchors(self, reference, *, features=None, reference_source=None, query_source=None,
                             normalization_method='LogNormalize', reduction='pcaproject',
                             n_pcs=30, k_anchor=5, k_score=30, k_filter=None,
                             l2_norm=True, nn_method='exact', approx_pca=False,
@@ -2861,9 +2912,14 @@ class sctidy_object:
         reference_source : default None
             ``'X'``, ``'layer:<key>'`` or ``'raw'`` with non-negative LogNormalize values; required
             for LogNormalize. Must be ``None`` for SCT (the reference comes from its SCT record).
-        query_source : required
+        query_source : default None
             Same choices as ``reference_source``, in the same units; for SCT, the query's raw UMI
-            counts (library size = total over all genes of this source).
+            counts (library size = total over all genes of this source). For LogNormalize, ``None``
+            picks the one source registered as natural-log1p normalized in
+            ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``); among
+            several the object default (``set_default_source``) chooses, otherwise it raises, as it
+            does when there is none. For SCT, ``None`` picks the registered raw counts
+            (``'layer:counts'``, else ``X``).
         normalization_method : default 'LogNormalize'
             ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only; see above). It also
             fixes the input scale: LogNormalize data in both sources, or raw UMI counts in
@@ -2940,14 +2996,17 @@ class sctidy_object:
             overwrite=overwrite, inplace=inplace)
 
     @single_threaded
-    def split_by_sample(self, *, sample_column, missing='error', keep_metadata_columns=None):
+    def split_by_sample(self, *, sample_column=None, missing='error', keep_metadata_columns=None):
         """Return a Python list of independent sample wrappers.
 
         Parameters
         ----------
-        sample_column : required
+        sample_column : default None
             Existing ``obs`` column of sample labels (nonblank strings or finite non-bool numbers;
-            numeric types are kept distinct).
+            numeric types are kept distinct). ``None`` uses the default sample column
+            (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+            else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in
+            ``obs``; it raises when there is none or several.
         missing : default 'error'
             Missing-label policy; only ``'error'`` is supported.
         keep_metadata_columns : default None
@@ -3853,8 +3912,8 @@ class sctidy_object:
             chunk_size=chunk_size, inplace=inplace, overwrite=overwrite)
 
     @single_threaded
-    def prepare_velocity_input(self, velocity_data, *, source, spliced_source,
-                             unspliced_source, obs_ids=None, feature_ids=None,
+    def prepare_velocity_input(self, velocity_data, *, source=None, spliced_source=None,
+                             unspliced_source=None, obs_ids=None, feature_ids=None,
                              barcode_map=None, cell_policy='exact', gene_policy='exact',
                              overwrite=False, inplace=False, invert=False) -> 'sctidy_object':
         """Attach aligned counts on a copy; no velocity inference or saving.
@@ -3863,12 +3922,17 @@ class sctidy_object:
         ----------
         velocity_data : required
             Donor AnnData or ``sctidy_object`` holding the splice counts.
-        source : required
+        source : default None
             Target count matrix copied to X: ``'X'`` or ``'layer:<key>'`` (``raw`` unsupported).
-        spliced_source : required
-            Donor spliced counts: ``'X'`` or ``'layer:<key>'``.
-        unspliced_source : required
-            Donor unspliced counts: ``'X'`` or ``'layer:<key>'``.
+            ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+            ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+            ``set_default_source`` chooses among several); it raises when there is none.
+        spliced_source : default None
+            Donor spliced counts: ``'X'`` or ``'layer:<key>'``. Must be given: ``None`` raises,
+            because the registry has no spliced/unspliced kind and layers are not guessed.
+        unspliced_source : default None
+            Donor unspliced counts: ``'X'`` or ``'layer:<key>'``. Must be given: ``None`` raises,
+            because the registry has no spliced/unspliced kind and layers are not guessed.
         obs_ids : default None
             Optional target cell IDs to keep; ``None`` uses all target cells.
         feature_ids : default None
@@ -5022,7 +5086,7 @@ class sctidy_object:
         )
 
     @single_threaded
-    def summarize_celltype_qc(self, *, sample_column, cell_type_column=None,
+    def summarize_celltype_qc(self, *, sample_column=None, cell_type_column=None,
                             qc_flag_column='qc_flag', qc_review_column='qc_review',
                             qc_missing_column='qc_missing',
                             doublet_column='scrublet_class', missing='error'):
@@ -5034,8 +5098,11 @@ class sctidy_object:
 
         Parameters
         ----------
-        sample_column : required
-            ``obs`` column with sample labels.
+        sample_column : default None
+            ``obs`` column with sample labels. ``None`` uses the default sample column
+            (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+            else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in
+            ``obs``; it raises when there is none or several.
         cell_type_column : default None
             ``obs`` column with cell-type labels. ``None`` uses the active identity
             (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
@@ -5367,7 +5434,7 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
-    def select_pseudotime_composition_bins(self, *, pseudotime_column=None, groupby,
+    def select_pseudotime_composition_bins(self, *, pseudotime_column=None, groupby=None,
                                        sample_column=None, bin_candidates=None,
                                        min_cells_candidates=None, max_bins=40,
                                        auto_merge=True, group_order=None):
@@ -5390,8 +5457,10 @@ class sctidy_object:
             ``run_slingshot``, ``order_monocle3_cells``/``run_monocle3_trajectory`` and
             ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column
             is gone; DataFrame input needs it explicitly.
-        groupby : required
-            String or categorical metadata column of group labels (e.g. cell types).
+        groupby : default None
+            String or categorical metadata column of group labels (e.g. cell types). ``None`` uses
+            the active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+            ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
         sample_column : default None
             Optional metadata column of sample labels used only for the descriptive
             ``sample_support`` table; missing labels do not exclude cells.
@@ -5429,7 +5498,7 @@ class sctidy_object:
             auto_merge=auto_merge, group_order=group_order)
 
     @single_threaded
-    def compare_pseudotime_composition_bin_sensitivity(self, *, pseudotime_column=None, groupby,
+    def compare_pseudotime_composition_bin_sensitivity(self, *, pseudotime_column=None, groupby=None,
                                                   sample_column=None, bin_candidates=None,
                                                   min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40,
                                                   auto_merge=True, group_order=None):
@@ -5447,8 +5516,10 @@ class sctidy_object:
             ``run_dpt``, ``run_slingshot``, ``order_monocle3_cells``/``run_monocle3_trajectory``
             and ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the
             column is gone; DataFrame input needs it explicitly.
-        groupby : required
-            String or categorical metadata column of group labels.
+        groupby : default None
+            String or categorical metadata column of group labels. ``None`` uses the active
+            identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+            ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
         sample_column : default None
             Optional sample-label column (descriptive support only).
         bin_candidates : default None
@@ -5481,7 +5552,7 @@ class sctidy_object:
             auto_merge=auto_merge, group_order=group_order)
 
     @single_threaded
-    def apply_pseudotime_composition_bins(self, *, binning, pseudotime_column=None, groupby,
+    def apply_pseudotime_composition_bins(self, *, binning, pseudotime_column=None, groupby=None,
                                       sample_column=None, group_order=None):
         """Replays a stored ``binning`` specification after validating its version, source cell
         IDs/pseudotime/groups (including excluded rows), ``auto_merge`` mode, recomputed cuts,
@@ -5501,8 +5572,10 @@ class sctidy_object:
             ``run_slingshot``, ``order_monocle3_cells``/``run_monocle3_trajectory`` and
             ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column
             is gone; DataFrame input needs it explicitly.
-        groupby : required
-            Metadata column of group labels (must match the stored source identity).
+        groupby : default None
+            Metadata column of group labels (must match the stored source identity). ``None`` uses
+            the active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+            ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
         sample_column : default None
             Optional sample-label column for the descriptive ``sample_support`` table.
         group_order : default None
@@ -5525,7 +5598,7 @@ class sctidy_object:
             sample_column=sample_column, group_order=group_order)
 
     @single_threaded
-    def stratify_pseudotime_composition_bins(self, *, pseudotime_column=None, groupby, strata_columns,
+    def stratify_pseudotime_composition_bins(self, *, pseudotime_column=None, groupby=None, strata_columns,
                                               sample_column=None, bin_candidates=None,
                                               min_cells_candidates=None, max_bins=40,
                                               auto_merge=True, group_order=None):
@@ -5545,8 +5618,10 @@ class sctidy_object:
             ``run_slingshot``, ``order_monocle3_cells``/``run_monocle3_trajectory`` and
             ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column
             is gone; DataFrame input needs it explicitly.
-        groupby : required
-            String or categorical metadata column of group labels (e.g. cell types).
+        groupby : default None
+            String or categorical metadata column of group labels (e.g. cell types). ``None`` uses
+            the active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+            ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
         strata_columns : required
             Nonempty sequence of unique metadata column names of string or categorical labels; each
             observed label combination is one stratum. Columns must differ from
@@ -5592,8 +5667,8 @@ class sctidy_object:
             max_bins=max_bins, auto_merge=auto_merge, group_order=group_order)
 
     @single_threaded
-    def compare_pseudotime_composition_conditions(self, *, pseudotime_column=None, groupby,
-                                                  condition_column, sample_column,
+    def compare_pseudotime_composition_conditions(self, *, pseudotime_column=None, groupby=None,
+                                                  condition_column, sample_column=None,
                                                   branch_column=None, binning=None,
                                                   bin_candidates=None, min_cells_candidates=None,
                                                   max_bins=40, auto_merge=True, group_order=None,
@@ -5614,14 +5689,20 @@ class sctidy_object:
             ``run_slingshot``, ``order_monocle3_cells``/``run_monocle3_trajectory`` and
             ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column
             is gone; DataFrame input needs it explicitly.
-        groupby : required
+        groupby : default None
             String or categorical metadata column of group labels (e.g. cell types or branches).
+            ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``, set by
+            ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when none
+            is recorded.
         condition_column : required
             String or categorical metadata column of experimental condition labels; cells with a
             missing or blank label are excluded from the comparison.
-        sample_column : required
+        sample_column : default None
             Metadata column of sample labels (the permutation unit). Samples in analyzed strata
-            must have nonmissing labels and each sample must map to a single condition.
+            must have nonmissing labels and each sample must map to a single condition. ``None``
+            uses the default sample column (``uns['sctidy']['defaults']['sample']``, set by
+            ``set_default_sample`` or on reading), else the only one of ``sample_id``, ``sample``,
+            ``orig.ident``, ``orig_ident`` in ``obs``; it raises when there is none or several.
         branch_column : default None
             Optional string or categorical metadata column of trajectory branch labels; regions are
             selected per branch and condition comparisons are made within each branch. ``None``
@@ -5835,7 +5916,7 @@ class sctidy_object:
         return score_markers(self, source=source, groupby=groupby, features=features)
 
     @single_threaded
-    def summarize_marker_consistency(self, *, source=None, groupby=None, sample_column, markers, min_cells=3, leave_one_out=False):
+    def summarize_marker_consistency(self, *, source=None, groupby=None, sample_column=None, markers, min_cells=3, leave_one_out=False):
         """Summarize marker consistency across samples; see ``summarize_marker_consistency``.
 
         Method form of ``sctidy.annotation.markers.summarize_marker_consistency`` applied to this object.
@@ -5853,8 +5934,11 @@ class sctidy_object:
             ``obs`` column with the cluster labels used in ``markers``. ``None`` uses the active
             identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
             ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
-        sample_column : required
-            ``obs`` column with sample IDs.
+        sample_column : default None
+            ``obs`` column with sample IDs. ``None`` uses the default sample column
+            (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+            else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in
+            ``obs``; it raises when there is none or several.
         markers : required
             DataFrame with ``cluster`` and ``gene_id`` columns (e.g. ``find_all_markers`` output);
             other columns are ignored.
@@ -6341,15 +6425,18 @@ class sctidy_object:
         from sctidy.core.single_cell import get_features
         return get_features(self, columns=columns)
 
-    def get_expression(self, *, source, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False):
+    def get_expression(self, *, source=None, obs_ids=None, feature_ids=None, order='original', copy=True, invert=False):
         """Expression values for selected cells and features; see ``get_expression``.
 
         Method form of ``sctidy.core.single_cell.get_expression`` applied to this object.
 
         Parameters
         ----------
-        source : required
+        source : default None
             ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` (uses the raw feature axis).
+            ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+            ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+            ``set_default_source`` chooses among several); it raises when there is none.
         obs_ids : default None
             Nonempty unique existing obs IDs; ``None`` selects all.
         feature_ids : default None
@@ -6435,15 +6522,18 @@ class sctidy_object:
         return subset_by_ids(self, obs_ids=obs_ids, feature_ids=feature_ids)
 
     @single_threaded
-    def feature_cv(self, *, source, feature_ids=None, max_values=1000000, invert=False):
+    def feature_cv(self, *, source=None, feature_ids=None, max_values=1000000, invert=False):
         """Per-feature coefficient of variation; see ``feature_cv``.
 
         Method form of ``sctidy.pp.feature_statistics.feature_cv`` applied to this object.
 
         Parameters
         ----------
-        source : required
-            ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` (raw feature axis).
+        source : default None
+            ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` (raw feature axis). ``None`` picks
+            the source registered as raw counts in ``uns['sctidy']['sources']``:
+            ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+            ``set_default_source`` chooses among several); it raises when there is none.
         feature_ids : default None
             Nonempty unique feature IDs of the source; ``None`` selects all.
         max_values : default 1000000
@@ -7417,7 +7507,7 @@ class sctidy_object:
         return find_spatially_variable_features(self, source=source, features=features, coordinate_key=coordinate_key, library_column=library_column, library=library, units=units, r_metric=r_metric, n_features=n_features, max_pairs=max_pairs)
 
     @single_threaded
-    def run_pseudobulk_de(self, *, source=None, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby='group', categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False, leave_one_out=False):
+    def run_pseudobulk_de(self, *, source=None, group, condition, biological_unit, reference, contrast, design_mode='independent', sample_column='sample_id', groupby=None, categorical_covariates=None, numeric_covariates=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False, leave_one_out=False):
         """Pseudobulk differential expression; see ``run_pseudobulk_de``.
 
         Method form of ``sctidy.stats.differential_expression.run_pseudobulk_de`` applied to this object.
@@ -7447,8 +7537,10 @@ class sctidy_object:
             (complete reference/contrast pairs per unit, at least 2 pairs, no extra covariates).
         sample_column : default 'sample_id'
             ``obs`` column of sample IDs.
-        groupby : default 'group'
-            ``obs`` column of group labels.
+        groupby : default None
+            ``obs`` column of group labels. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``), else the ``'group'`` column written by
+            ``aggregate_pseudobulk``; it raises when neither exists.
         categorical_covariates : default None
             List of string ``obs`` covariates (independent mode only).
         numeric_covariates : default None
@@ -7493,16 +7585,19 @@ class sctidy_object:
         return run_pseudobulk_de(self, source=source, group=group, condition=condition, biological_unit=biological_unit, reference=reference, contrast=contrast, design_mode=design_mode, sample_column=sample_column, groupby=groupby, categorical_covariates=categorical_covariates, numeric_covariates=numeric_covariates, min_count=min_count, min_samples=min_samples, alpha=alpha, max_values=max_values, method=method, robust=robust, leave_one_out=leave_one_out)
 
     @single_threaded
-    def run_milo_da(self, *, sample_column, design, nhoods_key='nhoods', model_contrasts=None, solver='pydeseq2', reml=True, max_iter=50, tol=1e-05):
+    def run_milo_da(self, *, sample_column=None, design, nhoods_key='nhoods', model_contrasts=None, solver='pydeseq2', reml=True, max_iter=50, tol=1e-05):
         """Milo differential abundance; see ``run_milo_da``.
 
         Method form of ``sctidy.stats.milo.run_milo_da`` applied to this object.
 
         Parameters
         ----------
-        sample_column : required
+        sample_column : default None
             ``obs`` column of biological replicate sample IDs (nonempty strings, no missing
-            values).
+            values). ``None`` uses the default sample column
+            (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+            else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in
+            ``obs``; it raises when there is none or several.
         design : required
             Formula string such as ``'~ condition'``, ``'~ batch + condition'`` or ``'~ condition +
             (1 | donor)'``; terms are ``obs`` columns joined by ``+`` or ``*``, each constant
@@ -7593,7 +7688,7 @@ class sctidy_object:
         return annotate_milo_nhoods_continuous(self, value_column=value_column, nhoods_key=nhoods_key)
 
     @single_threaded
-    def run_pseudobulk_design_de(self, *, source=None, group, condition, biological_unit, design_mode, design, contrast, sample_column='sample_id', groupby='group', min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False):
+    def run_pseudobulk_design_de(self, *, source=None, group, condition, biological_unit, design_mode, design, contrast, sample_column='sample_id', groupby=None, min_count=10, min_samples=2, alpha=0.05, max_values=1000000, method='deseq2', robust=False):
         """Pseudobulk differential expression with a custom design; see ``run_pseudobulk_design_de``.
 
         Method form of ``sctidy.stats.pseudobulk_design.run_pseudobulk_design_de`` applied to this object.
@@ -7624,8 +7719,10 @@ class sctidy_object:
             must be nonzero and estimable.
         sample_column : default 'sample_id'
             ``obs`` column of sample IDs.
-        groupby : default 'group'
-            ``obs`` column of group labels.
+        groupby : default None
+            ``obs`` column of group labels. ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``), else the ``'group'`` column written by
+            ``aggregate_pseudobulk``; it raises when neither exists.
         min_count : default 10
             Positive integer; ``'deseq2'``: minimum count per sample for the filter;
             ``'edger_qlf'``: ``filterByExpr`` ``min.count``.
@@ -7784,16 +7881,18 @@ class sctidy_object:
         return quick_cor_test(self, source=source, response=response, groupby=groupby, cor_cutoff=cor_cutoff, top_prop=top_prop, min_pct=min_pct, min_cells=min_cells)
 
     @single_threaded
-    def run_pls(self, *, source, response, features=None, n_comps=20, method='plsr'):
+    def run_pls(self, *, source=None, response, features=None, n_comps=20, method='plsr'):
         """Partial least squares against a response; see ``run_pls``.
 
         Method form of ``sctidy.stats.sample_density.run_pls`` applied to this object.
 
         Parameters
         ----------
-        source : required
+        source : default None
             ``'X'``, ``'layer:<key>'`` or ``'raw'`` holding the scaled (Seurat ``scale.data``)
             matrix; must be dense, except the CSR layer written by ``scale_data(mask_var=...)``.
+            ``None`` uses ``'layer:scaled'`` (the ``scale_data`` output) and raises when that layer
+            is absent; counts or log1p values are never substituted.
         response : required
             ``obs`` column name(s) or a DataFrame indexed by obs names (coded by ``model.matrix(~ .
             + 0)``), or a numeric array of n_obs or n_obs x q; missing values raise.
@@ -7891,7 +7990,7 @@ class sctidy_object:
         return find_mm_nn(self, reductions=reductions, landmarks=landmarks, dims=dims, k_nn=k_nn, knn_range=knn_range, l2_norm=l2_norm, fix_wnn_weights=fix_wnn_weights)
 
     @single_threaded
-    def generate_sample_object(self, *, neighbors, groupby, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None):
+    def generate_sample_object(self, *, neighbors, groupby=None, k_nn=5, normalization_method='ChiSquared', scale_factor=10000.0, rename_column=None, add_metadata=True, cells=None):
         """Method form of ``sctidy.stats.sample_density.generate_sample_object`` applied to this object.
 
         Parameters
@@ -7899,9 +7998,12 @@ class sctidy_object:
         neighbors : required
             Result dict of ``find_mm_nn`` or ``find_sm_nn`` (``indices``, ``cells``,
             ``landmarks``).
-        groupby : required
+        groupby : default None
             ``obs`` column of samples; cells with missing labels are dropped; at least two levels
-            required (categorical order, else C-locale sort).
+            required (categorical order, else C-locale sort). ``None`` uses the default sample
+            column (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on
+            reading), else the only one of ``sample_id``, ``sample``, ``orig.ident``,
+            ``orig_ident`` in ``obs``; it raises when there is none or several.
         k_nn : default 5
             Positive integer number of leading neighbours used; must not exceed the stored
             neighbours.
@@ -8007,15 +8109,18 @@ class sctidy_object:
         return prepare_sample_object(self, source=source, response=response, variable_features=variable_features, modality=modality, reduction=reduction, n_dims=n_dims, add_hvg=add_hvg, groupby_cor_test=groupby_cor_test, sketch_training=sketch_training, groupby_sketch=groupby_sketch, n_cells_per_group=n_cells_per_group, training_sketch_method=training_sketch_method, n_cells_landmark=n_cells_landmark, landmark_sketch_method=landmark_sketch_method, n_comps=n_comps, k_nn=k_nn, knn_range=knn_range, l2_norm=l2_norm, fix_wnn_weights=fix_wnn_weights, training_cells=training_cells, landmark_cells=landmark_cells)
 
     @single_threaded
-    def run_sample_differential_abundance(self, *, sample_column, groupby=None, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False):
+    def run_sample_differential_abundance(self, *, sample_column=None, groupby=None, samples, condition, biological_unit, reference, contrast, pair_column=None, categorical_covariates=None, numeric_covariates=None, groups=None, denominator='all', missing='error', alpha=0.05, leave_one_out=False):
         """Sample-level differential abundance; see ``run_sample_differential_abundance``.
 
         Method form of ``sctidy.stats.sample_differential_abundance.run_sample_differential_abundance`` applied to this object.
 
         Parameters
         ----------
-        sample_column : required
-            ``obs`` column of sample IDs.
+        sample_column : default None
+            ``obs`` column of sample IDs. ``None`` uses the default sample column
+            (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+            else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in
+            ``obs``; it raises when there is none or several.
         groupby : default None
             ``obs`` column of group labels (e.g. cell types). ``None`` uses the active identity
             (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
@@ -8437,7 +8542,7 @@ class sctidy_object:
         return run_monocle3_graph_test(self, source=source, reduction=reduction, neighbor_graph=neighbor_graph, k=k, method=method, alternative=alternative, size_factor_column=size_factor_column, expression_transform=expression_transform)
 
     @single_threaded
-    def fit_monocle3_models(self, model_formula_str, *, source, expression_family='quasipoisson', size_factor_column='monocle3_size_factor', use_size_factors=None, offset=None, nb_size=None, inflation_formula_str='~ 1', max_iter=300, tol=1e-08):
+    def fit_monocle3_models(self, model_formula_str, *, source=None, expression_family='quasipoisson', size_factor_column='monocle3_size_factor', use_size_factors=None, offset=None, nb_size=None, inflation_formula_str='~ 1', max_iter=300, tol=1e-08):
         """Fit per-gene Monocle 3 regression models; see ``fit_monocle3_models``.
 
         Method form of ``sctidy.trajectory.monocle3_models.fit_monocle3_models`` applied to this object.
@@ -8448,9 +8553,13 @@ class sctidy_object:
             One-sided Patsy formula of ``obs`` covariates (e.g. ``'~ x + C(group)'``); only column
             names, ``C()``, ``Q()`` and ``ns(column, df=...)`` are allowed, no formula
             ``offset()``. Must give a full-rank design with positive residual df.
-        source : required
+        source : default None
             Response matrix, ``'X'`` or ``'layer:<key>'`` (raw counts for count families; ``raw``
-            unsupported).
+            unsupported). ``None`` picks the source registered as raw counts in
+            ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts
+            source (the object default from ``set_default_source`` chooses among several); it
+            raises when there is none. Only for count families; ``gaussian`` and ``binomial`` need
+            an explicit source.
         expression_family : default 'quasipoisson'
             One of ``'quasipoisson'``, ``'poisson'``, ``'gaussian'``, ``'binomial'`` (Bernoulli 0/1
             only), ``'negbinomial'``, ``'zipoisson'``, ``'zinegbinomial'``; others raise
@@ -8489,7 +8598,7 @@ class sctidy_object:
         return fit_monocle3_models(self, model_formula_str, source=source, expression_family=expression_family, size_factor_column=size_factor_column, use_size_factors=use_size_factors, offset=offset, nb_size=nb_size, inflation_formula_str=inflation_formula_str, max_iter=max_iter, tol=tol)
 
     @single_threaded
-    def trajectory_sample_statistics(self, metadata=None, *, source, response_scale, pseudotime_column=None, donor_column, sample_column, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864, invert=False):
+    def trajectory_sample_statistics(self, metadata=None, *, source=None, response_scale, pseudotime_column=None, donor_column, sample_column=None, features=None, numeric_covariates=(), categorical_covariates=(), branch_column=None, branches=None, group_column=None, group_value=None, spline_df=3, min_donors=6, min_cells=20, min_cells_per_donor=5, exploratory=False, max_dense_bytes=67108864, invert=False):
         """Sample-level trajectory statistics; see ``trajectory_sample_statistics``.
 
         Method form of ``sctidy.trajectory.sample_statistics.trajectory_sample_statistics`` applied to this object.
@@ -8499,9 +8608,13 @@ class sctidy_object:
         metadata : default None
             Cell metadata DataFrame indexed by exactly the same cell IDs (reordered by ID);
             required for DataFrame input. ``None`` uses ``obs``.
-        source : required
+        source : default None
             ``'X'``, ``'raw'`` (own feature axis) or ``'layer:<name>'`` for AnnData; ``'table'``
-            for DataFrame input.
+            for DataFrame input. ``None`` picks the one source registered as natural-log1p
+            normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+            ``normalize_log1p``); among several the object default (``set_default_source``)
+            chooses, otherwise it raises, as it does when there is none. For DataFrame input
+            ``None`` means ``'table'``.
         response_scale : required
             Caller declaration: ``'continuous_expression'`` or ``'continuous_score'``; raw counts
             are not supported or transformed.
@@ -8515,9 +8628,13 @@ class sctidy_object:
         donor_column : required
             Metadata column of biological donor IDs (nonblank strings); the cluster unit for
             inference.
-        sample_column : required
+        sample_column : default None
             Metadata column of sample IDs (nonblank strings); each sample must map to exactly one
-            donor.
+            donor. ``None`` uses the default sample column
+            (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+            else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in
+            ``obs``; it raises when there is none or several. With ``metadata``, its columns are
+            searched instead.
         features : default None
             Exact feature IDs to test, in order; ``None`` uses all source features.
         numeric_covariates : default ()
@@ -9323,7 +9440,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def score_cnv(self, *, groupby, reduction='cnv', key_added='cnv_score', overwrite=False,
+    def score_cnv(self, *, groupby=None, reduction='cnv', key_added='cnv_score', overwrite=False,
                   inplace=False) -> 'sctidy_object':
         """Per-group CNV score (mean absolute CNV value of each group, infercnvpy ``cnv_score``),
         written to every cell of the group in ``obs[key_added]`` (float64).
@@ -9332,8 +9449,10 @@ class sctidy_object:
 
         Parameters
         ----------
-        groupby : required
-            ``obs`` column with groups (no missing values; no default grouping).
+        groupby : default None
+            ``obs`` column with groups (no missing values). ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         reduction : default 'cnv'
             Name of the CNV matrix ``obsm['X_<reduction>']``.
         key_added : default 'cnv_score'
@@ -9357,7 +9476,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def score_ithgex(self, *, groupby, source=None, key_added='ithgex', overwrite=False,
+    def score_ithgex(self, *, groupby=None, source=None, key_added='ithgex', overwrite=False,
                      inplace=False) -> 'sctidy_object':
         """Expression heterogeneity ITHGEX per group (infercnvpy ``ithgex``; Wu et al. 2021):
         interquartile range of all cell-cell Pearson correlations of the selected expression within
@@ -9368,8 +9487,10 @@ class sctidy_object:
 
         Parameters
         ----------
-        groupby : required
-            ``obs`` column with groups (no missing values).
+        groupby : default None
+            ``obs`` column with groups (no missing values). ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         source : default None
             ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite real values. ``None`` picks the one
             source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
@@ -9397,7 +9518,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def score_ithcna(self, *, groupby, reduction='cnv', key_added='ithcna', overwrite=False,
+    def score_ithcna(self, *, groupby=None, reduction='cnv', key_added='ithcna', overwrite=False,
                      inplace=False) -> 'sctidy_object':
         """CNV heterogeneity ITHCNA per group (infercnvpy ``ithcna``; Wu et al. 2021): interquartile
         range of all cell-cell Pearson correlations of the CNV profiles within each group. Groups
@@ -9407,8 +9528,10 @@ class sctidy_object:
 
         Parameters
         ----------
-        groupby : required
-            ``obs`` column with groups (no missing values).
+        groupby : default None
+            ``obs`` column with groups (no missing values). ``None`` uses the active identity
+            (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+            ``run_samples_clustering``) and raises when none is recorded.
         reduction : default 'cnv'
             Name of the CNV matrix ``obsm['X_<reduction>']``.
         key_added : default 'ithcna'
@@ -10992,7 +11115,7 @@ class sctidy_object:
         return result
 
     @single_threaded
-    def run_diffusion_map(self, *, source, mask_var=None, n_comps=20, metric='cosine',
+    def run_diffusion_map(self, *, source=None, mask_var=None, n_comps=20, metric='cosine',
                           distance_matrix=None, weight_by_var=True, key_added='diffmap',
                           random_seed=101, overwrite=False, inplace=False) -> 'sctidy_object':
         """Native port of Seurat 6.0.1 ``RunDiffusionMap`` (destiny 3.28.0 ``DiffusionMap``,
@@ -11003,10 +11126,11 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Expression matrix: ``'X'``, ``'layer:<key>'`` or ``'raw'`` (raw must share the main var
-            axis). Seurat uses scale.data, so pass the scaled matrix explicitly; sparse input is
-            densified.
+            axis). Seurat uses scale.data; sparse input is densified. ``None`` uses
+            ``'layer:scaled'`` (the ``scale_data`` output) and raises when that layer is absent;
+            counts or log1p values are never substituted.
         mask_var : default None
             Bool var column selecting features (e.g. ``'highly_variable'``); ``None`` uses all.
             Constant selected features are dropped with a warning. Not allowed with
@@ -11364,7 +11488,7 @@ class sctidy_object:
         return self if inplace else result
 
     @single_threaded
-    def run_pca(self, *, source, route=None, n_comps=30, mask_var=None, key_added='pca',
+    def run_pca(self, *, source=None, route=None, n_comps=30, mask_var=None, key_added='pca',
                 random_seed=0, overwrite=False, inplace=False) -> 'sctidy_object':
         """Centred PCA (Scanpy ``pp.pca``) on an explicit source matrix: ``covariance_eigh`` on the
         Seurat route, ``arpack`` on the scanpy route (``route=None`` follows the workflow). Only
@@ -11375,9 +11499,12 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
+        source : default None
             Input matrix: ``'X'``, ``'layer:<key>'`` or ``'raw'`` (raw must share the main var
-            axis).
+            axis). ``None`` picks the one source registered as natural-log1p normalized in
+            ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``); among
+            several the object default (``set_default_source``) chooses, otherwise it raises, as it
+            does when there is none.
         route : default None
             ``'seurat'`` (``covariance_eigh``) or ``'scanpy'`` (``arpack``); ``None`` follows the
             object's workflow (``set_workflow``): ``'scanpy'`` under ``'scanpy_default'``, else
@@ -12032,7 +12159,7 @@ class sctidy_object:
                 axis_labels=axis_labels, legend_position=legend_position, figsize=figsize, show=show, save=save, dpi=dpi)
 
     @single_threaded
-    def plot_annotated_heatmap(self, *, features, sort_by, source, annotation_columns=None,
+    def plot_annotated_heatmap(self, *, features, sort_by, source=None, annotation_columns=None,
                                annotation_colors=None, limits=(-2, 0, 2), colors=('#4575b4',
                                'white', '#d73027'), cluster_rows=False, cluster_columns=False,
                                show_column_names=False, row_font_size=12,
@@ -12050,9 +12177,10 @@ class sctidy_object:
         sort_by : required
             ``obs`` column or columns ordering cells (later columns break ties, missing values
             last, ties keep ``obs`` order); columns must be numeric, bool, string or categorical.
-        source : required
+        source : default None
             ``'X'``, ``'layer:<key>'`` or ``'raw'``; numeric, no infinite values. Seurat defaults
-            to ``scale.data``, so pass the scaled matrix explicitly.
+            to ``scale.data``. ``None`` uses ``'layer:scaled'`` (the ``scale_data`` output) and
+            raises when that layer is absent; counts or log1p values are never substituted.
         annotation_columns : default None
             ``obs`` column or columns drawn as top annotation bars (R ``anno.var``); numeric
             columns use a three-colour ramp at (min, median, max), others one colour per present
@@ -12198,7 +12326,7 @@ class sctidy_object:
             sample_names=sample_names, facet_column=facet_column, facet_n_columns=facet_n_columns)
 
     @single_threaded
-    def summarize_expression(self, *, source, features, groupby=None, groups=None,
+    def summarize_expression(self, *, source=None, features, groupby=None, groups=None,
                              expression_threshold=0.0, missing_groups='error', statistics=None,
                              sample_column=None, nonzero_only=False):
         """Per-group expression summary table (mean, percentage expressing, ...) of selected features.
@@ -12207,8 +12335,11 @@ class sctidy_object:
 
         Parameters
         ----------
-        source : required
-            Explicit expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``.
+        source : default None
+            Expression source: ``'X'``, ``'layer:<key>'`` or ``'raw'``. ``None`` picks the source
+            registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else
+            ``X``, else the only counts source (the object default from ``set_default_source``
+            chooses among several); it raises when there is none.
         features : required
             Non-empty sequence of unique feature IDs, matched exactly on the source feature axis.
         groupby : default None
@@ -12250,14 +12381,17 @@ class sctidy_object:
             nonzero_only=nonzero_only), 'summarize_expression')
 
     @single_threaded
-    def aggregate_pseudobulk(self, *, sample_column, groupby=None, source=None, samples=None,
+    def aggregate_pseudobulk(self, *, sample_column=None, groupby=None, source=None, samples=None,
                              groups=None, min_cells=1, missing='error'):
         """Method form of ``sctidy.stats.sample_analysis.aggregate_pseudobulk`` applied to this object.
 
         Parameters
         ----------
-        sample_column : required
-            ``obs`` column of nonempty string sample IDs.
+        sample_column : default None
+            ``obs`` column of nonempty string sample IDs. ``None`` uses the default sample column
+            (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+            else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in
+            ``obs``; it raises when there is none or several.
         groupby : default None
             ``obs`` column of nonempty string group labels. ``None`` uses the active identity
             (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
@@ -12295,7 +12429,7 @@ class sctidy_object:
         return aggregate_pseudobulk(self, sample_column=sample_column, groupby=groupby, source=source, samples=samples, groups=groups, min_cells=min_cells, missing=missing)
 
     @single_threaded
-    def summarize_composition(self, *, sample_column, groupby=None, samples=None, groups=None,
+    def summarize_composition(self, *, sample_column=None, groupby=None, samples=None, groups=None,
                               denominator='all', missing='error'):
         """Sample x group composition table (counts and proportions).
 
@@ -12303,8 +12437,11 @@ class sctidy_object:
 
         Parameters
         ----------
-        sample_column : required
-            ``obs`` column of nonempty string sample IDs (no missing values).
+        sample_column : default None
+            ``obs`` column of nonempty string sample IDs (no missing values). ``None`` uses the
+            default sample column (``uns['sctidy']['defaults']['sample']``, set by
+            ``set_default_sample`` or on reading), else the only one of ``sample_id``, ``sample``,
+            ``orig.ident``, ``orig_ident`` in ``obs``; it raises when there is none or several.
         groupby : default None
             ``obs`` column of nonempty string group labels (e.g. cell types). ``None`` uses the
             active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,

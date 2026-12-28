@@ -257,7 +257,7 @@ def build_pseudobulk_design(samples, *, condition, biological_unit, design_mode,
 @_record_aliases(method=DE_METHOD_ALIASES)
 def run_pseudobulk_design_de(data, *, source=None, group, condition, biological_unit,
                              design_mode, design, contrast, sample_column='sample_id',
-                             groupby='group', min_count=10, min_samples=2,
+                             groupby=None, min_count=10, min_samples=2,
                              alpha=0.05, max_values=1000000, method='deseq2', robust=False):
     """Return all original source features and genuine unshrunken backend stats.
 
@@ -313,8 +313,10 @@ def run_pseudobulk_design_de(data, *, source=None, group, condition, biological_
         must be nonzero and estimable.
     sample_column : default 'sample_id'
         ``obs`` column of sample IDs.
-    groupby : default 'group'
-        ``obs`` column of group labels.
+    groupby : default None
+        ``obs`` column of group labels. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``), else the ``'group'`` column written by
+        ``aggregate_pseudobulk``; it raises when neither exists.
     min_count : default 10
         Positive integer; ``'deseq2'``: minimum count per sample for the filter; ``'edger_qlf'``:
         ``filterByExpr`` ``min.count``.
@@ -345,6 +347,8 @@ def run_pseudobulk_design_de(data, *, source=None, group, condition, biological_
     >>> de_table = run_pseudobulk_design_de(pseudobulk, source='X', group='T cell', condition='condition', biological_unit='donor', design_mode='independent', design=design, contrast=contrast_weights)
     """
     _validate(data)
+    from sctidy.core._idents import resolve_pseudobulk_groupby
+    groupby = resolve_pseudobulk_groupby(data, groupby, caller='run_pseudobulk_design_de')
     from sctidy.core._sources import COUNTS, resolve_source
     source = resolve_source(data, source, COUNTS)
     method = _method(method, robust)

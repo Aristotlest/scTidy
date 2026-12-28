@@ -349,7 +349,7 @@ def get_embedding(data, key):
 
 
 @sctidy_io(wrap='input')
-def get_expression(data, *, source, obs_ids=None, feature_ids=None,
+def get_expression(data, *, source=None, obs_ids=None, feature_ids=None,
                    order='original', copy=True, invert=False):
     """Return matrix + axes; never infer biological meaning or gene symbols.
 
@@ -357,8 +357,11 @@ def get_expression(data, *, source, obs_ids=None, feature_ids=None,
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    source : required
-        ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` (uses the raw feature axis).
+    source : default None
+        ``'X'``, an existing ``'layer:<key>'``, or ``'raw'`` (uses the raw feature axis). ``None``
+        picks the source registered as raw counts in ``uns['sctidy']['sources']``:
+        ``'layer:counts'``, else ``X``, else the only counts source (the object default from
+        ``set_default_source`` chooses among several); it raises when there is none.
     obs_ids : default None
         Nonempty unique existing obs IDs; ``None`` selects all.
     feature_ids : default None
@@ -385,6 +388,9 @@ def get_expression(data, *, source, obs_ids=None, feature_ids=None,
     _validate(data)
     if data.isbacked:
         raise ValueError('expression access requires explicit data.to_memory() for backed data')
+    if source is None:
+        from sctidy.core._sources import COUNTS, resolve_source
+        source = resolve_source(data, None, COUNTS)
     if source == 'X':
         matrix, features = data.X, data.var_names
     elif isinstance(source, str) and source.startswith('layer:') and source[6:] in data.layers:

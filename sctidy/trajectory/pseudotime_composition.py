@@ -275,7 +275,7 @@ def _spec(k, counts, m, cuts, assignments, identity, levels, auto_merge):
 
 @sctidy_io
 @single_threaded
-def select_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby,
+def select_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby=None,
                                       sample_column=None, bin_candidates=None,
                                       min_cells_candidates=None, max_bins=40,
                                       auto_merge=True, group_order=None):
@@ -297,8 +297,10 @@ def select_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby,
         ``order_monocle3_cells``/``run_monocle3_trajectory`` and
         ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column is
         gone; DataFrame input needs it explicitly.
-    groupby : required
-        String or categorical metadata column of group labels (e.g. cell types).
+    groupby : default None
+        String or categorical metadata column of group labels (e.g. cell types). ``None`` uses the
+        active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+        ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
     sample_column : default None
         Optional metadata column of sample labels used only for the descriptive ``sample_support``
         table; missing labels do not exclude cells.
@@ -330,6 +332,8 @@ def select_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby,
     >>> from sctidy.trajectory.pseudotime_composition import select_pseudotime_composition_bins
     >>> bin_selection = select_pseudotime_composition_bins(adata, pseudotime_column='Pseudotime', groupby='celltype', sample_column='sample')
     """
+    from sctidy.core._idents import resolve_groupby
+    groupby = resolve_groupby(data, groupby, caller='select_pseudotime_composition_bins')
     pseudotime_column = resolve_pseudotime_column(data, pseudotime_column,
                                                   caller='select_pseudotime_composition_bins')
     maximum = _integer(max_bins, 'max_bins')
@@ -404,7 +408,7 @@ def select_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby,
 
 @sctidy_io
 @single_threaded
-def compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column=None, groupby,
+def compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column=None, groupby=None,
                                                   sample_column=None, bin_candidates=None,
                                                   min_cells_values=(10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40), max_bins=40,
                                                   auto_merge=True, group_order=None):
@@ -427,8 +431,10 @@ def compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column=No
         ``run_dpt``, ``run_slingshot``, ``order_monocle3_cells``/``run_monocle3_trajectory`` and
         ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column is
         gone; DataFrame input needs it explicitly.
-    groupby : required
-        String or categorical metadata column of group labels.
+    groupby : default None
+        String or categorical metadata column of group labels. ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     sample_column : default None
         Optional sample-label column (descriptive support only).
     bin_candidates : default None
@@ -454,6 +460,8 @@ def compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column=No
     >>> from sctidy.trajectory.pseudotime_composition import compare_pseudotime_composition_bin_sensitivity
     >>> bin_sensitivity = compare_pseudotime_composition_bin_sensitivity(adata, pseudotime_column='Pseudotime', groupby='celltype')
     """
+    from sctidy.core._idents import resolve_groupby
+    groupby = resolve_groupby(data, groupby, caller='compare_pseudotime_composition_bin_sensitivity')
     pseudotime_column = resolve_pseudotime_column(data, pseudotime_column,
                                                   caller='compare_pseudotime_composition_bin_sensitivity')
     values = [min_cells_values] if np.isscalar(min_cells_values) else list(min_cells_values)
@@ -477,7 +485,7 @@ def compare_pseudotime_composition_bin_sensitivity(data, *, pseudotime_column=No
 
 @sctidy_io
 @single_threaded
-def apply_pseudotime_composition_bins(data, *, binning, pseudotime_column=None, groupby,
+def apply_pseudotime_composition_bins(data, *, binning, pseudotime_column=None, groupby=None,
                                      sample_column=None, group_order=None):
     """Validate and replay a plain specification without transforming the input.
 
@@ -497,8 +505,10 @@ def apply_pseudotime_composition_bins(data, *, binning, pseudotime_column=None, 
         ``order_monocle3_cells``/``run_monocle3_trajectory`` and
         ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column is
         gone; DataFrame input needs it explicitly.
-    groupby : required
-        Metadata column of group labels (must match the stored source identity).
+    groupby : default None
+        Metadata column of group labels (must match the stored source identity). ``None`` uses the
+        active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+        ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
     sample_column : default None
         Optional sample-label column for the descriptive ``sample_support`` table.
     group_order : default None
@@ -515,6 +525,8 @@ def apply_pseudotime_composition_bins(data, *, binning, pseudotime_column=None, 
     >>> from sctidy.trajectory.pseudotime_composition import apply_pseudotime_composition_bins
     >>> binned = apply_pseudotime_composition_bins(adata, binning=bin_selection['binning'], pseudotime_column='Pseudotime', groupby='celltype')
     """
+    from sctidy.core._idents import resolve_groupby
+    groupby = resolve_groupby(data, groupby, caller='apply_pseudotime_composition_bins')
     pseudotime_column = resolve_pseudotime_column(data, pseudotime_column,
                                                   caller='apply_pseudotime_composition_bins')
     if not isinstance(binning, dict):
@@ -738,7 +750,7 @@ def _strata_frame(rows, columns, cast_strings=()):
 
 @sctidy_io
 @single_threaded
-def stratify_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby, strata_columns,
+def stratify_pseudotime_composition_bins(data, *, pseudotime_column=None, groupby=None, strata_columns,
                                           sample_column=None, bin_candidates=None,
                                           min_cells_candidates=None, max_bins=40,
                                           auto_merge=True, group_order=None):
@@ -763,8 +775,10 @@ def stratify_pseudotime_composition_bins(data, *, pseudotime_column=None, groupb
         ``order_monocle3_cells``/``run_monocle3_trajectory`` and
         ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column is
         gone; DataFrame input needs it explicitly.
-    groupby : required
-        String or categorical metadata column of group labels (e.g. cell types).
+    groupby : default None
+        String or categorical metadata column of group labels (e.g. cell types). ``None`` uses the
+        active identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``,
+        ``find_clusters`` or ``run_samples_clustering``) and raises when none is recorded.
     strata_columns : required
         Nonempty sequence of unique metadata column names of string or categorical labels; each
         observed label combination is one stratum. Columns must differ from ``pseudotime_column``,
@@ -803,6 +817,8 @@ def stratify_pseudotime_composition_bins(data, *, pseudotime_column=None, groupb
     >>> from sctidy.trajectory.pseudotime_composition import stratify_pseudotime_composition_bins
     >>> stratified = stratify_pseudotime_composition_bins(adata, pseudotime_column='Pseudotime', groupby='celltype', strata_columns=['branch', 'condition'], sample_column='sample')
     """
+    from sctidy.core._idents import resolve_groupby
+    groupby = resolve_groupby(data, groupby, caller='stratify_pseudotime_composition_bins')
     pseudotime_column = resolve_pseudotime_column(data, pseudotime_column,
                                                   caller='stratify_pseudotime_composition_bins')
     maximum, ks, ms = _grids(bin_candidates, min_cells_candidates, max_bins, auto_merge)
@@ -901,8 +917,8 @@ def _condition_statistic(counts):
 
 @sctidy_io
 @single_threaded
-def compare_pseudotime_composition_conditions(data, *, pseudotime_column=None, groupby,
-                                              condition_column, sample_column,
+def compare_pseudotime_composition_conditions(data, *, pseudotime_column=None, groupby=None,
+                                              condition_column, sample_column=None,
                                               branch_column=None, binning=None,
                                               bin_candidates=None, min_cells_candidates=None,
                                               max_bins=40, auto_merge=True, group_order=None,
@@ -930,14 +946,20 @@ def compare_pseudotime_composition_conditions(data, *, pseudotime_column=None, g
         ``order_monocle3_cells``/``run_monocle3_trajectory`` and
         ``add_monocle2_trajectory_to_anndata``) and raises when none is recorded or the column is
         gone; DataFrame input needs it explicitly.
-    groupby : required
+    groupby : default None
         String or categorical metadata column of group labels (e.g. cell types or branches).
+        ``None`` uses the active identity (``uns['sctidy']['defaults']['idents']``, set by
+        ``set_idents``, ``find_clusters`` or ``run_samples_clustering``) and raises when none is
+        recorded.
     condition_column : required
         String or categorical metadata column of experimental condition labels; cells with a
         missing or blank label are excluded from the comparison.
-    sample_column : required
+    sample_column : default None
         Metadata column of sample labels (the permutation unit). Samples in analyzed strata must
-        have nonmissing labels and each sample must map to a single condition.
+        have nonmissing labels and each sample must map to a single condition. ``None`` uses the
+        default sample column (``uns['sctidy']['defaults']['sample']``, set by
+        ``set_default_sample`` or on reading), else the only one of ``sample_id``, ``sample``,
+        ``orig.ident``, ``orig_ident`` in ``obs``; it raises when there is none or several.
     branch_column : default None
         Optional string or categorical metadata column of trajectory branch labels; regions are
         selected per branch and condition comparisons are made within each branch. ``None`` treats
@@ -984,6 +1006,8 @@ def compare_pseudotime_composition_conditions(data, *, pseudotime_column=None, g
     >>> from sctidy.trajectory.pseudotime_composition import compare_pseudotime_composition_conditions
     >>> compared = compare_pseudotime_composition_conditions(adata, pseudotime_column='Pseudotime', groupby='branch', condition_column='condition', sample_column='sample', branch_column='State')
     """
+    from sctidy.core._idents import resolve_groupby
+    groupby = resolve_groupby(data, groupby, caller='compare_pseudotime_composition_conditions')
     pseudotime_column = resolve_pseudotime_column(data, pseudotime_column,
                                                   caller='compare_pseudotime_composition_conditions')
     maximum, ks, ms = _grids(bin_candidates, min_cells_candidates, max_bins, auto_merge)
@@ -992,8 +1016,8 @@ def compare_pseudotime_composition_conditions(data, *, pseudotime_column=None, g
         raise ValueError('n_permutations must be <= 100000')
     if isinstance(random_seed, (bool, np.bool_)) or not isinstance(random_seed, Integral) or random_seed < 0:
         raise ValueError('random_seed must be a nonnegative integer')
-    if sample_column is None:
-        raise ValueError('sample_column must name an existing metadata column')
+    from sctidy.core._idents import resolve_sample_column
+    sample_column = resolve_sample_column(data, sample_column, caller='compare_pseudotime_composition_conditions')
     metadata, cells, levels, identity = _prepare(data, pseudotime_column, groupby, sample_column, group_order)
     checked = [('condition_column', condition_column)]
     if branch_column is not None:

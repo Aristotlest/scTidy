@@ -148,8 +148,11 @@ def test_backed_and_invalid_input_source(tmp_path):
             feature_cv(a, source=source)
     with pytest.raises(TypeError):
         feature_cv(np.ones((2, 2)), source='X')
-    with pytest.raises(TypeError):
+    # source=None needs a registered counts source; this plain AnnData has none
+    with pytest.raises(ValueError, match='source'):
         feature_cv(a)
+    with pytest.raises(TypeError):
+        feature_cv(np.ones((2, 2)))
     a.var_names = ['a'] * 7
     with pytest.raises(ValueError, match='unique'):
         feature_cv(a, source='X')

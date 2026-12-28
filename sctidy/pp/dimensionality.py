@@ -346,7 +346,7 @@ def _finish(adata, operation, key, config, native, outputs, copy):
 
 @single_threaded
 @accepts_sctidy_object
-def run_pca(data: Data, *, source, route=None, n_comps=30, mask_var=None, key_added='pca',
+def run_pca(data: Data, *, source=None, route=None, n_comps=30, mask_var=None, key_added='pca',
             random_seed=0, overwrite=False, inplace=False) -> Data:
     """Centered PCA (Scanpy ``pp.pca``) on explicit source; mask_var=None means ALL features.
 
@@ -363,8 +363,12 @@ def run_pca(data: Data, *, source, route=None, n_comps=30, mask_var=None, key_ad
     ----------
     data : required
         AnnData or sctidy_object.
-    source : required
+    source : default None
         Input matrix: ``'X'``, ``'layer:<key>'`` or ``'raw'`` (raw must share the main var axis).
+        ``None`` picks the one source registered as natural-log1p normalized in
+        ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after ``normalize_log1p``); among several
+        the object default (``set_default_source``) chooses, otherwise it raises, as it does when
+        there is none.
     route : default None
         ``'seurat'`` (``covariance_eigh``) or ``'scanpy'`` (``arpack``); ``None`` follows the
         object's workflow (``set_workflow``): ``'scanpy'`` under ``'scanpy_default'``, else
@@ -402,6 +406,8 @@ def run_pca(data: Data, *, source, route=None, n_comps=30, mask_var=None, key_ad
     copy = not inplace
     solver = _PCA_SOLVERS[_route(_workflow.route(data, route), 'run_pca')]
     seed = _start(data, 'run_pca', key_added, random_seed, overwrite, copy)
+    from sctidy.core._sources import LOG1P, resolve_source
+    source = resolve_source(data, source, LOG1P)
     _same_axis(data, source)
     sc = _require_backend('scanpy')
     # Source type/finiteness errors precede mask_var errors, as before.
@@ -734,7 +740,7 @@ def build_neighbors(data: Data, *, route=None, reduction=None, dims=None, n_neig
 
 @single_threaded
 @accepts_sctidy_object
-def run_diffusion_map(data: Data, *, source, mask_var=None, n_comps=20, metric='cosine',
+def run_diffusion_map(data: Data, *, source=None, mask_var=None, n_comps=20, metric='cosine',
                       distance_matrix=None, weight_by_var=True, key_added='diffmap',
                       random_seed=101, overwrite=False, inplace=False) -> Data:
     """Native port of Seurat 6.0.1 ``RunDiffusionMap`` (destiny 3.28.0 ``DiffusionMap``).
@@ -745,10 +751,10 @@ def run_diffusion_map(data: Data, *, source, mask_var=None, n_comps=20, metric='
 
     Parameters
     ----------
-    source : str
+    source : str or None, default None
         Expression matrix: ``'X'``, ``'layer:<key>'`` or ``'raw'`` (raw must have
-        the main var axis).  Seurat's default is the ``scale.data`` layer; pass
-        the scaled matrix explicitly.  Sparse input is densified (destiny itself
+        the main var axis).  ``None`` uses ``'layer:scaled'`` (the ``scale_data``
+        output, Seurat's ``scale.data``) and raises when that layer is absent.  Sparse input is densified (destiny itself
         only accepts a dense matrix).
     mask_var : str or None
         Existing bool ``var`` column selecting features (Seurat ``features``;
@@ -804,6 +810,8 @@ def run_diffusion_map(data: Data, *, source, mask_var=None, n_comps=20, metric='
     _bool(weight_by_var, 'weight_by_var')
     copy = not inplace
     seed = _start(data, 'run_diffusion_map', key_added, random_seed, overwrite, copy)
+    from sctidy.core._sources import resolve_scaled_source
+    source = resolve_scaled_source(data, source, caller='run_diffusion_map')
     _same_axis(data, source)
     if not isinstance(metric, str) or metric not in METRICS:
         raise ValueError(f"metric must be one of {METRICS}; destiny 'l2' is unsupported by knn.covertree")

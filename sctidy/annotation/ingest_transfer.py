@@ -99,7 +99,7 @@ def _reference_view(a, label, neighbors_key, methods):
 
 @sctidy_io
 @single_threaded
-def run_scanpy_label_transfer(reference, reference_label_column, query, *, query_source,
+def run_scanpy_label_transfer(reference, reference_label_column, query, *, query_source=None,
                               neighbors_key='neighbors', embedding_method=('pca', 'umap'),
                               n_neighbors=None, metadata_prefix='Transfer_', overwrite=True,
                               random_seed=0, inplace=False) -> 'sctidy_object':
@@ -122,9 +122,12 @@ def run_scanpy_label_transfer(reference, reference_label_column, query, *, query
         Reference ``obs`` column with labels (non-blank strings or integers).
     query : required
         Query AnnData or ``sctidy_object`` with the reference features in the same order.
-    query_source : required
+    query_source : default None
         ``'X'``, ``'layer:<key>'`` or ``'raw'``, on the scale the reference PCA was computed from
-        (for example both ``'layer:lognorm'``).
+        (for example both ``'layer:lognorm'``). ``None`` picks the one source registered as
+        natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+        ``normalize_log1p``); among several the object default (``set_default_source``) chooses,
+        otherwise it raises, as it does when there is none. Resolved on the query.
     neighbors_key : default 'neighbors'
         Reference ``uns`` key of the scanpy graph; its ``n_neighbors`` and PCA dimensions are used.
     embedding_method : default ('pca', 'umap')
@@ -168,6 +171,8 @@ def run_scanpy_label_transfer(reference, reference_label_column, query, *, query
     if not a.var_names.equals(b.var_names):
         raise ValueError('query features must equal the reference features in the same order; '
                          'subset the query to reference.var_names first')
+    from sctidy.core._sources import LOG1P, resolve_source
+    query_source = resolve_source(b, query_source, LOG1P)
     matrix, _ = _source(b, query_source)
     view, _ = _reference_view(a, reference_label_column, neighbors_key, methods)
     column = metadata_prefix + 'predicted_id'

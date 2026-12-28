@@ -122,7 +122,7 @@ def _qvalues(table, column='p_value', group=None):
 
 @sctidy_io
 @single_threaded
-def fit_monocle3_models(data, model_formula_str, *, source, expression_family='quasipoisson',
+def fit_monocle3_models(data, model_formula_str, *, source=None, expression_family='quasipoisson',
                size_factor_column='monocle3_size_factor', use_size_factors=None,
                offset=None, nb_size=None, inflation_formula_str='~ 1', max_iter=300, tol=1e-8):
     """Fit one GLM per gene, returning a named dict with native result tables.
@@ -145,9 +145,13 @@ def fit_monocle3_models(data, model_formula_str, *, source, expression_family='q
         One-sided Patsy formula of ``obs`` covariates (e.g. ``'~ x + C(group)'``); only column
         names, ``C()``, ``Q()`` and ``ns(column, df=...)`` are allowed, no formula ``offset()``.
         Must give a full-rank design with positive residual df.
-    source : required
+    source : default None
         Response matrix, ``'X'`` or ``'layer:<key>'`` (raw counts for count families; ``raw``
-        unsupported).
+        unsupported). ``None`` picks the source registered as raw counts in
+        ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``, else the only counts source
+        (the object default from ``set_default_source`` chooses among several); it raises when
+        there is none. Only for count families; ``gaussian`` and ``binomial`` need an explicit
+        source.
     expression_family : default 'quasipoisson'
         One of ``'quasipoisson'``, ``'poisson'``, ``'gaussian'``, ``'binomial'`` (Bernoulli 0/1
         only), ``'negbinomial'``, ``'zipoisson'``, ``'zinegbinomial'``; others raise
@@ -202,6 +206,12 @@ def fit_monocle3_models(data, model_formula_str, *, source, expression_family='q
         raise ValueError('inflation design must be full rank with positive residual degrees of freedom')
     likelihood = expression_family in _ZI or (expression_family == 'negbinomial' and nb_size is None)
     count = expression_family in ('quasipoisson', 'poisson', 'negbinomial') + _ZI
+    if source is None:
+        if not count:
+            raise ValueError(f'source=None reads the registered raw counts, which do not suit '
+                             f'expression_family={expression_family!r}; pass source explicitly')
+        from sctidy.core._sources import COUNTS, resolve_source
+        source = resolve_source(a, None, COUNTS)
     use_sf = True if use_size_factors is None else use_size_factors
     if type(use_sf) is not bool:
         raise ValueError('use_size_factors must be bool')

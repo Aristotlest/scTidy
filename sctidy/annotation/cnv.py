@@ -297,7 +297,7 @@ def _cnv_work(a, groups, reduction):
 
 
 @single_threaded
-def score_cnv(data: Data, *, groupby, reduction='cnv', key_added='cnv_score', overwrite=False,
+def score_cnv(data: Data, *, groupby=None, reduction='cnv', key_added='cnv_score', overwrite=False,
               inplace=False) -> Data:
     """Per-group CNV score: mean absolute CNV value of each group (infercnvpy ``cnv_score``).
 
@@ -312,8 +312,10 @@ def score_cnv(data: Data, *, groupby, reduction='cnv', key_added='cnv_score', ov
     ----------
     data : required
         AnnData or ``sctidy_object`` with a CNV matrix from ``run_infercnv``.
-    groupby : required
-        ``obs`` column with groups (no missing values; no default grouping).
+    groupby : default None
+        ``obs`` column with groups (no missing values). ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     reduction : default 'cnv'
         Name of the CNV matrix ``obsm['X_<reduction>']``.
     key_added : default 'cnv_score'
@@ -332,6 +334,8 @@ def score_cnv(data: Data, *, groupby, reduction='cnv', key_added='cnv_score', ov
     >>> from sctidy.annotation.cnv import score_cnv
     >>> adata = score_cnv(adata, groupby='seurat_louvain_res_0_5')
     """
+    from sctidy.core._idents import resolve_groupby
+    groupby = resolve_groupby(data, groupby, caller='score_cnv')
     from sctidy._vendor import infercnvpy as backend
 
     def compute(a, groups):
@@ -341,7 +345,7 @@ def score_cnv(data: Data, *, groupby, reduction='cnv', key_added='cnv_score', ov
 
 
 @single_threaded
-def score_ithgex(data: Data, *, groupby, source=None, key_added='ithgex', overwrite=False, inplace=False) -> Data:
+def score_ithgex(data: Data, *, groupby=None, source=None, key_added='ithgex', overwrite=False, inplace=False) -> Data:
     """Expression heterogeneity ITHGEX per group (infercnvpy ``ithgex``; Wu et al. 2021).
 
     The interquartile range of all cell-cell Pearson correlations of the
@@ -358,8 +362,10 @@ def score_ithgex(data: Data, *, groupby, source=None, key_added='ithgex', overwr
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    groupby : required
-        ``obs`` column with groups (no missing values).
+    groupby : default None
+        ``obs`` column with groups (no missing values). ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     source : default None
         ``'X'``, ``'raw'`` or ``'layer:<key>'`` with finite real values. ``None`` picks the one
         source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
@@ -382,6 +388,8 @@ def score_ithgex(data: Data, *, groupby, source=None, key_added='ithgex', overwr
     >>> from sctidy.annotation.cnv import score_ithgex
     >>> adata = score_ithgex(adata, groupby='sample', source='layer:lognorm')
     """
+    from sctidy.core._idents import resolve_groupby
+    groupby = resolve_groupby(data, groupby, caller='score_ithgex')
     from sctidy._vendor import infercnvpy as backend
     from sctidy.core._sources import LOG1P, resolve_source
 
@@ -397,7 +405,7 @@ def score_ithgex(data: Data, *, groupby, source=None, key_added='ithgex', overwr
 
 
 @single_threaded
-def score_ithcna(data: Data, *, groupby, reduction='cnv', key_added='ithcna', overwrite=False,
+def score_ithcna(data: Data, *, groupby=None, reduction='cnv', key_added='ithcna', overwrite=False,
                  inplace=False) -> Data:
     """CNV heterogeneity ITHCNA per group (infercnvpy ``ithcna``; Wu et al. 2021).
 
@@ -412,8 +420,10 @@ def score_ithcna(data: Data, *, groupby, reduction='cnv', key_added='ithcna', ov
     ----------
     data : required
         AnnData or ``sctidy_object`` with a CNV matrix from ``run_infercnv``.
-    groupby : required
-        ``obs`` column with groups (no missing values).
+    groupby : default None
+        ``obs`` column with groups (no missing values). ``None`` uses the active identity
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     reduction : default 'cnv'
         Name of the CNV matrix ``obsm['X_<reduction>']``.
     key_added : default 'ithcna'
@@ -432,6 +442,8 @@ def score_ithcna(data: Data, *, groupby, reduction='cnv', key_added='ithcna', ov
     >>> from sctidy.annotation.cnv import score_ithcna
     >>> adata = score_ithcna(adata, groupby='sample')
     """
+    from sctidy.core._idents import resolve_groupby
+    groupby = resolve_groupby(data, groupby, caller='score_ithcna')
     from sctidy._vendor import infercnvpy as backend
 
     def compute(a, groups):

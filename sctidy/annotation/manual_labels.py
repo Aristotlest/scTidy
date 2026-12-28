@@ -275,7 +275,7 @@ def annotate_cells_manual(data, *, groupby=None, mapping, column, evidence=None,
 
 
 @single_threaded
-def summarize_celltype_qc(data, *, sample_column, cell_type_column=None,
+def summarize_celltype_qc(data, *, sample_column=None, cell_type_column=None,
                           qc_flag_column='qc_flag', qc_review_column='qc_review',
                           qc_missing_column='qc_missing',
                           doublet_column='scrublet_class', missing='error'):
@@ -288,8 +288,11 @@ def summarize_celltype_qc(data, *, sample_column, cell_type_column=None,
     ----------
     data : required
         In-memory AnnData or ``sctidy_object``.
-    sample_column : required
-        ``obs`` column with sample labels.
+    sample_column : default None
+        ``obs`` column with sample labels. ``None`` uses the default sample column
+        (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+        else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in ``obs``;
+        it raises when there is none or several.
     cell_type_column : default None
         ``obs`` column with cell-type labels. ``None`` uses the active identity
         (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
@@ -318,6 +321,8 @@ def summarize_celltype_qc(data, *, sample_column, cell_type_column=None,
     >>> from sctidy.annotation.manual_labels import summarize_celltype_qc
     >>> qc_summary = summarize_celltype_qc(adata, sample_column='sample', cell_type_column='celltype')
     """
+    from sctidy.core._idents import resolve_sample_column
+    sample_column = resolve_sample_column(data, sample_column, caller='summarize_celltype_qc')
     cell_type_column = resolve_groupby(data, cell_type_column, name='cell_type_column',
                                        caller='summarize_celltype_qc')
     from sctidy.core.tidy_object import sctidy_object

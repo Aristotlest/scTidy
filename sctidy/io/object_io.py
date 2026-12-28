@@ -22,6 +22,7 @@ from sctidy.core.column_names import (  # noqa: F401
 )
 from sctidy.core._boundary import sctidy_io
 from sctidy.core import _registry
+from sctidy.core._idents import record_default_sample
 from sctidy.core import _workflow
 from sctidy.core._api_utils import data_type_of as _data_type_of
 from sctidy._utils.paths import SKIP_PACKAGE_FRAMES as _SKIP_PACKAGE_FRAMES
@@ -1132,6 +1133,30 @@ def _check_counts(x):
     vals=x.data if sparse.issparse(x) else np.asarray(x)
     if not np.isfinite(vals).all() or (vals<0).any() or not np.equal(vals,np.floor(vals)).all(): raise ValueError('counts must be finite nonnegative integers')
 
+def _register_counts_layer(a):
+    """Register an unregistered ``layers['counts']`` as counts; existing entries and default are kept."""
+    if 'counts' not in a.layers:
+        return
+    record = a.uns.get(_registry.ROOT, {})
+    if not isinstance(record, dict) or any(not isinstance(record.get(k, {}), dict)
+                                           for k in (_registry.SOURCES, _registry.DEFAULTS)):
+        return      # a malformed registry is reported by the functions that read it
+    sources = dict(_registry.section(a, _registry.SOURCES))
+    if 'layer:counts' in sources:
+        return
+    try:
+        _check_counts(a.layers['counts'])
+    except (TypeError, ValueError):
+        warnings.warn("layers['counts'] is not finite nonnegative integers; it was not registered "
+                      'as counts', UserWarning, skip_file_prefixes=_SKIP_PACKAGE_FRAMES)
+        return
+    sources['layer:counts'] = {'kind': 'counts'}
+    defaults = dict(_registry.section(a, _registry.DEFAULTS))
+    defaults.setdefault('source', 'layer:counts')
+    _registry.update_root(a, {_registry.SOURCES: sources, _registry.DEFAULTS: defaults})
+    _registry.update_root(a, {'schema_version': _registry.SCHEMA_VERSION}, overwrite=False)
+
+
 def _manifest(a, source_kind=None, fmt='h5ad'):
     if source_kind not in (None,'counts','unknown'): raise ValueError("source_kind supports only 'counts' or 'unknown'")
     if source_kind=='counts': _check_counts(a.X)
@@ -1315,7 +1340,9 @@ def _read_single_cell(path, *, format='auto', object_name=None, assay=None, sour
     if fmt=='h5ad':
         if any(v is not None for v in (matrix_file,feature_file,barcode_file,metadata_file,orientation)) or metadata_id_column!='obs_id': raise ValueError('matrix/metadata options are not applicable to h5ad')
         if object_name is not None or assay is not None: raise ValueError('object_name and assay apply only to R inputs')
-        return _manifest(ad.read_h5ad(p),source_kind,'h5ad')
+        a=ad.read_h5ad(p)
+        if source_kind is None: _register_counts_layer(a)
+        return _manifest(a,source_kind,'h5ad')
     if fmt in ('rds','rdata','rda'):
         if any(v is not None for v in (matrix_file,feature_file,barcode_file,metadata_file)) or metadata_id_column!='obs_id': raise ValueError('matrix/metadata options are not applicable to R inputs')
         if fmt=='rds' and object_name is not None: raise ValueError('object_name applies only to RData/rda inputs')
@@ -1677,6 +1704,7 @@ def read_sc_object(path, *, platform='auto', format='auto', object_name=None, as
         cache_h5ad=bool(cache_h5ad), **platform_options)
     _warn_workflows({None: _import_workflow(result, workflow)}, 'read_sc_object')
     result = _rename_read(result, rename_columns)
+    record_default_sample(result)
     found = resolve_species(species, result, caller='read_sc_object', required=False)
     if found is not None:
         record_species(getattr(result, 'adata', result), found)

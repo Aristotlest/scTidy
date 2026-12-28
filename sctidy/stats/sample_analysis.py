@@ -26,7 +26,7 @@ def _factor_levels(series):
 @plot_data
 @sctidy_io(wrap='input')
 @single_threaded
-def summarize_composition(data, *, sample_column, groupby=None, samples=None, groups=None,
+def summarize_composition(data, *, sample_column=None, groupby=None, samples=None, groups=None,
                           denominator='all', missing='error'):
     """Complete sample × selected-group table; selection never changes denominators.
 
@@ -38,8 +38,11 @@ def summarize_composition(data, *, sample_column, groupby=None, samples=None, gr
     ----------
     data : required
         AnnData or ``sctidy_object``.
-    sample_column : required
-        ``obs`` column of nonempty string sample IDs (no missing values).
+    sample_column : default None
+        ``obs`` column of nonempty string sample IDs (no missing values). ``None`` uses the default
+        sample column (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on
+        reading), else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in
+        ``obs``; it raises when there is none or several.
     groupby : default None
         ``obs`` column of nonempty string group labels (e.g. cell types). ``None`` uses the active
         identity (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters``
@@ -69,6 +72,8 @@ def summarize_composition(data, *, sample_column, groupby=None, samples=None, gr
     >>> from sctidy.stats.sample_analysis import summarize_composition
     >>> composition = summarize_composition(adata, sample_column='sample', groupby='celltype', denominator='all')
     """
+    from sctidy.core._idents import resolve_sample_column
+    sample_column = resolve_sample_column(data, sample_column, caller='summarize_composition')
     groupby = resolve_groupby(data, groupby, caller='summarize_composition')
     if denominator not in ('all', 'labeled'):
         raise ValueError("denominator must be 'all' or 'labeled'")
@@ -80,7 +85,7 @@ def summarize_composition(data, *, sample_column, groupby=None, samples=None, gr
 
 @sctidy_io(wrap='input')
 @single_threaded
-def aggregate_pseudobulk(data: Data, *, sample_column, groupby=None, source=None, samples=None,
+def aggregate_pseudobulk(data: Data, *, sample_column=None, groupby=None, source=None, samples=None,
                          groups=None, min_cells=1, missing='error') -> Data:
     """Sum declared counts into CSR int64 X; never average or normalize.
 
@@ -92,8 +97,11 @@ def aggregate_pseudobulk(data: Data, *, sample_column, groupby=None, source=None
     ----------
     data : required
         In-memory AnnData or ``sctidy_object``.
-    sample_column : required
-        ``obs`` column of nonempty string sample IDs.
+    sample_column : default None
+        ``obs`` column of nonempty string sample IDs. ``None`` uses the default sample column
+        (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+        else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in ``obs``;
+        it raises when there is none or several.
     groupby : default None
         ``obs`` column of nonempty string group labels. ``None`` uses the active identity
         (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
@@ -128,6 +136,8 @@ def aggregate_pseudobulk(data: Data, *, sample_column, groupby=None, source=None
     >>> from sctidy.stats.sample_analysis import aggregate_pseudobulk
     >>> pseudobulk = aggregate_pseudobulk(adata, sample_column='sample', groupby='celltype', source='layer:counts', samples=sample_table, min_cells=10)
     """
+    from sctidy.core._idents import resolve_sample_column
+    sample_column = resolve_sample_column(data, sample_column, caller='aggregate_pseudobulk')
     return _aggregate_pseudobulk(data, sample_column=sample_column, groupby=groupby, source=source,
                                  samples=samples, groups=groups, min_cells=min_cells, missing=missing)
 

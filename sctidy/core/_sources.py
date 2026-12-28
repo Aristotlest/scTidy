@@ -100,6 +100,20 @@ def resolve_source(adata, source, kind, *, strict=False):
                      f"source explicitly or choose one with sctidy_object.set_default_source")
 
 
+def resolve_scaled_source(adata, source, *, caller):
+    """Return ``source``, or for ``None`` ``'layer:scaled'`` (the ``scale_data`` output layer).
+
+    Never falls back to counts or log1p values: that would change what the result means.
+    """
+    if source is not None:
+        return source
+    adata = getattr(adata, 'adata', adata)
+    if 'scaled' in getattr(adata, 'layers', ()):
+        return 'layer:scaled'
+    raise ValueError(f"{caller}: source=None uses layers['scaled'], which is absent; run scale_data "
+                     "first or pass source explicitly (e.g. 'layer:scaled' or 'layer:lognorm')")
+
+
 def _feature_axis(adata, source):
     if source == 'raw':
         return adata.raw.var_names if adata.raw is not None else None

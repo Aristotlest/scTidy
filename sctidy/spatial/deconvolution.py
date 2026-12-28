@@ -12,6 +12,7 @@ from scipy import sparse
 
 from sctidy.core._adata_utils import _native_adata as _native
 from sctidy.core.single_cell import get_expression, _ids
+from sctidy.core._idents import resolve_groupby
 from sctidy.core._sources import COUNTS, resolve_source
 from sctidy.core._library import resolve_library_column
 from sctidy._vendor.rctd import fit, likelihood, tables
@@ -53,7 +54,7 @@ def _dense(x):
 
 @sctidy_io
 @single_threaded
-def run_rctd(reference, spatial, *, cell_type_column, reference_source=None,
+def run_rctd(reference, spatial, *, cell_type_column=None, reference_source=None,
              spatial_source=None, coordinate_key='spatial', library_column=None, library, units,
              mode='full', genes=None, gene_cutoff=.000125, fc_cutoff=.5,
              gene_cutoff_reg=.0002, fc_cutoff_reg=.75, random_seed=0,
@@ -113,9 +114,11 @@ def run_rctd(reference, spatial, *, cell_type_column, reference_source=None,
         Single-cell reference AnnData or ``sctidy_object``.
     spatial : required
         Spatial AnnData or ``sctidy_object``.
-    cell_type_column : required
+    cell_type_column : default None
         Reference ``obs`` column of complete nonempty string labels; at least two types are
-        required.
+        required. ``None`` uses the active identity of the reference
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     reference_source : default None
         Reference count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``; finite nonnegative integer
         counts. ``None`` picks the source registered as raw counts in ``uns['sctidy']['sources']``:
@@ -245,6 +248,7 @@ def run_rctd(reference, spatial, *, cell_type_column, reference_source=None,
     coords = np.asarray(c)[selected]
     if coords.shape != (len(selected), 2) or coords.dtype.kind not in 'iuf' or not np.isfinite(coords).all():
         raise ValueError('selected coordinates must be finite numeric n-by-2')
+    cell_type_column = resolve_groupby(r, cell_type_column, name='cell_type_column', caller='run_rctd')
     if cell_type_column not in r.obs:
         raise ValueError('missing reference cell_type_column')
     labels = r.obs[cell_type_column]
@@ -503,7 +507,7 @@ def run_rctd(reference, spatial, *, cell_type_column, reference_source=None,
 
 @sctidy_io
 @single_threaded
-def run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial_objects,
+def run_rctd_list(reference, *, cell_type_column=None, reference_source=None, spatial_objects,
                   spatial_source=None, coordinate_key='spatial', library_column=None, units, libraries=None,
                   genes=None, random_seed=42, **kwargs):
     """Run RCTD on several spatial slices with one shared reference and gene set.
@@ -518,9 +522,11 @@ def run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial
     ----------
     reference : required
         Single-cell reference AnnData or ``sctidy_object``, shared by every slice.
-    cell_type_column : required
+    cell_type_column : default None
         Reference ``obs`` column of complete nonempty string labels; at least two types are
-        required.
+        required. ``None`` uses the active identity of the reference
+        (``uns['sctidy']['defaults']['idents']``, set by ``set_idents``, ``find_clusters`` or
+        ``run_samples_clustering``) and raises when none is recorded.
     reference_source : default None
         Reference count source: ``'X'``, ``'layer:<key>'`` or ``'raw'``. ``None`` picks the source
         registered as raw counts in ``uns['sctidy']['sources']``: ``'layer:counts'``, else ``X``,
@@ -583,6 +589,8 @@ def run_rctd_list(reference, *, cell_type_column, reference_source=None, spatial
     if len(set(names)) != len(names):
         raise ValueError('spatial_objects names must be unique')
     native = [_native(s) for s in slices]
+    cell_type_column = resolve_groupby(_native(reference), cell_type_column, name='cell_type_column',
+                                       caller='run_rctd_list')
     # source=None resolves per object: each slice and the reference use their own registry.
     spatial_sources = [resolve_source(a, spatial_source, COUNTS) for a in native]
     reference_source = resolve_source(_native(reference), reference_source, COUNTS)

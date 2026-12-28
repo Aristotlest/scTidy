@@ -39,7 +39,7 @@ def _detach_split(child, source, positions):
 
 
 @single_threaded
-def split_by_sample(data, *, sample_column, missing='error', keep_metadata_columns=None):
+def split_by_sample(data, *, sample_column=None, missing='error', keep_metadata_columns=None):
     """Return independent same-type children in first-observed sample order.
 
     ``keep_metadata_columns`` optionally restricts child.obs to the requested
@@ -55,9 +55,12 @@ def split_by_sample(data, *, sample_column, missing='error', keep_metadata_colum
     ----------
     data : required
         In-memory AnnData or ``sctidy_object`` (views produce copies; empty input rejected).
-    sample_column : required
+    sample_column : default None
         Existing ``obs`` column of sample labels (nonblank strings or finite non-bool numbers;
-        numeric types are kept distinct).
+        numeric types are kept distinct). ``None`` uses the default sample column
+        (``uns['sctidy']['defaults']['sample']``, set by ``set_default_sample`` or on reading),
+        else the only one of ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` in ``obs``;
+        it raises when there is none or several.
     missing : default 'error'
         Missing-label policy; only ``'error'`` is supported.
     keep_metadata_columns : default None
@@ -73,6 +76,8 @@ def split_by_sample(data, *, sample_column, missing='error', keep_metadata_colum
     >>> from sctidy.qc.sample_split import split_by_sample
     >>> per_sample = split_by_sample(adata, sample_column='sample')
     """
+    from sctidy.core._idents import resolve_sample_column
+    sample_column = resolve_sample_column(data, sample_column, caller='split_by_sample')
     from sctidy.core.tidy_object import sctidy_object
     wrapped = isinstance(data, sctidy_object)
     a = data.adata if wrapped else data

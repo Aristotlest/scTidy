@@ -129,7 +129,7 @@ def _sct_query_residuals(counts, log_umi, theta, intercept, slope, residual_mean
 @sctidy_io
 @single_threaded
 def find_transfer_anchors(reference, query, *, features=None, reference_source=None,
-                          query_source, normalization_method='LogNormalize',
+                          query_source=None, normalization_method='LogNormalize',
                           reduction='pcaproject',
                           n_pcs=30, k_anchor=5, k_score=30, k_filter=None,
                           l2_norm=True, nn_method='exact', approx_pca=False,
@@ -174,9 +174,13 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source=N
     reference_source : default None
         ``'X'``, ``'layer:<key>'`` or ``'raw'`` with non-negative LogNormalize values; required for
         LogNormalize. Must be ``None`` for SCT (the reference comes from its SCT record).
-    query_source : required
+    query_source : default None
         Same choices as ``reference_source``, in the same units; for SCT, the query's raw UMI
-        counts (library size = total over all genes of this source).
+        counts (library size = total over all genes of this source). For LogNormalize, ``None``
+        picks the one source registered as natural-log1p normalized in ``uns['sctidy']['sources']``
+        (``'layer:lognorm'`` after ``normalize_log1p``); among several the object default
+        (``set_default_source``) chooses, otherwise it raises, as it does when there is none. For
+        SCT, ``None`` picks the registered raw counts (``'layer:counts'``, else ``X``).
     normalization_method : default 'LogNormalize'
         ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only; see above). It also fixes
         the input scale: LogNormalize data in both sources, or raw UMI counts in ``query_source``
@@ -245,6 +249,8 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source=N
         if reference_source is None:
             raise ValueError('reference_source is required for LogNormalize')
     a, b = _native(reference), _native(query)
+    from sctidy.core._sources import COUNTS, LOG1P, resolve_source
+    query_source = resolve_source(b, query_source, COUNTS if sct else LOG1P)
     if sct:
         model = _sct_reference(a, sct_key)
         ra = pd.Index(model['scale_features'])
@@ -471,7 +477,7 @@ def find_transfer_anchors(reference, query, *, features=None, reference_source=N
 @sctidy_io
 @single_threaded
 def run_seurat_label_transfer(reference, reference_label_column, query, *,
-                              features=None, reference_source=None, query_source,
+                              features=None, reference_source=None, query_source=None,
                               normalization_method='LogNormalize',
                               sct_key='sct', return_type='query',
                               metadata_prefix='Transfer_', overwrite=True,
@@ -508,8 +514,12 @@ def run_seurat_label_transfer(reference, reference_label_column, query, *,
         As in ``find_transfer_anchors``.
     reference_source : default None
         As in ``find_transfer_anchors`` (required for LogNormalize, ``None`` for SCT).
-    query_source : required
-        As in ``find_transfer_anchors``.
+    query_source : default None
+        As in ``find_transfer_anchors``. For LogNormalize, ``None`` picks the one source registered
+        as natural-log1p normalized in ``uns['sctidy']['sources']`` (``'layer:lognorm'`` after
+        ``normalize_log1p``); among several the object default (``set_default_source``) chooses,
+        otherwise it raises, as it does when there is none. For SCT, ``None`` picks the registered
+        raw counts (``'layer:counts'``, else ``X``).
     normalization_method : default 'LogNormalize'
         ``'LogNormalize'`` or ``'SCT'`` (``reduction='pcaproject'`` only). It also fixes the input
         scale (LogNormalize data, or raw UMI query counts for SCT).
@@ -612,6 +622,8 @@ def run_seurat_label_transfer(reference, reference_label_column, query, *,
             raise ValueError('transfer output already exists; use overwrite=True')
         if any(k in b.obsm for k in embeddings) and not overwrite:
             raise ValueError('obsm X_ref_pca/X_ref_umap already exist; use overwrite=True')
+    from sctidy.core._sources import COUNTS, LOG1P, resolve_source
+    query_source = resolve_source(b, query_source, COUNTS if normalization_method == 'SCT' else LOG1P)
     anchors = find_transfer_anchors(reference, query, features=features,
         reference_source=reference_source, query_source=query_source,
         normalization_method=normalization_method,

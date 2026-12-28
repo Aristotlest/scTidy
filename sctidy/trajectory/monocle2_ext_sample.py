@@ -112,7 +112,7 @@ def _cell_counts(counts, gene_ids, cell_ids, cells):
 
 @sctidy_io
 @single_threaded
-def run_monocle2_sample_pseudotime_test(trajectory, counts, metadata, *, sample_column, condition_column=None,
+def run_monocle2_sample_pseudotime_test(trajectory, counts, metadata, *, sample_column=None, condition_column=None,
                                         states=None, gene_ids=None, cell_ids=None, n_bins=5,
                                         min_cells_per_unit=10, min_units_per_sample=2, spline_df=3,
                                         min_count=10, min_total_count=15, large_n=10, min_prop=0.7,
@@ -159,8 +159,10 @@ def run_monocle2_sample_pseudotime_test(trajectory, counts, metadata, *, sample_
         ``gene_ids``/``cell_ids``; only trajectory cells are used.
     metadata : required
         Cell metadata indexed by barcode containing ``sample_column`` (and ``condition_column``).
-    sample_column : required
-        Required keyword. Metadata column of the biological sample (replicate unit).
+    sample_column : default None
+        Metadata column of the biological sample (replicate unit). ``None`` uses the only one of
+        ``sample_id``, ``sample``, ``orig.ident``, ``orig_ident`` among the columns of this table;
+        it raises when there is none or several.
     condition_column : default None
         Optional sample-level condition column (constant within each sample; >= 2 levels, each with
         >= 2 retained samples).
@@ -205,6 +207,8 @@ def run_monocle2_sample_pseudotime_test(trajectory, counts, metadata, *, sample_
     """
     if not isinstance(metadata, pd.DataFrame) or not metadata.columns.is_unique:
         raise ValueError('metadata must be a DataFrame with unique columns')
+    from sctidy.core._idents import resolve_sample_column
+    sample_column = resolve_sample_column(metadata, sample_column, caller='run_monocle2_sample_pseudotime_test')
     keys = [sample_column] + ([] if condition_column is None else [condition_column])
     if any(not isinstance(k, str) or k not in metadata for k in keys) or len(set(keys)) != len(keys):
         raise ValueError('sample_column/condition_column must be distinct metadata columns')

@@ -308,7 +308,9 @@ class TestCompare:
         with pytest.raises(ValueError, match='branch_column must differ from condition_column'):
             _compare(frame, branch_column='condition')
         with pytest.raises(ValueError, match='sample_column must name an existing metadata column'):
-            _compare(frame, sample_column=None)
+            _compare(frame, sample_column='missing')
+        # sample_column=None resolves the only recognised sample column ('sample')
+        assert _compare(frame, sample_column=None)['status'] == _compare(frame)['status']
         with pytest.raises(ValueError, match='binning cannot be combined'):
             _compare(frame, binning={'version': 1}, bin_candidates=[4])
         with pytest.raises(ValueError, match='binning must be a single specification'):
