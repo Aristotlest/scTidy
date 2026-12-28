@@ -358,6 +358,11 @@ CI_TEST_FILES = [
     'tests/plotting/test_topic_regulatory_map.py',
     'tests/workflows/test_subcluster_annotation.py',
     'tests/core/test_registry.py',
+    'tests/annotation/test_subcluster_annotation.py',
+    'tests/io/test_reference_io.py',
+    'tests/plotting/test_default_palette.py',
+    'tests/plotting/test_plot_theme_size.py',
+    'tests/trajectory/test_pseudotime_composition_strata.py',
 ]
 
 
