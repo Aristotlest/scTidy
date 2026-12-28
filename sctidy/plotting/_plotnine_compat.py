@@ -4,7 +4,7 @@ No upstream global monkeypatch. plotnine imports remain lazy.
 from copy import deepcopy
 from functools import cache
 
-from sctidy.core.object_display import _note_shown
+from sctidy.core.object_display import _note_pending_plot
 
 
 def stacked_plots(plots):
@@ -340,21 +340,33 @@ def _plot_output_options(title, axis_labels, legend_position, figsize, show, sav
         if not show and save is None:
             return plot
 
-        import matplotlib.pyplot as plt
-        from plotnine._utils.context import reopen
-        before = set(plt.get_fignums())
-        try:
-            # Drawing trains scales and installs axes. Keep the returned spec pristine.
-            figure = deepcopy(plot).draw(show=False)
-            if save is not None:
-                figure.savefig(path, dpi=dpi)
-            if show:
+        def show_plot(target):
+            import matplotlib.pyplot as plt
+            from plotnine._utils.context import reopen
+            before = set(plt.get_fignums())
+            try:
+                # Drawing trains scales and installs axes. Keep the returned spec pristine.
+                figure = deepcopy(target).draw(show=False)
                 reopen(figure)
                 plt.show()
-                _note_shown(plot, plotnine=True)
-        finally:
-            for number in set(plt.get_fignums()) - before:
-                plt.close(number)
+            finally:
+                for number in set(plt.get_fignums()) - before:
+                    plt.close(number)
+
+        if save is not None:
+            import matplotlib.pyplot as plt
+            before = set(plt.get_fignums())
+            try:
+                # Saving happens before any appended theme can be known.
+                figure = deepcopy(plot).draw(show=False)
+                figure.savefig(path, dpi=dpi)
+            finally:
+                for number in set(plt.get_fignums()) - before:
+                    plt.close(number)
+        if show:
+            # In IPython the show waits for the cell value so that an appended
+            # ``+ theme(figure_size=...)`` is applied and only one plot is shown.
+            _note_pending_plot(plot, show_plot)
         return plot
 
     return finish

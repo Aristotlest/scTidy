@@ -380,6 +380,7 @@ def _release_handle(handle):
 
 
 def _clear_shown(*_):
+    pending = []
     with _display_lock:
         # Top-level ``await`` cells run in a Task with a copied context, so the
         # post_run_cell callback cannot own their handles. Match them by cell.
@@ -388,11 +389,21 @@ def _clear_shown(*_):
                    if key is not None and cell == key]
         handle = _owned_shown()
         _shown.set(None)
-        if handle is not None:
-            _context_guard.reset(handle.token)
-            _release_handle(handle)
-        for other in foreign:
-            _release_handle(other)
+        for owned in ([handle] if handle is not None else []) + foreign:
+            entries = _shown_records.get(owned, ())
+            pending.extend((ref, extra) for ref, _, kind, extra in entries
+                           if kind == _PENDING_KIND)
+            if owned is handle and owned.token is not None:
+                _context_guard.reset(owned.token)
+            _release_handle(owned)
+    # Deferred plotnine displays whose cell ended without a displayhook (e.g.
+    # ``fig = plot_umap(..., show=True)``) still show once.
+    seen = set()
+    for ref, show in pending:
+        target = ref()
+        if target is not None and id(target) not in seen:
+            seen.add(id(target))
+            show(target)
 
 
 def _writable_shown_marker(value):
@@ -414,6 +425,9 @@ def _writable_shown_marker(value):
         return False
     namespace = _inspect.getattr_static(value, '__dict__', None)
     return type(namespace) is _types.GetSetDescriptorType
+
+
+_PENDING_KIND = 'plotnine-pending'
 
 
 def _remember_shown(value, codes, kind, completed=None):
@@ -443,12 +457,33 @@ def _remember_shown(value, codes, kind, completed=None):
 
 
 def _inherit_shown(source, target):
-    """Only copies made *after* a plot was shown inherit its statement scope."""
+    """Only copies made *after* a plot was shown inherit its statement scope.
+
+    A pending display is moved to the copy, so an expression such as
+    ``plot_umap(...) + theme(figure_size=(10, 10))`` shows the final object.
+    """
+    inherited = []
     try:
-        for ref, codes, kind, _ in reversed(_shown_entries()):
-            if kind == 'plotnine' and ref() is source:
-                _remember_shown(target, codes, kind)
-                break
+        handle = _owned_shown()
+        if handle is None:
+            return target
+        with _display_lock:
+            entries = _shown_records.get(handle, ())
+            remaining, found_shown = [], False
+            for entry in entries:
+                ref, codes, kind, extra = entry
+                if ref() is source and kind == _PENDING_KIND:
+                    inherited.append((codes, kind, extra))
+                    continue
+                if ref() is source and kind == 'plotnine' and not found_shown:
+                    found_shown = True
+                    inherited.append((codes, kind, None))
+                remaining.append(entry)
+            if not inherited:
+                return target
+            _shown_records[handle] = tuple(remaining)
+        for codes, kind, extra in inherited:
+            _remember_shown(target, codes, kind, extra)
     except Exception:
         pass
     return target
@@ -472,7 +507,8 @@ def _printed_here(result, code):
 
     def noted(value, *, plots_only):
         return value is not None and any(
-            code in codes and (not plots_only or kind != 'text') and ref() is value
+            code in codes and kind != _PENDING_KIND
+            and (not plots_only or kind != 'text') and ref() is value
             and (completed is None or completed())
             for ref, codes, kind, completed in entries)
 
@@ -504,11 +540,43 @@ def _printed_here(result, code):
     return printed_plot(result)
 
 
+def _pending_entries():
+    """Remove and return the pending plotnine displays of the current context."""
+    handle = _owned_shown()
+    if handle is None:
+        return ()
+    with _display_lock:
+        entries = _shown_records.get(handle, ())
+        pending = tuple(e for e in entries if e[2] == _PENDING_KIND)
+        if pending:
+            _shown_records[handle] = tuple(e for e in entries if e[2] != _PENDING_KIND)
+    return pending
+
+
+def _resolve_pending(result, code):
+    """Show pending plotnine results once, including appended themes on copies."""
+    pending = _pending_entries()
+    if not pending:
+        return
+    seen = set()
+    for ref, codes, _, show in pending:
+        target = ref()
+        if target is None or id(target) in seen:
+            continue
+        seen.add(id(target))
+        show(target)
+        # Only a display produced by this statement suppresses the cell value.
+        if code in codes:
+            _remember_shown(target, codes, 'plotnine')
+
+
 def _suppressing_call(self, result=None):
     """Skip the cell value only if it or all its items were already shown."""
     if _shown.get() is not None and result is not None:
         try:
-            printed = _printed_here(result, _sys._getframe(1).f_code)
+            code = _sys._getframe(1).f_code
+            _resolve_pending(result, code)
+            printed = _printed_here(result, code)
         except Exception:  # Empty, mixed or unreadable containers display normally.
             printed = False
         _clear_shown()
@@ -534,40 +602,63 @@ def _active_displayhook():
         return None
 
 
+def _install_display_hook():
+    """Install the display guard once per IPython shell; True when active."""
+    shell = _display_shell()
+    hook = getattr(shell, 'displayhook', None)
+    if hook is None:
+        return False
+    with _display_lock:
+        cls = type(hook)
+        # Upgrade a hook installed by an older module version; reloading
+        # this module rebinds its helpers, so the marker alone is stale.
+        current = (getattr(cls, '_sctidy_shown_hook', False)
+                   and getattr(cls, '__call__', None) is _suppressing_call)
+        # A pre-shared peek-only hook keeps working against the reloaded
+        # globals; do not wrap it a second time.
+        legacy_peek = (getattr(cls, '_sctidy_peek_hook', False)
+                       and not getattr(cls, '_sctidy_shown_hook', False))
+        if not (current or legacy_peek):
+            original_call = getattr(cls, '_sctidy_display_call', None) or cls.__call__
+            # Swap the hook's class for a subclass once; all references then use the same guard.
+            hook.__class__ = type(cls.__name__, (cls,), {
+                '_sctidy_shown_hook': True, '_sctidy_display_call': original_call,
+                '__call__': _suppressing_call, '__module__': cls.__module__,
+                '__qualname__': cls.__qualname__})
+            _drop_stale_clear_callbacks(shell)
+            shell.events.register('post_run_cell', _clear_shown)
+    return True
+
+
+def _caller_codes():
+    codes, frame = set(), _sys._getframe(2)
+    while frame is not None and len(codes) < 100:
+        codes.add(frame.f_code)
+        frame = frame.f_back
+    return frozenset(codes)
+
+
 def _note_shown(data, *, plotnine=False, figure=False, completed=None):
     """Remember a display for this IPython statement, optionally pending completion."""
     try:
-        shell = _display_shell()
-        hook = getattr(shell, 'displayhook', None)
-        if hook is None:
+        if not _install_display_hook():
             return
-        with _display_lock:
-            cls = type(hook)
-            # Upgrade a hook installed by an older module version; reloading
-            # this module rebinds its helpers, so the marker alone is stale.
-            current = (getattr(cls, '_sctidy_shown_hook', False)
-                       and getattr(cls, '__call__', None) is _suppressing_call)
-            # A pre-shared peek-only hook keeps working against the reloaded
-            # globals; do not wrap it a second time.
-            legacy_peek = (getattr(cls, '_sctidy_peek_hook', False)
-                           and not getattr(cls, '_sctidy_shown_hook', False))
-            if not (current or legacy_peek):
-                original_call = getattr(cls, '_sctidy_display_call', None) or cls.__call__
-                # Swap the hook's class for a subclass once; all references then use the same guard.
-                hook.__class__ = type(cls.__name__, (cls,), {
-                    '_sctidy_shown_hook': True, '_sctidy_display_call': original_call,
-                    '__call__': _suppressing_call, '__module__': cls.__module__,
-                    '__qualname__': cls.__qualname__})
-                _drop_stale_clear_callbacks(shell)
-                shell.events.register('post_run_cell', _clear_shown)
-        codes, frame = set(), _sys._getframe(1)
-        while frame is not None and len(codes) < 100:
-            codes.add(frame.f_code)
-            frame = frame.f_back
         kind = 'plotnine' if plotnine else 'figure' if figure else 'text'
-        _remember_shown(data, frozenset(codes), kind, completed)
+        _remember_shown(data, _caller_codes(), kind, completed)
     except Exception:   # display nicety only (e.g. an object without weak references): never break the caller
         pass
+
+
+def _note_pending_plot(data, show):
+    """Defer a plotnine show until the cell value (and appended themes) is known."""
+    try:
+        if not _install_display_hook():
+            show(data)
+            return
+        _remember_shown(data, _caller_codes(), _PENDING_KIND, show)
+    except Exception:
+        # Without usable display tracking, keep the immediate show semantics.
+        show(data)
 
 
 def peek(obj, n=10, *, max_columns=20, width=100):

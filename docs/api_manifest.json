@@ -3909,10 +3909,15 @@
       "_inherit_shown",
       "_plot_children",
       "_printed_here",
+      "_pending_entries",
+      "_resolve_pending",
       "_suppressing_call",
       "_display_shell",
       "_active_displayhook",
-      "_note_shown"
+      "_install_display_hook",
+      "_caller_codes",
+      "_note_shown",
+      "_note_pending_plot"
     ],
     "internal_from_imports": {},
     "top_level_functions": {
@@ -6064,7 +6069,7 @@
     ],
     "internal_from_imports": {
       "core.object_display": [
-        "_note_shown"
+        "_note_pending_plot"
       ]
     },
     "top_level_functions": {
