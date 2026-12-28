@@ -1180,7 +1180,8 @@
       "_names",
       "_bool",
       "_annotation_spec",
-      "_annotated_heatmap_data"
+      "_annotated_heatmap_data",
+      "_heatmap_plot"
     ],
     "internal_from_imports": {
       "_r.hclust": [
@@ -1209,8 +1210,10 @@
       "core.single_cell": [
         "_source"
       ],
-      "plotting._plot_common": [
-        "_plot_output"
+      "plotting._plotnine_compat": [
+        "_plot_output_options",
+        "free_facet_grid",
+        "theme_sctidy"
       ],
       "plotting._rplot_scales": [
         "r_col2hex"
@@ -1924,8 +1927,11 @@
       "core._threads": [
         "single_threaded"
       ],
-      "plotting._plot_common": [
-        "_plot_output"
+      "plotting._plotnine_compat": [
+        "_plot_output_options"
+      ],
+      "plotting._similarity_heatmap": [
+        "similarity_heatmap"
       ],
       "pp.scanpy_workflow": [
         "normalize_log1p"
@@ -6103,6 +6109,9 @@
     "private": [
       "_titled_stack_class",
       "_preserved_facet",
+      "_restore_facet",
+      "_panel_scales",
+      "_preserved_class",
       "_plot_output_options"
     ],
     "internal_from_imports": {
@@ -6173,6 +6182,25 @@
       "r_seq_length_out": "r_seq_length_out(start, stop, n)",
       "r_hue_pal_cl": "r_hue_pal_cl(n, c=100.0, l=65.0)",
       "r_alpha": "r_alpha(colours, alpha)"
+    }
+  },
+  "plotting._similarity_heatmap": {
+    "public": {
+      "tile_text_colors": "values, cmap_name, vmin, vmax, dark_text",
+      "similarity_heatmap": "panels, *, limit, annotate, highlight_best, figure_size, facet_ncol=None"
+    },
+    "private": [
+      "_axis_name"
+    ],
+    "internal_from_imports": {
+      "plotting._plotnine_compat": [
+        "free_facet_wrap",
+        "theme_sctidy"
+      ]
+    },
+    "top_level_functions": {
+      "tile_text_colors": "tile_text_colors(values, cmap_name, vmin, vmax, dark_text)",
+      "similarity_heatmap": "similarity_heatmap(panels, *, limit, annotate, highlight_best, figure_size, facet_ncol=None)"
     }
   },
   "plotting.dotplot": {
@@ -9933,12 +9961,13 @@
       "core._threads": [
         "single_threaded"
       ],
-      "plotting._plot_common": [
-        "_plot_output"
-      ],
       "plotting._plotnine_compat": [
+        "_plot_output_options",
         "free_facet_wrap",
         "theme_sctidy"
+      ],
+      "plotting._similarity_heatmap": [
+        "tile_text_colors"
       ]
     },
     "top_level_functions": {
@@ -12466,8 +12495,11 @@
       "core.tidy_object": [
         "sctidy_object"
       ],
-      "plotting._plot_common": [
-        "_plot_output"
+      "plotting._plotnine_compat": [
+        "_plot_output_options"
+      ],
+      "plotting._similarity_heatmap": [
+        "similarity_heatmap"
       ],
       "workflows.samples_workflow": [
         "rerun_subclustering"

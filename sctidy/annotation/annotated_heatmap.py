@@ -1,4 +1,4 @@
-"""Seurat 6 ``PlotAnnotatedHeatmap`` on AnnData (native Python, matplotlib).
+"""Seurat 6 ``PlotAnnotatedHeatmap`` on AnnData (native Python, plotnine).
 
 ``plot_annotated_heatmap`` ports Seurat 6.0.1 ``PlotAnnotatedHeatmap`` and its
 helper ``.scslide_build_heatmap_annotation`` (scSLIDE sample-level workflow):
@@ -502,16 +502,16 @@ def plot_annotated_heatmap(data, *, features, sort_by, source=None, annotation_c
     show : default True
         Display once after optional export.
     save : default None
-        Matplotlib image path (PNG, PDF, SVG). None skips export.
+        Image path (PNG, PDF, SVG); missing directories are created. None skips export.
     dpi : default 300
         Positive finite export resolution in dots per inch.
 
     Returns
     -------
-    matplotlib.figure.Figure
-        The body is ``AxesImage`` on the axes labelled ``'heatmap_body'`` and
-        each annotation bar is on ``'annotation:<column>'``; their pixel
-        colours are exactly the R hex colours.
+    plotnine.ggplot
+        One plot, not drawn yet: append ``+ theme(figure_size=(10, 10))`` or other plotnine
+        settings, and export it with ``.save(path)``. The body, each annotation bar and the
+        dendrograms are facets of that plot; the tile colours are exactly the R hex colours.
 
     Notes
     -----
@@ -525,13 +525,11 @@ def plot_annotated_heatmap(data, *, features, sort_by, source=None, annotation_c
     >>> fig = plot_annotated_heatmap(adata, features=['CD3E', 'MS4A1', 'LYZ', 'NKG7'], sort_by='celltype', source='layer:lognorm', annotation_columns=['celltype', 'condition'], limits=(0, 1.5, 3))
     >>> result = plot_annotated_heatmap(adata, features=['CD3E'], source='X', sort_by='celltype', show=False, save='heat.png')
     >>> result = obj.plot_annotated_heatmap(features=['CD3E'], source='X', sort_by='celltype')
+    >>> from plotnine import theme
+    >>> plot_annotated_heatmap(adata, features=['CD3E'], source='X', sort_by='celltype') + theme(figure_size=(10, 10))
     """
     from sctidy.core._sources import resolve_scaled_source
     source = resolve_scaled_source(data, source, caller='plot_annotated_heatmap')
-    import matplotlib.pyplot as plt
-    from matplotlib.collections import LineCollection
-    from matplotlib.patches import Patch
-
     show_column_names = _bool(show_column_names, 'show_column_names')
     if (isinstance(row_font_size, (bool, np.bool_)) or not isinstance(row_font_size, numbers.Real)
             or not np.isfinite(row_font_size) or row_font_size <= 0):
@@ -540,86 +538,132 @@ def plot_annotated_heatmap(data, *, features, sort_by, source=None, annotation_c
                                    annotation_columns=annotation_columns,
                                    annotation_colors=annotation_colors, limits=limits, colors=colors,
                                    cluster_rows=cluster_rows, cluster_columns=cluster_columns)
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=True, create_parents=True)
+    plot = _heatmap_plot(heatmap, show_column_names=show_column_names,
+                         row_font_size=row_font_size, legend_position=legend_position)
+    if not axis_labels:
+        from plotnine import element_blank, theme
+        plot = plot + theme(strip_text_y=element_blank())     # annotation names
+    return finish(plot)
+
+
+def _heatmap_plot(heatmap, *, show_column_names, row_font_size, legend_position):
+    """One ggplot of the ``_annotated_heatmap_data`` result.
+
+    Facet rows are the column dendrogram, one strip per annotation and the body; facet columns
+    are the row dendrogram and the body. Every facet row (column) has its own y (x) range on the
+    shared scale, so the body keeps cell j at x = j and feature i at y = -i.
+    """
+    from plotnine import (aes, element_blank, element_text, geom_blank, geom_point, geom_raster,
+                          geom_segment, ggplot, guide_colorbar, guide_legend, guides, labs,
+                          scale_color_gradientn, scale_fill_manual, scale_x_continuous,
+                          scale_y_continuous, theme)
+
+    from sctidy.plotting._plotnine_compat import free_facet_grid, theme_sctidy
+
     n_rows, n_cols = heatmap['matrix'].shape
-    n_anno = len(heatmap['annotations'])
-    heights = ([0.8] if heatmap['column_segments'] else []) + [0.22] * n_anno + [max(1.5, 0.22 * n_rows)]
-    widths = ([0.8] if heatmap['row_segments'] else []) + [6.0, 1.6]
+    annotations = heatmap['annotations']
+    row_segments, column_segments = heatmap['row_segments'], heatmap['column_segments']
+    strips = [f'annotation:{name}' for name in annotations]
+    panel_rows = (['column_dendrogram'] if column_segments else []) + strips + ['heatmap_body']
+    panel_columns = (['row_dendrogram'] if row_segments else []) + ['heatmap_body']
+    heights = ([0.8] if column_segments else []) + [0.22] * len(strips) + [max(1.5, 0.22 * n_rows)]
+    widths = ([0.8] if row_segments else []) + [6.0]
+
+    def place(frame, row, column='heatmap_body'):
+        return frame.assign(panel_row=pd.Categorical([row] * len(frame), panel_rows),
+                            panel_column=pd.Categorical([column] * len(frame), panel_columns))
+
+    body = place(pd.DataFrame(dict(x=np.tile(np.arange(n_cols, dtype=float), n_rows),
+                                   y=np.repeat(-np.arange(n_rows, dtype=float), n_cols))),
+                 'heatmap_body')
+    # The tile colours are the finished R colours, so they bypass the fill scale.
+    plot = (ggplot(body, aes('x', 'y'))
+            + geom_raster(fill=list(heatmap['body_hex'].ravel()), interpolation='nearest'))
+    for k, (name, ann) in enumerate(annotations.items()):
+        strip = place(pd.DataFrame(dict(x=np.arange(n_cols, dtype=float), y=100.0 + 10 * k)),
+                      strips[k])
+        plot = plot + geom_raster(data=strip, fill=list(ann['hex']), interpolation='nearest')
+
+    def dendrogram(segments, row, column, position):
+        points = np.asarray(segments, dtype=float)            # segment x point x (leaf, height)
+        height = points[:, :, 1].max() * 1.02 or 1.0
+        first, last = position(points[:, 0, :], height), position(points[:, -1, :], height)
+        lines = [pd.DataFrame(dict(x=first[0], y=first[1], xend=last[0], yend=last[1]))]
+        if points.shape[1] > 2:
+            lines = []
+            for i in range(points.shape[1] - 1):
+                a, b = position(points[:, i, :], height), position(points[:, i + 1, :], height)
+                lines.append(pd.DataFrame(dict(x=a[0], y=a[1], xend=b[0], yend=b[1])))
+        ends = position(np.array([[0, 0], [0, height]], dtype=float), height)
+        return [geom_segment(aes(xend='xend', yend='yend'),
+                             data=place(pd.concat(lines, ignore_index=True), row, column),
+                             color='black', size=0.4),
+                geom_blank(data=place(pd.DataFrame(dict(x=ends[0], y=ends[1])), row, column))]
+
+    if column_segments:
+        base = 200.0 + 10 * len(strips)
+        plot = plot + dendrogram(column_segments, 'column_dendrogram', 'heatmap_body',
+                                 lambda p, height: (p[:, 0], base + p[:, 1] / height))
+    if row_segments:
+        plot = plot + dendrogram(row_segments, 'heatmap_body', 'row_dendrogram',
+                                 lambda p, height: (-10 - p[:, 1] / height, -p[:, 0]))
+
+    # Legends: body colour bar ("Expression") and the annotation entries under their names.
+    # Invisible points at the first tile carry them; they never change the drawn colours.
+    ramp = heatmap['ramp']
+    lo, hi = ramp.breaks[0], ramp.breaks[-1]
+    key = place(pd.DataFrame(dict(x=[0.0, 0.0], y=[0.0, 0.0], expression=[lo, hi])),
+                'heatmap_body')
+    plot = (plot + geom_point(aes(color='expression'), data=key, alpha=0, size=0.1)
+            + scale_color_gradientn(colors=list(ramp(np.linspace(lo, hi, 101))), limits=(lo, hi),
+                                    breaks=sorted(set(heatmap['limits'])), name='Expression'))
+    entries = []                                             # (key, label, colour)
+    for k, (name, ann) in enumerate(annotations.items()):
+        legend = ann['legend']
+        entries.append((f'{k}:name', str(name), '#FFFFFF00'))
+        if legend['kind'] == 'discrete':
+            entries += [(f'{k}:{i}', str(level), colour)
+                        for i, (level, colour) in enumerate(legend['colors'].items())]
+        else:
+            entries += [(f'{k}:{i}', f'{value:.3g}', legend['ramp']([value])[0])
+                        for i, value in enumerate(legend['breaks'])]
+    if entries:
+        keys = [entry[0] for entry in entries]
+        horizontal = legend_position in ('top', 'bottom')
+        frame = place(pd.DataFrame(dict(x=0.0, y=0.0, entry=pd.Categorical(keys, keys))),
+                      'heatmap_body')
+        plot = (plot + geom_point(aes(fill='entry'), data=frame, shape='s', color='none',
+                                  stroke=0, size=0.1, alpha=0)
+                + scale_fill_manual(values={k: colour for k, _, colour in entries}, breaks=keys,
+                                    labels=[label for _, label, _ in entries], name=' ')
+                + guides(color=guide_colorbar(order=1),
+                         fill=guide_legend(order=2, ncol=max(1, (len(keys) + 1) // 2)
+                                           if horizontal else 1,
+                                           override_aes=dict(alpha=1, size=4))))
+
+    names = {row: row[len('annotation:'):] if row in strips else ''
+             for row in panel_rows + panel_columns}
     left = 1.0 + 0.012 * row_font_size * max(len(str(r)) for r in heatmap['row_names'])
     bottom = 0.4 + (1.0 if show_column_names else 0.0)
-    from sctidy.plotting._plot_common import _plot_output
-    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
-        fig = plt.figure(figsize=figsize or (left + sum(widths), bottom + sum(heights) + 0.3))
-        horizontal = legend_position in ('top', 'bottom')
-        if legend_position != 'right':
-            widths.pop()
-        grid = fig.add_gridspec(len(heights), len(widths), height_ratios=heights, width_ratios=widths,
-                                left=left / (left + sum(widths)) + (.18 if legend_position == 'left' else 0),
-                                right=0.98,
-                                bottom=bottom / (bottom + sum(heights) + 0.3) + (.24 if legend_position == 'bottom' else 0),
-                                top=(.68 if legend_position == 'top' else .97) - (.11 if title else 0),
-                                hspace=0.08, wspace=0.03)
-        body_col = 1 if heatmap['row_segments'] else 0
-        row0 = 1 if heatmap['column_segments'] else 0
-        body_row = row0 + n_anno
-        body = fig.add_subplot(grid[body_row, body_col], label='heatmap_body')
-        body.imshow(heatmap['body_rgba'], aspect='auto', interpolation='nearest', resample=False)
-        body.set_yticks(range(n_rows), heatmap['row_names'], fontsize=row_font_size)
-        body.tick_params(axis='y', length=0)
-        if show_column_names:
-            body.set_xticks(range(n_cols), heatmap['column_names'], rotation=90, fontsize=8)
-        else:
-            body.set_xticks([])
-        for name, ann in heatmap['annotations'].items():
-            k = list(heatmap['annotations']).index(name)
-            ax = fig.add_subplot(grid[row0 + k, body_col], sharex=body, label=f'annotation:{name}')
-            ax.imshow(ann['rgba'][None, :, :], aspect='auto', interpolation='nearest', resample=False)
-            ax.set_yticks([0], [name], fontsize=9)
-            ax.yaxis.tick_right()
-            ax.tick_params(axis='both', length=0, labelbottom=False)
-        if heatmap['column_segments']:
-            ax = fig.add_subplot(grid[0, body_col], sharex=body, label='column_dendrogram')
-            ax.add_collection(LineCollection(heatmap['column_segments'], colors='black', linewidths=0.6))
-            ax.set_ylim(0, max(p[1] for s in heatmap['column_segments'] for p in s) * 1.02)
-            ax.axis('off')
-        if heatmap['row_segments']:
-            ax = fig.add_subplot(grid[body_row, 0], sharey=body, label='row_dendrogram')
-            segs = [[(-h, x) for x, h in s] for s in heatmap['row_segments']]
-            ax.add_collection(LineCollection(segs, colors='black', linewidths=0.6))
-            ax.set_xlim(-max(p[1] for s in heatmap['row_segments'] for p in s) * 1.02, 0)
-            ax.axis('off')
-        body.set_xlim(-0.5, n_cols - 0.5)
-        body.set_ylim(n_rows - 0.5, -0.5)
-        # Legends: body colour bar ("Expression") and one legend per annotation.
-        if legend_position == 'none':
-            return finish(fig)
-        if legend_position == 'right':
-            legend_ax = fig.add_subplot(grid[:, -1], label='legends')
-        elif horizontal:
-            y = (.64 if title else .75) if legend_position == 'top' else .01
-            legend_ax = fig.add_axes([.05, y, .9, .23], label='legends')
-        else:
-            legend_ax = fig.add_axes([.01, .04, .16, .86], label='legends')
-        legend_ax.axis('off')
-        lo, hi = heatmap['ramp'].breaks[0], heatmap['ramp'].breaks[-1]
-        grad = _hex_to_rgba(heatmap['ramp'](np.linspace(hi, lo, 101)))[:, None, :]
-        cax = legend_ax.inset_axes([.02, .2, .025, .6] if horizontal else [.05, .55, .12, .4])
-        cax.imshow(grad, aspect='auto', extent=(0, 1, lo, hi))
-        cax.set_xticks([])
-        cax.yaxis.tick_right()
-        cax.set_yticks(heatmap['limits'])
-        cax.set_title('Expression', fontsize=9, loc='left')
-        handles = []
-        for name, ann in heatmap['annotations'].items():
-            legend = ann['legend']
-            handles.append(Patch(color='none', label=name))
-            if legend['kind'] == 'discrete':
-                handles += [Patch(facecolor=c, edgecolor='black', label=lv) for lv, c in legend['colors'].items()]
-            else:
-                vals = legend['breaks']
-                handles += [Patch(facecolor=legend['ramp']([v])[0], edgecolor='black', label=f'{v:.3g}')
-                            for v in vals]
-        if handles:
-            legend_ax.legend(handles=handles, loc='lower left', fontsize=8, frameon=False,
-                             ncols=max(1, (len(handles) + 1) // 2) if horizontal else 1,
-                             bbox_to_anchor=(.18, 0) if horizontal else (0, 0))
-        return finish(fig)
+    return (plot
+            + free_facet_grid('panel_row', 'panel_column', scales='free',
+                              space=dict(x=widths, y=heights),
+                              labeller=names)
+            + scale_x_continuous(breaks=list(range(n_cols)) if show_column_names else [],
+                                 labels=[str(c) for c in heatmap['column_names']]
+                                 if show_column_names else [], minor_breaks=[], expand=(0, 0))
+            + scale_y_continuous(breaks=[-i for i in range(n_rows)],
+                                 labels=[str(r) for r in heatmap['row_names']],
+                                 minor_breaks=[], expand=(0, 0))
+            + labs(x='', y='')
+            + theme_sctidy(frame=False)
+            + theme(figure_size=(left + sum(widths) + 1.6, bottom + sum(heights) + 0.3),
+                    axis_line=element_blank(), axis_ticks=element_blank(),
+                    axis_text_y=element_text(size=row_font_size),
+                    axis_text_x=element_text(size=8, rotation=90, ha='center', va='top'),
+                    panel_spacing=0.005, strip_background=element_blank(),
+                    strip_text_x=element_blank(),
+                    strip_text_y=element_text(size=9, rotation=0, ha='left', weight='normal')))

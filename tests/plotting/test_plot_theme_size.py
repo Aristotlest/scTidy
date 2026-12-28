@@ -60,3 +60,80 @@ check("fig = plot_umap(show=False) + theme(figure_size=(10, 10))")
         capture_output=True, text=True, timeout=300)
     assert result.returncode == 0, result.stdout + '\n' + result.stderr
     assert (tmp_path / 'figure.png').stat().st_size > 100
+
+
+def test_ipython_heatmaps_theme_size_and_single_display(tmp_path):
+    """The four heatmaps: one display each, sized by an appended theme."""
+    code = r"""
+import sys
+from functools import partial
+from pathlib import Path
+from IPython.testing.globalipapp import start_ipython
+ip = start_ipython()
+import matplotlib.pyplot as plt
+import pandas as pd
+from PIL import Image
+from plotnine import ggplot, theme
+from sctidy.annotation.annotated_heatmap import plot_annotated_heatmap
+from sctidy.annotation.reference_similarity import plot_reference_similarity
+from sctidy.core.tidy_object import sctidy_object
+from sctidy.stats.maturity_plotting import plot_maturity_heatmap
+from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
+from tests.core.test_figure_save_size import _cells
+from tests.workflows.test_subcluster_annotation import _fake_subcluster_result
+
+estimates = pd.DataFrame(dict(sample=['s1', 's2'] * 2, cell_type=['T', 'T', 'B', 'B'],
+                              age=[10., 20., 30., 40.], age_low=[8., 18., 28., 38.],
+                              age_high=[12., 22., 32., 42.], n_cells=[50, 60, 70, 80],
+                              extrapolated=[False, False, False, True]))
+heat = dict(features=['g1', 'g2'], source='X', sort_by='group', annotation_columns=['group'])
+plots = dict(
+    reference=partial(plot_reference_similarity, pd.DataFrame(
+        [[0.6, -0.1], [0.1, 0.7]], index=['T', 'B'], columns=['r1', 'r2'])),
+    annotated=partial(plot_annotated_heatmap, _cells(), **heat),
+    method=partial(sctidy_object(_cells(), validate=False).plot_annotated_heatmap, **heat),
+    subcluster=partial(plot_subcluster_similarity, _fake_subcluster_result()),
+    maturity=partial(plot_maturity_heatmap, dict(estimates=estimates)),
+)
+out = Path(sys.argv[1])
+ip.user_ns.update(theme=theme)
+
+events = []
+def fake_show(*args, **kwargs):
+    assert len(plt.get_fignums()) == 1
+    size = tuple(round(float(x), 3) for x in plt.gcf().get_size_inches())
+    events.append(('show', size))
+plt.show = fake_show
+ip.displayhook.compute_format_data = lambda value: ({'text/plain': 'plot'}, {})
+ip.displayhook.write_format_data = lambda *args, **kwargs: events.append(('auto',))
+
+def check(cell, *expected):
+    events.clear()
+    ip.run_cell(cell).raise_error()
+    assert events == list(expected), (cell, events, expected)
+    plt.close('all')
+
+ten = ('show', (10.0, 10.0))
+for name, plot in plots.items():
+    quiet = plot(show=False)
+    assert isinstance(quiet, ggplot) and not plt.get_fignums(), name
+    default = ('show', tuple(round(float(x), 3) for x in quiet.theme.getp('figure_size')))
+    path = out / (name + '.png')
+    ip.user_ns.update(plot=plot, path=path, later=out / (name + '_later.png'))
+    check('plot()', default)
+    check('fig = plot()', default)
+    check('plot() + theme(figure_size=(10, 10))', ten)
+    check('fig = plot() + theme(figure_size=(10, 10))', ten)
+    check('plot(figsize=(7, 5))', ('show', (7.0, 5.0)))
+    check('plot(figsize=(7, 5), save=path, dpi=50) + theme(figure_size=(10, 10))', ten)
+    assert Image.open(path).size == (350, 250), name
+    check('fig = plot(show=False)')
+    check('plot(show=False)', ('auto',))
+    check('fig = plot(show=False) + theme(figure_size=(10, 10))')
+    check('fig.save(later, dpi=50, verbose=False)')
+    assert Image.open(ip.user_ns['later']).size == (500, 500), name
+    check('fig.draw(show=True)', ten)
+"""
+    result = subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)],
+                            capture_output=True, text=True, timeout=500)
+    assert result.returncode == 0, result.stdout + '\n' + result.stderr

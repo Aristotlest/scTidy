@@ -198,6 +198,17 @@ def _titled_stack_class():
 
 
 def _preserved_facet(base, *args, **kwargs):
+    return _preserved_class(base)(*args, **kwargs)
+
+
+def _restore_facet(base, state):
+    cls = _preserved_class(base)
+    facet = cls.__new__(cls)
+    facet.__dict__.update(state)
+    return facet
+
+
+def _panel_scales(scales):
     from plotnine.scales.scales import Scales
 
     class PanelScales(Scales):
@@ -207,17 +218,27 @@ def _preserved_facet(base, *args, **kwargs):
             list.extend(result,[deepcopy(x,memo) for x in self])
             return result
 
+        def __reduce__(self):               # the class is local, so pickle rebuilds it
+            return _panel_scales, (list(self),)
+
+    result=PanelScales()
+    list.extend(result,scales)
+    return result
+
+
+def _preserved_class(base):
     class PreservedFacet(base):
         def init_scales(self,layout,x_scale=None,y_scale=None):
             result=super().init_scales(layout,x_scale,y_scale)
             for axis in ('x','y'):
                 if hasattr(result,axis):
-                    scales=PanelScales()
-                    list.extend(scales,getattr(result,axis))
-                    setattr(result,axis,scales)
+                    setattr(result,axis,_panel_scales(getattr(result,axis)))
             return result
 
-    return PreservedFacet(*args,**kwargs)
+        def __reduce__(self):               # the class is local, so pickle rebuilds it
+            return _restore_facet, (base, self.__dict__.copy())
+
+    return PreservedFacet
 
 
 def free_facet_wrap(*args, **kwargs):
@@ -269,8 +290,12 @@ def theme_sctidy(base_size=11, *, frame=True, grid=False):
 
 
 def _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi, *,
-                         add_title, allow_default_legend=False):
-    """Validate before building panels and return a single whole-figure renderer."""
+                         add_title, allow_default_legend=False, create_parents=False):
+    """Validate before building panels and return a single whole-figure renderer.
+
+    ``create_parents``: create the missing parent directories of ``save`` and report a failed
+    write as ``ValueError`` (the export policy of the former Matplotlib heatmaps).
+    """
     from math import isfinite
     from numbers import Real
     from pathlib import Path
@@ -301,7 +326,7 @@ def _plot_output_options(title, axis_labels, legend_position, figsize, show, sav
         from matplotlib.backend_bases import FigureCanvasBase
         try:
             path = Path(save)
-            if (not path.parent.is_dir() or (path.exists() and not path.is_file())
+            if ((not create_parents and not path.parent.is_dir()) or (path.exists() and not path.is_file())
                     or path.suffix[1:].lower() not in FigureCanvasBase.get_supported_filetypes()):
                 raise ValueError('save requires a supported image filename in an existing directory')
         except (TypeError, OSError) as exc:
@@ -359,7 +384,14 @@ def _plot_output_options(title, axis_labels, legend_position, figsize, show, sav
             try:
                 # Saving happens before any appended theme can be known.
                 figure = deepcopy(plot).draw(show=False)
-                figure.savefig(path, dpi=dpi)
+                try:
+                    if create_parents:
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                    figure.savefig(path, dpi=dpi)
+                except OSError as exc:
+                    if not create_parents:
+                        raise
+                    raise ValueError(f'cannot save figure to {path}') from exc
             finally:
                 for number in set(plt.get_fignums()) - before:
                     plt.close(number)

@@ -62,6 +62,7 @@ def _symmetric_limit(values):
     return limit or 1.0
 
 
+@single_threaded
 def plot_reference_similarity(similarity, *, query_order=None, reference_order=None,
                               highlight_best=True, annotate=True, title=None, axis_labels=True,
                               legend_position='right', figsize=None, show=True, save=None, dpi=300):
@@ -100,19 +101,22 @@ def plot_reference_similarity(similarity, *, query_order=None, reference_order=N
     show : default True
         Display once after optional export.
     save : default None
-        Matplotlib image path (PNG, PDF, SVG); ``None`` skips export.
+        Image path (PNG, PDF, SVG); missing directories are created; ``None`` skips export.
     dpi : default 300
         Positive finite export resolution in dots per inch.
 
     Returns
     -------
-    ``matplotlib.figure.Figure`` (heatmap on the axes labelled ``'reference_similarity'``).
+    One ``plotnine.ggplot`` object, not drawn yet: append ``+ theme(figure_size=(10, 10))`` or
+    other plotnine settings, and export it with ``.save(path)``.
 
     Examples
     --------
     >>> from sctidy.annotation.reference_similarity import plot_reference_similarity
     >>> fig = plot_reference_similarity(similarity)
     >>> fig = plot_reference_similarity(similarity, query_order=['T cell', 'B cell'], show=False, save='similarity.png')
+    >>> from plotnine import theme
+    >>> plot_reference_similarity(similarity) + theme(figure_size=(10, 10))
     """
     from collections.abc import Mapping
 
@@ -131,40 +135,14 @@ def plot_reference_similarity(similarity, *, query_order=None, reference_order=N
     n_rows, n_cols = values.shape
     limit = _symmetric_limit(values)
 
-    import matplotlib
-    import matplotlib.pyplot as plt
-    from matplotlib.patches import Rectangle
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    from sctidy.plotting._similarity_heatmap import similarity_heatmap
 
-    from sctidy.plotting._plot_common import _plot_output
-    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
-        fig = plt.figure(figsize=figsize or (4 + 0.42 * n_cols, 3 + 0.38 * n_rows),
-                         layout='constrained')
-        ax = fig.add_subplot(label='reference_similarity')
-        cmap = matplotlib.colormaps['RdBu_r'].copy()
-        cmap.set_bad('lightgrey')
-        mesh = ax.pcolormesh(np.ma.masked_invalid(values), cmap=cmap, vmin=-limit, vmax=limit,
-                             edgecolors='white', linewidth=0.3)
-        ax.set(xlim=(0, n_cols), ylim=(n_rows, 0))
-        ax.set_xticks(np.arange(n_cols) + 0.5, [str(c) for c in table.columns], rotation=90, fontsize=8)
-        ax.set_yticks(np.arange(n_rows) + 0.5, [str(r) for r in table.index], rotation=0, fontsize=9)
-        ax.set_xlabel('' if table.columns.name is None else str(table.columns.name))
-        ax.set_ylabel('' if table.index.name is None else str(table.index.name))
-        for spine in ax.spines.values():
-            spine.set_visible(False)
-        if annotate:
-            for i, j in np.argwhere(np.isfinite(values)):
-                red, green, blue = mesh.cmap(mesh.norm(values[i, j]))[:3]
-                dark = 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5
-                ax.text(j + 0.5, i + 0.5, f'{values[i, j]:.2f}', ha='center', va='center',
-                        fontsize=7, color='white' if dark else '0.15')
-        if highlight_best:
-            for i, row in enumerate(values):
-                if np.isfinite(row).any():
-                    ax.add_patch(Rectangle((int(np.nanargmax(row)), i), 1, 1, fill=False,
-                                           edgecolor='black', linewidth=1.8, clip_on=False, zorder=3))
-        if legend_position != 'none':
-            fig.colorbar(mesh, ax=ax, location=legend_position, shrink=0.8, label='Similarity')
-        return finish(fig)
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=True, create_parents=True)
+    return finish(similarity_heatmap(
+        [('', table)], limit=limit, annotate=annotate, highlight_best=highlight_best,
+        figure_size=(4 + 0.42 * n_cols, 3 + 0.38 * n_rows)))
 
 
 _TECH_GENE_RE = re.compile(

@@ -851,20 +851,24 @@ def plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, 
         Positive finite ``(width, height)`` tuple in inches; ``None`` sizes the figure from the
         panel grid.
     show : default True
-        Bool; display the figure once.
+        Display once after optional export.
     save : default None
-        Optional path of an image file to write.
+        Image path (PNG, PDF, SVG); missing directories are created; ``None`` skips export.
     dpi : default 300
         Positive finite resolution of the saved image.
 
     Returns
     -------
-    ``matplotlib.figure.Figure``. No file is written unless ``save`` is given.
+    One ``plotnine.ggplot`` object with one facet per cell type, not drawn yet: append ``+
+    theme(figure_size=(10, 10))`` or other plotnine settings, and export it with ``.save(path)``.
+    No file is written unless ``save`` is given.
 
     Examples
     --------
     >>> from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     >>> fig = plot_subcluster_similarity(result, show=False)
+    >>> from plotnine import theme
+    >>> plot_subcluster_similarity(result) + theme(figure_size=(10, 10))
     """
     tables = _checked_result(result)
     if celltypes is None:
@@ -893,57 +897,15 @@ def plot_subcluster_similarity(result, *, celltypes=None, reference_types=None, 
     stacked = np.concatenate([table.to_numpy(dtype=float).ravel() for _, table in panels])
     limit = _symmetric_limit(stacked)
     nrow = int(np.ceil(len(panels) / ncol))
-    if figsize is None:
-        max_cols = max(table.shape[1] for _, table in panels)
-        max_rows = max(table.shape[0] for _, table in panels)
-        size = (max(5.0, 0.5 * ncol * max_cols + 2.0),
-                max(3.0, 0.35 * nrow * max_rows + 1.2))
-    else:
-        size = figsize
+    max_cols = max(table.shape[1] for _, table in panels)
+    max_rows = max(table.shape[0] for _, table in panels)
+    size = (max(5.0, 0.5 * ncol * max_cols + 2.0), max(3.0, 0.35 * nrow * max_rows + 1.2))
 
-    import matplotlib
-    import matplotlib.pyplot as plt
-    from matplotlib.patches import Rectangle
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    from sctidy.plotting._similarity_heatmap import similarity_heatmap
 
-    from sctidy.plotting._plot_common import _plot_output
-    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
-        fig = plt.figure(figsize=size, layout='constrained')
-        grid = fig.add_gridspec(nrow, ncol)
-        cmap = matplotlib.colormaps['RdBu_r'].copy()
-        cmap.set_bad('lightgrey')
-        axes, meshes = [], []
-        for k, (ct, table) in enumerate(panels):
-            values = table.to_numpy(dtype=float)
-            n_rows, n_cols = values.shape
-            label = 'subcluster_similarity' if k == 0 else f'subcluster_similarity_{k + 1}'
-            ax = fig.add_subplot(grid[k // ncol, k % ncol], label=label)
-            mesh = ax.pcolormesh(np.ma.masked_invalid(values), cmap=cmap, vmin=-limit,
-                                 vmax=limit, edgecolors='white', linewidth=0.3)
-            ax.set(xlim=(0, n_cols), ylim=(n_rows, 0))
-            ax.set_xticks(np.arange(n_cols) + 0.5, [str(c) for c in table.columns],
-                          rotation=90, fontsize=8)
-            ax.set_yticks(np.arange(n_rows) + 0.5, [str(r) for r in table.index],
-                          rotation=0, fontsize=9)
-            ax.set_xlabel('' if table.columns.name is None else str(table.columns.name))
-            ax.set_ylabel('' if table.index.name is None else str(table.index.name))
-            for spine in ax.spines.values():
-                spine.set_visible(False)
-            ax.set_title(str(ct), fontsize=10)
-            if annotate:
-                for i, j in np.argwhere(np.isfinite(values)):
-                    red, green, blue = mesh.cmap(mesh.norm(values[i, j]))[:3]
-                    dark = 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5
-                    ax.text(j + 0.5, i + 0.5, f'{values[i, j]:.2f}', ha='center', va='center',
-                            fontsize=7, color='white' if dark else '0.15')
-            if highlight_best:
-                for i, row in enumerate(values):
-                    if np.isfinite(row).any():
-                        ax.add_patch(Rectangle((int(np.nanargmax(row)), i), 1, 1, fill=False,
-                                               edgecolor='black', linewidth=1.8, clip_on=False,
-                                               zorder=3))
-            axes.append(ax)
-            meshes.append(mesh)
-        if legend_position != 'none':
-            fig.colorbar(meshes[0], ax=axes, location=legend_position, shrink=0.8,
-                         label='Similarity')
-        return finish(fig)
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=True, create_parents=True)
+    return finish(similarity_heatmap(panels, limit=limit, annotate=annotate,
+                                     highlight_best=highlight_best, figure_size=size,
+                                     facet_ncol=ncol))

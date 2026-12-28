@@ -581,7 +581,7 @@ def test_annotated_heatmap_matches_complexheatmap(heatmap_oracle, case):
 
 @pytest.mark.parametrize('case', ['A', 'C'])
 def test_annotated_heatmap_figure_pixels_match_helper(heatmap_oracle, case):
-    import matplotlib
+    from plotnine import ggplot
     import matplotlib.pyplot as plt
     from sctidy.annotation import annotated_heatmap as sah
     directory, adata = heatmap_oracle
@@ -589,16 +589,20 @@ def test_annotated_heatmap_figure_pixels_match_helper(heatmap_oracle, case):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', UserWarning)
         data = sah._annotated_heatmap_data(adata, source='layer:scale.data', **kwargs)
-        fig = sah.plot_annotated_heatmap(adata, source='layer:scale.data', **kwargs)
+        plot = sah.plot_annotated_heatmap(adata, source='layer:scale.data', show=False, **kwargs)
+        assert isinstance(plot, ggplot)
+        fig = plot.draw()
     try:
-        assert isinstance(fig, matplotlib.figure.Figure)
-        axes = {ax.get_label(): ax for ax in fig.axes}
-        np.testing.assert_array_equal(np.asarray(axes['heatmap_body'].images[0].get_array()), data['body_rgba'])
+        layout = plot.facet.layout.layout.sort_values('PANEL')
+        images = {str(row.panel_row): np.asarray(ax.images[0].get_array())
+                  for row, ax in zip(layout.itertuples(), fig.axes) if ax.images}
+        np.testing.assert_allclose(images['heatmap_body'], data['body_rgba'], atol=1e-12)
         for name, ann in data['annotations'].items():
-            img = np.asarray(axes[f'annotation:{name}'].images[0].get_array())
-            np.testing.assert_array_equal(img[0], ann['rgba'])
-        labels = [t.get_text() for t in axes['heatmap_body'].get_yticklabels()]
-        assert labels == data['row_names']
+            np.testing.assert_allclose(images[f'annotation:{name}'][0], ann['rgba'], atol=1e-12)
+        # The feature names belong to the first panel of the body row.
+        first = [str(row.panel_row) for row in layout.itertuples()].index('heatmap_body')
+        labels = [t.get_text() for t in fig.axes[first].get_yticklabels()]
+        assert labels == list(data['row_names'])
         fig.canvas.draw()
     finally:
         plt.close(fig)

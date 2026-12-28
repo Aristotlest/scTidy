@@ -12217,18 +12217,21 @@ class sctidy_object:
         show : default True
             Display once after optional export.
         save : default None
-            Matplotlib image path (PNG, PDF, SVG). None skips export.
+            Image path (PNG, PDF, SVG); missing directories are created. None skips export.
         dpi : default 300
             Positive finite export resolution in dots per inch.
 
         Returns
         -------
-        ``matplotlib.figure.Figure`` (as ``plot_annotated_heatmap``).
+        ``plotnine.ggplot`` (as ``plot_annotated_heatmap``); append ``+ theme(...)`` to change its
+        size or style.
 
         Examples
         --------
         >>> fig = obj.plot_annotated_heatmap(features=['CD3E', 'LYZ'], sort_by='seurat_louvain_res_0_5', source='layer:scaled')
         >>> result = obj.plot_annotated_heatmap(features=['CD3E'], source='X', sort_by='celltype', show=False, save='plot_annotated_heatmap.png')
+        >>> from plotnine import theme
+        >>> obj.plot_annotated_heatmap(features=['CD3E'], source='X', sort_by='celltype') + theme(figure_size=(10, 10))
         """
         from sctidy.annotation.annotated_heatmap import plot_annotated_heatmap
         return plot_annotated_heatmap(self._adata, features=features, sort_by=sort_by,

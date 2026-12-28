@@ -270,17 +270,45 @@ def test_color_ramp2_known_values():
         sah._ColorRamp2([1, 1], ['white', 'black'])
 
 
+def _panel_images(plot, figure):
+    """{(panel_row, panel_column): RGBA image, first feature at the top} of the drawn heatmap."""
+    layout = plot.facet.layout.layout.sort_values('PANEL')
+    return {(str(row.panel_row), str(row.panel_column)): np.asarray(ax.images[0].get_array())
+            for row, ax in zip(layout.itertuples(), figure.axes) if ax.images}
+
+
 def test_plot_annotated_heatmap_non_mutating(hm_adata):
+    import matplotlib
     import matplotlib.pyplot as plt
+    from matplotlib.colors import to_hex
+    from plotnine import ggplot
     snap = _snapshot(hm_adata)
-    fig = sah.plot_annotated_heatmap(hm_adata, features=['g2', 'g0'], sort_by='pt', source='X',
-                                     annotation_columns=['grp', 'score'], cluster_rows=True,
-                                     cluster_columns=True, show_column_names=True)
+    kwargs = dict(features=['g2', 'g0'], sort_by='pt', source='X',
+                  annotation_columns=['grp', 'score'], cluster_rows=True, cluster_columns=True)
+    plot = sah.plot_annotated_heatmap(hm_adata, show_column_names=True, **kwargs)
+    assert isinstance(plot, ggplot)
+    fig = plot.draw()
     try:
         _assert_unchanged(hm_adata, snap)
-        labels = {ax.get_label() for ax in fig.axes}
-        assert {'heatmap_body', 'annotation:grp', 'annotation:score', 'row_dendrogram',
-                'column_dendrogram'} <= labels
+        layout = plot.facet.layout.layout
+        assert list(layout['panel_row'].cat.categories) == [
+            'column_dendrogram', 'annotation:grp', 'annotation:score', 'heatmap_body']
+        assert list(layout['panel_column'].cat.categories) == ['row_dendrogram', 'heatmap_body']
+        # The drawn colours are the computed ones.
+        data = sah._annotated_heatmap_data(hm_adata, **kwargs)
+        images = _panel_images(plot, fig)
+        assert set(images) == {(row, 'heatmap_body') for row in
+                               ('annotation:grp', 'annotation:score', 'heatmap_body')}
+        hexes = lambda image: [[to_hex(c).upper() for c in row] for row in image]
+        assert hexes(images['heatmap_body', 'heatmap_body']) == data['body_hex'].tolist()
+        for name, ann in data['annotations'].items():
+            assert hexes(images[f'annotation:{name}', 'heatmap_body']) == [list(ann['hex'])]
+        body = fig.axes[-1]
+        left = fig.axes[-2]
+        assert [t.get_text() for t in body.get_xticklabels()] == list(data['column_names'])
+        assert [t.get_text() for t in left.get_yticklabels()] == list(data['row_names'])
+        assert not {'row_dendrogram', 'heatmap_body'} & {
+            t.get_text() for t in fig.findobj(matplotlib.text.Text)}
     finally:
         plt.close(fig)
 

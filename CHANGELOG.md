@@ -196,6 +196,16 @@
   requires explicit `spliced_source` and `unspliced_source` (`None` raises because the
   registry has no spliced/unspliced kind). Resolving `source=None` on an object without a
   registered source now raises `ValueError` rather than `TypeError` for a missing argument.
+- `plot_reference_similarity`, `plot_annotated_heatmap`, `plot_subcluster_similarity` and
+  `plot_maturity_heatmap` are now implemented with plotnine and return a `ggplot` object that
+  accepts a caller-appended `+ theme(...)` (for example `theme(figure_size=(10, 10))`) and
+  displays once in a notebook. The similarity/annotation heatmaps share a new internal
+  builder (`sctidy/plotting/_similarity_heatmap.py`). `plot_annotated_heatmap(save=...)` and
+  the other `save=` arguments create missing parent directories and raise `ValueError` when
+  the file cannot be written. Drawn content (tiles, labels, annotation bars, dendrograms,
+  panels and ordering) is unchanged; continuous fills are quantised through mizani's
+  `scale_fill_cmap` palette (256 levels), which differs from the previous continuous
+  matplotlib colour mapping by less than 0.02 in RGBA.
 
 ## 0.9.0
 

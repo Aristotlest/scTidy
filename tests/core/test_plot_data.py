@@ -402,8 +402,8 @@ def test_per_sample_expression_summary_is_a_plain_table(adata):
 
 
 def test_annotated_heatmap_accepts_sctidy_object(adata):
-    import matplotlib.pyplot as plt
+    from plotnine import ggplot
     from sctidy.annotation.annotated_heatmap import plot_annotated_heatmap
-    fig = plot_annotated_heatmap(sctidy_object(adata), features=['A', 'B'], sort_by='cl',
-                                 source='layer:lognorm')
-    plt.close(fig)
+    plot = plot_annotated_heatmap(sctidy_object(adata), features=['A', 'B'], sort_by='cl',
+                                  source='layer:lognorm')
+    assert isinstance(plot, ggplot)

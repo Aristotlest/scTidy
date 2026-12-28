@@ -2545,13 +2545,15 @@ Annotated heatmap of this object (cells ordered by `sort_by`, annotation bars), 
 
 Delegates to `sctidy.annotation.annotated_heatmap.plot_annotated_heatmap`.
 
-**Returns:** `matplotlib.figure.Figure` (as `plot_annotated_heatmap`).
+**Returns:** `plotnine.ggplot` (as `plot_annotated_heatmap`); append `+ theme(...)` to change its size or style.
 
 **Example:**
 
 ```python
 fig = obj.plot_annotated_heatmap(features=['CD3E', 'LYZ'], sort_by='seurat_louvain_res_0_5', source='layer:scaled')
 result = obj.plot_annotated_heatmap(features=['CD3E'], source='X', sort_by='celltype', show=False, save='plot_annotated_heatmap.png')
+from plotnine import theme
+obj.plot_annotated_heatmap(features=['CD3E'], source='X', sort_by='celltype') + theme(figure_size=(10, 10))
 ```
 
 ##### `sctidy_object.plot_embedding`
@@ -11936,7 +11938,7 @@ evaluation = evaluate_reference_mapping(adata, donor_column='sample', label_colu
 plot_reference_similarity(similarity, *, query_order=None, reference_order=None, highlight_best=True, annotate=True, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Heatmap of query cell types against reference cell types: a supplied DataFrame (for example Spearman correlations) drawn as a native matplotlib figure; nothing is computed here (no similarity, scaling or ordering of values beyond the requested row/column order). Colour limits are symmetric around 0 and come from the displayed values, rounded outwards to 0.1; missing values are grey without text; the axis titles are the names of the table's index and columns when set.
+Heatmap of query cell types against reference cell types: a supplied DataFrame (for example Spearman correlations) drawn as a plotnine ggplot; nothing is computed here (no similarity, scaling or ordering of values beyond the requested row/column order). Colour limits are symmetric around 0 and come from the displayed values, rounded outwards to 0.1; missing values are grey without text; the axis titles are the names of the table's index and columns when set.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -11950,10 +11952,10 @@ Heatmap of query cell types against reference cell types: a supplied DataFrame (
 | `legend_position` | `'right'` | Colour bar side: one of right, left, top, bottom or none. |
 | `figsize` | `None` | Positive finite `(width, height)` tuple in inches; `None` scales the figure with the number of rows and columns. |
 | `show` | `True` | Display once after optional export. |
-| `save` | `None` | Matplotlib image path (PNG, PDF, SVG); `None` skips export. |
+| `save` | `None` | Image path (PNG, PDF, SVG); missing directories are created; `None` skips export. |
 | `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
-**Returns:** `matplotlib.figure.Figure` (heatmap on the axes labelled `'reference_similarity'`).
+**Returns:** One `plotnine.ggplot` object, not drawn yet: append `+ theme(figure_size=(10, 10))` or other plotnine settings, and export it with `.save(path)`.
 
 **Example:**
 
@@ -11961,6 +11963,8 @@ Heatmap of query cell types against reference cell types: a supplied DataFrame (
 from sctidy.annotation.reference_similarity import plot_reference_similarity
 fig = plot_reference_similarity(similarity)
 fig = plot_reference_similarity(similarity, query_order=['T cell', 'B cell'], show=False, save='similarity.png')
+from plotnine import theme
+plot_reference_similarity(similarity) + theme(figure_size=(10, 10))
 ```
 
 #### `estimate_reference_similarity`
@@ -12227,17 +12231,19 @@ Heatmap panels of subcluster-by-reference similarity, one panel per cell type. T
 | `axis_labels` | `True` | Set `False` to hide axis labels, tick marks and tick text. |
 | `legend_position` | 'right' | Colour bar side: one of right, left, top, bottom or none. |
 | `figsize` | `None` | Positive finite `(width, height)` tuple in inches; `None` sizes the figure from the panel grid. |
-| `show` | `True` | Bool; display the figure once. |
-| `save` | `None` | Optional path of an image file to write. |
+| `show` | `True` | Display once after optional export. |
+| `save` | `None` | Image path (PNG, PDF, SVG); missing directories are created; `None` skips export. |
 | `dpi` | `300` | Positive finite resolution of the saved image. |
 
-**Returns:** `matplotlib.figure.Figure`. No file is written unless `save` is given.
+**Returns:** One `plotnine.ggplot` object with one facet per cell type, not drawn yet: append `+ theme(figure_size=(10, 10))` or other plotnine settings, and export it with `.save(path)`. No file is written unless `save` is given.
 
 **Example:**
 
 ```python
 from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
 fig = plot_subcluster_similarity(result, show=False)
+from plotnine import theme
+plot_subcluster_similarity(result) + theme(figure_size=(10, 10))
 ```
 
 ### `sctidy.annotation.state_reference`
@@ -13273,10 +13279,10 @@ Orders cells by `sort_by` (R `order`), colours the body with a LAB `colorRamp2(l
 | `legend_position` | `'right'` | One of right, left, top, bottom or none. |
 | `figsize` | `None` | Positive finite (width, height) tuple in inches. None keeps the default. |
 | `show` | `True` | Display once after optional export. |
-| `save` | `None` | Matplotlib image path (PNG, PDF, SVG). None skips export. |
+| `save` | `None` | Image path (PNG, PDF, SVG); missing directories are created. None skips export. |
 | `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
-**Returns:** matplotlib `Figure` (body on the axes labelled `'heatmap_body'`, annotation bars on `'annotation:<column>'`).
+**Returns:** `plotnine.ggplot` — one plot, not drawn yet: append `+ theme(figure_size=(10, 10))` or other plotnine settings, and export it with `.save(path)`. The body, each annotation bar and the dendrograms are facets of that plot; the tile colours are exactly the R hex colours.
 
 **Example:**
 
@@ -13284,7 +13290,8 @@ Orders cells by `sort_by` (R `order`), colours the body with a LAB `colorRamp2(l
 from sctidy.annotation.annotated_heatmap import plot_annotated_heatmap
 fig = plot_annotated_heatmap(adata, features=['CD3E', 'MS4A1', 'LYZ', 'NKG7'], sort_by='celltype', source='layer:lognorm', annotation_columns=['celltype', 'condition'], limits=(0, 1.5, 3))
 result = plot_annotated_heatmap(adata, features=['CD3E'], source='X', sort_by='celltype', show=False, save='plot_annotated_heatmap.png')
-result = obj.plot_annotated_heatmap(features=['CD3E'], source='X', sort_by='celltype')
+from plotnine import theme
+plot_annotated_heatmap(adata, features=['CD3E'], source='X', sort_by='celltype') + theme(figure_size=(10, 10))
 ```
 
 ### `sctidy.stats.composition_plotting`
@@ -16617,16 +16624,18 @@ Heatmap of estimated age per sample x cell type for an `estimate_maturity` resul
 | `axis_labels` | `True` | Set `False` to hide axis labels, tick marks and tick text. |
 | `figsize` | `None` | Positive finite `(width, height)` tuple in inches; `None` scales the figure with the number of rows and columns. |
 | `show` | `True` | Display once after optional export. |
-| `save` | `None` | Matplotlib image path (PNG, PDF, SVG); `None` skips export. |
+| `save` | `None` | Image path (PNG, PDF, SVG); missing directories are created; `None` skips export. |
 | `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
-**Returns:** `matplotlib.figure.Figure` (heatmap on the axes labelled `'maturity_heatmap'`).
+**Returns:** One `plotnine.ggplot` object, not drawn yet: append `+ theme(figure_size=(10, 10))` or other plotnine settings, and export it with `.save(path)`.
 
 **Example:**
 
 ```python
 from sctidy.stats.maturity_plotting import plot_maturity_heatmap
 fig = plot_maturity_heatmap(maturity, show=False, save='maturity_heatmap.png')
+from plotnine import theme
+plot_maturity_heatmap(maturity) + theme(figure_size=(10, 10))
 ```
 
 #### `plot_maturity_by_condition`

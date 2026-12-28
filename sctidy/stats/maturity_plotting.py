@@ -2,6 +2,7 @@
 per-sample ages and clock genes. No computation beyond selecting and ordering rows; plots are
 returned undrawn.
 """
+import textwrap
 from collections.abc import Mapping
 from numbers import Integral
 
@@ -314,18 +315,21 @@ def plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, an
     show : default True
         Display once after optional export.
     save : default None
-        Matplotlib image path (PNG, PDF, SVG); ``None`` skips export.
+        Image path (PNG, PDF, SVG); missing directories are created; ``None`` skips export.
     dpi : default 300
         Positive finite export resolution in dots per inch.
 
     Returns
     -------
-    ``matplotlib.figure.Figure`` (heatmap on the axes labelled ``'maturity_heatmap'``).
+    One ``plotnine.ggplot`` object, not drawn yet: append ``+ theme(figure_size=(10, 10))`` or
+    other plotnine settings, and export it with ``.save(path)``.
 
     Examples
     --------
     >>> from sctidy.stats.maturity_plotting import plot_maturity_heatmap
     >>> fig = plot_maturity_heatmap(maturity, show=False, save='maturity_heatmap.png')
+    >>> from plotnine import theme
+    >>> plot_maturity_heatmap(maturity) + theme(figure_size=(10, 10))
     """
     if not isinstance(result, Mapping) or 'estimates' not in result:
         raise TypeError('result must be the dict returned by estimate_maturity')
@@ -418,156 +422,151 @@ def plot_maturity_heatmap(result, *, cell_type_order=None, sample_order=None, an
     age_high, n_cells, extrap = grids['age_high'], grids['n_cells'], grids['extrapolated']
     n_rows = age.shape[0]
 
-    import matplotlib
-    import matplotlib.pyplot as plt
-    from matplotlib.patches import Rectangle
+    from mizani.bounds import squish
+    from plotnine import (aes, annotate as add_annotation, element_blank, element_text, geom_text,
+                          geom_tile, ggplot, labs, scale_alpha_identity, scale_color_identity,
+                          scale_fill_cmap, scale_size_identity, scale_x_continuous,
+                          scale_y_continuous, theme)
 
-    from sctidy.plotting._plot_common import _plot_output
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    from sctidy.plotting._similarity_heatmap import tile_text_colors
 
-    with _plot_output(title, axis_labels, 'right', figsize, show, save, dpi) as finish:
-        finite = age[np.isfinite(age)]
-        if finite.size:
-            vmin = np.floor(finite.min() / 5.0) * 5.0
-            vmax = np.ceil(finite.max() / 5.0) * 5.0
-        else:
-            vmin, vmax = 0.0, 5.0
-        if vmin == vmax:
-            vmin -= 2.5
-            vmax += 2.5
-        if figsize is None:
-            rows = n_types + (1 if whole else 0)
-            if show_calibration:
-                figsize = (max(9.6, 1.55 * n_cols + 4.9), 1.4 + 0.56 * rows)
-            else:
-                figsize = (max(5.0, 1.55 * n_cols + 1.5), 1.4 + 0.56 * rows)
-        fig = plt.figure(figsize=figsize, layout='constrained')
-        if show_calibration:
-            gs = fig.add_gridspec(1, 2, width_ratios=[n_cols, 3.7])
-            ax = fig.add_subplot(gs[0, 0], label='maturity_heatmap')
-            ax_note = fig.add_subplot(gs[0, 1], sharey=ax)
-        else:
-            ax = fig.add_subplot(label='maturity_heatmap')
-            ax_note = None
+    finish = _plot_output_options(title, axis_labels, 'right', figsize, show, save, dpi,
+                                  add_title=True, create_parents=True)
+    finite = age[np.isfinite(age)]
+    if finite.size:
+        vmin = np.floor(finite.min() / 5.0) * 5.0
+        vmax = np.ceil(finite.max() / 5.0) * 5.0
+    else:
+        vmin, vmax = 0.0, 5.0
+    if vmin == vmax:
+        vmin -= 2.5
+        vmax += 2.5
+    rows = n_types + (1 if whole else 0)
+    if show_calibration:
+        size = (max(9.6, 1.55 * n_cols + 4.9), 1.4 + 0.56 * rows)
+    else:
+        size = (max(5.0, 1.55 * n_cols + 1.5), 1.4 + 0.56 * rows)
 
-        cmap = matplotlib.colormaps['magma'].copy()
-        cmap.set_bad('lightgrey')
-        mesh = ax.pcolormesh(np.ma.masked_invalid(age), cmap=cmap, vmin=vmin, vmax=vmax,
-                             edgecolors='white', linewidth=0.8)
-        if spacer:
-            ax.add_patch(Rectangle((0, n_types), n_cols, 1, facecolor='white',
-                                   edgecolor='none', zorder=2))
-        ax.set(xlim=(0, n_cols), ylim=(n_rows, 0))
-        ax.set_xticks(np.arange(n_cols) + 0.5, samples, rotation=0, fontsize=10)
-        yticks = list(np.arange(n_types) + 0.5)
-        ylabels = list(types)
-        if whole:
-            yticks.append(n_rows - 0.5)
-            ylabels.append('Whole sample')
-        ax.set_yticks(yticks, ylabels, rotation=0, fontsize=9)
-        ax.set_xlabel('Sample', fontsize=9)
-        ax.set_ylabel('Cell type', fontsize=9)
-        ax.tick_params(length=0)
-        for spine in ax.spines.values():
-            spine.set_visible(False)
+    # Row i spans y = -i - 1 .. -i and column j spans x = j .. j + 1; the clock notes use the
+    # 3.7 column widths right of the tiles.
+    drawn = [i for i in range(n_rows) if not (spacer and i == n_types)]
+    row_names = {i: types[i] if i < n_types else 'Whole sample' for i in drawn}
+    tiles = pd.DataFrame([dict(x=j + 0.5, y=-i - 0.5, cell_type=row_names[i], sample=samples[j],
+                               age=age[i, j]) for i in drawn for j in range(n_cols)])
+    width = n_cols + (3.7 if show_calibration else 0)
+    plot = (ggplot(tiles, aes('x', 'y'))
+            + geom_tile(aes(fill='age'), width=1, height=1, color='white', size=0.6)
+            + scale_fill_cmap(cmap_name='magma', limits=(vmin, vmax), oob=squish,
+                              na_value='lightgrey', name=f'Estimated age ({unit})')
+            + scale_x_continuous(breaks=[j + 0.5 for j in range(n_cols)], labels=list(samples),
+                                 minor_breaks=[], limits=(0, width), expand=(0, 0))
+            + scale_y_continuous(breaks=[-i - 0.5 for i in drawn],
+                                 labels=[row_names[i] for i in drawn], minor_breaks=[],
+                                 limits=(-n_rows, 0), expand=(0, 0)))
 
-        if annotate:
-            for i in range(n_rows):
-                if spacer and i == n_types:
+    if annotate:
+        texts = []
+
+        def write(i, j, offset, label, size, color, weight='normal', alpha=1.0):
+            texts.append(dict(x=j + 0.5, y=-i - offset, label=label, size=size, color=color,
+                              weight=weight, alpha=alpha))
+
+        for i in drawn:
+            for j in range(n_cols):
+                if not np.isfinite(age[i, j]):
+                    write(i, j, 0.5, 'n/a', 8, '#595959')
                     continue
-                for j in range(n_cols):
-                    if not np.isfinite(age[i, j]):
-                        ax.text(j + 0.5, i + 0.5, 'n/a', ha='center', va='center',
-                                fontsize=8, color='0.35')
-                        continue
-                    red, green, blue = mesh.cmap(mesh.norm(age[i, j]))[:3]
-                    fg = ('white' if 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5
-                          else '0.1')
-                    dagger = '†' if extrap[i, j] > 0.5 else ''
-                    ax.text(j + 0.5, i + 0.36, f'{age[i, j]:.1f}{dagger}', ha='center',
-                            va='center', fontsize=11.5, fontweight='bold', color=fg)
-                    if np.isfinite(age_low[i, j]) and np.isfinite(age_high[i, j]):
-                        ax.text(j + 0.5, i + 0.62,
-                                f'({age_low[i, j]:.0f}–{age_high[i, j]:.0f})',
-                                ha='center', va='center', fontsize=8, color=fg)
-                    if np.isfinite(n_cells[i, j]):
-                        ax.text(j + 0.5, i + 0.82, f'n={int(n_cells[i, j]):,}', ha='center',
-                                va='center', fontsize=7, color=fg, alpha=0.9)
+                fg = tile_text_colors([age[i, j]], 'magma', vmin, vmax, '#1a1a1a')[0]
+                dagger = '†' if extrap[i, j] > 0.5 else ''
+                write(i, j, 0.36, f'{age[i, j]:.1f}{dagger}', 11.5, fg, 'bold')
+                if np.isfinite(age_low[i, j]) and np.isfinite(age_high[i, j]):
+                    write(i, j, 0.62, f'({age_low[i, j]:.0f}–{age_high[i, j]:.0f})', 8, fg)
+                if np.isfinite(n_cells[i, j]):
+                    write(i, j, 0.82, f'n={int(n_cells[i, j]):,}', 7, fg, alpha=0.9)
+        texts = pd.DataFrame(texts)
+        for weight, part in texts.groupby('weight', sort=False):
+            plot = plot + geom_text(aes(label='label', size='size', color='color', alpha='alpha'),
+                                    data=part, fontweight=weight, show_legend=False)
+        plot = plot + scale_size_identity() + scale_color_identity() + scale_alpha_identity()
 
-        if show_calibration:
-            def number(row, column):
-                try:
-                    return float(row[column])
-                except Exception:
-                    return np.nan
+    if show_calibration:
+        def number(row, column):
+            try:
+                return float(row[column])
+            except Exception:
+                return np.nan
 
-            def calibration_line(row):
-                if row is None:
-                    return 'reference calibration n/a'
-                parts = []
-                low, high = number(row, 'age_min'), number(row, 'age_max')
-                if np.isfinite(low) and np.isfinite(high):
-                    parts.append(f'ref {low:.1f}–{high:.1f} {unit}')
-                datasets = number(row, 'n_datasets')
-                if np.isfinite(datasets):
-                    parts.append(f'{int(datasets)} datasets')
-                mae = number(row, 'mae')
-                parts.append(f'held-out MAE {mae:.1f} {unit}' if np.isfinite(mae)
-                             else 'held-out MAE n/a')
-                return ' | '.join(parts)
+        def calibration_line(row):
+            if row is None:
+                return 'reference calibration n/a'
+            parts = []
+            low, high = number(row, 'age_min'), number(row, 'age_max')
+            if np.isfinite(low) and np.isfinite(high):
+                parts.append(f'ref {low:.1f}–{high:.1f} {unit}')
+            datasets = number(row, 'n_datasets')
+            if np.isfinite(datasets):
+                parts.append(f'{int(datasets)} datasets')
+            mae = number(row, 'mae')
+            parts.append(f'held-out MAE {mae:.1f} {unit}' if np.isfinite(mae)
+                         else 'held-out MAE n/a')
+            return ' | '.join(parts)
 
-            def calibration_row(table, cell_type):
-                if not isinstance(table, pd.DataFrame) or not len(table):
-                    return None
-                if 'cell_type' not in table:
-                    return None
-                hits = table.loc[table['cell_type'].astype(str) == str(cell_type)]
-                return None if not len(hits) else hits.iloc[0]
+        def calibration_row(table, cell_type):
+            if not isinstance(table, pd.DataFrame) or not len(table):
+                return None
+            if 'cell_type' not in table:
+                return None
+            hits = table.loc[table['cell_type'].astype(str) == str(cell_type)]
+            return None if not len(hits) else hits.iloc[0]
 
-            def note(row_y, clock, row):
-                ax_note.text(0.02, row_y + 0.36, f'clock: {clock}', ha='left', va='center',
-                             fontsize=8.5, color='0.1')
-                ax_note.text(0.02, row_y + 0.68, calibration_line(row), ha='left', va='center',
-                             fontsize=7.5, color='0.35')
-
-            for i, cell_type in enumerate(types):
-                reference = cell_type
-                if cell_est is not None and 'reference_cell_type' in cell_est:
-                    hits = cell_est.loc[cell_est['cell_type'].astype(str) == cell_type,
-                                        'reference_cell_type']
-                    for value in hits:
-                        if pd.notna(value) and str(value).strip():
-                            reference = str(value)
-                            break
-                note(i, reference, calibration_row(cal_cell, reference))
-            if whole:
-                whole_cal = (cal_whole.iloc[0] if isinstance(cal_whole, pd.DataFrame)
-                             and len(cal_whole) else None)
-                note(n_types + 1, 'whole sample (all cells pooled)', whole_cal)
-            ax_note.set_xlim(0, 1)
-            ax_note.set_ylim(n_rows, 0)
-            ax_note.axis('off')
-            cb = fig.colorbar(mesh, ax=ax_note, location='right', shrink=0.55, aspect=18,
-                              pad=0.01, fraction=0.09)
-            cb.set_label(f'Estimated age ({unit})', fontsize=8.5)
-        else:
-            cb = fig.colorbar(mesh, ax=ax, location='right', shrink=0.8,
-                              label=f'Estimated age ({unit})')
-        cb.ax.tick_params(labelsize=8)
-        cb.outline.set_visible(False)
-
-        if annotate:
-            footnote = (f'Tile: estimated age in {unit} (bold), calibrated 90% interval and '
-                        'cells in the unit; † extrapolated at the reference age boundary; grey '
-                        'n/a = no estimate.')
-        else:
-            footnote = f'Tile: estimated age in {unit} (bold); grey n/a = no estimate.'
-        if show_calibration:
-            footnote += ('\nRight: reference clock mapped to the row, its reference age range '
-                         'and datasets, and held-out MAE.')
+        notes = []                                           # (matrix row, clock, calibration)
+        for i, cell_type in enumerate(types):
+            reference = cell_type
+            if cell_est is not None and 'reference_cell_type' in cell_est:
+                hits = cell_est.loc[cell_est['cell_type'].astype(str) == cell_type,
+                                    'reference_cell_type']
+                for value in hits:
+                    if pd.notna(value) and str(value).strip():
+                        reference = str(value)
+                        break
+            notes.append((i, reference, calibration_row(cal_cell, reference)))
         if whole:
-            footnote += ' Bottom row: whole-sample clock pooled over all cells.'
-        fig.supxlabel(footnote, fontsize=7.8, color='0.3')
-        return finish(fig)
+            whole_cal = (cal_whole.iloc[0] if isinstance(cal_whole, pd.DataFrame)
+                         and len(cal_whole) else None)
+            notes.append((n_rows - 1, 'whole sample (all cells pooled)', whole_cal))
+        note_x = [n_cols + 0.02 * 3.7] * len(notes)
+        plot = (plot
+                + add_annotation('text', x=note_x, y=[-i - 0.36 for i, _, _ in notes],
+                                 label=[f'clock: {clock}' for _, clock, _ in notes],
+                                 ha='left', size=8.5, color='#1a1a1a')
+                + add_annotation('text', x=note_x, y=[-i - 0.68 for i, _, _ in notes],
+                                 label=[calibration_line(row) for _, _, row in notes],
+                                 ha='left', size=7.5, color='#595959'))
+
+    if annotate:
+        footnote = (f'Tile: estimated age in {unit} (bold), calibrated 90% interval and '
+                    'cells in the unit; † extrapolated at the reference age boundary; grey '
+                    'n/a = no estimate.')
+    else:
+        footnote = f'Tile: estimated age in {unit} (bold); grey n/a = no estimate.'
+    if show_calibration:
+        footnote += ('\nRight: reference clock mapped to the row, its reference age range '
+                     'and datasets, and held-out MAE.')
+    if whole:
+        footnote += ' Bottom row: whole-sample clock pooled over all cells.'
+    # Wrap the footnote to the figure width (about 0.058 inch per character at 7.8 pt).
+    footnote = '\n'.join(textwrap.fill(line, max(40, int((figsize or size)[0] / 0.058)))
+                         for line in footnote.split('\n'))
+    # The sample axis title is centred under the tiles, not under the clock notes.
+    return finish(plot + labs(x='Sample', y='Cell type', caption=footnote)
+                  + theme_sctidy(frame=False)
+                  + theme(figure_size=size, axis_line=element_blank(), axis_ticks=element_blank(),
+                          axis_text_x=element_text(size=10), axis_text_y=element_text(size=9),
+                          axis_title=element_text(size=9),
+                          axis_title_x=element_text(ha=0.5 * n_cols / width),
+                          legend_title=element_text(size=8.5), legend_text=element_text(size=8),
+                          plot_caption=element_text(size=7.8, color='#4d4d4d', ha='center')))
 
 
 @single_threaded

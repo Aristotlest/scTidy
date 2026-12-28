@@ -146,16 +146,22 @@ def test_samples_without_any_age_raises(results):
         plot_maturity(bad, kind='samples')
 
 
+def _row_labels(ax):
+    """Row names from the top."""
+    ticks = sorted(zip(ax.get_yticks(), ax.get_yticklabels()), key=lambda item: -item[0])
+    return [label.get_text() for _, label in ticks]
+
+
 def test_heatmap_draws_each_level(level_results):
     import matplotlib.pyplot as plt
-    from matplotlib.figure import Figure
+    from plotnine import ggplot
 
     for level, res in level_results.items():
-        fig = plot_maturity_heatmap(res, show=False)
-        assert isinstance(fig, Figure)
-        axes = [a for a in fig.axes if a.get_label() == 'maturity_heatmap']
-        assert len(axes) == 1
-        labels = [t.get_text() for t in axes[0].get_yticklabels()]
+        plot = plot_maturity_heatmap(res, show=False)
+        assert isinstance(plot, ggplot)
+        fig = plot.draw()
+        ax, = fig.axes
+        labels = _row_labels(ax)
         types = list(dict.fromkeys(res['estimates']['cell_type'].astype(str)))
         if level == 'sample':
             assert labels == ['Whole sample']
@@ -172,13 +178,13 @@ def test_heatmap_tile_text_and_annotate(level_results):
     import matplotlib.text as mtext
 
     res = level_results['both']
-    fig = plot_maturity_heatmap(res, show=False)
+    fig = plot_maturity_heatmap(res, show=False).draw()
     texts = [t.get_text() for t in fig.findobj(mtext.Text)]
     n_cells = int(res['estimates']['n_cells'].iloc[0])
     assert any(t.startswith('n=') for t in texts)
     assert f'n={n_cells:,}' in texts
     plt.close(fig)
-    fig = plot_maturity_heatmap(res, show=False, annotate=False)
+    fig = plot_maturity_heatmap(res, show=False, annotate=False).draw()
     texts = [t.get_text() for t in fig.findobj(mtext.Text)]
     assert not any(t.startswith('n=') for t in texts)
     assert 'n/a' not in texts
@@ -191,7 +197,7 @@ def test_heatmap_calibration_column(level_results):
 
     res = level_results['both']
     for show in (True, False):
-        fig = plot_maturity_heatmap(res, show=False, show_calibration=show)
+        fig = plot_maturity_heatmap(res, show=False, show_calibration=show).draw()
         texts = [t.get_text() for t in fig.findobj(mtext.Text)]
         assert any(t.startswith('clock: ') for t in texts) is show
         assert any('held-out MAE' in t for t in texts) is show
@@ -204,16 +210,14 @@ def test_heatmap_ordering_and_errors(level_results):
     res = level_results['both']
     types = list(dict.fromkeys(res['estimates']['cell_type'].astype(str)))
     order = types[::-1]
-    fig = plot_maturity_heatmap(res, show=False, cell_type_order=order)
-    ax = [a for a in fig.axes if a.get_label() == 'maturity_heatmap'][0]
-    labels = [t.get_text() for t in ax.get_yticklabels()]
+    fig = plot_maturity_heatmap(res, show=False, cell_type_order=order).draw()
+    labels = _row_labels(fig.axes[0])
     assert labels == order + ['Whole sample']
     plt.close(fig)
     samples = list(dict.fromkeys(res['estimates']['sample'].astype(str)))
     sample_order = samples[::-1]
-    fig = plot_maturity_heatmap(res, show=False, sample_order=sample_order)
-    ax = [a for a in fig.axes if a.get_label() == 'maturity_heatmap'][0]
-    assert [t.get_text() for t in ax.get_xticklabels()] == sample_order
+    fig = plot_maturity_heatmap(res, show=False, sample_order=sample_order).draw()
+    assert [t.get_text() for t in fig.axes[0].get_xticklabels()] == sample_order
     plt.close(fig)
     bad_orders = ['A', [], ['ZZZ'], [types[0], types[0]]]
     for name, base in (('cell_type_order', types), ('sample_order', samples)):
@@ -247,7 +251,7 @@ def test_heatmap_does_not_save_or_modify(level_results, tmp_path, monkeypatch):
     columns = list(res['estimates'].columns)
     whole_columns = list(res['sample_level']['estimates'].columns)
     monkeypatch.chdir(tmp_path)
-    fig = plot_maturity_heatmap(res, show=False)
+    fig = plot_maturity_heatmap(res, show=False).draw()
     assert list(tmp_path.iterdir()) == []
     plt.close(fig)
     assert res['estimates'].equals(before)
@@ -256,19 +260,42 @@ def test_heatmap_does_not_save_or_modify(level_results, tmp_path, monkeypatch):
     assert list(res['sample_level']['estimates'].columns) == whole_columns
 
 
+def test_heatmap_tile_colours_follow_age(level_results):
+    import matplotlib
+    import matplotlib.pyplot as plt
+
+    res = level_results['cell_type']
+    plot = plot_maturity_heatmap(res, show=False)
+    ages = res['estimates'].assign(
+        sample=res['estimates']['sample'].astype(str),
+        cell_type=res['estimates']['cell_type'].astype(str)).set_index(['cell_type', 'sample'])['age']
+    drawn = plot.data.set_index(['cell_type', 'sample'])['age']
+    np.testing.assert_allclose(drawn.reindex(ages.index).to_numpy(), ages.to_numpy())
+    low, high = next(s for s in plot.scales if 'fill' in s.aesthetics).limits
+    assert low == np.floor(ages.min() / 5) * 5 and high == np.ceil(ages.max() / 5) * 5
+    fig = plot.draw()
+    tiles = fig.axes[0].collections[0]
+    centres = {tuple(np.round((p.vertices.min(0) + p.vertices.max(0)) / 2, 3)): colour
+               for p, colour in zip(tiles.get_paths(), tiles.get_facecolor())}
+    for row in plot.data[plot.data['age'].notna()].itertuples():
+        expected = matplotlib.colormaps['magma']((row.age - low) / (high - low))
+        np.testing.assert_allclose(centres[round(row.x, 3), round(row.y, 3)], expected, atol=0.02)
+    plt.close(fig)
+
+
 def test_heatmap_missing_tile_and_degenerate_range(level_results):
     import matplotlib.pyplot as plt
     import matplotlib.text as mtext
 
     res = level_results['both']
     dropped = res['estimates'].drop(index=res['estimates'].index[0])
-    fig = plot_maturity_heatmap({**res, 'estimates': dropped}, show=False)
+    fig = plot_maturity_heatmap({**res, 'estimates': dropped}, show=False).draw()
     texts = [t.get_text() for t in fig.findobj(mtext.Text)]
     assert 'n/a' in texts
     plt.close(fig)
     degenerate = {**res, 'estimates': res['estimates'].assign(
         age=100.0, age_low=95.0, age_high=105.0)}
-    fig = plot_maturity_heatmap(degenerate, show=False)
+    fig = plot_maturity_heatmap(degenerate, show=False).draw()
     plt.close(fig)
 
 

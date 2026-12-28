@@ -10,6 +10,7 @@ from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from PIL import Image
+from plotnine import ggplot
 
 from sctidy.annotation.annotated_heatmap import plot_annotated_heatmap
 from sctidy.communication.cellphonedb import plot_cellphonedb_interactions
@@ -47,10 +48,14 @@ def test_options(kind, tmp_path, monkeypatch):
     if kind == 'rank':
         assert set(result) == {'terminal_states', 'fate_probabilities'}
     else:
-        assert isinstance(result, Figure if kind == 'heat' else Axes)
+        assert isinstance(result, ggplot if kind == 'heat' else Axes)
     for key, item in (result.items() if kind == 'rank' else [(None, result)]):
-        fig = item if isinstance(item, Figure) else item.figure
-        assert (fig.get_suptitle() if item is fig else item.get_title()) == 'test'
+        if kind == 'heat':
+            assert item.labels.title == 'test'
+            fig = item.draw()
+        else:
+            fig = item if isinstance(item, Figure) else item.figure
+            assert (fig.get_suptitle() if item is fig else item.get_title()) == 'test'
         assert tuple(fig.get_size_inches()) == (8, 4)
         assert len(fig.axes) == (3 if key else 1)
         for ax in fig.axes:

@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from matplotlib.colors import to_rgba
-from matplotlib.patches import Rectangle
+from plotnine import ggplot
 from scipy import sparse
 
 from sctidy.annotation.reference_similarity import (
@@ -30,61 +30,88 @@ def table():
 
 
 def draw(table, **kwargs):
-    fig = plot_reference_similarity(table, show=False, **kwargs)
-    ax = next(a for a in fig.axes if a.get_label() == 'reference_similarity')
-    return fig, ax
+    plot = plot_reference_similarity(table, show=False, **kwargs)
+    assert isinstance(plot, ggplot)
+    fig = plot.draw()
+    ax, = fig.axes
+    return plot, fig, ax
+
+
+def row_column(ax, x, y):
+    """0-based (row from the top, column) of a tile centre."""
+    return len(ax.get_yticks()) - round(y), round(x) - 1
 
 
 def boxes(ax):
-    return [(int(p.get_y()), int(p.get_x())) for p in ax.patches if isinstance(p, Rectangle)]
+    """Tiles outlined by the best-match layer, in row order."""
+    return sorted(row_column(ax, *(path.vertices.min(0) + path.vertices.max(0)) / 2)
+                  for layer in ax.collections[1:] for path in layer.get_paths())
 
 
 def texts(ax):
-    return [t.get_text() for t in ax.texts]
+    """Tile texts, row by row from the top."""
+    return [t.get_text() for t in sorted(ax.texts, key=lambda t: row_column(ax, *t.get_position()))]
 
 
 def ticks(ax):
-    return ([t.get_text() for t in ax.get_yticklabels()], [t.get_text() for t in ax.get_xticklabels()])
+    return ([t.get_text() for t in ax.get_yticklabels()][::-1],
+            [t.get_text() for t in ax.get_xticklabels()])
+
+
+def fill_scale(plot):
+    return next(s for s in plot.scales if 'fill' in s.aesthetics)
+
+
+def tile_colours(ax):
+    """{(row, column): RGBA} of the drawn tiles."""
+    tiles = ax.collections[0]
+    return {row_column(ax, *(path.vertices.min(0) + path.vertices.max(0)) / 2): colour
+            for path, colour in zip(tiles.get_paths(), tiles.get_facecolor())}
 
 
 def test_look(table):
-    fig, ax = draw(table)
-    mesh = ax.collections[0]
-    assert mesh.get_clim() == pytest.approx((-0.8, 0.8))
-    assert mesh.get_cmap().name == 'RdBu_r'
-    assert mesh.get_linewidth()[0] == pytest.approx(0.3)
+    plot, fig, ax = draw(table)
+    assert fill_scale(plot).limits == pytest.approx((-0.8, 0.8))
+    # plotnine maps fills through mizani's 256-step cmap palette (same colormap, quantized).
+    from mizani.palettes import cmap_pal
+    palette = cmap_pal('RdBu_r')
+    colours = tile_colours(ax)
+    assert len(colours) == table.size
+    for (i, j), colour in colours.items():
+        expected = to_rgba(palette([(table.iloc[i, j] + 0.8) / 1.6])[0])
+        assert colour == pytest.approx(expected, abs=1e-3)
+    assert ax.collections[0].get_linewidth()[0] == pytest.approx(0.3)
     assert texts(ax) == ['0.62', '-0.13', '0.20', '0.10', '0.31', '0.75']
     assert {t.get_fontsize() for t in ax.texts} == {7}
     assert {(t.get_rotation(), t.get_fontsize()) for t in ax.get_xticklabels()} == {(90, 8)}
     assert {t.get_fontsize() for t in ax.get_yticklabels()} == {9}
-    assert ax.yaxis_inverted()
-    bar = next(a for a in fig.axes if a.get_label() == '<colorbar>')
-    assert bar.get_ylabel() == 'Similarity'
+    assert ticks(ax) == (['T', 'B'], ['r1', 'r2', 'r3'])       # first row at the top
+    assert 'Similarity' in [t.get_text() for t in fig.findobj(matplotlib.text.Text)]
 
 
 @pytest.mark.parametrize('values, limit', [([[-0.72, 0.31]], 0.8), ([[0.21, 0.55]], 0.6),
                                            ([[-3.14, 2.0]], 3.2)])
 def test_limits_are_symmetric_and_not_capped(values, limit):
-    _, ax = draw(pd.DataFrame(values, index=['q'], columns=['a', 'b']))
-    assert ax.collections[0].get_clim() == pytest.approx((-limit, limit))
+    plot, _, _ = draw(pd.DataFrame(values, index=['q'], columns=['a', 'b']))
+    assert fill_scale(plot).limits == pytest.approx((-limit, limit))
 
 
 def test_default_size():
-    fig, _ = draw(pd.DataFrame(np.zeros((10, 43))), annotate=False)
+    _, fig, _ = draw(pd.DataFrame(np.zeros((10, 43))), annotate=False)
     assert fig.get_size_inches() == pytest.approx([22, 6.8], abs=0.1)
 
 
 def test_best_match_box(table):
-    _, ax = draw(table)
+    _, _, ax = draw(table)
     assert boxes(ax) == [(0, 0), (1, 2)]
-    assert ax.patches[0].get_linewidth() == pytest.approx(1.8)
-    assert ax.patches[0].get_edgecolor() == to_rgba('black')
-    _, ax = draw(table, highlight_best=False)
+    assert ax.collections[1].get_linewidth()[0] == pytest.approx(1.8)
+    assert tuple(ax.collections[1].get_edgecolor()[0]) == to_rgba('black')
+    _, _, ax = draw(table, highlight_best=False)
     assert boxes(ax) == []
 
 
 def test_orders_select_and_best_uses_displayed_columns(table):
-    _, ax = draw(table, query_order=['B', 'T'], reference_order=['r2', 'r1'])
+    _, _, ax = draw(table, query_order=['B', 'T'], reference_order=['r2', 'r1'])
     assert ticks(ax) == (['B', 'T'], ['r2', 'r1'])
     assert texts(ax) == ['0.31', '0.10', '-0.13', '0.62']
     assert boxes(ax) == [(0, 0), (1, 1)]
@@ -93,33 +120,33 @@ def test_orders_select_and_best_uses_displayed_columns(table):
 def test_nan(table):
     table.loc['T', 'r1'] = np.nan
     table.loc['B'] = np.nan
-    fig, ax = draw(table)
+    _, _, ax = draw(table)
     assert texts(ax) == ['-0.13', '0.20']
     assert boxes(ax) == [(0, 2)]
-    fig.canvas.draw()
-    colours = ax.collections[0].get_facecolors().reshape(-1, 4)
-    assert colours[0] == pytest.approx(to_rgba('lightgrey'))
+    assert tile_colours(ax)[0, 0] == pytest.approx(to_rgba('lightgrey'))
 
 
 def test_nullable_missing_value():
-    _, ax = draw(pd.DataFrame({'a': pd.array([0.5, None], dtype='Float64'), 'b': [1, 2]}))
+    _, _, ax = draw(pd.DataFrame({'a': pd.array([0.5, None], dtype='Float64'), 'b': [1, 2]}))
     assert texts(ax) == ['0.50', '1.00', '2.00']
 
 
 @pytest.mark.parametrize('value', [0.0, np.nan])
 def test_no_range_still_draws(value):
-    fig, ax = draw(pd.DataFrame(np.full((2, 3), value)))
+    plot, fig, _ = draw(pd.DataFrame(np.full((2, 3), value)))
     fig.canvas.draw()
-    low, high = ax.collections[0].get_clim()
+    low, high = fill_scale(plot).limits
     assert low == -high < 0
 
 
 @pytest.mark.parametrize('position', ['left', 'right', 'top', 'bottom', 'none'])
 def test_legend_position(table, position):
-    fig, _ = draw(table, legend_position=position, title='Heading')
+    plot, fig, _ = draw(table, legend_position=position, title='Heading')
     fig.canvas.draw()
-    assert len(fig.axes) == (1 if position == 'none' else 2)
-    assert fig.get_suptitle() == 'Heading'
+    shown = [t.get_text() for t in fig.findobj(matplotlib.text.Text)]
+    assert plot.theme.getp('legend_position') == position
+    assert ('Similarity' in shown) is (position != 'none')
+    assert plot.labels.title == 'Heading' and 'Heading' in shown
 
 
 @pytest.mark.parametrize('suffix', ['png', 'pdf'])
@@ -985,11 +1012,15 @@ def test_plot_accepts_result_dict(query, reference):
     result = _run(query, reference)
     before = result['similarity'].copy(deep=True)
     fig = plot_reference_similarity(result, show=False)
-    ax = next(a for a in fig.axes if a.get_label() == 'reference_similarity')
+    drawn = fig.draw()
+    ax, = drawn.axes
     fig2 = plot_reference_similarity(result['similarity'], show=False)
-    ax2 = next(a for a in fig2.axes if a.get_label() == 'reference_similarity')
-    assert ax.get_ylabel() == ax2.get_ylabel() == 'query_cell_type'
-    assert ax.get_xlabel() == ax2.get_xlabel() == 'reference_cell_type'
+    drawn2 = fig2.draw()
+    ax2, = drawn2.axes
+    assert [t.get_text() for t in drawn.texts] == ['reference_cell_type', 'query_cell_type']
+    assert [t.get_text() for t in drawn2.texts] == ['reference_cell_type', 'query_cell_type']
+    assert fig.labels.y == fig2.labels.y == 'query_cell_type'
+    assert fig.labels.x == fig2.labels.x == 'reference_cell_type'
     assert len(ax.get_yticklabels()) == len(ax2.get_yticklabels()) == len(result['similarity'])
     assert len(ax.get_xticklabels()) == len(ax2.get_xticklabels()) == result['similarity'].shape[1]
     pd.testing.assert_frame_equal(result['similarity'], before)
@@ -1058,13 +1089,13 @@ def test_reference_support_order_and_plot_default_order(query, reference):
     assert list(result['reference_support'].index) == ['R3', 'R1', 'R2']
     assert list(result['annotation']['query_cell_type']) == list(result['similarity'].index)
     fig = plot_reference_similarity(result, show=False)
-    ax = next(a for a in fig.axes if a.get_label() == 'reference_similarity')
+    ax, = fig.draw().axes
     assert [t.get_text() for t in ax.get_xticklabels()] == ['R3', 'R1', 'R2']
     fig2 = plot_reference_similarity(result, reference_order=['R1', 'R3'], show=False)
-    ax2 = next(a for a in fig2.axes if a.get_label() == 'reference_similarity')
+    ax2, = fig2.draw().axes
     assert [t.get_text() for t in ax2.get_xticklabels()] == ['R1', 'R3']
     fig3 = plot_reference_similarity(result['similarity'], show=False)
-    ax3 = next(a for a in fig3.axes if a.get_label() == 'reference_similarity')
+    ax3, = fig3.draw().axes
     assert [t.get_text() for t in ax3.get_xticklabels()] == ['R1', 'R2', 'R3']
     plain = _run(query, reference)
     assert list(plain['reference_support'].index) == ['R1', 'R2', 'R3']

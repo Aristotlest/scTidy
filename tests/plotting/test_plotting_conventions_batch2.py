@@ -943,7 +943,10 @@ assert pickle.loads(pickle.dumps(plain)).data.equals(plain.data)
 check('fig = heat(show=True)', 'show')
 fig = ip.user_ns['fig']
 assert '_sctidy_shown_codes' not in vars(fig)
-assert len(pickle.loads(pickle.dumps(fig)).axes) == len(fig.axes)
+restored = pickle.loads(pickle.dumps(fig))
+assert restored.data.equals(fig.data)
+assert len(restored.draw(show=False).axes) == len(fig.draw(show=False).axes) >= 1
+plt.close('all')
 
 # Stub only the optional velocity backends, still returning real Matplotlib axes.
 from types import SimpleNamespace

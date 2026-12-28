@@ -538,50 +538,62 @@ def _fake_subcluster_result():
     return res
 
 
+@pytest.fixture
+def draw_similarity():
+    """Draw ``plot_subcluster_similarity`` and return (plot, figure); figures are closed."""
+    from matplotlib import pyplot as plt
+    from plotnine import ggplot
+    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
+    figures = []
+
+    def draw(result, **kwargs):
+        plot = plot_subcluster_similarity(result, show=False, **kwargs)
+        assert isinstance(plot, ggplot)
+        figures.append(plot.draw())
+        return plot, figures[-1]
+
+    yield draw
+    for figure in figures:
+        plt.close(figure)
+
+
 def _xlabels(ax):
     return [t.get_text() for t in ax.get_xticklabels()]
 
 
 def _ylabels(ax):
-    return [t.get_text() for t in ax.get_yticklabels()]
+    """Row names from the top."""
+    return [t.get_text() for t in ax.get_yticklabels()][::-1]
 
 
-def test_plot_subcluster_similarity_figure_and_axes():
-    import matplotlib
-    from matplotlib.figure import Figure
-    from matplotlib import pyplot as plt
-    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
+def _figure_texts(figure):
+    from matplotlib.text import Text
+    return [t.get_text() for t in figure.findobj(Text)]
+
+
+def _titles(plot, figure):
+    """Panel titles in panel order."""
+    from plotnine._mpl.text import StripText
+    return [t.get_text() for t in figure.findobj(StripText)]
+
+
+def test_plot_subcluster_similarity_figure_and_axes(draw_similarity):
     res = _fake_subcluster_result()
-    fig = plot_subcluster_similarity(res, show=False)
-    try:
-        assert isinstance(fig, Figure)
-        assert len(fig.axes) == 3
-        fig2 = plot_subcluster_similarity(res, show=False, legend_position='none')
-        try:
-            assert len(fig2.axes) == 2
-        finally:
-            plt.close(fig2)
-        assert not isinstance(fig, matplotlib.figure.SubFigure)
-    finally:
-        plt.close(fig)
+    _, fig = draw_similarity(res)
+    assert len(fig.axes) == 2
+    assert _figure_texts(fig).count('Similarity') == 1          # one shared colour bar
+    _, fig = draw_similarity(res, legend_position='none')
+    assert len(fig.axes) == 2
+    assert 'Similarity' not in _figure_texts(fig)
 
 
-def test_plot_subcluster_similarity_default_columns():
-    from matplotlib import pyplot as plt
-    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
-    res = _fake_subcluster_result()
-    fig = plot_subcluster_similarity(res, show=False)
-    try:
-        fig.canvas.draw()
-        assert _xlabels(fig.axes[0]) == ['R1', 'R2']
-        assert _xlabels(fig.axes[1]) == ['R4', 'R3']
-        for ax in fig.axes[:2]:
-            assert 'R5' not in _xlabels(ax)
-        assert _ylabels(fig.axes[0]) == ['S1', 'S2', 'S3']
-        assert _ylabels(fig.axes[1]) == ['S1', 'S2', 'S3']
-        assert [ax.get_title() for ax in fig.axes[:2]] == ['T1', 'T2']
-    finally:
-        plt.close(fig)
+def test_plot_subcluster_similarity_default_columns(draw_similarity):
+    plot, fig = draw_similarity(_fake_subcluster_result())
+    assert _xlabels(fig.axes[0]) == ['R1', 'R2']
+    assert _xlabels(fig.axes[1]) == ['R4', 'R3']
+    assert _ylabels(fig.axes[0]) == ['S1', 'S2', 'S3']
+    assert _ylabels(fig.axes[1]) == ['S1', 'S2', 'S3']
+    assert _titles(plot, fig) == ['T1', 'T2']
 
 
 @pytest.mark.parametrize('celltypes', [['T1', 'T1'], ['X'], [], 'T1'])
@@ -591,112 +603,78 @@ def test_plot_subcluster_similarity_bad_celltypes(celltypes):
         plot_subcluster_similarity(_fake_subcluster_result(), celltypes=celltypes, show=False)
 
 
-def test_plot_subcluster_similarity_single_celltype():
-    from matplotlib import pyplot as plt
-    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
-    fig = plot_subcluster_similarity(_fake_subcluster_result(), celltypes=['T2'], show=False)
-    try:
-        assert len(fig.axes) == 2
-        fig.canvas.draw()
-        assert _xlabels(fig.axes[0]) == ['R4', 'R3']
-    finally:
-        plt.close(fig)
+def test_plot_subcluster_similarity_single_celltype(draw_similarity):
+    _, fig = draw_similarity(_fake_subcluster_result(), celltypes=['T2'])
+    assert len(fig.axes) == 1
+    assert _xlabels(fig.axes[0]) == ['R4', 'R3']
 
 
-def test_plot_subcluster_similarity_reference_types():
-    from matplotlib import pyplot as plt
+def test_plot_subcluster_similarity_reference_types(draw_similarity):
     from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     res = _fake_subcluster_result()
-    fig = plot_subcluster_similarity(res, reference_types=['R5', 'R1'], show=False)
-    try:
-        fig.canvas.draw()
-        assert _xlabels(fig.axes[0]) == ['R5', 'R1']
-        assert _xlabels(fig.axes[1]) == ['R5', 'R1']
-    finally:
-        plt.close(fig)
-    fig = plot_subcluster_similarity(
-        res, reference_types={'T1': ['R1'], 'T2': ['R3', 'R5']}, show=False)
-    try:
-        fig.canvas.draw()
-        assert _xlabels(fig.axes[0]) == ['R1']
-        assert _xlabels(fig.axes[1]) == ['R3', 'R5']
-    finally:
-        plt.close(fig)
+    _, fig = draw_similarity(res, reference_types=['R5', 'R1'])
+    assert [_xlabels(ax) for ax in fig.axes] == [['R5', 'R1'], ['R5', 'R1']]
+    _, fig = draw_similarity(res, reference_types={'T1': ['R1'], 'T2': ['R3', 'R5']})
+    assert [_xlabels(ax) for ax in fig.axes] == [['R1'], ['R3', 'R5']]
     for bad in ({'T1': ['R1']}, {'X': ['R1']}, {'T1': ['R9']}, [], ['R1', 'R1'], 'R1'):
         with pytest.raises(ValueError):
             plot_subcluster_similarity(res, reference_types=bad, show=False)
 
 
-def test_plot_subcluster_similarity_ncol():
-    from matplotlib import pyplot as plt
+def test_plot_subcluster_similarity_ncol(draw_similarity):
     from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     res = _fake_subcluster_result()
-    fig = plot_subcluster_similarity(res, ncol=1, show=False)
-    try:
-        assert len(fig.axes) == 3
-    finally:
-        plt.close(fig)
+    for ncol in (1, 2):
+        _, fig = draw_similarity(res, ncol=ncol)
+        assert len(fig.axes) == 2
+        assert fig.axes[0].get_subplotspec().get_gridspec().ncols == ncol
     for bad in (0, True, 'a'):
         with pytest.raises(ValueError):
             plot_subcluster_similarity(res, ncol=bad, show=False)
 
 
-def test_plot_subcluster_similarity_annotate_and_highlight():
-    import re
-    from matplotlib import pyplot as plt
+def test_plot_subcluster_similarity_annotate_and_highlight(draw_similarity):
+    from matplotlib.colors import to_rgba
     from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     res = _fake_subcluster_result()
-    fig = plot_subcluster_similarity(res, annotate=False, show=False)
-    try:
-        texts = [t.get_text() for ax in fig.axes[:2] for t in ax.texts]
-        assert not any(re.match(r'^\d+\.\d{2}$', t) for t in texts)
-    finally:
-        plt.close(fig)
+    _, fig = draw_similarity(res, annotate=False)
+    assert not any(ax.texts for ax in fig.axes)
     for bad in ({'annotate': 'yes'}, {'highlight_best': 'yes'}):
         with pytest.raises(ValueError):
             plot_subcluster_similarity(res, show=False, **bad)
-    fig = plot_subcluster_similarity(res, show=False)
-    try:
-        boxes = 0
-        for ax in fig.axes[:2]:
-            for patch in ax.patches:
-                if patch.get_fill():
-                    continue
-                r, g, b = patch.get_edgecolor()[:3]
-                if max(r, g, b) < 0.05 and abs(patch.get_linewidth() - 1.8) < 1e-6:
-                    boxes += 1
-        assert boxes == 6
-    finally:
-        plt.close(fig)
-    fig = plot_subcluster_similarity(res, highlight_best=False, show=False)
-    try:
-        assert not any(not p.get_fill() for ax in fig.axes[:2] for p in ax.patches)
-    finally:
-        plt.close(fig)
+    _, fig = draw_similarity(res)
+    for ax, name in zip(fig.axes, ('T1', 'T2')):
+        shown = _record(res[name])['similarity'][_xlabels(ax)].to_numpy()
+        assert (sorted(t.get_text() for t in ax.texts)
+                == sorted(f'{value:.2f}' for value in shown.ravel()))
+        _, outline = ax.collections
+        assert outline.get_linewidth() == pytest.approx([1.8] * 3)
+        assert {tuple(c) for c in outline.get_edgecolor()} == {to_rgba('black')}
+        assert not np.asarray(outline.get_facecolor()).reshape(-1, 4)[:, 3].any()
+        centres = {tuple(np.round((p.vertices.min(0) + p.vertices.max(0)) / 2).astype(int))
+                   for p in outline.get_paths()}
+        assert centres == {(int(row.argmax()) + 1, 3 - i) for i, row in enumerate(shown)}
+    _, fig = draw_similarity(res, highlight_best=False)
+    assert all(len(ax.collections) == 1 for ax in fig.axes)
 
 
 def test_plot_subcluster_similarity_save(tmp_path):
-    from matplotlib import pyplot as plt
     from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
-    target = tmp_path / 'sub.png'
-    fig = plot_subcluster_similarity(_fake_subcluster_result(), save=str(target), show=False)
-    plt.close(fig)
+    target = tmp_path / 'new' / 'sub.png'
+    plot_subcluster_similarity(_fake_subcluster_result(), save=str(target), show=False)
     assert target.exists() and target.stat().st_size > 0
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         plot_subcluster_similarity(_fake_subcluster_result(), save='x.xyz', show=False)
 
 
-def test_plot_subcluster_similarity_does_not_modify_input():
+def test_plot_subcluster_similarity_does_not_modify_input(draw_similarity):
     from pandas.testing import assert_frame_equal
-    from matplotlib import pyplot as plt
-    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
     res = _fake_subcluster_result()
     before = {ct: (_record(obj)['similarity'].copy(),
                    _record(obj)['annotations']['res_0.5'].copy())
               for ct, obj in res.items()}
     keys = set(res)
-    fig = plot_subcluster_similarity(res, show=False)
-    plt.close(fig)
+    draw_similarity(res)
     assert set(res) == keys
     for ct, (sim, ann) in before.items():
         assert_frame_equal(_record(res[ct])['similarity'], sim)
@@ -737,21 +715,15 @@ def test_plot_subcluster_similarity_bad_result():
             plot_subcluster_similarity(value, show=False)
 
 
-def test_plot_subcluster_similarity_real_result(query, reference, support):
-    from matplotlib import pyplot as plt
-    from sctidy.workflows.subcluster_annotation import plot_subcluster_similarity
+def test_plot_subcluster_similarity_real_result(query, reference, support, draw_similarity):
     res = _ct(query, reference, support, celltypes=['T1', 'Other'])
-    fig = plot_subcluster_similarity(res, show=False)
-    try:
-        assert len(fig.axes) == 3
-        fig.canvas.draw()
-        assert [ax.get_title() for ax in fig.axes[:2]] == ['T1', 'Other']
-        for ct, ax in zip(('T1', 'Other'), fig.axes[:2]):
-            sim = _record(res[ct])['similarity']
-            assert _ylabels(ax) == [str(r) for r in sim.index]
-            assert set(_xlabels(ax)) <= set(sim.columns)
-    finally:
-        plt.close(fig)
+    plot, fig = draw_similarity(res)
+    assert len(fig.axes) == 2
+    assert _titles(plot, fig) == ['T1', 'Other']
+    for ct, ax in zip(('T1', 'Other'), fig.axes):
+        sim = _record(res[ct])['similarity']
+        assert _ylabels(ax) == [str(r) for r in sim.index]
+        assert set(_xlabels(ax)) <= set(sim.columns)
 
 
 def test_plot_subcluster_similarity_exported():
