@@ -4,7 +4,7 @@
 
 ### Added
 
-- `set_default_palette(name='topic_regulatory', *, reverse=False)`, `get_default_palette()`,
+- `set_default_palette(name='hue', *, reverse=False)`, `get_default_palette()`,
   `reset_default_palette()` and `palette_context(name, *, reverse=False)`
   (`sctidy.plotting.palettes`, top-level export): one entry point for the default discrete
   categorical palette of every included plotting function. The value lives in a
@@ -152,10 +152,19 @@
 
 ### Changed
 
-- `plot_cell_type_percentage` and the other functions listed above now take their default
-  categorical colours from the global default palette instead of a function-local constant; the
-  default remains `'topic_regulatory'`, so figures without explicit colours are unchanged until
-  `set_default_palette` is called.
+- The global default categorical palette is now `'hue'` (`scales::hue_pal()`): the default of
+  `set_default_palette()`, `get_default_palette()`, `reset_default_palette()` and the
+  `contextvars.ContextVar` start from `'hue'`, matching `sctidy_palette` and `get_colors`.
+  Discrete plots without an explicit `color_values`/`palette` now draw hue colours until
+  `set_default_palette` is called; `set_default_palette('topic_regulatory')` still selects the
+  unchanged 15-anchor article palette. `topic_regulatory` keeps its colours and gains the
+  alias `'topic'`.
+- `sctidy_palette`, `preview_palette`, `set_default_palette`, `palette_context` and `palettes()`
+  accept fixed-size journal/scientific-tool/design styles: `'npg'` (alias `'nature'`), `'nrc'`,
+  `'aaas'` (alias `'science'`), `'cell'` (ScTidy-defined Cell Press-inspired set, not an official
+  colour table), `'lancet'`, `'nejm'`, `'jama'`, `'bmj'`, `'jco'`, `'d3'`, `'ucscgb'`, `'igv'`,
+  `'cosmic'`, `'uchicago'` and `'material'` (Material Design 500 hues), or the `'style:'` prefix.
+  They raise `ValueError` above their colour count like RColorBrewer/`tab*`.
 
 ## 0.9.0
 

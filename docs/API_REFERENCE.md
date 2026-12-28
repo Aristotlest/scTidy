@@ -1,6 +1,6 @@
 # API semantics notes
 
-All plotting functions use the `topic_regulatory` palette by default for discrete group colours, including clusters, states, cell types, samples and batches. Continuous colour scales (including viridis gradients) and semantic colours such as outlier, direction, clipped and significance colours are unchanged. Explicit user-supplied colour values continue to override the defaults.
+All plotting functions use the global default categorical palette `hue` (`scales::hue_pal()`, changeable with `set_default_palette`, e.g. `'topic_regulatory'`) by default for discrete group colours, including clusters, states, cell types, samples and batches. Continuous colour scales (including viridis gradients) and semantic colours such as outlier, direction, clipped and significance colours are unchanged. Explicit user-supplied colour values continue to override the defaults.
 
 `plot_umap`, `plot_dotplot`, `plot_sc_violin`, `plot_spatial`, `plot_clustree_overlay`, `plot_clustree`, `plot_composition`, `plot_cell_type_percentage` and `plot_qc_overview` display once by default. Use `show=False` to suppress display and `save='figure.png'` to export one file before display. The original plotnine object remains editable. `figsize=(width, height)` sets the whole figure in inches, including QC panels. `dpi=300` applies only to export. Without an override QC uses 4.4 inches per panel plus one inch for a batch legend and a height of 4.6 inches.
 
@@ -938,7 +938,7 @@ Axis names are like `X_umap 1`, `X_umap 2`. color is an obs column name only: no
 string object/stringdtype/categorical are discrete; numeric categorical and mixed object are rejected explicitly.
 Continuous plots keep the original obs order and all points; NA is grey and not part of the colour bar; the colour bar is labelled with the color column name. An all-NA grey plot does not invent a colour bar range.
 In discrete plots the legend shows only observed categories, in declared/observed order; NA appears once as Missing (if that clashes with a real label, <NA> is used and disambiguation continues dynamically).
-`palette=None` uses `topic_regulatory`. A partial `color_values` mapping overrides only the supplied labels. A `palette` dict must **cover the observed labels exactly, with no extras**; each colour is validated, and the uns palette is never read or written. Continuous plots/plots without color reject palette.
+`palette=None` uses the global default categorical palette (`hue` unless changed with `set_default_palette`). A partial `color_values` mapping overrides only the supplied labels. A `palette` dict must **cover the observed labels exactly, with no extras**; each colour is validated, and the uns palette is never read or written. Continuous plots/plots without color reject palette.
 A feature plot reads exactly one feature; the title is the ID and the colour bar is like `geneA (layer:lognorm)`. Zero/constant values work normally; NaN is grey and separate, not in the colour bar; all-NaN builds no colour bar.
 
 The dotplot reuses the same summary: the x axis is the feature request order, and the y axis from top to bottom is the declared/requested group order; colour = mean, without z-score;
@@ -1529,5 +1529,5 @@ Dense cells-by-genes input and explicit unique exact TF IDs; in-package Arboreto
 
 ## Plotting colour defaults
 
-All plotting functions use the named `topic_regulatory` palette for automatically assigned discrete/group colours. Continuous colormaps (including viridis) and semantic/special-purpose colours (outlier, up/down/NS, clipped, frozen/NS, grey backgrounds and similar) are unchanged. Explicit user-provided colour mappings and palettes continue to take precedence.
+All plotting functions use the global default categorical palette (`hue` unless changed with `set_default_palette`, e.g. `'topic_regulatory'`) for automatically assigned discrete/group colours. `set_default_palette`, `sctidy_palette`, `preview_palette` and `palette_context` also accept fixed-length journal, scientific-tool and design-system styles: `npg` (`nature`), `nrc`, `aaas` (`science`), `cell`, `lancet`, `nejm`, `jama`, `bmj`, `jco`, `d3`, `ucscgb`, `igv`, `cosmic`, `uchicago` and `material`; they may also be forced with the `style:` prefix and raise `ValueError` when more colours are requested than the style defines. `cell` is a ScTidy-defined colour set, not an official Cell Press table. Continuous colormaps (including viridis) and semantic/special-purpose colours (outlier, up/down/NS, clipped, frozen/NS, grey backgrounds and similar) are unchanged. Explicit user-provided colour mappings and palettes continue to take precedence.
 

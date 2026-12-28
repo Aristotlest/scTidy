@@ -8,6 +8,7 @@ gradients and the shared level -> colour mapping across included plots.
 import contextvars
 
 import matplotlib
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
@@ -29,6 +30,7 @@ def _reset():
     reset_default_palette()
     yield
     reset_default_palette()
+    plt.close('all')
 
 
 def _adata():
@@ -62,12 +64,19 @@ def _composition_colors(**kwargs):
                     for c in scale.map(levels)]
 
 
-def test_default_palette_and_umap_default_unchanged():
-    assert get_default_palette() == 'topic_regulatory'
-    assert resolve_categorical_palette(4) == sctidy_palette(4, 'topic_regulatory')
-    assert category_colors(['a', 'b']) == dict(zip(['a', 'b'], sctidy_palette(2, 'topic_regulatory')))
+def test_default_palette_is_hue_and_umap_default_matches():
+    assert get_default_palette() == 'hue'
+    assert resolve_categorical_palette(4) == sctidy_palette(4, 'hue')
+    assert category_colors(['a', 'b']) == dict(zip(['a', 'b'], sctidy_palette(2, 'hue')))
     levels, colors = _umap_colors()
-    assert colors == sctidy_palette(len(levels), 'topic_regulatory')
+    assert colors == sctidy_palette(len(levels), 'hue')
+    _, fill = _composition_colors()
+    assert fill == sctidy_palette(3, 'hue')
+    axes = plot_embedding(_adata(), color='celltype', show=False)
+    legend = axes.get_legend()
+    embedded = {t.get_text(): h.get_color()
+                for t, h in zip(legend.get_texts(), legend.legend_handles)}
+    assert embedded == category_colors(['B', 'T', 'NK'], 'hue')
 
 
 def test_set_default_palette_changes_included_plots():
@@ -84,10 +93,38 @@ def test_set_default_palette_changes_included_plots():
 
 
 def test_alias_and_namespaced_names_are_accepted():
-    for name in ('ggplot', 'hue', 'Set1', 'viridis', 'brewer:Set2', 'tab10', 'Dark 3'):
+    for name in ('ggplot', 'hue', 'Set1', 'viridis', 'brewer:Set2', 'tab10', 'Dark 3',
+                 'npg', 'nature', 'aaas', 'science', 'cell', 'lancet', 'nejm', 'jama', 'bmj',
+                 'jco', 'd3', 'nrc', 'ucscgb', 'igv', 'cosmic', 'uchicago', 'material',
+                 'style:npg', 'topic', 'topic_regulatory'):
         set_default_palette(name)
         assert get_default_palette() == name
         assert resolve_categorical_palette(3) == sctidy_palette(3, name)
+
+
+def test_new_styles_are_usable_and_aliases_match():
+    for name in ('npg', 'nature', 'nrc', 'aaas', 'science', 'cell', 'lancet', 'nejm', 'jama',
+                 'bmj', 'jco', 'd3', 'ucscgb', 'igv', 'cosmic', 'uchicago', 'material'):
+        set_default_palette(name)
+        colors = resolve_categorical_palette(3)
+        assert len(colors) == 3 and all(len(c) == 7 and c.startswith('#') for c in colors)
+    assert sctidy_palette(4, 'nature') == sctidy_palette(4, 'npg')
+    assert sctidy_palette(4, 'science') == sctidy_palette(4, 'aaas')
+    assert sctidy_palette(4, 'style:npg') == sctidy_palette(4, 'npg')
+    assert sctidy_palette(4, 'style:lancet') == sctidy_palette(4, 'lancet')
+    # Fixed-size styles reject more categories than they hold.
+    set_default_palette('jama')
+    with pytest.raises(ValueError, match='at most 7'):
+        resolve_categorical_palette(8)
+    with pytest.raises(ValueError):
+        set_default_palette('not-a-style')
+
+
+def test_topic_regulatory_values_survive_the_default_change():
+    set_default_palette('topic_regulatory')
+    assert resolve_categorical_palette(4) == sctidy_palette(4, 'topic_regulatory')
+    assert sctidy_palette(4, 'topic') == sctidy_palette(4, 'topic_regulatory')
+    assert sctidy_palette(3, 'topic_regulatory') == ['#1B5E98', '#4BA6AA', '#A4783F']
 
 
 def test_reverse_flag_reverses_default_only():
@@ -152,7 +189,7 @@ def test_invalid_names_and_reverse_raise():
         with pytest.raises(ValueError):
             with palette_context(bad):
                 pass
-    assert get_default_palette() == 'topic_regulatory'     # failed calls change nothing
+    assert get_default_palette() == 'hue'     # failed calls change nothing
     for bad in ('yes', 1, None):
         with pytest.raises(TypeError):
             set_default_palette('Set2', reverse=bad)
@@ -171,8 +208,8 @@ def test_invalid_names_and_reverse_raise():
 def test_reset_default_palette():
     set_default_palette('Set2', reverse=True)
     reset_default_palette()
-    assert get_default_palette() == 'topic_regulatory'
-    assert resolve_categorical_palette(2) == sctidy_palette(2, 'topic_regulatory')
+    assert get_default_palette() == 'hue'
+    assert resolve_categorical_palette(2) == sctidy_palette(2, 'hue')
 
 
 def test_contextvar_isolation_between_contexts():
@@ -195,7 +232,7 @@ def test_contextvar_isolation_between_contexts():
     thread = threading.Thread(target=worker)
     thread.start()
     thread.join()
-    assert seen == {'start': 'topic_regulatory', 'after': 'Set3'}
+    assert seen == {'start': 'hue', 'after': 'Set3'}
     assert get_default_palette() == 'Set2'
 
 

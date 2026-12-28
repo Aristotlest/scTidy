@@ -414,7 +414,8 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
 
     Bool columns are discrete 'True'/'False'; categorical levels must be strings.
     Legends contain observed categories in declaration order, then unique NA label.
-    Discrete colours default to ``topic_regulatory``; palette dicts must match observed labels
+    Discrete colours default to the global default categorical palette (``'hue'``
+    unless changed with ``set_default_palette``); palette dicts must match observed labels
     exactly and uns palettes are never used.
 
     Parameters
@@ -430,8 +431,8 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
         Two distinct zero-based integer components.
     palette : default None
         Dict whose keys exactly match the observed discrete labels; only for discrete ``color``
-        (default: the global default categorical palette, ``'topic_regulatory'`` unless changed
-        with ``set_default_palette``; ``uns`` palettes are never used).
+        (default: the global default categorical palette, ``'hue'`` unless changed with
+        ``set_default_palette``; ``uns`` palettes are never used).
     na_color : default '#bdbdbd'
         Valid Matplotlib colour for missing values.
     point_size : default 8.0
@@ -442,8 +443,8 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
         Optional Matplotlib ``Axes`` to draw on; otherwise a new figure is created.
     color_values : default None
         Partial observed-label mapping (the global default categorical palette fills gaps,
-        ``'topic_regulatory'`` unless changed with ``set_default_palette``) or one color per
-        observed category in order. Excludes palette and continuous data.
+        ``'hue'`` unless changed with ``set_default_palette``) or one color per observed category
+        in order. Excludes palette and continuous data.
     title : default None
         String heading. None preserves the default.
     axis_labels : default True

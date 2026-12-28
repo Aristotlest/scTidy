@@ -10,7 +10,8 @@ n = 1, 2 are the first n colours of the n = 3 entry, matching
 palettes. All colours are uppercase ``#RRGGBB`` strings.
 """
 
-__all__ = ['VIRIDIS_TABLES', 'BREWER_TABLES', 'TAB_COLORS']
+__all__ = ['VIRIDIS_TABLES', 'BREWER_TABLES', 'TAB_COLORS', 'TOPIC_REGULATORY_PALETTE',
+           'STYLE_PALETTES', 'STYLE_PALETTE_ALIASES']
 
 VIRIDIS_TABLES = {
     'magma': tuple('#' + x for x in '''
@@ -482,3 +483,61 @@ TOPIC_REGULATORY_STATE_COLORS = ['#3B6F71','#8E9E70','#EB9142','#8F222A']
 TOPIC_REGULATORY_RING_COLORS = ['#1E4446','#3D5229','#9B3D12','#5A1525']
 TOPIC_REGULATORY_CLOUD_COLORS = ['#7BA8AF','#A3B180','#F3AA60','#D9747C']
 TOPIC_REGULATORY_TAG_COLORS = {'Proliferative':'#C9A54A','Neuronal-like':'#3B6F71','AC-like':'#EB9142'}
+
+
+# Fixed-size categorical palettes in the visual styles of journals, scientific tools and
+# design systems. Journal/tool sets reproduce the public ggsci colour tables (ggsci 5.2.0
+# database entries; colours are the same public hex values exposed by
+# ggsci::pal_npg("nrc"), pal_aaas(), pal_lancet("lanonc"), pal_nejm(), pal_jama(), pal_bmj(),
+# pal_jco(), pal_d3("category10"), pal_ucscgb(), pal_igv(), pal_cosmic("hallmarks_light") and
+# pal_uchicago("default")). ``cell`` is a ScTidy-defined Cell Press-inspired categorical set,
+# not an official Cell Press colour table. ``material`` is the 19-hue Material Design 500
+# categorical set (Material Design colour spec, 2014) rather than a single-hue ramp.
+STYLE_PALETTES = {
+    'npg': ('#E64B35', '#4DBBD5', '#00A087', '#3C5488', '#F39B7F',
+            '#8491B4', '#91D1C2', '#DC0000', '#7E6148', '#B09C85'),
+    'nrc': ('#E64B35', '#4DBBD5', '#00A087', '#3C5488', '#F39B7F',
+            '#8491B4', '#91D1C2', '#DC0000', '#7E6148', '#B09C85'),
+    'aaas': ('#3B4992', '#EE0000', '#008B45', '#631879', '#008280',
+             '#BB0021', '#5F559B', '#A20056', '#808180', '#1B1919'),
+    'cell': ('#003A5D', '#E3120B', '#007A53', '#F0AB00', '#6C4C9C',
+             '#00A3E0', '#C05131', '#8DC63F', '#D45D79', '#4A4A4A'),
+    'lancet': ('#00468B', '#ED0000', '#42B540', '#0099B4', '#925E9F',
+               '#FDAF91', '#AD002A', '#ADB6B6', '#1B1919'),
+    'nejm': ('#BC3C29', '#0072B5', '#E18727', '#20854E',
+             '#7876B1', '#6F99AD', '#FFDC91', '#EE4C97'),
+    'jama': ('#374E55', '#DF8F44', '#00A1D5', '#B24745', '#79AF97',
+             '#6A6599', '#80796B'),
+    'bmj': ('#2A6EBB', '#F0AB00', '#C50084', '#7D5CC6', '#E37222',
+            '#69BE28', '#00B2A9', '#CD202C', '#747678'),
+    'jco': ('#0073C2', '#EFC000', '#868686', '#CD534C', '#7AA6DC',
+            '#003C67', '#8F7700', '#3B3B3B', '#A73030', '#4A6990'),
+    'd3': ('#1F77B4', '#FF7F0E', '#2CA02C', '#D62728', '#9467BD',
+           '#8C564B', '#E377C2', '#7F7F7F', '#BCBD22', '#17BECF'),
+    'ucscgb': ('#FF0000', '#FF9900', '#FFCC00', '#00FF00', '#6699FF', '#CC33FF',
+               '#99991E', '#999999', '#FF00CC', '#CC0000', '#FFCCCC', '#FFFF00',
+               '#CCFF00', '#358000', '#0000CC', '#99CCFF', '#00FFFF', '#CCFFFF',
+               '#9900CC', '#CC99FF', '#996600', '#666600', '#666666', '#CCCCCC',
+               '#79CC3D', '#CCCC99'),
+    'igv': ('#5050FF', '#CE3D32', '#749B58', '#F0E685', '#466983', '#BA6338',
+            '#5DB1DD', '#802268', '#6BD76B', '#D595A7', '#924822', '#837B8D',
+            '#C75127', '#D58F5C', '#7A65A5', '#E4AF69', '#3B1B53', '#CDDEB7',
+            '#612A79', '#AE1F63', '#E7C76F', '#5A655E', '#CC9900', '#99CC00',
+            '#A9A9A9', '#CC9900', '#99CC00', '#33CC00', '#00CC33', '#00CC99',
+            '#0099CC', '#0A47FF', '#4775FF', '#FFC20A', '#FFD147', '#990033',
+            '#991A00', '#996600', '#809900', '#339900', '#00991A', '#009966',
+            '#008099', '#003399', '#1A0099', '#660099', '#990080', '#D60047',
+            '#FF1463', '#00D68F', '#14FFB1'),
+    'cosmic': ('#2E2A2B', '#CF4E9C', '#8C57A2', '#358DB9', '#82581F',
+               '#2F509E', '#E5614C', '#97A1A7', '#3DA873', '#DC9445'),
+    'uchicago': ('#800000', '#767676', '#FFA319', '#8A9045', '#155F83',
+                 '#C16622', '#8F3931', '#58593F', '#350E20'),
+    'material': ('#F44336', '#E91E63', '#9C27B0', '#673AB7', '#3F51B5',
+                 '#2196F3', '#03A9F4', '#00BCD4', '#009688', '#4CAF50',
+                 '#8BC34A', '#CDDC39', '#FFEB3B', '#FFC107', '#FF9800',
+                 '#FF5722', '#795548', '#9E9E9E', '#607D8B'),
+}
+STYLE_PALETTE_ALIASES = {
+    'nature': 'npg',
+    'science': 'aaas',
+}

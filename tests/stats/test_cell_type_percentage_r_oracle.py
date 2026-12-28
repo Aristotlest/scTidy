@@ -245,9 +245,9 @@ def _close_squished(got, exp, label):
 
 
 def _expected_fill(breaks, color_values):
-    """Python fill colours for breaks: topic_regulatory defaults with explicit overrides."""
+    """Python fill colours for breaks: hue defaults with explicit overrides."""
     from sctidy.plotting.palettes import sctidy_palette
-    expected = list(sctidy_palette(len(breaks), 'topic_regulatory'))
+    expected = list(sctidy_palette(len(breaks), 'hue'))
     if color_values is None:
         return expected
     if isinstance(color_values, dict):

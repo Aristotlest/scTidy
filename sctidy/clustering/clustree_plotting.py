@@ -635,7 +635,8 @@ def plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_w
 
     Layers follow ``clustree::clustree`` defaults: edges (colour = overlap ``n``
     on viridis, alpha = incoming proportion in [0, 1], arrows capped before the
-    nodes), nodes (fill = resolution with the ``topic_regulatory`` palette, size =
+    nodes), nodes (fill = resolution with the global default categorical palette
+    (``'hue'`` unless changed with ``set_default_palette``), size =
     cell count) and the cluster label in each node, on ggraph's
     ``theme_graph`` (blank axes, no grid). Node colour by metadata
     (``node_colour``/``node_label`` aggregates) and the ``'sugiyama'`` layout

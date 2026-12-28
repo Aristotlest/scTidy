@@ -558,7 +558,7 @@ def test_annotated_heatmap_matches_complexheatmap(heatmap_oracle, case):
         if name not in explicit and data['annotations'][name]['legend']['kind'] == 'discrete':
             legend = data['annotations'][name]['legend']
             levels = legend['levels']
-            topic = [r_col2hex(c).upper() for c in sctidy_palette(len(levels), 'topic_regulatory')]
+            topic = [r_col2hex(c).upper() for c in sctidy_palette(len(levels), 'hue')]
             assert [r_col2hex(legend['colors'][lv]).upper() for lv in levels] == topic, name
             r_hex = [r_col2hex(c).upper() for c in hexes]
             distinct = list(dict.fromkeys(r_hex))

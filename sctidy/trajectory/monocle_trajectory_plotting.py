@@ -246,7 +246,7 @@ def _observed(categorical):
 
 
 def _discrete_scale(limits, color_values, *, name=None, all_levels=None):
-    """topic_regulatory / scale_colour_manual over the trained (drop = TRUE) limits.
+    """Global default categorical palette / scale_colour_manual over the trained (drop = TRUE) limits.
 
     Unnamed values match limits by position; dict values match by key and
     levels without a key become na.value (ggplot2 >= 3.5 named-values limits).
@@ -448,7 +448,7 @@ def plot_monocle3_trajectory(prepared, color_column='celltype', *, facet_column=
     """R plot_monocle3_trajectory (monocle3 plot_cells) on prepared coordinates.
 
     ``color_column='Pseudotime'`` is continuous (viridis option C); any other
-    column is converted to character and coloured with ``topic_regulatory`` by default, levels
+    column is converted to character and coloured with the global default categorical palette by default, levels
     ``color_order`` or sorted values. Root nodes in ``prepared`` are always
     labelled (plot_cells label_roots = TRUE) unless label_principal_points.
     ``cluster_column`` supplies monocle3 clusters for label_cell_groups

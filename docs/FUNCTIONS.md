@@ -2340,7 +2340,7 @@ Delegates to `sctidy.plotting.embedding_plotting.prepare_umap`.
 | --- | --- | --- |
 | `point_size` | `0.5` | Non-negative point size. |
 | `point_alpha` | `0.6` | Point alpha in (0, 1]. |
-| `color_values` | `None` | Categorical only: mapping category -> colour (partial; others use the global default categorical palette, `'topic_regulatory'` unless changed with `set_default_palette`) or a sequence with at least one colour per level. |
+| `color_values` | `None` | Categorical only: mapping category -> colour (partial; others use the global default categorical palette, `'hue'` unless changed with `set_default_palette`) or a sequence with at least one colour per level. |
 | `expression_range` | `None` | Continuous only: finite increasing `(low, high)` colour limits; out-of-range values are squished. |
 | `expression_colors` | `None` | Continuous only: at least two colours for the gradient (default viridis). |
 | `label_repel` | `True` | Bool; draw median group labels (categorical; skipped for `reduction='spatial'`). |
@@ -2418,7 +2418,7 @@ Delegates to `sctidy.plotting.expression_violin.prepare_sc_violin`.
 | `plot_n_columns` | `None` | Positive integer plots per row (default `min(n_features, 3)`). |
 | `p_value_label_offset` | `0.03` | Non-negative label offset as a fraction of the y range. |
 | `random_seed` | `42` | Non-negative 32-bit integer seed for the jitter. |
-| `color_values` | `None` | Mapping group -> colour or a colour sequence, resolved against the first feature's groups; `None` uses the global default categorical palette (`'topic_regulatory'` unless changed with `set_default_palette`). |
+| `color_values` | `None` | Mapping group -> colour or a colour sequence, resolved against the first feature's groups; `None` uses the global default categorical palette (`'hue'` unless changed with `set_default_palette`). |
 | `facet_n_columns` | `None` | Positive integer facet panels per row for faceted tables. |
 | `title` | `None` | Optional single-panel title. Feature titles remain on multi-panel plots. |
 | `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
@@ -2452,7 +2452,7 @@ Delegates to `sctidy.spatial.spatial_plots.prepare_spatial`.
 | `y_direction` | `None` | `'up'` (as R) or `'down'` (reverses y); required on the coordinate fallback path; must be unset for Visium and image-mapped preparations. |
 | `point_size` | `1` | Positive point size (drawn as `point_size / 5`); must stay at default on the Visium path. |
 | `point_alpha` | `0.8` | Point opacity in (0, 1]; must stay at default on the Visium path. |
-| `color_values` | `None` | Categorical colours: named (possibly partial) mapping or unnamed per-level list. The global default categorical palette (`'topic_regulatory'` unless changed with `set_default_palette`) supplies defaults and fills gaps. Rejected for feature plots. |
+| `color_values` | `None` | Categorical colours: named (possibly partial) mapping or unnamed per-level list. The global default categorical palette (`'hue'` unless changed with `set_default_palette`) supplies defaults and fills gaps. Rejected for feature plots. |
 | `expression_range` | `None` | Two finite increasing numbers used as continuous colour limits (values squished). Feature plots only; on the native Visium image path rejected unless one plot is faceted. |
 | `expression_colors` | `None` | At least two colours for the continuous gradient instead of viridis. Feature plots only; on the native Visium image path rejected unless one plot is faceted. |
 | `plot_n_columns` | `None` | Positive integer number of columns when several plots are wrapped; default `min(4, n)`. |
@@ -2487,7 +2487,7 @@ Delegates to `sctidy.stats.composition_plotting.prepare_cell_type_percentage`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `color_values` | `None` | `None` (the global default categorical palette over all cell types, `'topic_regulatory'` unless changed with `set_default_palette`), a dict overriding matching cell types (unmatched names warn; no match raises), or a sequence with at least one colour per cell type (the first ones are used). Colours must be valid matplotlib colours. |
+| `color_values` | `None` | `None` (the global default categorical palette over all cell types, `'hue'` unless changed with `set_default_palette`), a dict overriding matching cell types (unmatched names warn; no match raises), or a sequence with at least one colour per cell type (the first ones are used). Colours must be valid matplotlib colours. |
 | `show_value` | `True` | Bool; draw percentage and count labels. |
 | `show_line` | `True` | Bool; draw boundary segments between adjacent bars (only when there is more than one group). |
 | `bar_width` | `0.6` | Finite bar width in (0, 1]. |
@@ -12740,14 +12740,14 @@ prepared = prepare_umap(adata, cell_type_column='celltype', split_by='condition'
 plot_umap(prepared, *, point_size=0.5, point_alpha=0.6, color_values=None, expression_range=None, expression_colors=None, label_repel=True, show_counts=True, count_position=25, count_size=3.2, axis_labels=True, facet_n_columns=None, legend_position='top', plot_n_columns=None, title=None, figsize=None, show=True, save=None, dpi=300)
 ```
 
-Plots prepared coordinates with the R wrapper's layers and scales: the global default categorical palette (`'topic_regulatory'` unless changed with `set_default_palette`) or custom colours, median labels and count/percent annotations for categorical values; viridis or a custom gradient for continuous values. Warns when cells were removed as invalid.
+Plots prepared coordinates with the R wrapper's layers and scales: the global default categorical palette (`'hue'` unless changed with `set_default_palette`) or custom colours, median labels and count/percent annotations for categorical values; viridis or a custom gradient for continuous values. Warns when cells were removed as invalid.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `prepared` | — | Result of `prepare_umap`. |
 | `point_size` | `0.5` | Non-negative point size. |
 | `point_alpha` | `0.6` | Point alpha in (0, 1]. |
-| `color_values` | `None` | Categorical only: mapping category -> colour (partial; others use the global default categorical palette, `'topic_regulatory'` unless changed with `set_default_palette`) or a sequence with at least one colour per level. |
+| `color_values` | `None` | Categorical only: mapping category -> colour (partial; others use the global default categorical palette, `'hue'` unless changed with `set_default_palette`) or a sequence with at least one colour per level. |
 | `expression_range` | `None` | Continuous only: finite increasing `(low, high)` colour limits; out-of-range values are squished. |
 | `expression_colors` | `None` | Continuous only: at least two colours for the gradient (default viridis). |
 | `label_repel` | `True` | Bool; draw median group labels (categorical; skipped for `reduction='spatial'`). |
@@ -12905,7 +12905,7 @@ Plots one violin per feature as R `seurat_violin_impl` (width-scaled violin for 
 | `plot_n_columns` | `None` | Positive integer plots per row (default `min(n_features, 3)`). |
 | `p_value_label_offset` | `0.03` | Non-negative label offset as a fraction of the y range. |
 | `random_seed` | `42` | Non-negative 32-bit integer seed for the jitter. |
-| `color_values` | `None` | Mapping group -> colour or a colour sequence, resolved against the first feature's groups; `None` uses the global default categorical palette (`'topic_regulatory'` unless changed with `set_default_palette`). |
+| `color_values` | `None` | Mapping group -> colour or a colour sequence, resolved against the first feature's groups; `None` uses the global default categorical palette (`'hue'` unless changed with `set_default_palette`). |
 | `facet_n_columns` | `None` | Positive integer facet panels per row for faceted tables. |
 | `title` | `None` | Optional single-panel title. Feature titles remain on multi-panel plots. |
 | `axis_labels` | `True` | Set to False to hide axis titles, ticks and tick labels without changing limits. |
@@ -13189,7 +13189,7 @@ prepared = prepare_clustree(adata, prefix='seurat_louvain_res_')
 plot_clustree(prepared, *, node_size_range=(4, 15), node_text_size=3, edge_width=1.5, edge_arrow=True, edge_arrow_ends='last', highlight_core=False, show_axis=False, title=None, base_size=11, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Draws the `clustree::clustree` default plot: edges (colour = overlap `n` on viridis, alpha = incoming proportion in [0, 1], arrows capped before the nodes as ggraph `end_cap`), nodes (fill = resolution with the global default categorical palette, `'topic_regulatory'` unless changed with `set_default_palette`; size = cell count, at ggplot2 point diameters) and the cluster label in each node, on ggraph's `theme_graph`. Node colour by metadata (`node_colour`/`node_label` aggregates) and the `'sugiyama'` layout are not ported.
+Draws the `clustree::clustree` default plot: edges (colour = overlap `n` on viridis, alpha = incoming proportion in [0, 1], arrows capped before the nodes as ggraph `end_cap`), nodes (fill = resolution with the global default categorical palette, `'hue'` unless changed with `set_default_palette`; size = cell count, at ggplot2 point diameters) and the cluster label in each node, on ggraph's `theme_graph`. Node colour by metadata (`node_colour`/`node_label` aggregates) and the `'sugiyama'` layout are not ported.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -13239,7 +13239,7 @@ Orders cells by `sort_by` (R `order`), colours the body with a LAB `colorRamp2(l
 | `sort_by` | — | `obs` column or columns ordering cells (later columns break ties, missing values last, ties keep `obs` order); columns must be numeric, bool, string or categorical. |
 | `source` | — | `'X'`, `'layer:<key>'` or `'raw'`; numeric, no infinite values. Seurat defaults to `scale.data`, so pass the scaled matrix explicitly. |
 | `annotation_columns` | `None` | `obs` column or columns drawn as top annotation bars (R `anno.var`); numeric columns use a three-colour ramp at (min, median, max), others one colour per present level; missing values are grey. |
-| `annotation_colors` | `None` | R `anno.colors`: a mapping keyed by annotation column or a sequence with one entry per column; `None` entries use defaults (blue-white-red numeric; the global default categorical palette for categorical bars, `'topic_regulatory'` unless changed with `set_default_palette`). Numeric columns need three colours; categorical colours are assigned to levels by position. Requires `annotation_columns`. |
+| `annotation_colors` | `None` | R `anno.colors`: a mapping keyed by annotation column or a sequence with one entry per column; `None` entries use defaults (blue-white-red numeric; the global default categorical palette for categorical bars, `'hue'` unless changed with `set_default_palette`). Numeric columns need three colours; categorical colours are assigned to levels by position. Requires `annotation_columns`. |
 | `limits` | `(-2, 0, 2)` | Finite numeric body colour breakpoints (R `hm.limit`); same length as `colors`, at least two distinct values. |
 | `colors` | `('#4575b4', 'white', '#d73027')` | Body colours (R `hm.colors`); semi-transparent colours are not supported. |
 | `cluster_rows` | `False` | Cluster features (euclidean, complete linkage, dendrogram reordered by negative row means) and draw the dendrogram; requires no missing values. |
@@ -13306,7 +13306,7 @@ Draws stacked percentage bars with black outlines, optional boundary segments jo
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `prepared` | — | Dict returned by `prepare_cell_type_percentage`. |
-| `color_values` | `None` | `None` (the global default categorical palette over all cell types, `'topic_regulatory'` unless changed with `set_default_palette`), a dict overriding matching cell types (unmatched names warn; no match raises), or a sequence with at least one colour per cell type (the first ones are used). Colours must be valid matplotlib colours. |
+| `color_values` | `None` | `None` (the global default categorical palette over all cell types, `'hue'` unless changed with `set_default_palette`), a dict overriding matching cell types (unmatched names warn; no match raises), or a sequence with at least one colour per cell type (the first ones are used). Colours must be valid matplotlib colours. |
 | `show_value` | `True` | Bool; draw percentage and count labels. |
 | `show_line` | `True` | Bool; draw boundary segments between adjacent bars (only when there is more than one group). |
 | `bar_width` | `0.6` | Finite bar width in (0, 1]. |
@@ -13366,9 +13366,9 @@ fig = plot_reference_workflow_flowchart(show=False, save='flowchart.pdf')
 
 ### `sctidy.plotting.palettes`
 
-R-compatible colour palettes: `scales::hue_pal()(n)`, the named `topic_regulatory` palette (15 exact anchors for up to 15 groups, then deterministic equally spaced linear sRGB interpolation), the viridisLite family, RColorBrewer palettes, `grDevices::hcl.pals()` palettes and matplotlib categorical palettes, each returning a list of `n` uppercase `#RRGGBB` strings.
+R-compatible colour palettes: `scales::hue_pal()(n)`, the named `topic_regulatory` palette (alias `topic`; 15 exact anchors for up to 15 groups, then deterministic equally spaced linear sRGB interpolation), the viridisLite family, RColorBrewer palettes, fixed-size journal/scientific-tool/design styles (`npg`/`nature`, `nrc`, `aaas`/`science`, `cell`, `lancet`, `nejm`, `jama`, `bmj`, `jco`, `d3`, `ucscgb`, `igv`, `cosmic`, `uchicago`, `material`), `grDevices::hcl.pals()` palettes and matplotlib categorical palettes, each returning a list of `n` uppercase `#RRGGBB` strings. The journal/tool styles reproduce the public ggsci colour tables; `cell` is a ScTidy-defined Cell Press-inspired categorical set (not an official Cell Press colour table) and `material` is the 19-hue Material Design 500 categorical set.
 
-Global default categorical palette: `set_default_palette(name='topic_regulatory', *, reverse=False)` sets the palette every discrete plot resolves when its own `color_values`/`palette`/`cols` parameter is `None`; `get_default_palette()` reads the current name, `reset_default_palette()` restores `'topic_regulatory'` and `palette_context(name, *, reverse=False)` overrides it inside a `with` block (restored on exit and on exceptions). The value lives in a `contextvars.ContextVar`, so it is local to the current thread and asyncio task; new threads/tasks start from `'topic_regulatory'`. Resolution goes through `resolve_categorical_palette(n, palette=None)` / `category_colors(levels, palette=None)`: `palette=None` uses `sctidy_palette(n, get_default_palette())` with the stored reverse flag, while an explicit palette name or colour sequence always wins. Existing level ordering (categorical order, factor/character order, first appearance) is unchanged, so the same level set gets the same level -> colour mapping in every included plot. Included (discrete/categorical colours only): `plot_umap` and `sctidy_object.plot_umap`, `plot_embedding`, `plot_composition`, `prepare_bulk_violin`/`plot_bulk_violin`, `plot_sc_violin`, `plot_expression_violin`, `plot_cell_type_percentage`, `plot_spatial` (all discrete panels), `prepare_clustree`/`plot_clustree`, `prepare_clustree_overlay`/`plot_clustree_overlay`, `plot_qc_overview` (batch colours), `plot_annotated_heatmap` (categorical annotation bars), `plot_pyscenic_sample_diagnostics`, `plot_pyscenic_auc_by_group`, `plot_monocle2_trajectory`, `plot_monocle3_trajectory`, `plot_monocle2_gene_trends`, `plot_rna_velocity` and `plot_velocity_result` (categorical colour columns). Excluded (unchanged by the global default): continuous gradients and ramps (`plot_feature` viridis/expression gradients, numeric annotation bars, expression/pseudotime/time heatmaps and density curves), semantic fixed colours (signature early/late weights, regulon positive/negative and `coolwarm` diverging scales, significance/status colours such as the volcano plot palette, `plot_topic_regulatory_map` article colours, grey/NA/other spot colours), and the explicit-default helpers `sctidy_palette`, `preview_palette` and `get_colors` (which keep their documented `'hue'` default; pass `palette=` explicitly or use `category_colors`). Checked colour by colour against R by `tests/plotting/test_palettes_r_oracle.py`.
+Global default categorical palette: `set_default_palette(name='hue', *, reverse=False)` sets the palette every discrete plot resolves when its own `color_values`/`palette`/`cols` parameter is `None`; `get_default_palette()` reads the current name, `reset_default_palette()` restores `'hue'` and `palette_context(name, *, reverse=False)` overrides it inside a `with` block (restored on exit and on exceptions). The value lives in a `contextvars.ContextVar`, so it is local to the current thread and asyncio task; new threads/tasks start from `'hue'`. Resolution goes through `resolve_categorical_palette(n, palette=None)` / `category_colors(levels, palette=None)`: `palette=None` uses `sctidy_palette(n, get_default_palette())` with the stored reverse flag, while an explicit palette name or colour sequence always wins. Existing level ordering (categorical order, factor/character order, first appearance) is unchanged, so the same level set gets the same level -> colour mapping in every included plot. Included (discrete/categorical colours only): `plot_umap` and `sctidy_object.plot_umap`, `plot_embedding`, `plot_composition`, `prepare_bulk_violin`/`plot_bulk_violin`, `plot_sc_violin`, `plot_expression_violin`, `plot_cell_type_percentage`, `plot_spatial` (all discrete panels), `prepare_clustree`/`plot_clustree`, `prepare_clustree_overlay`/`plot_clustree_overlay`, `plot_qc_overview` (batch colours), `plot_annotated_heatmap` (categorical annotation bars), `plot_pyscenic_sample_diagnostics`, `plot_pyscenic_auc_by_group`, `plot_monocle2_trajectory`, `plot_monocle3_trajectory`, `plot_monocle2_gene_trends`, `plot_rna_velocity` and `plot_velocity_result` (categorical colour columns). Excluded (unchanged by the global default): continuous gradients and ramps (`plot_feature` viridis/expression gradients, numeric annotation bars, expression/pseudotime/time heatmaps and density curves), semantic fixed colours (signature early/late weights, regulon positive/negative and `coolwarm` diverging scales, significance/status colours such as the volcano plot palette, `plot_topic_regulatory_map` article colours, grey/NA/other spot colours), and the explicit-default helpers `sctidy_palette`, `preview_palette` and `get_colors` (which keep their documented `'hue'` default; pass `palette=` explicitly or use `category_colors`). Checked colour by colour against R by `tests/plotting/test_palettes_r_oracle.py`.
 
 #### `hue_pal`
 
@@ -13403,12 +13403,12 @@ colors = hue_pal(6, c=50, l=50, h=(0, 360), h_start=30, direction=-1)
 sctidy_palette(n, palette='hue', *, rev=False, **kwargs)
 ```
 
-Main palette entry point. Palette names are case-insensitive and resolve in the order hue aliases, viridis family, RColorBrewer, `hcl.pals`, matplotlib; a family can be forced with the prefixes `viridis:`, `brewer:` and `hcl:` (for example `'hcl:Spectral'`). Fixed-size palettes raise `ValueError` above their maximum number of colours; hue, viridis, `hcl.pals` and `topic_regulatory` accept any `n >= 0`.
+Main palette entry point. Palette names are case-insensitive and resolve in the order hue aliases, viridis family, RColorBrewer, named styles, `topic_regulatory`, matplotlib, `hcl.pals`; a family can be forced with the prefixes `viridis:`, `brewer:`, `style:` and `hcl:` (for example `'hcl:Spectral'` or `'style:npg'`). Fixed-size palettes (RColorBrewer, named styles and `tab*`) raise `ValueError` above their maximum number of colours; hue, viridis, `hcl.pals` and `topic_regulatory` accept any `n >= 0`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `n` | — | Non-negative integer number of colours; `0` returns `[]`. |
-| `palette` | `'hue'` | Palette name: `'hue'` (aliases `'ggplot'`, `'ggplot2'`, `'scales'`); `'topic_regulatory'` (first `n` of 15 anchors for `n <= 15`, equally spaced linear sRGB interpolation above 15); viridisLite options `'viridis'`, `'plasma'`, `'magma'`, `'inferno'`, `'cividis'`, `'rocket'`, `'mako'`, `'turbo'`; any RColorBrewer palette (`'Set1'`, `'Blues'`, `'Spectral'`, ...); any `grDevices::hcl.pals()` palette (`'Dark 3'`, `'Red-Blue'`, ...); or matplotlib `'tab10'`, `'tab20'`, `'tab20b'`, `'tab20c'`. |
+| `palette` | `'hue'` | Palette name: `'hue'` (aliases `'ggplot'`, `'ggplot2'`, `'scales'`); `'topic_regulatory'` (alias `'topic'`; first `n` of 15 anchors for `n <= 15`, equally spaced linear sRGB interpolation above 15); viridisLite options `'viridis'`, `'plasma'`, `'magma'`, `'inferno'`, `'cividis'`, `'rocket'`, `'mako'`, `'turbo'`; any RColorBrewer palette (`'Set1'`, `'Blues'`, `'Spectral'`, ...); fixed-size named styles `'npg'` (alias `'nature'`), `'nrc'`, `'aaas'` (alias `'science'`), `'cell'`, `'lancet'`, `'nejm'`, `'jama'`, `'bmj'`, `'jco'`, `'d3'`, `'ucscgb'`, `'igv'`, `'cosmic'`, `'uchicago'`, `'material'` (also with the `'style:'` prefix; each accepts at most its own number of colours and raises `ValueError` above it); any `grDevices::hcl.pals()` palette (`'Dark 3'`, `'Red-Blue'`, ...); or matplotlib `'tab10'`, `'tab20'`, `'tab20b'`, `'tab20c'`. |
 | `rev` | `False` | Bool; reverse the returned list for any family. |
 | `**kwargs` | — | Hue palette only: passed to `hue_pal` (`c`, `l`, `h`, `h_start`, `direction`). Other families reject keyword arguments. |
 
@@ -13451,7 +13451,7 @@ Display the result in a notebook for wrapping HTML swatches, or use `print()` fo
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `n` | — | Non-negative integer colour count, a single `#RRGGBB` string or an iterable of such strings. Zero gives an empty preview. |
-| `palette` | `None` | Palette name accepted by `sctidy_palette`. Defaults to `'hue'` for counts. `'topic_regulatory'` expands above 15 by equally spaced linear sRGB interpolation. Leave as `None` for supplied colours. |
+| `palette` | `None` | Palette name accepted by `sctidy_palette` (including the named styles such as `'npg'`, `'nature'`, `'cell'`, `'lancet'`, `'material'`). Defaults to `'hue'` for counts. `'topic_regulatory'` expands above 15 by equally spaced linear sRGB interpolation; fixed-size palettes raise above their maximum. Leave as `None` for supplied colours. |
 | `rev` | `False` | Reverse the display order without changing the input. |
 | `**kwargs` | — | For hue generation only, pass `c`, `l`, `h`, `h_start` or `direction` to `hue_pal`. |
 
@@ -13493,14 +13493,14 @@ colors = get_colors(adata, 'celltype', palette='Set1')
 #### `set_default_palette`
 
 ```python
-set_default_palette(name='topic_regulatory', *, reverse=False)
+set_default_palette(name='hue', *, reverse=False)
 ```
 
 Set the global default palette for discrete (categorical) plot colours. The value is stored in a `contextvars.ContextVar`, so it is local to the current thread and asyncio task. Continuous gradients and semantic colours never read it; the included/excluded function list is in the module description above. Unknown names raise `ValueError` immediately.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `name` | `'topic_regulatory'` | Palette name accepted by `sctidy_palette` (case-insensitive, including aliases such as `'ggplot'`, `'Set1'`, `'viridis'`). Unknown names raise `ValueError`. |
+| `name` | `'hue'` | Palette name accepted by `sctidy_palette` (case-insensitive, including aliases such as `'ggplot'`, `'nature'`, `'science'`, `'Set1'`, `'viridis'` and the named styles `'npg'`, `'cell'`, `'lancet'`, ...). Unknown names raise `ValueError`. |
 | `reverse` | `False` | Bool; reverse every default categorical palette generated afterwards. |
 
 **Returns:** `None`. Read the current value with `get_default_palette`.
@@ -13519,9 +13519,9 @@ name = get_default_palette()
 get_default_palette()
 ```
 
-Name of the current global default categorical palette in this context (initially `'topic_regulatory'`).
+Name of the current global default categorical palette in this context (initially `'hue'`).
 
-**Returns:** `str`. The name passed to the last `set_default_palette` in this context, or `'topic_regulatory'`.
+**Returns:** `str`. The name passed to the last `set_default_palette` in this context, or `'hue'`.
 
 **Example:**
 
@@ -13536,7 +13536,7 @@ name = get_default_palette()
 reset_default_palette()
 ```
 
-Restore the global default categorical palette of this context to `'topic_regulatory'` with `reverse=False`.
+Restore the global default categorical palette of this context to `'hue'` with `reverse=False`.
 
 **Returns:** `None`.
 
@@ -13557,7 +13557,7 @@ Temporarily override the global default categorical palette. On exit, including 
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `name` | — | Palette name accepted by `sctidy_palette`. |
+| `name` | — | Palette name accepted by `sctidy_palette` (including aliases and named styles such as `'nature'`, `'cell'`, `'topic_regulatory'`). |
 | `reverse` | `False` | Bool; reverse the default categorical palette inside the context. |
 
 **Returns:** `None` (context manager; use with `with`).
@@ -13722,12 +13722,12 @@ Scatter-plots two explicit embedding components, optionally coloured by an `obs`
 | `reduction` | `'umap'` | Embedding name resolved in `obsm` (`'umap'` reads `obsm['X_umap']`; ndarray, sparse or index-aligned DataFrame). |
 | `color` | `None` | Optional existing `obs` column; `None` draws uniform points. |
 | `components` | `(0, 1)` | Two distinct zero-based integer components. |
-| `palette` | `None` | Dict whose keys exactly match the observed discrete labels; only for discrete `color` (default: the global default categorical palette, `'topic_regulatory'` unless changed with `set_default_palette`; `uns` palettes are never used). |
+| `palette` | `None` | Dict whose keys exactly match the observed discrete labels; only for discrete `color` (default: the global default categorical palette, `'hue'` unless changed with `set_default_palette`; `uns` palettes are never used). |
 | `na_color` | `'#bdbdbd'` | Valid Matplotlib colour for missing values. |
 | `point_size` | `8.0` | Positive finite marker size. |
 | `point_alpha` | `0.8` | Point alpha in [0, 1]. |
 | `ax` | `None` | Optional Matplotlib `Axes` to draw on; otherwise a new figure is created. |
-| `color_values` | `None` | Partial observed-label mapping (the global default categorical palette fills gaps, `'topic_regulatory'` unless changed with `set_default_palette`) or one color per observed category in order. Excludes palette and continuous data. |
+| `color_values` | `None` | Partial observed-label mapping (the global default categorical palette fills gaps, `'hue'` unless changed with `set_default_palette`) or one color per observed category in order. Excludes palette and continuous data. |
 | `title` | `None` | String heading. None preserves the default. |
 | `axis_labels` | `True` | Set False to hide axis labels, tick marks and tick text. |
 | `legend_position` | `'right'` | One of right, left, top, bottom or none. |
@@ -15097,8 +15097,8 @@ Plots expression of selected genes (one panel per gene, sorted by name) against 
 | `line_width` | `1.3` | Finite non-negative curve width. |
 | `show_curve_outline` | `True` | Boolean; draw a white outline beneath curves. |
 | `show_point_legend` | `True` | Boolean; show the point colour legend. |
-| `point_colors` | `None` | State point colours: mapping State -> colour, or a sequence as long as `state_values` (R colour names or hex). `None` uses the global default categorical palette (`'topic_regulatory'` unless changed with `set_default_palette`) with alpha 0.9. |
-| `line_colors` | `None` | State curve colours for `'by_state'`, same forms; `None` uses the global default categorical palette (`'topic_regulatory'` unless changed with `set_default_palette`). |
+| `point_colors` | `None` | State point colours: mapping State -> colour, or a sequence as long as `state_values` (R colour names or hex). `None` uses the global default categorical palette (`'hue'` unless changed with `set_default_palette`) with alpha 0.9. |
+| `line_colors` | `None` | State curve colours for `'by_state'`, same forms; `None` uses the global default categorical palette (`'hue'` unless changed with `set_default_palette`). |
 | `overall_curve_color` | `'red'` | Colour of the overall curve (R colour name or hex). |
 | `cell_id_column` | `'cell_id'` | Column of `cell_metadata` with unique, non-missing cell IDs matching expression columns. |
 | `pseudotime_column` | `'Pseudotime'` | Column of `cell_metadata` with pseudotime. |
@@ -15415,7 +15415,7 @@ fig = plot_monocle2_trajectory(prepared_plot, 'State')
 plot_monocle3_trajectory(prepared, color_column='celltype', *, facet_column=None, facet_n_columns=2, color_order=None, color_values=None, reduction_method='UMAP', point_size=0.8, show_trajectory_graph=None, trajectory_graph_color='grey40', trajectory_graph_segment_size=0.8, label_cell_groups=False, label_leaves=False, label_branch_points=False, label_principal_points=False, graph_label_size=2, cluster_column=None)
 ```
 
-Python counterpart of R `plot_monocle3_trajectory` (monocle3 `plot_cells`). `color_column='Pseudotime'` is continuous (non-finite values shown in grey50) and disables group labels; any other column is converted to character and coloured discretely with the global default categorical palette (`'topic_regulatory'` unless changed with `set_default_palette`) by default. Root nodes are always labelled unless `label_principal_points`. Labels are plain text at the ggrepel anchor positions.
+Python counterpart of R `plot_monocle3_trajectory` (monocle3 `plot_cells`). `color_column='Pseudotime'` is continuous (non-finite values shown in grey50) and disables group labels; any other column is converted to character and coloured discretely with the global default categorical palette (`'hue'` unless changed with `set_default_palette`) by default. Root nodes are always labelled unless `label_principal_points`. Labels are plain text at the ggrepel anchor positions.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -16837,7 +16837,7 @@ With `binning=None` runs `select_pseudotime_composition_bins` and applies its re
 | `pseudotime_column` | `'Pseudotime'` | Metadata column of pseudotime. |
 | `max_bins` | `40` | Upper bound of the default seed grid for automatic selection. |
 | `color_order` | `None` | Group labels placed first in the level order (passed as `group_order`). |
-| `color_values` | `None` | Manual colours: a sequence matched by position or a dict keyed by group label; `None` uses the global default categorical palette (`'topic_regulatory'` unless changed with `set_default_palette`). |
+| `color_values` | `None` | Manual colours: a sequence matched by position or a dict keyed by group label; `None` uses the global default categorical palette (`'hue'` unless changed with `set_default_palette`). |
 | `facet_column` | `None` | Optional metadata column to facet the trajectory plot. |
 | `point_order` | `None` | Drawing order of colour groups in the trajectory plot (each observed group exactly once); ignored with facets. |
 | `facet_by_color_column` | `False` | Bool; with `color_column='celltype'`, draw one stacked panel per cell type (incompatible with `mark_boundary_cells` when boundaries exist). |
@@ -19011,7 +19011,7 @@ prepared = prepare_spatial(spatial, coordinate_key='spatial', features=['IFIT1',
 plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=0.8, color_values=None, expression_range=None, expression_colors=None, plot_n_columns=None, title=None, image=None, image_extent=None, axis_labels=True, legend_position=None, figsize=None, show=True, save=None, dpi=300)
 ```
 
-Draws a prepared result as a plotnine plot following R `plot_spatial` (points with `coord_fixed` and `theme_void`, the global default categorical palette, `'topic_regulatory'` unless changed with `set_default_palette`, for categorical colours or viridis for continuous colours, one plot per feature wrapped in a grid). Displays once by default; `save` optionally exports one image before display. Use `show=False` to suppress display.
+Draws a prepared result as a plotnine plot following R `plot_spatial` (points with `coord_fixed` and `theme_void`, the global default categorical palette, `'hue'` unless changed with `set_default_palette`, for categorical colours or viridis for continuous colours, one plot per feature wrapped in a grid). Displays once by default; `save` optionally exports one image before display. Use `show=False` to suppress display.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -19019,7 +19019,7 @@ Draws a prepared result as a plotnine plot following R `plot_spatial` (points wi
 | `y_direction` | `None` | `'up'` (as R) or `'down'` (reverses y); required on the coordinate fallback path; must be unset for Visium and image-mapped preparations. |
 | `point_size` | `1` | Positive point size (drawn as `point_size / 5`); must stay at default on the Visium path. |
 | `point_alpha` | `0.8` | Point opacity in (0, 1]; must stay at default on the Visium path. |
-| `color_values` | `None` | Categorical colours: named (possibly partial) mapping or unnamed per-level list. The global default categorical palette (`'topic_regulatory'` unless changed with `set_default_palette`) supplies defaults and fills gaps. Rejected for feature plots. |
+| `color_values` | `None` | Categorical colours: named (possibly partial) mapping or unnamed per-level list. The global default categorical palette (`'hue'` unless changed with `set_default_palette`) supplies defaults and fills gaps. Rejected for feature plots. |
 | `expression_range` | `None` | Two finite increasing numbers used as continuous colour limits (values squished). Feature plots only; on the native Visium image path rejected unless one plot is faceted. |
 | `expression_colors` | `None` | At least two colours for the continuous gradient instead of viridis. Feature plots only; on the native Visium image path rejected unless one plot is faceted. |
 | `plot_n_columns` | `None` | Positive integer number of columns when several plots are wrapped; default `min(4, n)`. |

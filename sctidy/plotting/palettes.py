@@ -25,17 +25,27 @@ notebook or terminal. The generators return lists of uppercase ``#RRGGBB`` strin
     :func:`sctidy.plotting._rplot_scales.r_hcl_pal_colors` (exact and unique
     prefix matching as in ``grDevices``);
   * the matplotlib categorical palettes ``tab10``, ``tab20``, ``tab20b``,
-    ``tab20c``.
+    ``tab20c``;
+  * fixed-size journal, scientific-tool and design-system styles:
+    ``npg`` (alias ``nature``), ``nrc``, ``aaas`` (alias ``science``),
+    ``cell``, ``lancet``, ``nejm``, ``jama``, ``bmj``, ``jco``, ``d3``,
+    ``ucscgb``, ``igv``, ``cosmic``, ``uchicago`` and ``material``. The
+    journal/tool sets reproduce the public ggsci colour tables; ``cell`` is a
+    ScTidy-defined Cell Press-inspired set (not an official Cell Press table)
+    and ``material`` is the 19-hue Material Design 500 categorical set. They
+    can also be forced with the ``style:`` prefix (for example
+    ``'style:npg'``).
 
 Name collisions resolve in the order hue aliases, viridis family,
-RColorBrewer, ``hcl.pals``, matplotlib. A palette can be forced with the
-case-insensitive prefixes ``viridis:``, ``brewer:`` and ``hcl:`` (for example
-``'hcl:Spectral'`` selects ``grDevices::hcl.colors(n, "Spectral")`` while
-``'Spectral'`` is the RColorBrewer palette); :func:`palettes` lists the
-canonical names, including namespaced ``hcl:`` entries for shadowed
-``hcl.pals`` names. Fixed-size palettes (RColorBrewer and ``tab*``) raise
-``ValueError`` when ``n`` exceeds their number of colours; hue, viridis,
-``hcl.pals`` and ``topic_regulatory`` accept any ``n >= 0``. The named
+RColorBrewer, named styles, ``topic_regulatory``, matplotlib, ``hcl.pals``. A
+palette can be forced with the case-insensitive prefixes ``viridis:``,
+``brewer:``, ``style:`` and ``hcl:`` (for example ``'hcl:Spectral'`` selects
+``grDevices::hcl.colors(n, "Spectral")`` while ``'Spectral'`` is the
+RColorBrewer palette); :func:`palettes` lists the canonical names, including
+namespaced ``hcl:`` entries for shadowed ``hcl.pals`` names. Fixed-size
+palettes (RColorBrewer, named styles and ``tab*``) raise ``ValueError`` when
+``n`` exceeds their number of colours; hue, viridis, ``hcl.pals`` and
+``topic_regulatory`` accept any ``n >= 0``. The named
 ``topic_regulatory`` palette returns the first ``n`` of its 15 recorded anchors
 for ``n <= 15``. For ``n > 15`` it samples ``n`` equally spaced positions by
 linear interpolation of the sRGB channels across all 15 anchors. ``rev=True``
@@ -54,7 +64,14 @@ from itertools import batched
 
 import numpy as np
 
-from sctidy.plotting._palette_data import BREWER_TABLES, TAB_COLORS, VIRIDIS_TABLES, TOPIC_REGULATORY_PALETTE
+from sctidy.plotting._palette_data import (
+    BREWER_TABLES,
+    STYLE_PALETTE_ALIASES,
+    STYLE_PALETTES,
+    TAB_COLORS,
+    TOPIC_REGULATORY_PALETTE,
+    VIRIDIS_TABLES,
+)
 from sctidy.plotting._rplot_scales import (
     R_HCL_PALS,
     R_PLASMA_256,
@@ -70,6 +87,9 @@ __all__ = ['hue_pal', 'sctidy_palette', 'palettes', 'preview_palette', 'get_colo
            'resolve_categorical_palette', 'category_colors']
 
 _HUE_ALIASES = ('hue', 'ggplot', 'ggplot2', 'scales')
+_STYLE_NAMES = {name.lower(): name for name in STYLE_PALETTES}
+_STYLE_ALIASES = {alias.lower(): target for alias, target in STYLE_PALETTE_ALIASES.items()}
+_TOPIC_ALIASES = ('topic_regulatory', 'topic')
 _VIRIDIS_OPTIONS = ('viridis', 'plasma', 'magma', 'inferno', 'cividis', 'rocket', 'mako', 'turbo')
 _VIRIDIS_TABLES = {
     'viridis': tuple(R_VIRIDIS_256),
@@ -284,6 +304,13 @@ def _tab_colors(n, name):
     return list(colors[:n])
 
 
+def _style_colors(n, name):
+    colors = STYLE_PALETTES[name]
+    if n > len(colors):
+        raise ValueError(f'palette {name!r} has at most {len(colors)} colours (requested n={n})')
+    return list(colors[:n])
+
+
 def _unknown_palette(palette):
     return ValueError(f'unknown palette {palette!r}; available palettes: '
                       + ', '.join(palettes()))
@@ -294,7 +321,7 @@ def _resolve_palette(n, palette, kwargs):
     key = palette.strip()
     low = key.lower()
     forced = None
-    for prefix in ('hcl:', 'brewer:', 'viridis:'):
+    for prefix in ('hcl:', 'brewer:', 'viridis:', 'style:'):
         if low.startswith(prefix):
             forced = prefix[:-1]
             key = key[len(prefix):].strip()
@@ -306,8 +333,22 @@ def _resolve_palette(n, palette, kwargs):
             names = ', '.join(sorted(kwargs))
             raise TypeError(f'unexpected keyword argument(s) for {family} palette: {names}')
 
+    def _style_name(name_low):
+        canonical = _STYLE_ALIASES.get(name_low, name_low)
+        if canonical in _STYLE_NAMES:
+            return _STYLE_NAMES[canonical]
+        return None
+
+    def _resolve_style(name_low):
+        name = _style_name(name_low)
+        if name is None:
+            raise _unknown_palette(palette)
+        _no_kwargs('style')
+        return _style_colors(n, name)
+
     if forced == 'hcl' or (forced is None and low not in _HUE_ALIASES
                            and low not in _VIRIDIS_OPTIONS and low not in _BREWER_NAMES
+                           and _style_name(low) is None
                            and _hcl_fx(key) in _HCL_NAMES):
         _no_kwargs('hcl.pals')
         name = _HCL_NAMES.get(_hcl_fx(key))
@@ -317,13 +358,15 @@ def _resolve_palette(n, palette, kwargs):
             except ValueError:
                 raise _unknown_palette(palette) from None
         return r_hcl_pal_colors(n, name)
-    if forced in ('hcl', 'brewer', 'viridis'):
+    if forced in ('hcl', 'brewer', 'viridis', 'style'):
         if forced == 'viridis' and low in _VIRIDIS_OPTIONS:
             _no_kwargs('viridis')
             return _viridis_colors(n, low)
         if forced == 'brewer' and low in _BREWER_NAMES:
             _no_kwargs('RColorBrewer')
             return _brewer_colors(n, _BREWER_NAMES[low])
+        if forced == 'style':
+            return _resolve_style(low)
         raise _unknown_palette(palette)
     if low in _HUE_ALIASES:
         return hue_pal(n, **kwargs)
@@ -333,7 +376,9 @@ def _resolve_palette(n, palette, kwargs):
     if low in _BREWER_NAMES:
         _no_kwargs('RColorBrewer')
         return _brewer_colors(n, _BREWER_NAMES[low])
-    if low == 'topic_regulatory':
+    if _style_name(low) is not None:
+        return _resolve_style(low)
+    if low in _TOPIC_ALIASES:
         _no_kwargs('topic_regulatory')
         return _topic_regulatory_colors(n)
     if low in TAB_COLORS:
@@ -372,12 +417,16 @@ def sctidy_palette(n, palette='hue', *, rev=False, **kwargs):
         Non-negative integer number of colours; ``0`` returns ``[]``.
     palette : default 'hue'
         Palette name: ``'hue'`` (aliases ``'ggplot'``, ``'ggplot2'``, ``'scales'``);
-        ``'topic_regulatory'`` (first ``n`` of 15 anchors for ``n <= 15``, equally spaced linear
-        sRGB interpolation above 15); viridisLite options ``'viridis'``, ``'plasma'``, ``'magma'``,
-        ``'inferno'``, ``'cividis'``, ``'rocket'``, ``'mako'``, ``'turbo'``; any RColorBrewer
-        palette (``'Set1'``, ``'Blues'``, ``'Spectral'``, ...); any ``grDevices::hcl.pals()``
-        palette (``'Dark 3'``, ``'Red-Blue'``, ...); or matplotlib ``'tab10'``, ``'tab20'``,
-        ``'tab20b'``, ``'tab20c'``.
+        ``'topic_regulatory'`` (alias ``'topic'``; first ``n`` of 15 anchors for ``n <= 15``,
+        equally spaced linear sRGB interpolation above 15); viridisLite options ``'viridis'``,
+        ``'plasma'``, ``'magma'``, ``'inferno'``, ``'cividis'``, ``'rocket'``, ``'mako'``,
+        ``'turbo'``; any RColorBrewer palette (``'Set1'``, ``'Blues'``, ``'Spectral'``, ...);
+        fixed-size named styles ``'npg'`` (alias ``'nature'``), ``'nrc'``, ``'aaas'`` (alias
+        ``'science'``), ``'cell'``, ``'lancet'``, ``'nejm'``, ``'jama'``, ``'bmj'``, ``'jco'``,
+        ``'d3'``, ``'ucscgb'``, ``'igv'``, ``'cosmic'``, ``'uchicago'``, ``'material'`` (also with
+        the ``'style:'`` prefix; each accepts at most its own number of colours and raises
+        ``ValueError`` above it); any ``grDevices::hcl.pals()`` palette (``'Dark 3'``,
+        ``'Red-Blue'``, ...); or matplotlib ``'tab10'``, ``'tab20'``, ``'tab20b'``, ``'tab20c'``.
     rev : default False
         Bool; reverse the returned list for any family.
     **kwargs
@@ -424,7 +473,8 @@ def palettes():
     >>> from sctidy.plotting.palettes import palettes
     >>> names = palettes()
     """
-    names = {'hue', *_VIRIDIS_OPTIONS, *TAB_COLORS, 'topic_regulatory', *_BREWER_NAMES.values()}
+    names = {'hue', *_VIRIDIS_OPTIONS, *TAB_COLORS, 'topic_regulatory', *_STYLE_NAMES.values(),
+             *_BREWER_NAMES.values()}
     shadowed = set(_HCL_SHADOWED)
     names.update(name for name in R_HCL_PALS if name not in shadowed)
     names.update(f'hcl:{name}' for name in _HCL_SHADOWED)
@@ -474,9 +524,10 @@ def preview_palette(n, palette=None, *, rev=False, **kwargs):
         Non-negative integer colour count, a single ``#RRGGBB`` string or an iterable of such
         strings. Zero gives an empty preview.
     palette : default None
-        Palette name accepted by ``sctidy_palette``. Defaults to ``'hue'`` for counts.
-        ``'topic_regulatory'`` expands above 15 by equally spaced linear sRGB interpolation. Leave
-        as ``None`` for supplied colours.
+        Palette name accepted by ``sctidy_palette`` (including the named styles such as ``'npg'``,
+        ``'nature'``, ``'cell'``, ``'lancet'``, ``'material'``). Defaults to ``'hue'`` for counts.
+        ``'topic_regulatory'`` expands above 15 by equally spaced linear sRGB interpolation;
+        fixed-size palettes raise above their maximum. Leave as ``None`` for supplied colours.
     rev : default False
         Reverse the display order without changing the input.
     **kwargs
@@ -607,17 +658,17 @@ def get_colors(data, column, *, palette='hue', rev=False, levels=None):
 
 
 # --- Global default categorical palette (context-local) -------------------------------
-_DEFAULT_CATEGORICAL_PALETTE = 'topic_regulatory'
+_DEFAULT_CATEGORICAL_PALETTE = 'hue'
 _CURRENT_PALETTE = contextvars.ContextVar('sctidy_default_palette',
                                           default=(_DEFAULT_CATEGORICAL_PALETTE, False))
 
 
-def set_default_palette(name='topic_regulatory', *, reverse=False):
+def set_default_palette(name='hue', *, reverse=False):
     """Set the global default palette for discrete (categorical) plot colours.
 
     The value is stored in a :class:`contextvars.ContextVar`, so it is local to
     the current thread and to each ``asyncio`` task; child threads and tasks
-    start from the default ``'topic_regulatory'`` unless they set it again.
+    start from the default ``'hue'`` unless they set it again.
     Continuous gradients (viridis/expression/heatmaps/pseudotime/time) and
     semantic colours (signature early/late weights, regulon positive/negative,
     ``coolwarm`` diverging scales, fixed status colours) never read this value;
@@ -625,9 +676,10 @@ def set_default_palette(name='topic_regulatory', *, reverse=False):
 
     Parameters
     ----------
-    name : default 'topic_regulatory'
+    name : default 'hue'
         Palette name accepted by ``sctidy_palette`` (case-insensitive, including aliases such as
-        ``'ggplot'``, ``'Set1'``, ``'viridis'``). Unknown names raise ``ValueError``.
+        ``'ggplot'``, ``'nature'``, ``'science'``, ``'Set1'``, ``'viridis'`` and the named styles
+        ``'npg'``, ``'cell'``, ``'lancet'``, ...). Unknown names raise ``ValueError``.
     reverse : default False
         Bool; reverse every default categorical palette generated afterwards.
 
@@ -650,12 +702,11 @@ def set_default_palette(name='topic_regulatory', *, reverse=False):
 
 
 def get_default_palette():
-    """Name of the current global default categorical palette (default ``'topic_regulatory'``).
+    """Name of the current global default categorical palette (default ``'hue'``).
 
     Returns
     -------
-    ``str``. The name passed to the last ``set_default_palette`` in this context, or
-    ``'topic_regulatory'``.
+    ``str``. The name passed to the last ``set_default_palette`` in this context, or ``'hue'``.
 
     Examples
     --------
@@ -666,7 +717,7 @@ def get_default_palette():
 
 
 def reset_default_palette():
-    """Restore the global default categorical palette to ``'topic_regulatory'``.
+    """Restore the global default categorical palette to ``'hue'``.
 
     Returns
     -------
@@ -690,7 +741,8 @@ def palette_context(name, *, reverse=False):
     Parameters
     ----------
     name : required
-        Palette name accepted by ``sctidy_palette``.
+        Palette name accepted by ``sctidy_palette`` (including aliases and named styles such as
+        ``'nature'``, ``'cell'``, ``'topic_regulatory'``).
     reverse : default False
         Bool; reverse the default categorical palette inside the context.
 

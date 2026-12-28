@@ -162,9 +162,9 @@ class OverlayTests(unittest.TestCase):
         from matplotlib.colors import to_hex
         from sctidy.plotting.palettes import sctidy_palette
         full = prepare_clustree_overlay(a, prefix='r')['resolutions'].set_index('label').color
-        self.assertEqual(full.tolist(), sctidy_palette(3, 'topic_regulatory'))
+        self.assertEqual(full.tolist(), sctidy_palette(3, 'hue'))
         self.assertEqual(got['resolutions'].color.tolist(), full[['0.1', '0.3']].tolist())
-        self.assertEqual(expected['resolutions'].color.tolist(), sctidy_palette(2, 'topic_regulatory'))
+        self.assertEqual(expected['resolutions'].color.tolist(), sctidy_palette(2, 'hue'))
         self.assertNotEqual(expected['resolutions'].color.tolist(), got['resolutions'].color.tolist())
         fig = plot_clustree_overlay(got, label_nodes=False).draw()
         fig.canvas.draw()

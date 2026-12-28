@@ -136,7 +136,7 @@ def plot_monocle2_pseudotime_composition_breakpoints(
         Group labels placed first in the level order (passed as ``group_order``).
     color_values : default None
         Manual colours: a sequence matched by position or a dict keyed by group label; ``None``
-        uses the global default categorical palette (``'topic_regulatory'`` unless changed with
+        uses the global default categorical palette (``'hue'`` unless changed with
         ``set_default_palette``).
     facet_column : default None
         Optional metadata column to facet the trajectory plot.

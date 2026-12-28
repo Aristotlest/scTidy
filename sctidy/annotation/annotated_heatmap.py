@@ -6,7 +6,8 @@ cells are ordered by ``sort.by`` (R ``order``), the body colours come from
 ``circlize::colorRamp2(hm.limit, hm.colors)`` (0.4.18, CIE LAB interpolation
 through colorspace 2.1.4's C conversion, end colours saturate), numeric
 annotation bars use ``colorRamp2(c(min, median, max), colours)`` and
-categorical bars ``topic_regulatory`` per level.  Optional clustering follows
+categorical bars use the global default categorical palette per level
+(``'hue'`` unless changed with ``set_default_palette``).  Optional clustering follows
 ComplexHeatmap 2.30.0 defaults (``hclust(dist(x), "complete")`` then
 ``reorder(dendrogram, -rowMeans / -colMeans, mean)``).  No R at runtime; see
 docs/SEURAT6_SAMPLE_LEVEL.md for the mapping, deviations and boundaries.
@@ -475,7 +476,8 @@ def plot_annotated_heatmap(data, *, features, sort_by, source, annotation_column
     annotation_colors : mapping or sequence, optional
         R ``anno.colors``: a mapping keyed by annotation column, or a sequence
         matched positionally (one entry per column).  ``None`` entries use the
-        defaults (blue-white-red for numeric, ``topic_regulatory`` for
+        defaults (blue-white-red for numeric, the global default categorical palette
+        (``'hue'`` unless changed with ``set_default_palette``) for
         categorical).  Categorical colours are assigned to levels by position.
     limits, colors : sequence
         R ``hm.limit`` / ``hm.colors``: breakpoints and colours of the body

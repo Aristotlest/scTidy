@@ -2264,8 +2264,8 @@ class sctidy_object:
             Point alpha in (0, 1].
         color_values : default None
             Categorical only: mapping category -> colour (partial; others use the global default
-            categorical palette, ``'topic_regulatory'`` unless changed with
-            ``set_default_palette``) or a sequence with at least one colour per level.
+            categorical palette, ``'hue'`` unless changed with ``set_default_palette``) or a
+            sequence with at least one colour per level.
         expression_range : default None
             Continuous only: finite increasing ``(low, high)`` colour limits; out-of-range values
             are squished.
@@ -2475,8 +2475,8 @@ class sctidy_object:
             Non-negative 32-bit integer seed for the jitter.
         color_values : default None
             Mapping group -> colour or a colour sequence, resolved against the first feature's
-            groups; ``None`` uses the global default categorical palette (``'topic_regulatory'``
-            unless changed with ``set_default_palette``).
+            groups; ``None`` uses the global default categorical palette (``'hue'`` unless changed
+            with ``set_default_palette``).
         facet_n_columns : default None
             Positive integer facet panels per row for faceted tables.
         title : default None
@@ -2586,7 +2586,7 @@ class sctidy_object:
             Point opacity in (0, 1]; must stay at default on the Visium path.
         color_values : default None
             Categorical colours: named (possibly partial) mapping or unnamed per-level list. The
-            global default categorical palette (``'topic_regulatory'`` unless changed with
+            global default categorical palette (``'hue'`` unless changed with
             ``set_default_palette``) supplies defaults and fills gaps. Rejected for feature plots.
         expression_range : default None
             Two finite increasing numbers used as continuous colour limits (values squished).
@@ -2676,11 +2676,10 @@ class sctidy_object:
             Optional existing column of non-missing, non-blank labels used as facets; levels follow
             category order for categoricals, otherwise first appearance.
         color_values : default None
-            ``None`` (the global default categorical palette over all cell types,
-            ``'topic_regulatory'`` unless changed with ``set_default_palette``), a dict overriding
-            matching cell types (unmatched names warn; no match raises), or a sequence with at
-            least one colour per cell type (the first ones are used). Colours must be valid
-            matplotlib colours.
+            ``None`` (the global default categorical palette over all cell types, ``'hue'`` unless
+            changed with ``set_default_palette``), a dict overriding matching cell types (unmatched
+            names warn; no match raises), or a sequence with at least one colour per cell type (the
+            first ones are used). Colours must be valid matplotlib colours.
         show_value : default True
             Bool; draw percentage and count labels.
         show_line : default True
@@ -11830,8 +11829,8 @@ class sctidy_object:
             Two distinct zero-based integer components.
         palette : default None
             Dict whose keys exactly match the observed discrete labels; only for discrete ``color``
-            (default: the global default categorical palette, ``'topic_regulatory'`` unless changed
-            with ``set_default_palette``; ``uns`` palettes are never used).
+            (default: the global default categorical palette, ``'hue'`` unless changed with
+            ``set_default_palette``; ``uns`` palettes are never used).
         na_color : default '#bdbdbd'
             Valid Matplotlib colour for missing values.
         point_size : default 8.0
@@ -11842,8 +11841,8 @@ class sctidy_object:
             Optional Matplotlib ``Axes`` to draw on; otherwise a new figure is created.
         color_values : default None
             Partial observed-label mapping (the global default categorical palette fills gaps,
-            ``'topic_regulatory'`` unless changed with ``set_default_palette``) or one color per
-            observed category in order. Excludes palette and continuous data.
+            ``'hue'`` unless changed with ``set_default_palette``) or one color per observed
+            category in order. Excludes palette and continuous data.
         title : default None
             String heading. None preserves the default.
         axis_labels : default True
@@ -12061,7 +12060,7 @@ class sctidy_object:
         annotation_colors : default None
             R ``anno.colors``: a mapping keyed by annotation column or a sequence with one entry
             per column; ``None`` entries use defaults (blue-white-red numeric; the global default
-            categorical palette for categorical bars, ``'topic_regulatory'`` unless changed with
+            categorical palette for categorical bars, ``'hue'`` unless changed with
             ``set_default_palette``). Numeric columns need three colours; categorical colours are
             assigned to levels by position. Requires ``annotation_columns``.
         limits : default (-2, 0, 2)

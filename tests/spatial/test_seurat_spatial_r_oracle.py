@@ -427,10 +427,10 @@ def _palette_domain(a, kw, native, limits):
 
 
 def _expected_colours(limits, color_values, domain=None):
-    """Python default palette (topic_regulatory over domain) with explicit overrides."""
+    """Python default palette (hue over domain) with explicit overrides."""
     from sctidy.plotting.palettes import sctidy_palette
     domain = list(limits if domain is None else domain)
-    palette = dict(zip(domain, sctidy_palette(len(domain), 'topic_regulatory')))
+    palette = dict(zip(domain, sctidy_palette(len(domain), 'hue')))
     if color_values is not None:
         if isinstance(color_values, dict):
             palette.update({k: _colour(v) for k, v in color_values.items() if k in palette})

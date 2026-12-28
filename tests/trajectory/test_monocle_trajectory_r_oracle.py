@@ -516,7 +516,7 @@ def _check_monocle2_plot(b, w, label, *, labs=True, compare_colors=True):
 
 def test_monocle2_stacked_celltype_panels(m2):
     w = m2['want']['plots']
-    topic = sctidy_palette(3, 'topic_regulatory')
+    topic = sctidy_palette(3, 'hue')
     for case, kw in [('stacked_default', {}),
                      ('stacked_named', dict(facet_order=['C', 'A'], color_values=dict(zip('ABC', TYPE_COLOURS)))),
                      ('stacked_unnamed', dict(color_values=TYPE_COLOURS))]:
@@ -565,7 +565,7 @@ def test_monocle2_facet_grid_point_order_and_gradient(m2):
     b = _built(p)
     _check_monocle2_plot(b, w['facet_grid'], 'facet_grid', compare_colors=False)
     assert list(b.scales.get_scales('color').map(b.scales.get_scales('color').final_limits)) == \
-        sctidy_palette(len(b.scales.get_scales('color').final_limits), 'topic_regulatory')
+        sctidy_palette(len(b.scales.get_scales('color').final_limits), 'hue')
     lay, rlay = b.layout.layout, _frame(w['facet_grid']['layout'])
     assert [str(v) for v in lay.PANEL] == rlay.PANEL.tolist()
     assert lay.ROW.astype(str).tolist() == rlay.ROW.tolist() and lay._facet.astype(str).tolist() == rlay.batch.tolist()
@@ -622,7 +622,7 @@ def _check_breakpoints(got, w, label, *, compare_colors=True):
         if not compare_colors:
             scale = b.scales.get_scales('color')
             levels = list(scale.final_limits)
-            assert list(scale.map(levels)) == sctidy_palette(len(levels), 'topic_regulatory'), f'{label}.{part}'
+            assert list(scale.map(levels)) == sctidy_palette(len(levels), 'hue'), f'{label}.{part}'
         _check_ranges(b, rw, f'{label}.{part}')
         assert len(b.layout.layout) == len(rw['layout']['values']['PANEL'])
         if part == 'comp':
@@ -746,7 +746,7 @@ def test_monocle3_plots(m3):
         if name in ('default', 'principal'):
             scale = b.scales.get_scales('color')
             levels = list(scale.final_limits)
-            assert list(scale.map(levels)) == sctidy_palette(len(levels), 'topic_regulatory')
+            assert list(scale.map(levels)) == sctidy_palette(len(levels), 'hue')
         if name == 'styled':
             lay, rlay = b.layout.layout, _frame(w['plots'][name]['layout'])
             assert lay.ROW.astype(str).tolist() == rlay.ROW.tolist()

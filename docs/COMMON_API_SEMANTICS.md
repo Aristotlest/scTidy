@@ -1,6 +1,6 @@
 # Semantics of common functions (sequential optimization batch 5)
 
-All plotting functions use `topic_regulatory` for default discrete group colours, including cluster, state, cell type, sample, batch and facet groups. Continuous colour scales (including viridis gradients) and semantic colours (outlier, up/down/NS, clipped and frozen labels) are unchanged. Explicit colour arguments keep their existing override behavior.
+All plotting functions use the global default categorical palette `hue` (`scales::hue_pal()`, changeable with `set_default_palette`) for default discrete group colours, including cluster, state, cell type, sample, batch and facet groups. Continuous colour scales (including viridis gradients) and semantic colours (outlier, up/down/NS, clipped and frozen labels) are unchanged. Explicit colour arguments keep their existing override behavior.
 
 `plot_umap`, `plot_dotplot`, `plot_sc_violin`, `plot_spatial`, `plot_clustree_overlay`, `plot_clustree`, `plot_composition`, `plot_cell_type_percentage` and `plot_qc_overview` display once by default. Use `show=False` to suppress display and `save='figure.png'` to export one file before display. The original plotnine object remains editable. `figsize=(width, height)` sets the whole figure in inches, including QC panels. `dpi=300` applies only to export. Without an override QC uses 4.4 inches per panel plus one inch for a batch legend and a height of 4.6 inches.
 
@@ -139,7 +139,7 @@ set_embedding(data, embedding, *, key='X_umap', columns=None, overwrite=False, i
 
 ## Default discrete palette
 
-Across plotting functions, automatically assigned discrete/group colours default to `topic_regulatory`. Continuous colour maps (including viridis) and semantic/special-purpose colours (outlier, up/down/NS, clipped, frozen/NS and grey backgrounds) are unchanged. Explicit user-provided colours remain effective.
+Across plotting functions, automatically assigned discrete/group colours default to `hue` (`scales::hue_pal()`, changeable with `set_default_palette`). Continuous colour maps (including viridis) and semantic/special-purpose colours (outlier, up/down/NS, clipped, frozen/NS and grey backgrounds) are unchanged. Explicit user-provided colours remain effective.
 
-For up to 15 groups, plots take the first `n` anchors in order. For more groups, they sample `n` equally spaced colours by linear interpolation of the sRGB channels across all 15 anchors. The standalone `sctidy_palette` and `get_colors` helpers still default to `'hue'`; pass `palette='topic_regulatory'` to match the plotting palette. To reuse a previous palette, supply `sctidy_palette(n, 'hue')` or `sctidy_palette(n, 'Dark 3')` in category order where a colour sequence is accepted.
+By default plots and the standalone `sctidy_palette`/`get_colors` helpers all use `'hue'`. `set_default_palette('topic_regulatory')` restores the article palette: for up to 15 groups the first `n` anchors in order, and for more groups `n` equally spaced colours by linear interpolation of sRGB channels across all 15 anchors. To pin colours independently of the global default, supply `sctidy_palette(n, 'hue')`, `sctidy_palette(n, 'topic_regulatory')` or `sctidy_palette(n, 'Dark 3')` in category order where a colour sequence is accepted.
 

@@ -52,7 +52,7 @@ def test_umap_expanded_palette_and_partial_override():
     a = AnnData(np.zeros((18, 1)), obs=obs)
     a.obsm['X_umap'] = np.arange(36, dtype=float).reshape(18, 2)
     prepared = prepare(a, cell_type_column='group')
-    expected = sctidy_palette(18, 'topic_regulatory')
+    expected = sctidy_palette(18, 'hue')
     assert len(set(expected)) == 18
     default = plot(prepared, show=False)
     assert list(default.scales.get_scales('color').map(labels)) == expected

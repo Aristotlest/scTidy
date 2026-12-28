@@ -593,8 +593,9 @@ def prepare_bulk_violin(expression_data, sample_metadata, features, comparisons,
     As in R, stats and df carry ``facet`` (the panel label: the feature, or
     ``"feature (actual)"`` for an alias), labels are
     ``"P=<format.pval>; BH=<format.pval>"`` (``digits = 2, eps = 1e-4``) and
-    the default palette is ``topic_regulatory`` over the comparison groups in comparison order
-    and over the final group order for faceted plots.
+    the default palette is the global default categorical palette (``'hue'``
+    unless changed with ``set_default_palette``) over the comparison groups in
+    comparison order and over the final group order for faceted plots.
 
     Parameters
     ----------
@@ -1158,13 +1159,14 @@ def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
     width-scaled violin (only groups with >= 2 values), grey30 jitter, a black
     narrow boxplot, white median points, comparison brackets at
     ``max + i * 0.08 * range`` and ``"p_fdr = ..."`` labels, y title
-    ``Exp_<feature>`` and no x title. Default fill is ``topic_regulatory`` over
-    the groups that keep a violin; ``color_values`` is resolved against the
+    ``Exp_<feature>`` and no x title. Default fill is the global default
+    categorical palette (``'hue'`` unless changed with ``set_default_palette``)
+    over the groups that keep a violin; ``color_values`` is resolved against the
     first feature's groups (R ``apply_colors``) and applied to every plot.
 
     Faceted tables draw one plot per feature with an inner
-    ``facet_wrap(~facet_value, ncol=facet_n_columns, drop=False)`` and default
-    ``topic_regulatory`` fill over all groups.
+    ``facet_wrap(~facet_value, ncol=facet_n_columns, drop=False)`` and the global
+    default categorical palette fill over all groups.
 
     Parameters
     ----------
@@ -1183,8 +1185,8 @@ def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
         Non-negative 32-bit integer seed for the jitter.
     color_values : default None
         Mapping group -> colour or a colour sequence, resolved against the first feature's groups;
-        ``None`` uses the global default categorical palette (``'topic_regulatory'`` unless changed
-        with ``set_default_palette``).
+        ``None`` uses the global default categorical palette (``'hue'`` unless changed with
+        ``set_default_palette``).
     facet_n_columns : default None
         Positive integer facet panels per row for faceted tables.
     title : default None
@@ -1360,8 +1362,9 @@ def plot_expression_violin(data, features, groupby=None, comparisons=None, *,
     ``feature_aliases`` explicitly maps requested to actual bulk feature IDs.
     ``random_seed=42`` controls local plot jitter, not global RNG state.
     ``color_values`` maps groups to colors (extra names allowed) or is a color
-    sequence following final group order; None uses ``topic_regulatory``
-    (``topic_regulatory`` over violin groups, bulk comparison groups, and faceted groups).
+    sequence following final group order; None uses the global default categorical
+    palette (``'hue'`` unless changed with ``set_default_palette``; over violin
+    groups, bulk comparison groups, and faceted groups).
 
     Bulk tests give each sample one observation, never inferred cell replicates;
     BH covers all requested features x comparisons, retaining NA hypotheses.

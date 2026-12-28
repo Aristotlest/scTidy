@@ -30,7 +30,8 @@ def plot_monocle2_gene_trends(expression, cell_metadata, feature_metadata, gene_
     follow feature-table then cell order and gene facets are sorted by name
     (R ``facet_wrap`` on a character column; codepoint = R C-locale order).
 
-    Points and curves are coloured by State with the ``topic_regulatory`` palette
+    Points and curves are coloured by State with the global default categorical palette
+    (``'hue'`` unless changed with ``set_default_palette``)
     by default; point alpha is 0.9. User colours are R colour names or hex.
     ``loess`` is ggplot2 ``geom_smooth(method = "loess", span = 0.75)`` (the
     cloess code via scikit-misc, R ``stats::loess`` defaults); ``gam`` fits the
@@ -87,11 +88,11 @@ def plot_monocle2_gene_trends(expression, cell_metadata, feature_metadata, gene_
         Boolean; show the point colour legend.
     point_colors : default None
         State point colours: mapping State -> colour, or a sequence as long as ``state_values`` (R
-        colour names or hex). ``None`` uses the global default categorical palette
-        (``'topic_regulatory'`` unless changed with ``set_default_palette``) with alpha 0.9.
+        colour names or hex). ``None`` uses the global default categorical palette (``'hue'``
+        unless changed with ``set_default_palette``) with alpha 0.9.
     line_colors : default None
         State curve colours for ``'by_state'``, same forms; ``None`` uses the global default
-        categorical palette (``'topic_regulatory'`` unless changed with ``set_default_palette``).
+        categorical palette (``'hue'`` unless changed with ``set_default_palette``).
     overall_curve_color : default 'red'
         Colour of the overall curve (R colour name or hex).
     cell_id_column : default 'cell_id'

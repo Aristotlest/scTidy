@@ -35,7 +35,8 @@ def plot_pyscenic_sample_diagnostics(sample_summary, *, regulon_names=None,
     line (one ``geom_hline`` row per point, R ``gray50``) is the unweighted
     mean of the finite sample means, not a cell-weighted mean. Conditions
     come from a unique sample-indexed ``sample_metadata`` table; colour uses
-    ``topic_regulatory`` by default and shape R pch 16, 17, 15, 3, 7, 8 (max 6 levels).
+    the global default categorical palette (``'hue'`` unless changed with
+    ``set_default_palette``) by default and shape R pch 16, 17, 15, 3, 7, 8 (max 6 levels).
     No hypothesis tests, cell aggregation, candidate selection or file writes.
     ``facet_column`` (R .plot_facet) names one categorical sample_summary
     column holding the cell-metadata stratum each sample mean was aggregated

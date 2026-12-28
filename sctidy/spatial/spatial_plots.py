@@ -725,8 +725,9 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
     Metadata-coordinate fallback (R branch without a Seurat image): points in
     R's sampled order (``order = TRUE`` then stably sorts features), missing/
     blank categories and nonfinite coordinates/features dropped, categorical
-    colour levels in first-appearance order with the ``topic_regulatory`` defaults
-    (named ``color_values`` may be partial, with R's warning), continuous
+    colour levels in first-appearance order with the global default categorical
+    palette (``'hue'`` unless changed with ``set_default_palette``; named
+    ``color_values`` may be partial, with R's warning), continuous
     colours ``viridis_pal()(256)`` or ``expression_colors`` through R's Lab
     ``colour_ramp`` (limits = data range, or ``expression_range`` with squish),
     ``geom_point(size = point_size / 5, alpha = point_alpha)`` (R's
@@ -745,7 +746,8 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
     Native image path (``prepare_spatial(..., visium=...)``): Seurat
     ``SpatialDimPlot``/``SpatialFeaturePlot`` (crop = TRUE). Spot centres are
     scaled image pixels with y reversed, the library image spans x [0, width],
-    y [-height, 0]; fill = ``topic_regulatory`` (factor: all categories; character:
+    y [-height, 0]; fill = the global default categorical palette (``'hue'`` unless
+    changed with ``set_default_palette``; factor: all categories; character:
     sorted present labels) or ``color_values`` resolved over the sampled
     categories, features ``SpatialColors(100)`` over the panel (min, max)
     with the legend on top. ``split_by`` gives one plot per split value in
@@ -753,8 +755,8 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
     wrapped without a column count. With ``facet_column`` and one plot R calls
     Seurat with crop = FALSE (Seurat 6.0.1): panels follow the facet levels
     present, each spans the whole image (spots at their image-relative
-    position), categories share one named palette (``color_values`` or
-    ``topic_regulatory`` over all sampled categories), features share limits
+    position), categories share one named palette (``color_values`` or the
+    global default categorical palette over all sampled categories), features share limits
     (``expression_range`` or the sampled range) on ``viridis_pal()(256)`` or
     ``expression_colors`` with squish. With several features R passes the facet
     column as a plain ``split_by`` (crop = TRUE, first-appearance order). Leave
@@ -780,8 +782,8 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
         Point opacity in (0, 1]; must stay at default on the Visium path.
     color_values : default None
         Categorical colours: named (possibly partial) mapping or unnamed per-level list. The global
-        default categorical palette (``'topic_regulatory'`` unless changed with
-        ``set_default_palette``) supplies defaults and fills gaps. Rejected for feature plots.
+        default categorical palette (``'hue'`` unless changed with ``set_default_palette``)
+        supplies defaults and fills gaps. Rejected for feature plots.
     expression_range : default None
         Two finite increasing numbers used as continuous colour limits (values squished). Feature
         plots only; on the native Visium image path rejected unless one plot is faceted.
@@ -953,7 +955,7 @@ def _plot_visium(prepared, panel, color_values, title, *, facet=False, limits=No
         else:
             category_levels = sorted(present)
         cols = _resolve_colors(color_values, category_levels)
-        if facet and cols is None:               # setNames(topic_regulatory(n), category_levels)
+        if facet and cols is None:               # setNames(default_palette(n), category_levels)
             cols = category_colors(category_levels)
     elif facet and limits is None:               # range(FetchData(sampled object)), finite values
         values = panel['df'].loc[panel['df'].sampled, 'ColorValue'].to_numpy(dtype=float)

@@ -645,7 +645,7 @@ def test_sample_diagnostics_matches_r(oracle, name):
     if conds:
         breaks = list(w['colour']['breaks'])
         r_hue = [_r_colour(c) for c in r_hue_pal(len(breaks))]
-        topic = [_hex(c) for c in sctidy_palette(len(breaks), 'topic_regulatory')]
+        topic = [_hex(c) for c in sctidy_palette(len(breaks), 'hue')]
         assert [_r_colour(c) for c in w['colour']['values']] == r_hue, f'{name}.colour.r_palette'
         colour_map = dict(zip(r_hue, topic))
     geoms = list(w['geoms'])
@@ -680,7 +680,7 @@ def test_sample_diagnostics_matches_r(oracle, name):
         assert breaks == w[key]['breaks'], f'{name}.{key}.breaks'
         mapped = list(sc.map(breaks))
         if aes == 'color':
-            assert [_hex(c) for c in mapped] == [_hex(c) for c in sctidy_palette(len(breaks), 'topic_regulatory')], f'{name}.colour.values'
+            assert [_hex(c) for c in mapped] == [_hex(c) for c in sctidy_palette(len(breaks), 'hue')], f'{name}.colour.values'
         else:
             assert mapped == [_MARKER[int(float(s))] for s in w[key]['values']], f'{name}.shape.values'
     labs = {k: (v[0] if v else None) for k, v in w['labs'].items()}

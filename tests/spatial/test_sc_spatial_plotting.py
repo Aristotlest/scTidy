@@ -109,7 +109,7 @@ def test_palette(data):
     assert mapped[1] == '#ff0000' and mapped[0] != '#ff0000'
     q2 = plot(p, y_direction='up')
     levels = list(q2.data.ColorValue.cat.categories)
-    defaults = sctidy_palette(len(levels), 'topic_regulatory')
+    defaults = sctidy_palette(len(levels), 'hue')
     assert list(q2.scales.get_scales('color').map(levels)) == defaults
     assert mapped[0] == defaults[levels.index('a')]
     for bad in ({'z': 'red'}, {'a': 'notacolor'}, ['red'], {'': 'red'}, 'red', []):

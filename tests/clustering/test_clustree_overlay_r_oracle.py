@@ -213,10 +213,10 @@ R_NAMED = {'black': '#000000', 'grey75': '#BFBFBF', 'grey70': '#B3B3B3', 'white'
 
 
 def _topic_from_r(w):
-    """Map R hcl Dark 3 default colours to the scTidy topic_regulatory palette by level order."""
+    """Map R hcl Dark 3 default colours to the scTidy hue default palette by level order."""
     n = len(w['limits']['colour'])
     r_default = [c.upper() for c in r_hcl_colors(n, 'Dark 3')]
-    topic = [c.upper() for c in sctidy_palette(n, 'topic_regulatory')]
+    topic = [c.upper() for c in sctidy_palette(n, 'hue')]
     return dict(zip(r_default, topic)), set(r_default)
 
 

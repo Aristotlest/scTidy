@@ -553,11 +553,11 @@ def _check_case(kind, kw, adata, bulk, w, label):
                 # Bulk defaults are assigned over the comparison-group union in comparison order,
                 # then re-ordered to the fill limits by level; map old colour -> level -> new colour.
                 union = list(dict.fromkeys(g for pair in kw['comparisons'] for g in pair))
-                palette = dict(zip(union, sctidy_palette(len(union), 'topic_regulatory')))
+                palette = dict(zip(union, sctidy_palette(len(union), 'hue')))
                 new = [palette.get(level, fallback)
-                       for level, fallback in zip(limits, sctidy_palette(len(limits), 'topic_regulatory'))]
+                       for level, fallback in zip(limits, sctidy_palette(len(limits), 'hue'))]
             else:
-                new = sctidy_palette(len(limits), 'topic_regulatory')
+                new = sctidy_palette(len(limits), 'hue')
             by_old = {str(before).upper(): after for before, after in zip(old, new)}
             wp['fill']['colours'] = new
             for layer in wp['layers']:

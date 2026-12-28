@@ -391,10 +391,10 @@ def _umap_colour_map(prepared, w, kw):
     if cv is None:
         present = [x for x in frame.ColorValue.cat.categories if (drawn.ColorValue == x).any()]
         assert [str(x) for x in present] == r_levels, 'R legend levels'
-        py_default = [_colour(c) for c in sctidy_palette(len(present), 'topic_regulatory')]
+        py_default = [_colour(c) for c in sctidy_palette(len(present), 'hue')]
         return dict(zip(r_default, py_default)), set(r_default)
     levels_all = list(frame.ColorValue.cat.categories)
-    topic = [_colour(c) for c in sctidy_palette(len(levels_all), 'topic_regulatory')]
+    topic = [_colour(c) for c in sctidy_palette(len(levels_all), 'hue')]
     mapping = {}
     for x in r_levels:
         i = [str(y) for y in levels_all].index(x)

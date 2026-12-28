@@ -40,7 +40,7 @@ def test_state_palette_defaults_and_overrides():
 
     states = ['2', '1']
     args = (*fixture(), ['A'], states)
-    defaults = sctidy_palette(2, 'topic_regulatory')
+    defaults = sctidy_palette(2, 'hue')
     points = {'1': '#123456', '2': '#ABCDEF'}
     lines = ['#124578', '#234567']
     for options, expected_points, expected_lines in [

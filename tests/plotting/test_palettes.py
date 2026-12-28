@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 from sctidy.plotting import palettes as palette_module
-from sctidy.plotting._palette_data import BREWER_TABLES, TAB_COLORS, TOPIC_REGULATORY_PALETTE
+from sctidy.plotting._palette_data import (BREWER_TABLES, STYLE_PALETTES, TAB_COLORS,
+                                           TOPIC_REGULATORY_PALETTE)
 from sctidy.plotting._rplot_scales import R_HCL_PALS, R_VIRIDIS_256, r_hcl_pal_colors, r_hue_pal
 from sctidy.plotting.palettes import hue_pal, palettes, preview_palette, sctidy_palette
 
@@ -51,7 +52,8 @@ def test_hue_pal_validation():
 
 
 def test_sctidy_palette_returns_list_of_hex():
-    for name in ('hue', 'viridis', 'Set1', 'Dark 3', 'tab10', 'topic_regulatory'):
+    for name in ('hue', 'viridis', 'Set1', 'Dark 3', 'tab10', 'topic_regulatory',
+                 'npg', 'aaas', 'cell', 'lancet', 'material'):
         got = sctidy_palette(5, name)
         assert isinstance(got, list)
         assert len(got) == 5
@@ -176,9 +178,9 @@ def test_palettes_listing():
     assert names == sorted(set(names))
     assert isinstance(names, list)
     for required in ('hue', 'viridis', 'plasma', 'Set1', 'Spectral', 'Dark 3', 'tab10',
-                     'hcl:Spectral', 'hcl:Viridis'):
+                     'hcl:Spectral', 'hcl:Viridis', *STYLE_PALETTES):
         assert required in names
-    for alias in ('ggplot', 'ggplot2', 'scales'):
+    for alias in ('ggplot', 'ggplot2', 'scales', 'nature', 'science', 'topic'):
         assert alias not in names
     for name in names:
         assert len(sctidy_palette(3, name)) == 3
@@ -273,3 +275,39 @@ def test_preview_palette_generation_errors():
         preview_palette(3, 'no-such-palette')
     with pytest.raises(TypeError, match='unexpected keyword'):
         preview_palette(3, 'viridis', c=50)
+
+
+def test_style_palettes_known_values_and_aliases():
+    assert sctidy_palette(10, 'npg') == list(STYLE_PALETTES['npg'])
+    assert sctidy_palette(10, 'npg')[:3] == ['#E64B35', '#4DBBD5', '#00A087']
+    assert sctidy_palette(10, 'nature') == sctidy_palette(10, 'npg')
+    assert sctidy_palette(10, 'nrc') == sctidy_palette(10, 'npg')
+    assert sctidy_palette(10, 'aaas')[:3] == ['#3B4992', '#EE0000', '#008B45']
+    assert sctidy_palette(10, 'science') == sctidy_palette(10, 'aaas')
+    assert sctidy_palette(9, 'lancet')[:3] == ['#00468B', '#ED0000', '#42B540']
+    assert sctidy_palette(8, 'nejm')[:3] == ['#BC3C29', '#0072B5', '#E18727']
+    assert sctidy_palette(7, 'jama')[:3] == ['#374E55', '#DF8F44', '#00A1D5']
+    assert sctidy_palette(9, 'bmj')[:3] == ['#2A6EBB', '#F0AB00', '#C50084']
+    assert sctidy_palette(10, 'jco')[:3] == ['#0073C2', '#EFC000', '#868686']
+    assert sctidy_palette(10, 'd3') == sctidy_palette(10, 'tab10')
+    assert sctidy_palette(9, 'uchicago')[:3] == ['#800000', '#767676', '#FFA319']
+    assert sctidy_palette(10, 'cosmic')[:3] == ['#2E2A2B', '#CF4E9C', '#8C57A2']
+    assert sctidy_palette(10, 'cell') == list(STYLE_PALETTES['cell'])
+    assert sctidy_palette(19, 'material') == list(STYLE_PALETTES['material'])
+    # Aliases, case-insensitivity and the style: namespace prefix all resolve to the same colours.
+    for alias, canonical in (('nature', 'npg'), ('SCIENCE', 'aaas'), ('style:cell', 'cell'),
+                             ('style:IGV', 'igv'), ('Style:Npg', 'npg')):
+        assert sctidy_palette(5, alias) == sctidy_palette(5, canonical)
+    with pytest.raises(ValueError, match='unknown palette'):
+        sctidy_palette(3, 'style:not-a-style')
+
+
+def test_style_palettes_fixed_length_and_reverse():
+    for name, colors in STYLE_PALETTES.items():
+        assert len(sctidy_palette(len(colors), name)) == len(colors)
+        with pytest.raises(ValueError, match=f'at most {len(colors)}'):
+            sctidy_palette(len(colors) + 1, name)
+        assert sctidy_palette(4, name, rev=True) == sctidy_palette(4, name)[::-1]
+        assert all(HEX.fullmatch(c) for c in sctidy_palette(3, name))
+    assert preview_palette(4, 'npg').colors == sctidy_palette(4, 'npg')
+    assert preview_palette(4, 'cell').colors == sctidy_palette(4, 'cell')

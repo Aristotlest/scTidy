@@ -633,13 +633,13 @@ def test_trend_layers_match_r(trends_oracle, name):
     n_states = len(states)
     if kw.get('point_colors') is None:
         r_points = [_hex(c) for c in r_alpha(r_hue_pal_cl(n_states, c=100, l=60), 0.9)]
-        py_points = [_hex(c) for c in r_alpha(sctidy_palette(n_states, 'topic_regulatory'), 0.9)]
+        py_points = [_hex(c) for c in r_alpha(sctidy_palette(n_states, 'hue'), 0.9)]
         point_map = dict(zip(r_points, py_points))
     else:
         point_map = {}
     if kw.get('line_colors') is None:
         r_lines = [_hex(c) for c in r_hue_pal_cl(n_states, c=150, l=45)]
-        py_lines = [_hex(c) for c in sctidy_palette(n_states, 'topic_regulatory')]
+        py_lines = [_hex(c) for c in sctidy_palette(n_states, 'hue')]
         line_map = dict(zip(r_lines, py_lines))
     else:
         line_map = {}
