@@ -175,8 +175,8 @@ clustered = (
 clustered = clustered.add_velocity_layers_from_loom(st.find_loom_paths("data"))
 
 # 12 - marker genes per cluster (Seurat FindAllMarkers; Scanpy rank_genes_groups under scanpy_default)
-# (groupby: the resolution-0.5 column, named after the workflow's clustering)
-markers = clustered.find_all_markers(groupby=clustered.idents.name)
+# (groupby=None: the active identity, which run_samples_clustering set to the resolution-0.5 column)
+markers = clustered.find_all_markers()
 
 # 13 - Methods paragraph of every call above, with versions and references
 print(st.methods_text(session=True))
@@ -257,27 +257,48 @@ runs the 13 steps one by one on synthetic data
 A `source` names the matrix a function reads: `"X"`, `"layer:<name>"` or
 `"raw"`. Loaders, `normalize_log1p` and the Seurat reader record the kind of
 each matrix in `uns["sctidy"]["sources"]`: raw `counts` or
-`log1p_normalized` (natural log1p). A function that needs one of the two kinds
-takes `source=None` by default and looks it up there, so the quick start passes
-no `source`:
+`log1p_normalized` (natural log1p). `read_sc_object` on an `.h5ad` file
+registers an unregistered integer `layers["counts"]` as `"layer:counts"`, so a
+saved object needs no manual registration. A function that needs one of these
+kinds takes `source=None` by default and looks it up there, so the quick start
+passes no `source`:
 
 | Needs | `source=None` resolves to | Functions |
 | --- | --- | --- |
-| raw counts | `"layer:counts"`, else `"X"`, else the only counts source | QC metrics, doublet detection, `normalize_log1p`, `run_sctransform`, `split_by_ident`, `run_samples_integration` |
-| natural log1p | the only log1p layer (`"layer:lognorm"` after `normalize_log1p`, `"layer:data"` from a Seurat RDS whose `data` is LogNormalize), else the only log1p source | marker tests (`find_all_markers`, ...), `scale_data`, module and cell-cycle scores, `run_seurat_integration`, `run_singler`, CellChat, CellPhoneDB, NicheNet, dot plots, violin plots, `plot_feature`, gene features in `plot_umap` |
+| raw counts | `"layer:counts"`, else `"X"`, else the only counts source | QC metrics, doublet detection, `normalize_log1p`, `run_sctransform`, `split_by_ident`, `run_samples_integration`, `get_expression`, `feature_cv`, `summarize_expression`, `summarize_state_expression`, `summarize_celltype_state_expression`, `fit_monocle3_models` (count families), `prepare_velocity_input` (`spliced_source` and `unspliced_source` stay explicit) |
+| natural log1p | the only log1p layer (`"layer:lognorm"` after `normalize_log1p`, `"layer:data"` from a Seurat RDS whose `data` is LogNormalize), else the only log1p source | marker tests (`find_all_markers`, ...), `scale_data`, `run_pca`, module and cell-cycle scores, `run_seurat_integration`, `run_singler`, `predict_cell_labels`, `run_scanpy_label_transfer`, `find_transfer_anchors` and `run_seurat_label_transfer` (`query_source`; counts with SCT normalisation), `trajectory_sample_statistics`, CellChat, CellPhoneDB, NicheNet, dot plots, violin plots, `plot_feature`, gene features in `plot_umap` |
+| scaled values | `"layer:scaled"` (written by `scale_data`); raises when it is absent | `plot_annotated_heatmap`, `run_diffusion_map`, `run_pls` |
 
 `select_highly_variable` takes counts on the Seurat route and the log1p source
-on the Scanpy route. When several matrices qualify, the object default
-(`obj.set_default_source(...)`) chooses among them; if it is not one of them, or
-nothing qualifies, the call stops and says what to pass. An explicit `source`
-is used as given, so existing scripts give the same results; the marker
-functions also reject an explicit source of the wrong kind.
+on the Scanpy route. `run_pca` with `source=None` reads the log1p source; pass
+`source="layer:scaled"` for PCA on scaled values. When several matrices
+qualify, the object default (`obj.set_default_source(...)`) chooses among them;
+if it is not one of them, or nothing qualifies, the call stops and says what to
+pass. An explicit `source` is used as given, so existing scripts give the same
+results; the marker functions also reject an explicit source of the wrong kind.
 
 `estimate_ambient_contamination`, `prepare_trajectory_input`,
 `aggregate_pseudobulk`, `run_rctd` and `find_spatially_variable_features` also
-look up registered sources. Supply the source explicitly for scaled matrices in
-`run_pca` and `plot_annotated_heatmap`. Sample IDs, experimental design and
-measurement units still need to describe your experiment.
+look up registered sources.
+
+Sample and group columns resolve the same way. `sample_column=None` takes the
+default recorded with `set_default_sample`, else the only `obs` column named
+`sample_id`, `sample`, `orig.ident` or `orig_ident`, and stops when there are
+several or none; `read_sc_object` records that column when it is unique, and
+`load_samples` writes `sample_id`. `groupby=None` and `cell_type_column=None`
+take the active identity, set by `set_idents`, `find_clusters` and
+`run_samples_clustering`; the pseudobulk DE functions fall back to the `group`
+column of `aggregate_pseudobulk`. `plot_umap` still needs `cell_type_column` or
+`features`.
+
+```python
+obj = st.read_sc_object("cells.h5ad")       # integer layers["counts"] -> "layer:counts"
+obj = obj.set_default_sample("donor")       # only if obs has no single recognised sample column
+obj = obj.set_idents("cell_type")
+obj.summarize_composition()                 # sample_column and groupby resolved
+```
+
+Experimental design and measurement units still need to describe your experiment.
 
 ### FASTQ processing (separate module)
 
@@ -374,8 +395,18 @@ used automatically by GO enrichment. Details: [docs/RESOURCES.md](docs/RESOURCES
 
 ### Plotting
 
-Plots are plotnine (ggplot-style) objects that follow the layout of the R
-plotting code they port; nothing is shown or saved unless you call `.save()`.
+Plots are plotnine (`ggplot`) objects that follow the layout of the R plotting
+code they port. Each plotting function returns its plotnine object and shows it
+once by default at the end of a notebook cell, after any `+ theme(...)` you
+append; `show=False` returns the plot without showing it, `save=` writes a file
+(images, `dpi=300` by default) before display, and the returned object also has
+`.save(path, width=..., height=..., dpi=...)`. A function that returns several
+panels (`plot_cellrank_result`, `plot_velocity_result`, a multi-colour
+`plot_rna_velocity`) returns a dict of plots and displays it once as one
+combined figure; ending a cell with one entry shows only that entry. Because
+the return value is a plotnine object, it can be extended before display, e.g.
+`plot_umap(...) + theme(figure_size=(8, 8))` (use `& theme(...)` for every panel
+of a composition).
 Most plots come in two steps: `prepare_*` builds the plotting table from the
 data, `plot_*` draws it, so the table can be checked or exported on its own.
 On a `sctidy_object` both steps are also one method that returns the figure
@@ -384,6 +415,16 @@ On a `sctidy_object` both steps are also one method that returns the figure
 `sctidy.qc.plotting`, `sctidy.spatial.spatial_plots`, `sctidy.annotation.annotated_heatmap`
 and the module of the analysis they draw; [docs/FUNCTIONS.md](docs/FUNCTIONS.md) lists every
 plotting function with its arguments.
+
+Matplotlib is kept only where plotnine cannot express the request:
+`plot_embedding`, `plot_feature` and `plot_cellphonedb_interactions` accept
+`ax=` and then draw the same content on that Matplotlib `Axes` and return it
+instead of a ggplot. Shapes without a plotnine geom (curved arrows, T-bars,
+rounded boxes in `plot_topic_regulatory_map` and
+`plot_reference_workflow_flowchart`) are drawn by private Matplotlib layers
+inside the ggplot, and the velocity plots let scVelo draw off-screen and redraw
+the result as plotnine layers; in both cases the result is still a ggplot, as
+the docstrings state.
 
 Plots chain like the workflow. A `prepare_*` function returns the plot data, which carries its
 plot functions as methods: `clustered.prepare_umap(...).plot_umap()` is
@@ -400,22 +441,20 @@ method that does not fit the data raises an error naming the one that does
 ([`sctidy.core.plot_data`](docs/FUNCTIONS.md#sctidycoreplot_data)). For example, after the quick start:
 
 ```python
-filtered["donorA"].plot_qc_overview().save("qc_donorA.png", dpi=150)
+from plotnine import theme
+
+filtered["donorA"].plot_qc_overview(show=False).save("qc_donorA.png", dpi=150)
 umap = clustered.plot_umap(
     reduction="umap",
     cell_type_column="seurat_leiden_igraph_res_0_5",
-)
+) + theme(figure_size=(8, 8))              # shown once at the end of the cell
 umap.save("umap.png", width=6, height=6, dpi=150)
 table = clustered.prepare_dotplot(  # plot data, drawn with .plot_dotplot()
-    cell_type_column="seurat_leiden_igraph_res_0_5",
     features=["CD3E", "MS4A1", "LYZ", "NKG7", "PPBP"],
 )
-dots = table.plot_dotplot()
+dots = table.plot_dotplot(show=False)
 dots.save("dotplot.png", width=6, height=4, dpi=150)
-share = clustered.summarize_composition(
-    sample_column="sample_id",
-    groupby="seurat_leiden_igraph_res_0_5",
-).plot_composition()
+share = clustered.summarize_composition().plot_composition(show=False)
 ```
 
 ## Documentation
