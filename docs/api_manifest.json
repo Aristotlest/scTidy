@@ -12204,9 +12204,11 @@
       "_velocity_style_options",
       "_velocity_titles",
       "_velocity_color_options",
-      "_style_velocity_axis",
-      "_velocity_figures",
-      "_plot_velocity_one",
+      "_velocity_save_target",
+      "_velocity_axes",
+      "_velocity_draw",
+      "_velocity_categories",
+      "_velocity_ggplot",
       "_batch_write_h5ad"
     ],
     "internal_from_imports": {
@@ -12242,8 +12244,10 @@
       "core.tidy_object": [
         "sctidy_object"
       ],
-      "plotting._plot_common": [
-        "_show_figures"
+      "plotting._plotnine_compat": [
+        "_panel_grid",
+        "_plot_output_options",
+        "theme_sctidy"
       ],
       "plotting.palettes": [
         "_category_levels",

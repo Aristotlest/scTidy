@@ -231,6 +231,16 @@
   dict once as one combined figure, or only the entry a cell ends with. Points, per-panel colour
   limits, default size and parameters are unchanged; `save=` writes the exact `figsize` instead
   of cropping to the drawn content.
+- `plot_rna_velocity` and `plot_velocity_result` are now implemented with plotnine. Their
+  velocity drawings are still produced off-screen by scVelo/scanpy and then redrawn as
+  plotnine layers, so streams, grids, embedding arrows, text labels, colour limits, point sizes
+  and alpha match the previous figures. `plot_rna_velocity` returns one `ggplot` for a single
+  colour name or a dict colour -> `ggplot` for a list/tuple (use `+ theme(figure_size=(w, h))`
+  instead of `set_size_inches`); `plot_velocity_result` returns a dict with `embedding` (a
+  plotnine composition of one panel per metric, 10×8 inches) and `stream` (ggplot, 8×8 inches),
+  and a notebook displays the dict once as one combined figure. `save=` writes the exact
+  `figsize` instead of cropping to the drawn content; default sizes and parameters are
+  unchanged.
 
 ## 0.9.0
 

@@ -355,3 +355,75 @@ assert Image.open(out / 'b.png').size == (500, 400)
     result = subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)],
                             capture_output=True, text=True, timeout=500)
     assert result.returncode == 0, result.stdout + '\n' + result.stderr
+
+
+def test_ipython_velocity_theme_size_and_single_display(tmp_path):
+    """Velocity ggplot/dict-group: one combined display and appended figure_size."""
+    code = r"""
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from IPython.testing.globalipapp import start_ipython
+ip = start_ipython()
+import numpy as np
+import matplotlib.pyplot as plt
+from PIL import Image
+from plotnine import theme
+from sctidy.core.tidy_object import sctidy_object
+from tests.core.test_figure_save_size import _cells
+
+out = Path(sys.argv[1])
+cells = _cells()
+cells.obsm['X_umap'] = np.random.default_rng(5).normal(size=(cells.n_obs, 2))
+cells.layers['velocity'] = cells.X.copy()
+cells.uns['velocity_graph'] = np.eye(cells.n_obs)
+cells.obs['velocity_pseudotime'] = cells.obs['velocity_confidence'] = 0.
+sc = SimpleNamespace(pl=SimpleNamespace(embedding=lambda data, **kw: kw['ax']))
+scv = SimpleNamespace(pl=SimpleNamespace(velocity_embedding_stream=lambda data, **kw: kw['ax']))
+
+events = []
+def fake_show(*args, **kwargs):
+    assert len(plt.get_fignums()) == 1
+    figure = plt.gcf()
+    figure.canvas.draw()
+    events.append((tuple(round(float(x), 3) for x in figure.get_size_inches()), len(figure.axes)))
+plt.show = fake_show
+ip.displayhook.compute_format_data = lambda value: ({'text/plain': 'plot'}, {})
+ip.displayhook.write_format_data = lambda *args, **kwargs: events.append('auto')
+
+def check(cell, *expected):
+    events.clear()
+    ip.run_cell(cell).raise_error()
+    assert events == list(expected), (cell, events, expected)
+    assert 'draw(' in cell or not plt.get_fignums(), cell
+    plt.close('all')
+
+ip.user_ns.update(obj=sctidy_object(cells, validate=False), theme=theme, out=out)
+with patch.dict(sys.modules, scanpy=sc, scvelo=scv):
+    velocity = 'obj.plot_rna_velocity(color="group"'
+    check(velocity + ')', ((8.0, 8.0), 1))
+    check('fig = ' + velocity + ')', ((8.0, 8.0), 1))
+    check('fig', 'auto')
+    check(velocity + ') + theme(figure_size=(6, 5))', ((6.0, 5.0), 1))
+    check(velocity + ', show=False) + theme(figure_size=(6, 5))', 'auto')
+    multi = 'obj.plot_rna_velocity(color=["group", "velocity_confidence"]'
+    check(multi + ')', ((8.0, 16.0), 2))
+    check(multi + ')["velocity_confidence"] + theme(figure_size=(7, 6))', ((7.0, 6.0), 1))
+    check(multi + ', save=out / "plots", dpi=50)', ((8.0, 16.0), 2))
+    assert Image.open(out / 'plots' / 'group.png').size == (400, 400)
+    assert Image.open(out / 'plots' / 'velocity_confidence.png').size == (400, 400)
+    result = 'obj.plot_velocity_result(method="scvelo", annotation_column="group"'
+    check(result + ')', ((10.0, 16.0), 4))
+    check('fig = ' + result + ')', ((10.0, 16.0), 4))
+    check('fig', 'auto')
+    check(result + ')["embedding"] + theme(figure_size=(9, 4))', ((9.0, 4.0), 3))
+    check(result + ')["stream"] + theme(figure_size=(7, 6))', ((7.0, 6.0), 1))
+    check(result + ', show=False)["embedding"]', 'auto')
+    check(result + ', save=out / "result", dpi=50)', ((10.0, 16.0), 4))
+    assert Image.open(out / 'result' / 'embedding.png').size == (500, 400)
+    assert Image.open(out / 'result' / 'stream.png').size == (400, 400)
+"""
+    result = subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)],
+                            capture_output=True, text=True, timeout=500)
+    assert result.returncode == 0, result.stdout + '\n' + result.stderr

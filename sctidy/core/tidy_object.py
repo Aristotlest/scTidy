@@ -4109,7 +4109,7 @@ class sctidy_object:
         Parameters
         ----------
         color : required
-            ``obs`` column name, or list/tuple of unique column names (one figure each).
+            ``obs`` column name, or list/tuple of unique column names (one plot each).
         plot : default 'stream'
             ``'stream'``, ``'grid'``, ``'embedding'`` (scVelo arrows) or ``'umap'`` (plain Scanpy
             embedding).
@@ -4140,7 +4140,7 @@ class sctidy_object:
         figsize : default None
             Positive (width, height) in inches, default (8, 8).
         show : default True
-            Display once after all figures have been created and saved.
+            Display once after optional export.
         save : default None
             Image path for one column name or directory for a sequence (one PNG per column).
         dpi : default 300
@@ -4148,11 +4148,12 @@ class sctidy_object:
 
         Returns
         -------
-        Matplotlib Axes for a single colour name, or dict colour -> Axes for a list/tuple.
+        plotnine ggplot for a single colour name, or dict colour -> ggplot for a list/tuple
+        (accepts ``+ theme(figure_size=...)``).
 
         Examples
         --------
-        >>> ax = obj.plot_rna_velocity(color='celltype', plot='stream')
+        >>> plot = obj.plot_rna_velocity(color='celltype', plot='stream')
         """
         from sctidy.trajectory.velocity_analysis import plot_rna_velocity
         return plot_rna_velocity(self, color=color, plot=plot, reduction=reduction, smooth=smooth,
@@ -4193,7 +4194,7 @@ class sctidy_object:
             Legend location (right, left, top, bottom or none). None as a string hides colorbars
             too.
         show : default True
-            Display once after all figures have been created and saved.
+            Display once after optional export.
         save : default None
             Directory for embedding.png and stream.png. File paths are rejected.
         dpi : default 300
@@ -4201,12 +4202,12 @@ class sctidy_object:
 
         Returns
         -------
-        dict with ``embedding`` (Matplotlib Figure, 10 x 8 inches) and ``stream`` (Axes, 8 x 8
+        dict with ``embedding`` (plotnine composition, 10 x 8 inches) and ``stream`` (ggplot, 8 x 8
         inches).
 
         Examples
         --------
-        >>> figs = obj.plot_velocity_result(method='scvelo', annotation_column='celltype')
+        >>> plots = obj.plot_velocity_result(method='scvelo', annotation_column='celltype')
         """
         from sctidy.trajectory.velocity_analysis import plot_velocity_result
         return plot_velocity_result(self, method=method, annotation_column=annotation_column,

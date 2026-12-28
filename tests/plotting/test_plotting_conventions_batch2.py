@@ -952,26 +952,24 @@ assert restored.data.equals(fig.data)
 assert len(restored.draw(show=False).axes) == len(fig.draw(show=False).axes) >= 1
 plt.close('all')
 
-# Stub only the optional velocity backends, still returning real Matplotlib axes.
+# Stub only the optional velocity backends; they draw on an off-screen Axes.
 from types import SimpleNamespace
 from unittest.mock import patch
 cells.layers['velocity'] = cells.X.copy()
 cells.uns['velocity_graph'] = np.eye(cells.n_obs)
 cells.obs['velocity_pseudotime'] = cells.obs['velocity_confidence'] = 0.
-def panels(data, *, ncols, show, **kw):
-    assert not show
-    return plt.subplots(1, ncols)[1]
-sc = SimpleNamespace(pl=SimpleNamespace(umap=panels))
+sc = SimpleNamespace(pl=SimpleNamespace(embedding=lambda data, **kw: kw['ax']))
 scv = SimpleNamespace(pl=SimpleNamespace(velocity_embedding_stream=lambda data, **kw: kw['ax']))
 with patch.dict(sys.modules, scanpy=sc, scvelo=scv):
     velocity = 'obj.plot_velocity_result(method="scvelo", annotation_column="group"'
-    check(velocity + ', show=True)', 'show', 'auto')  # mixed Figure and Axes mapping
+    check(velocity + ', show=True)', 'show')  # dict of plots displayed as one figure
     check(velocity + ', show=True)["embedding"]', 'show')
-    check(velocity + ', show=True)["stream"].figure', 'show')
+    check(velocity + ', show=True)["stream"]', 'show')
     check(velocity + ', show=False)["embedding"]', 'auto')
-    check('obj.plot_rna_velocity(color="group", show=True).figure', 'show')
-    check('obj.plot_rna_velocity(color=["group", "velocity_confidence"], show=True)["group"].figure', 'show')
-    check('obj.plot_rna_velocity(color="group", show=False).figure', 'auto')
+    check('obj.plot_rna_velocity(color="group", show=True)', 'show')
+    check('obj.plot_rna_velocity(color="group", show=True) + theme(figure_size=(7, 6))', 'show')
+    check('obj.plot_rna_velocity(color=["group", "velocity_confidence"], show=True)', 'show')
+    check('obj.plot_rna_velocity(color="group", show=False)', 'auto')
 
 """
     path = tmp_path / 'umap.png'

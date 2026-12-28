@@ -8,6 +8,7 @@ import importlib.util
 import os
 import sys
 from contextlib import contextmanager
+from copy import deepcopy
 from pathlib import Path
 
 import anndata as ad
@@ -19,9 +20,12 @@ from scipy import sparse
 pytest.importorskip('scvelo', reason='optional scVelo backend is not importable')
 import matplotlib  # noqa: E402
 from matplotlib import pyplot as plt  # noqa: E402
-from matplotlib.axes import Axes  # noqa: E402
 from matplotlib.collections import LineCollection, PathCollection  # noqa: E402
-from matplotlib.figure import Figure  # noqa: E402
+from matplotlib.patches import FancyArrowPatch  # noqa: E402
+from matplotlib.quiver import Quiver  # noqa: E402
+from matplotlib.text import Text  # noqa: E402
+from plotnine import ggplot, theme  # noqa: E402
+from plotnine.composition import Stack, plot_spacer  # noqa: E402
 
 from sctidy.core.tidy_object import sctidy_object  # noqa: E402
 from tests.trajectory.test_velocity_analysis import model_fixture, model_run  # noqa: E402
@@ -95,29 +99,66 @@ def assert_unchanged(a, snap):
         np.testing.assert_array_equal(current.toarray() if sparse.issparse(current) else current, value)
 
 
-def offsets(axis):
-    return [np.asarray(c.get_offsets()) for c in axis.collections if isinstance(c, PathCollection)]
+def drawn(plot):
+    figure = deepcopy(plot).draw(show=False)
+    figure.canvas.draw()
+    return figure
 
 
-def segments(axis):
-    return [np.concatenate([np.asarray(s) for s in c.get_segments()]) for c in axis.collections
+def panels_of(item):
+    if isinstance(item, ggplot):
+        return [] if isinstance(item, plot_spacer) else [item]
+    return [panel for child in item for panel in panels_of(child)]
+
+
+def point_collection(axis, n):
+    matches = [c for c in axis.collections if isinstance(c, PathCollection)
+               and len(c.get_offsets()) == n and len(c.get_sizes())]
+    assert len(matches) == 1
+    return matches[0]
+
+
+def line_segments(axis):
+    return [np.asarray(c.get_segments(), dtype=float) for c in axis.collections
             if isinstance(c, LineCollection) and len(c.get_segments())]
 
 
-def arrows(axis):
-    from matplotlib.quiver import Quiver
-    return [np.column_stack([np.ravel(q.X), np.ravel(q.Y), np.ravel(q.U), np.ravel(q.V)])
+def quiver_arrows(axis):
+    return [np.column_stack([np.ravel(q.X), np.ravel(q.Y),
+                             np.ravel(q.X + q.U / q.scale), np.ravel(q.Y + q.V / q.scale)])
             for q in axis.collections if isinstance(q, Quiver)]
 
 
-def assert_same_axis(ours, theirs):
-    assert ours.get_title() == theirs.get_title()
-    for left, right in zip(arrows(ours), arrows(theirs), strict=True):
+def arrow_patches(axis):
+    return np.array([[*start, *end] for start, end in
+                     (p._posA_posB for p in axis.patches
+                      if isinstance(p, FancyArrowPatch) and p._posA_posB is not None)])
+
+
+def arrow_heads(axis):
+    return sum(len(c.get_paths()) for c in axis.collections
+               if isinstance(c, PathCollection) and not len(c.get_sizes()))
+
+
+def assert_same_axis(ours, theirs, plot, n):
+    np.testing.assert_allclose(point_collection(ours, n).get_offsets(),
+                               point_collection(theirs, n).get_offsets())
+    if plot in ('grid', 'embedding'):
+        left = np.concatenate(line_segments(ours)).reshape(-1, 4)
+        right = quiver_arrows(theirs)[0]
         np.testing.assert_allclose(left, right)
-    for left, right in zip(offsets(ours), offsets(theirs), strict=True):
-        np.testing.assert_allclose(left, right)
-    for left, right in zip(segments(ours), segments(theirs), strict=True):
-        np.testing.assert_allclose(left, right)
+        assert arrow_heads(ours) == len(right)
+    elif plot == 'stream':
+        segments = line_segments(ours)
+        streams = [s for s in segments if len(s) > 1]
+        assert len(streams) == 1
+        theirs_streams = [s for c in theirs.collections if isinstance(c, LineCollection)
+                          for s in c.get_segments()]
+        np.testing.assert_allclose(streams[0], np.asarray(theirs_streams, dtype=float))
+        shafts = np.concatenate([s for s in segments if len(s) == 1]).reshape(-1, 4)
+        patches = arrow_patches(theirs)
+        np.testing.assert_allclose(shafts, patches)
+        assert arrow_heads(ours) == len(patches)
 
 
 def panel_axes(figure):
@@ -129,29 +170,29 @@ def test_plot_rna_velocity_matches_oracle_without_mutation(result, plot, tmp_pat
     monkeypatch.chdir(tmp_path)
     snap = snapshot(result)
     ours = plot_rna_velocity(result, color='cell_type', plot=plot, show=False)
-    assert isinstance(ours, Axes)
-    assert tuple(ours.figure.get_size_inches()) == (8.0, 8.0)
-    ours.figure.set_size_inches(5, 4)  # size is set by the caller, not a parameter
+    assert isinstance(ours, ggplot)
+    assert ours.theme.getp('figure_size') == (8.0, 8.0)
+    figure = drawn(ours + theme(figure_size=(5, 4)))  # size follows an appended theme
     assert_unchanged(result, snap)
     assert os.listdir(tmp_path) == []
     with oracle_modules('plot_rna_velocity') as (oracle,):
         theirs = oracle.plot_rna_velocity(result.copy(), 'cell_type', plot=plot, figsize=(5, 4), show=False)
     assert len(theirs) == 1
     if plot in ('grid', 'embedding'):
-        assert arrows(ours) and arrows(ours)[0].shape[0] > 0
+        assert quiver_arrows(theirs[0].axes[0])
     if plot == 'stream':
-        assert segments(ours)
-    assert tuple(ours.figure.get_size_inches()) == tuple(theirs[0].get_size_inches())
-    assert_same_axis(ours, theirs[0].axes[0])
+        assert line_segments(theirs[0].axes[0])
+    assert tuple(figure.get_size_inches()) == tuple(theirs[0].get_size_inches())
+    assert_same_axis(figure.axes[0], theirs[0].axes[0], plot, result.n_obs)
 
 
 def test_plot_rna_velocity_multiple_colors_and_wrapper(result):
-    out = plot_rna_velocity(result, color=['cell_type', 'velocity_pseudotime'])
+    out = plot_rna_velocity(result, color=['cell_type', 'velocity_pseudotime'], show=False)
     assert list(out) == ['cell_type', 'velocity_pseudotime']
-    assert all(isinstance(v, Axes) for v in out.values())
-    assert out['cell_type'].figure is not out['velocity_pseudotime'].figure
-    wrapped = sctidy_object(result).plot_rna_velocity(color='cell_type', plot='umap')
-    assert isinstance(wrapped, Axes)
+    assert all(isinstance(v, ggplot) for v in out.values())
+    assert out['cell_type'] is not out['velocity_pseudotime']
+    wrapped = sctidy_object(result).plot_rna_velocity(color='cell_type', plot='umap', show=False)
+    assert isinstance(wrapped, ggplot)
     assert not hasattr(sctidy_object, 'PlotRnaVelocity')
 
 
@@ -159,7 +200,7 @@ def test_plot_rna_velocity_obsp_graph_on_copy_only(result):
     a = result.copy()
     a.obsp['velocity_graph'] = a.uns.pop('velocity_graph')
     a.obsp['velocity_graph_neg'] = a.uns.pop('velocity_graph_neg')
-    assert isinstance(plot_rna_velocity(a, color='cell_type'), Axes)
+    assert isinstance(plot_rna_velocity(a, color='cell_type', show=False), ggplot)
     assert 'velocity_graph' not in a.uns and 'velocity_umap' not in a.obsm
 
 
@@ -228,24 +269,26 @@ def test_plot_velocity_result_matches_oracle(result, tmp_path, monkeypatch, meth
     ours = plot_velocity_result(a, method=method.lower(), annotation_column='cell_type',
                                 time_cmap='viridis', show=False)
     assert set(ours) == {'embedding', 'stream'}
-    assert isinstance(ours['embedding'], Figure) and isinstance(ours['stream'], Axes)
-    assert tuple(ours['embedding'].get_size_inches()) == (10.0, 8.0)
-    assert tuple(ours['stream'].figure.get_size_inches()) == (8.0, 8.0)
-    ours['embedding'].set_size_inches(9, 4)
-    ours['stream'].figure.set_size_inches(5, 5)
+    assert isinstance(ours['embedding'], Stack) and isinstance(ours['stream'], ggplot)
+    assert tuple(drawn(ours['embedding']).get_size_inches()) == (10.0, 8.0)
+    assert tuple(drawn(ours['stream']).get_size_inches()) == (8.0, 8.0)
+    embedding = drawn(ours['embedding'] + theme(figure_size=(9, 4)))
+    stream = drawn(ours['stream'] + theme(figure_size=(5, 5)))
     assert_unchanged(a, snap)
     assert os.listdir(tmp_path) == []
     theirs = run_oracle_result(a, method, tmp_path, umap_figure_width=9, umap_figure_height=4,
                                figure_width=5, figure_height=5, time_cmap='viridis')
     assert len(theirs) == 2
-    mine, other = panel_axes(ours['embedding']), panel_axes(theirs[0])
+    other = panel_axes(theirs[0])
+    assert [p.labels.title for p in panels_of(ours['embedding'])] == [x.get_title() for x in other]
+    mine = [axis for axis in embedding.axes if axis.collections]
     assert len(mine) == n_panels
-    assert [x.get_title() for x in mine] == [x.get_title() for x in other]
     for left, right in zip(mine, other, strict=True):
-        assert_same_axis(left, right)
-    assert tuple(ours['embedding'].get_size_inches()) == tuple(theirs[0].get_size_inches())
-    assert tuple(ours['stream'].figure.get_size_inches()) == tuple(theirs[1].get_size_inches())
-    assert_same_axis(ours['stream'], theirs[1].axes[0])
+        np.testing.assert_allclose(point_collection(left, a.n_obs).get_offsets(),
+                                   point_collection(right, a.n_obs).get_offsets())
+    assert tuple(embedding.get_size_inches()) == tuple(theirs[0].get_size_inches())
+    assert tuple(stream.get_size_inches()) == tuple(theirs[1].get_size_inches())
+    assert_same_axis(stream.axes[0], theirs[1].axes[0], 'stream', a.n_obs)
 
 
 def test_plot_velocity_result_metric_requirements_and_wrapper(result):
@@ -260,8 +303,10 @@ def test_plot_velocity_result_metric_requirements_and_wrapper(result):
         plot_velocity_result(result, method='unitvelo', annotation_column='cell_type')
     with pytest.raises(ValueError, match='UniTVelo backend was removed'):
         plot_velocity_result(result, method='UniTVelo', annotation_column='cell_type')
-    wrapped = sctidy_object(result).plot_velocity_result(method='scvelo', annotation_column='cell_type')
-    assert isinstance(wrapped['embedding'], Figure)
+    wrapped = sctidy_object(result).plot_velocity_result(method='scvelo', annotation_column='cell_type',
+                                                         show=False)
+    assert isinstance(wrapped['stream'], ggplot)
+    assert isinstance(wrapped['embedding'], Stack)
 
 
 @pytest.mark.parametrize('kwargs,error', [
@@ -290,7 +335,7 @@ def test_velocity_display_save(result, tmp_path, monkeypatch):
     snap = snapshot(result)
     path = tmp_path / 'cells.png'
     custom = {'A': '#ff0000'}
-    ax = sctidy_object(result).plot_rna_velocity(
+    plot = sctidy_object(result).plot_rna_velocity(
         color='cell_type', plot='umap', point_size=12, point_alpha=.6, title='Cells',
         axis_labels=False, legend_position='top', figsize=(5, 4), color_values=custom,
         save=path, dpi=100)
@@ -298,11 +343,15 @@ def test_velocity_display_save(result, tmp_path, monkeypatch):
     with Image.open(path) as image:
         assert image.info['dpi'][0] == pytest.approx(100, abs=.1)
         image.verify()
-    assert tuple(ax.figure.get_size_inches()) == (5, 4)
-    assert ax.get_title() == 'Cells' and not ax.get_xlabel() and not ax.get_xticklabels()
-    assert not ax.get_legend().get_frame_on()
-    points = ax.collections[0]
-    assert points.get_alpha() == .6 and points.get_sizes()[0] == 12
+    figure = drawn(plot)
+    axis = figure.axes[0]
+    assert tuple(figure.get_size_inches()) == (5, 4)
+    assert plot.labels.title == 'Cells'
+    assert axis.get_xlabel() == '' and not axis.get_xticklabels()
+    assert plot.theme.getp('legend_position') == 'top'
+    points = point_collection(axis, result.n_obs)
+    assert points.get_sizes()[0] == pytest.approx(12)
+    assert np.allclose(points.get_facecolors()[:, 3], .6)
     expected = get_colors(result, 'cell_type', palette='hue') | custom
     assert custom == {'A': '#ff0000'}
     assert [matplotlib.colors.to_hex(x) for x in points.get_facecolors()] == [
@@ -312,19 +361,32 @@ def test_velocity_display_save(result, tmp_path, monkeypatch):
                             title={'cell_type': 'Types'}, legend_position='none', dpi=60)
     assert list(out) == keys and len(shown) == 1
     assert all((tmp_path / 'plots' / f'{k}.png').is_file() for k in keys)
-    assert len(out[keys[0]].figure.axes) == 1 and out[keys[1]].get_legend() is None
+    assert out[keys[0]].theme.getp('legend_position') == 'none'
+    assert out[keys[1]].labels.title == 'Types'
+    assert len(drawn(out[keys[0]]).axes) == 1
+    texts = {t.get_text() for t in drawn(out[keys[1]]).findobj(Text) if t.get_text()}
+    assert not {'A', 'B'} & texts
     assert_unchanged(result, snap)
     assert dict(plt.rcParams) == before
 
 
 @pytest.mark.parametrize('plot', ['stream', 'grid', 'embedding', 'umap'])
 def test_velocity_continuous(result, plot):
-    ax = plot_rna_velocity(result, color='velocity_pseudotime', plot=plot, show=False,
-                           expression_colors=['red', 'blue'], expression_range=(.2, .8))
-    points = next(c for c in ax.collections if isinstance(c, PathCollection))
-    assert points.get_clim() == (.2, .8)
-    assert matplotlib.colors.to_hex(points.cmap(0.)) == '#ff0000'
-    assert len(ax.figure.axes) > 1 or ax.child_axes
+    values = result.obs['velocity_pseudotime'].to_numpy(float)
+    xy = result.obsm['X_umap']
+    cmap = matplotlib.colors.LinearSegmentedColormap.from_list('expression', ['red', 'blue'])
+    p = plot_rna_velocity(result, color='velocity_pseudotime', plot=plot, show=False,
+                          expression_colors=['red', 'blue'], expression_range=(.2, .8))
+    figure = drawn(p)
+    points = point_collection(figure.axes[0], result.n_obs)
+    offsets = np.asarray(points.get_offsets())
+    distance = np.abs(offsets[:, None, :] - xy[None, :, :]).sum(axis=2)
+    index = distance.argmin(axis=1)
+    assert len(np.unique(index)) == result.n_obs and distance[np.arange(len(index)), index].max() < 1e-9
+    expected = cmap(np.clip((values[index] - .2) / .6, 0, 1))
+    np.testing.assert_allclose(points.get_facecolors()[:, :3], expected[:, :3], atol=1 / 255)
+    texts = {t.get_text() for t in figure.findobj(Text) if t.get_text()}
+    assert {'0.2', '0.5'} <= texts  # the colour legend shows the expression range
 
 
 @pytest.mark.parametrize('kwargs', [
@@ -349,13 +411,17 @@ def test_velocity_boolean_palette_and_cleanup(result, tmp_path):
     a.obs['flag'] = a.obs.cell_type == 'A'
     palette = get_colors(a, 'flag', palette='hue')
     for values in (None, palette, list(palette.values())):
-        ax = plot_rna_velocity(a, color='flag', plot='umap', show=False, color_values=values)
-        assert [t.get_text() for t in ax.legend_.texts] == list(palette)
-        assert [matplotlib.colors.to_hex(v) for v in ax.collections[0].get_facecolors()] == [
+        p = plot_rna_velocity(a, color='flag', plot='umap', show=False, color_values=values)
+        figure = drawn(p)
+        legend = [t.get_text() for t in figure.findobj(Text) if t.get_text() in palette]
+        assert legend == list(palette)
+        points = point_collection(figure.axes[0], a.n_obs)
+        assert [matplotlib.colors.to_hex(v) for v in points.get_facecolors()] == [
             palette[str(k)].lower() for k in a.obs.flag]
     before = plt.get_fignums()
     with pytest.raises(ValueError):
-        plot_rna_velocity(a, color=['flag', 'velocity_confidence'], plot='umap', color_values=palette)
+        plot_rna_velocity(a, color=['flag', 'velocity_confidence'], plot='umap', show=False,
+                          color_values=palette)
     assert plt.get_fignums() == before
 
 
@@ -367,8 +433,8 @@ def test_velocity_chain(tmp_path, monkeypatch):
     out = sctidy_object(a).run_velocity(**BATCH).plot_velocity_result(
         method='scvelo', annotation_column='cell_type', save=tmp_path, dpi=60,
         title={'stream': 'Flow', 'embedding': 'Metrics'}, legend_position='none')
-    assert shown == [2] and out['stream'].get_title() == 'Flow'
-    assert out['embedding'].get_suptitle() == 'Metrics'
+    assert shown == [2] and out['stream'].labels.title == 'Flow'
+    assert drawn(out['embedding']).get_suptitle() == 'Metrics'
     assert {p.name for p in tmp_path.iterdir()} == {'embedding.png', 'stream.png'}
     assert 'velocity' not in a.layers
 

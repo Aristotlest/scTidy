@@ -3315,13 +3315,13 @@ obj = obj.run_velocity(counts_source='layer:counts', n_top_genes=2000)
 sctidy_object.plot_rna_velocity(*, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0, point_size=None, point_alpha=None, color_values=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Read-only scVelo plot(s) on a detached copy; see velocity_analysis.
+Read-only scVelo plot(s) as plotnine ggplots on a detached copy; see velocity_analysis.
 
 Delegates to `sctidy.trajectory.velocity_analysis.plot_rna_velocity`.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `color` | — | `obs` column name, or list/tuple of unique column names (one figure each). |
+| `color` | — | `obs` column name, or list/tuple of unique column names (one plot each). |
 | `plot` | `'stream'` | `'stream'`, `'grid'`, `'embedding'` (scVelo arrows) or `'umap'` (plain Scanpy embedding). |
 | `reduction` | `'umap'` | Reduction name of the embedding (`obsm['X_<reduction>']`). |
 | `smooth` | `0.8` | Nonnegative smoothing passed to scVelo stream/grid plots. |
@@ -3335,16 +3335,16 @@ Delegates to `sctidy.trajectory.velocity_analysis.plot_rna_velocity`.
 | `axis_labels` | `True` | Keep axis labels and ticks. |
 | `legend_position` | `'right'` | Legend location (right, left, top, bottom or none). None as a string hides colorbars too. |
 | `figsize` | `None` | Positive (width, height) in inches, default (8, 8). |
-| `show` | `True` | Display once after all figures have been created and saved. |
+| `show` | `True` | Display once after optional export. |
 | `save` | `None` | Image path for one column name or directory for a sequence (one PNG per column). |
 | `dpi` | `300` | Positive resolution used only when saving. |
 
-**Returns:** Matplotlib Axes for a single colour name, or dict colour -> Axes for a list/tuple.
+**Returns:** plotnine ggplot for a single colour name, or dict colour -> ggplot for a list/tuple (accepts `+ theme(figure_size=...)`).
 
 **Example:**
 
 ```python
-ax = obj.plot_rna_velocity(color='celltype', plot='stream')
+plot = obj.plot_rna_velocity(color='celltype', plot='stream')
 ```
 
 ##### `sctidy_object.plot_velocity_result`
@@ -3353,7 +3353,7 @@ ax = obj.plot_rna_velocity(color='celltype', plot='stream')
 sctidy_object.plot_velocity_result(*, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm', point_size=None, point_alpha=None, title=None, axis_labels=True, legend_position='right', show=True, save=None, dpi=300)
 ```
 
-Read-only method-specific velocity panels; see velocity_analysis.
+Read-only method-specific velocity panels as plotnine plots; see velocity_analysis.
 
 Delegates to `sctidy.trajectory.velocity_analysis.plot_velocity_result`.
 
@@ -3369,16 +3369,16 @@ Delegates to `sctidy.trajectory.velocity_analysis.plot_velocity_result`.
 | `title` | `None` | Shared title or mapping keyed by embedding and stream. |
 | `axis_labels` | `True` | Keep axis labels and ticks. |
 | `legend_position` | `'right'` | Legend location (right, left, top, bottom or none). None as a string hides colorbars too. |
-| `show` | `True` | Display once after all figures have been created and saved. |
+| `show` | `True` | Display once after optional export. |
 | `save` | `None` | Directory for embedding.png and stream.png. File paths are rejected. |
 | `dpi` | `300` | Positive resolution used only when saving. |
 
-**Returns:** dict with `embedding` (Matplotlib Figure, 10 x 8 inches) and `stream` (Axes, 8 x 8 inches).
+**Returns:** dict with `embedding` (plotnine composition, 10 x 8 inches) and `stream` (ggplot, 8 x 8 inches).
 
 **Example:**
 
 ```python
-figs = obj.plot_velocity_result(method='scvelo', annotation_column='celltype')
+plots = obj.plot_velocity_result(method='scvelo', annotation_column='celltype')
 ```
 
 ##### `sctidy_object.run_cellrank_transition`
@@ -16974,12 +16974,12 @@ velocity_input = prepare_velocity_input(adata, loom_adata, source='layer:counts'
 plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.8, min_mass=1.0, point_size=None, point_alpha=None, color_values=None, expression_colors=None, expression_range=None, title=None, axis_labels=True, legend_position='right', figsize=None, show=True, save=None, dpi=300)
 ```
 
-Draws scVelo velocity plots on a detached copy (8 x 8 inch figures); displays by default and preserves the input. Requires `layers['velocity']`, a cell-aligned `velocity_graph` (in `uns` or `obsp`) and a finite embedding.
+Draws scVelo velocity plots as plotnine ggplots on a detached copy without mutating the input. `plot` is stream, grid, embedding (scVelo arrows) or umap (plain Scanpy embedding of `reduction`). Requires `layers['velocity']`, a cell-aligned `velocity_graph` (`uns` or `obsp`) and a finite `obsm['X_<reduction>']`; `color` must be `obs` columns. scVelo/Scanpy draw on an off-screen Matplotlib figure that is never registered with pyplot; its points, stream lines, arrows and on-data labels are redrawn with plotnine (`geom_point`, `geom_segment`, `geom_text`). Each ggplot defaults to 8 x 8 inches; `+ theme(figure_size=(w, h))` resizes a returned ggplot. Returns one ggplot for a single colour name or a dict colour -> ggplot for a list/tuple; by default the dict is displayed once as one combined figure.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `data` | — | In-memory AnnData or `sctidy_object` with velocity results. |
-| `color` | — | `obs` column name, or list/tuple of unique column names (one figure each). |
+| `color` | — | `obs` column name, or list/tuple of unique column names (one plot each). |
 | `plot` | `'stream'` | `'stream'`, `'grid'`, `'embedding'` (scVelo arrows) or `'umap'` (plain Scanpy embedding). |
 | `reduction` | `'umap'` | Reduction name of the embedding (`obsm['X_<reduction>']`). |
 | `smooth` | `0.8` | Nonnegative smoothing passed to scVelo stream/grid plots. |
@@ -16993,19 +16993,19 @@ Draws scVelo velocity plots on a detached copy (8 x 8 inch figures); displays by
 | `axis_labels` | `True` | Keep axis labels and ticks. |
 | `legend_position` | `'right'` | Legend location (right, left, top, bottom or none). None as a string hides colorbars too. |
 | `figsize` | `None` | Positive (width, height) in inches, default (8, 8). |
-| `show` | `True` | Display once after all figures have been created and saved. |
+| `show` | `True` | Display once after optional export. |
 | `save` | `None` | Image path for one column name or directory for a sequence (one PNG per column). |
 | `dpi` | `300` | Positive resolution used only when saving. |
 
-**Returns:** Matplotlib Axes for a single colour name, or dict colour -> Axes for a list/tuple.
+**Returns:** plotnine ggplot for a single colour name, or dict colour -> ggplot for a list/tuple (accepts `+ theme(figure_size=...)`).
 
 **Example:**
 
 ```python
+from plotnine import theme
 from sctidy.trajectory.velocity_analysis import plot_rna_velocity
-figures = plot_rna_velocity(velocity_adata, color='celltype', plot='stream')
-ax = velocity_obj.plot_rna_velocity(color='celltype', show=False, save='cells.pdf')
-ax = clustered.run_velocity(counts_source='layer:counts', overwrite=True).plot_rna_velocity(color='celltype')
+plot_rna_velocity(velocity_adata, color='celltype', show=False) + theme(figure_size=(10, 10))
+plots = velocity_obj.plot_rna_velocity(color=['celltype', 'velocity_pseudotime'], save='velocity')
 ```
 
 #### `plot_velocity_result`
@@ -17014,7 +17014,7 @@ ax = clustered.run_velocity(counts_source='layer:counts', overwrite=True).plot_r
 plot_velocity_result(data, *, method, annotation_column, smooth=0.8, min_mass=1.0, time_cmap='coolwarm', point_size=None, point_alpha=None, title=None, axis_labels=True, legend_position='right', show=True, save=None, dpi=300)
 ```
 
-Draws method-specific UMAP panels plus an annotation stream plot for an in-memory result. Metrics are displayed, never computed: scVelo needs `obs['velocity_pseudotime']` and `obs['velocity_confidence']`; VeloVI needs `obs['latent_time']` (its velocity layer is densified and `velocity_umap` recomputed on the copy). Requires `obsm['X_umap']`.
+Draws method-specific UMAP metric panels plus an annotation stream plot as plotnine plots for an in-memory result. Metrics are displayed, never computed: scVelo needs `obs['velocity_pseudotime']` and `obs['velocity_confidence']`; VeloVI needs `obs['latent_time']` (its velocity layer is densified and `velocity_umap` recomputed on the copy). Requires `obsm['X_umap']`. The embedding entry places one plotnine panel per metric side by side (each with its own colour scale), 10 x 8 inches; the stream entry is 8 x 8 inches. By default the dict is displayed once as one figure; `+ theme(figure_size=(w, h))` resizes an entry (the whole composition for embedding), and `& theme(...)` applies other theme elements to every embedding panel.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -17029,17 +17029,19 @@ Draws method-specific UMAP panels plus an annotation stream plot for an in-memor
 | `title` | `None` | Shared title or mapping keyed by embedding and stream. |
 | `axis_labels` | `True` | Keep axis labels and ticks. |
 | `legend_position` | `'right'` | Legend location (right, left, top, bottom or none). None as a string hides colorbars too. |
-| `show` | `True` | Display once after all figures have been created and saved. |
+| `show` | `True` | Display once after optional export. |
 | `save` | `None` | Directory for embedding.png and stream.png. File paths are rejected. |
 | `dpi` | `300` | Positive resolution used only when saving. |
 
-**Returns:** dict with `embedding` (Matplotlib Figure, 10 x 8 inches) and `stream` (Axes, 8 x 8 inches).
+**Returns:** dict with `embedding` (plotnine composition, 10 x 8 inches) and `stream` (ggplot, 8 x 8 inches).
 
 **Example:**
 
 ```python
+from plotnine import theme
 from sctidy.trajectory.velocity_analysis import plot_velocity_result
-figures = plot_velocity_result(velocity_adata, method='scvelo', annotation_column='celltype')
+plots = plot_velocity_result(velocity_adata, method='scvelo', annotation_column='celltype')
+plots['stream'] + theme(figure_size=(10, 10))
 plots = velocity_obj.plot_velocity_result(method='scvelo', annotation_column='celltype', show=False, save='velocity')
 ```
 
