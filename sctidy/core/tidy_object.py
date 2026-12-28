@@ -11921,7 +11921,7 @@ class sctidy_object:
 
         Returns
         -------
-        ``matplotlib.figure.Figure`` (as ``plot_topic_regulatory_map``).
+        one plotnine ``ggplot`` that accepts ``+ theme(...)`` (as ``plot_topic_regulatory_map``).
 
         Examples
         --------
@@ -11965,7 +11965,8 @@ class sctidy_object:
         point_alpha : default 0.8
             Point alpha in [0, 1].
         ax : default None
-            Optional Matplotlib ``Axes`` to draw on; otherwise a new figure is created.
+            Optional Matplotlib ``Axes`` to draw on. A ggplot cannot draw into existing Axes, so
+            the same points are then drawn with Matplotlib and this ``Axes`` is returned.
         color_values : default None
             Partial observed-label mapping (the global default categorical palette fills gaps,
             ``'hue'`` unless changed with ``set_default_palette``) or one color per observed
@@ -11987,11 +11988,12 @@ class sctidy_object:
 
         Returns
         -------
-        ``matplotlib.axes.Axes`` (as ``plot_embedding``).
+        plotnine ``ggplot`` that accepts ``+ theme(...)``; the supplied ``Axes`` when ``ax`` is
+        given (as ``plot_embedding``).
 
         Examples
         --------
-        >>> ax = obj.plot_embedding(reduction='umap', color='seurat_louvain_res_0_5')
+        >>> fig = obj.plot_embedding(reduction='umap', color='seurat_louvain_res_0_5')
         >>> result = obj.plot_embedding(color='celltype', show=False, save='plot_embedding.png')
         """
         from sctidy.plotting.visualization import plot_embedding
@@ -12032,7 +12034,8 @@ class sctidy_object:
         point_alpha : default 0.8
             Point alpha in [0, 1].
         ax : default None
-            Optional Matplotlib ``Axes`` to draw on.
+            Optional Matplotlib ``Axes`` to draw on. A ggplot cannot draw into existing Axes, so
+            the same points are then drawn with Matplotlib and this ``Axes`` is returned.
         feature_label : default None
             Optional column on the source feature axis used for display text only; missing or blank
             values fall back to the ID.
@@ -12057,11 +12060,12 @@ class sctidy_object:
 
         Returns
         -------
-        ``matplotlib.axes.Axes`` (as ``plot_feature``).
+        plotnine ``ggplot`` that accepts ``+ theme(...)``; the supplied ``Axes`` when ``ax`` is
+        given (as ``plot_feature``).
 
         Examples
         --------
-        >>> ax = obj.plot_feature(reduction='umap', source='layer:lognorm', feature='CD3E')
+        >>> fig = obj.plot_feature(reduction='umap', source='layer:lognorm', feature='CD3E')
         >>> result = obj.plot_feature(source='X', feature='CD3E', show=False, save='plot_feature.png')
         """
         from sctidy.plotting.visualization import plot_feature

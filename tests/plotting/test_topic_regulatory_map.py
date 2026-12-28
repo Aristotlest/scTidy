@@ -2,10 +2,27 @@ import numpy as np
 import pandas as pd
 import anndata as ad
 import matplotlib.pyplot as plt
-from matplotlib.figure import Figure
+from plotnine import ggplot
 from sctidy.plotting.topic_regulatory_map import plot_topic_regulatory_map
 from sctidy.plotting._palette_data import TOPIC_REGULATORY_PALETTE
 from sctidy.plotting.palettes import sctidy_palette
+
+
+def _node_collections(ax):
+    """Collections that draw topic nodes (markers far larger than background/cloud points)."""
+    return [c for c in ax.collections
+            if len(c.get_sizes()) and np.all(c.get_sizes() > 10)]
+
+
+def _node_offset(ax):
+    return [np.asarray(row, dtype=float)
+            for coll in _node_collections(ax)
+            for row in np.asarray(coll.get_offsets(), dtype=float)]
+
+
+def _node_colors(ax):
+    return [tuple(c[:3]) for coll in _node_collections(ax) for c in coll.get_facecolor()]
+
 
 def test_simple_plot_and_palette():
     a=ad.AnnData(np.zeros((4,1)),obs=pd.DataFrame({'state':['a','a','b','b']}))
@@ -13,9 +30,11 @@ def test_simple_plot_and_palette():
     a.obsm['topic_activity']=pd.DataFrame([[1,0],[.8,.2],[.2,.8],[0,1]],index=a.obs_names,columns=['1','2'])
     e=pd.DataFrame(columns=['source_topic','target_topic','sig_TAP','TAP_scaled','sig_TRS','TRS_scaled'])
     f=plot_topic_regulatory_map(a,state_column='state',edges=e,state_topics={'a':['1'],'b':['2']},show=False,show_legend=False)
-    assert isinstance(f,Figure)
+    assert isinstance(f,ggplot)
+    drawn=f.draw(show=False)
+    assert len(drawn.axes)==4
     assert sctidy_palette(15,'topic_regulatory') == list(TOPIC_REGULATORY_PALETTE)
-    plt.close(f)
+    assert plt.get_fignums()==[]
 
 
 def test_mapping_tags_are_supported_and_duplicate_sequence_labels_rejected():
@@ -24,11 +43,9 @@ def test_mapping_tags_are_supported_and_duplicate_sequence_labels_rejected():
     a.obsm['topic_activity']=pd.DataFrame([[1,0],[.8,.2],[.2,.8],[0,1]],index=a.obs_names,columns=['1','2'])
     edges=pd.DataFrame(columns=['source_topic','target_topic','sig_TAP','TAP_scaled','sig_TRS','TRS_scaled'])
     fig=plot_topic_regulatory_map(a,state_column='state',edges=edges,state_topics={'a':['1'],'b':['2']},topic_tags={'1':{'inner':'#ff0000'}},show=False)
-    try:
-        assert len(fig.axes) == 6
-        assert any(text.get_text() == 'inner' for ax in fig.axes for text in ax.texts)
-    finally:
-        plt.close(fig)
+    drawn=fig.draw(show=False)
+    assert len(drawn.axes) == 6
+    assert any(text.get_text() == 'inner' for ax in drawn.axes for text in ax.texts)
     with np.testing.assert_raises_regex(ValueError, 'unique'):
         plot_topic_regulatory_map(a,state_column='state',edges=edges,state_topics={'a':['1'],'b':['2']},topic_tags={'1':[('same','#ff0000'),('same','#00ff00')]},show=False)
 
@@ -41,13 +58,11 @@ def test_sparse_coordinates_and_deep_tag_legend():
     e=pd.DataFrame(columns=['source_topic','target_topic','sig_TAP','TAP_scaled','sig_TRS','TRS_scaled'])
     tags={'1':[('one','#ff0000'),('two','#00ff00'),('three','#0000ff'),('four','#ffff00')]}
     f=plot_topic_regulatory_map(a,state_column='state',edges=e,state_topics={'a':['1'],'b':['2']},topic_tags=tags,show=False)
-    try:
-        legend_axes=f.axes[4:]
-        assert len(legend_axes)==2
-        assert legend_axes[0].get_position().height > .115
-        assert all(np.isfinite(ax.get_position().bounds).all() for ax in legend_axes)
-    finally:
-        plt.close(f)
+    drawn=f.draw(show=False)
+    legend_axes=drawn.axes[4:]
+    assert len(legend_axes)==2
+    assert legend_axes[0].get_position().height > .115
+    assert all(np.isfinite(ax.get_position().bounds).all() for ax in legend_axes)
 
 
 # ------------------------------------------------------------------ helpers
@@ -63,13 +78,6 @@ def _ad(n_per=2, topics=('1','2'), states=('a','b'), coords=None):
 
 def _edges(rows):
     return pd.DataFrame(rows,columns=['source_topic','target_topic','sig_TAP','TAP_scaled','sig_TRS','TRS_scaled'])
-
-def _node_offset(ax, color=None):
-    outs=[]
-    for coll in ax.collections:
-        off=coll.get_offsets()
-        if len(off)==1: outs.append(np.asarray(off[0],dtype=float))
-    return outs
 
 
 # ------------------------------------------------------------------ rendering semantics
@@ -88,26 +96,25 @@ def test_tap_and_trs_filtering_arrow_styles_and_widths():
     e=_edges(rows)
     f=plot_topic_regulatory_map(a,state_column='state',edges=e,state_topics={'a':['1','2'],'b':['3']},
                                 cloud_states={'a':['a'],'b':['b']},show=False,show_legend=False)
-    try:
-        tap_ax,trs_ax=f.axes[0],f.axes[1]
-        tap=[p for p in tap_ax.patches if isinstance(p,FancyArrowPatch)]
-        trs=[p for p in trs_ax.patches if isinstance(p,FancyArrowPatch)]
-        assert len(tap)==2 and len(trs)==0   # state 'a': TAP 1->2, 2->3; flagged TRS stay in-state or start outside
-        for p in tap:
-            st=p.get_arrowstyle()
-            assert type(st).__name__=='CurveFilledB' and st.head_length==0.5 and st.head_width==0.3
-        strong=[p for p in tap if p.get_linewidth()>2.0]
-        assert len(strong)==1 and strong[0].get_mutation_scale()>11
-        assert sorted(round(p.get_linewidth(),3) for p in tap)[0] < sorted(round(p.get_linewidth(),3) for p in tap)[1]
-        # state 'b' has only source topic 3; its TRS edge targets topic 2 (outside state 'b')
-        b_trs=[p for p in f.axes[3].patches if isinstance(p,FancyArrowPatch)]
-        b_tap=[p for p in f.axes[2].patches if isinstance(p,FancyArrowPatch)]
-        assert len(b_trs)==1 and len(b_tap)==0
-        st=b_trs[0].get_arrowstyle(); assert type(st).__name__=='BarAB' and st.widthA==0.0 and st.widthB==0.38
-        assert b_trs[0].shrinkA==12.5 and b_trs[0].shrinkB==11.5
-        assert all(p.shrinkA==12.5 and p.shrinkB==12.5 for p in tap)
-    finally:
-        plt.close(f)
+    drawn=f.draw(show=False)
+    # facet grid order: TAP (a, b), TRS (a, b)
+    tap_ax,b_tap,trs_ax,b_trs=drawn.axes[0],drawn.axes[1],drawn.axes[2],drawn.axes[3]
+    tap=[p for p in tap_ax.patches if isinstance(p,FancyArrowPatch)]
+    trs=[p for p in trs_ax.patches if isinstance(p,FancyArrowPatch)]
+    assert len(tap)==2 and len(trs)==0   # state 'a': TAP 1->2, 2->3; flagged TRS stay in-state or start outside
+    for p in tap:
+        st=p.get_arrowstyle()
+        assert type(st).__name__=='CurveFilledB' and st.head_length==0.5 and st.head_width==0.3
+    strong=[p for p in tap if p.get_linewidth()>2.0]
+    assert len(strong)==1 and strong[0].get_mutation_scale()>11
+    assert sorted(round(p.get_linewidth(),3) for p in tap)[0] < sorted(round(p.get_linewidth(),3) for p in tap)[1]
+    # state 'b' has only source topic 3; its TRS edge targets topic 2 (outside state 'b')
+    b_trs_p=[p for p in b_trs.patches if isinstance(p,FancyArrowPatch)]
+    b_tap_p=[p for p in b_tap.patches if isinstance(p,FancyArrowPatch)]
+    assert len(b_trs_p)==1 and len(b_tap_p)==0
+    st=b_trs_p[0].get_arrowstyle(); assert type(st).__name__=='BarAB' and st.widthA==0.0 and st.widthB==0.38
+    assert b_trs_p[0].shrinkA==12.5 and b_trs_p[0].shrinkB==11.5
+    assert all(p.shrinkA==12.5 and p.shrinkB==12.5 for p in tap)
 
 
 def test_centroid_is_median_of_top_k_cells_and_default_distance():
@@ -121,12 +128,9 @@ def test_centroid_is_median_of_top_k_cells_and_default_distance():
                                 state_colors={'a':'#111111','b':'#222222'},
                                 ring_colors={'a':'#111111','b':'#222222'},
                                 cloud_colors={'a':'#111111','b':'#222222'},show=False,show_legend=False)
-    try:
-        nodes=[o for o in _node_offset(f.axes[0]) if not np.allclose(o,[4,0]) or True]
-        assert any(np.allclose(o,[3,0]) for o in nodes), nodes      # top-2 cells x={2,4} -> median 3
-        assert any(np.allclose(o,[11,10]) for o in nodes)           # tied top-2 cells x={10,12} -> median 11
-    finally:
-        plt.close(f)
+    nodes=_node_offset(f.draw(show=False).axes[0])
+    assert any(np.allclose(o,[3,0]) for o in nodes), nodes      # top-2 cells x={2,4} -> median 3
+    assert any(np.allclose(o,[11,10]) for o in nodes)           # tied top-2 cells x={10,12} -> median 11
 
 
 def test_degenerate_span_still_produces_finite_axes():
@@ -135,20 +139,14 @@ def test_degenerate_span_still_produces_finite_axes():
     e=_edges([])
     f=plot_topic_regulatory_map(a,state_column='state',edges=e,state_topics={'a':['1'],'b':['2']},
                                 show=False,show_legend=False)
-    try:
-        for ax in f.axes:
-            xl,yl=ax.get_xlim(),ax.get_ylim()
-            assert np.isfinite(xl).all() and np.isfinite(yl).all()
-            assert xl[1]-xl[0]>0 and yl[1]-yl[0]>0
-    finally:
-        plt.close(f)
+    for ax in f.draw(show=False).axes:
+        xl,yl=ax.get_xlim(),ax.get_ylim()
+        assert np.isfinite(xl).all() and np.isfinite(yl).all()
+        assert xl[1]-xl[0]>0 and yl[1]-yl[0]>0
     a.obsm['X_umap'][:] = [3.0,3.0]
     f=plot_topic_regulatory_map(a,state_column='state',edges=e,state_topics={'a':['1'],'b':['2']},
                                 show=False,show_legend=False)
-    try:
-        xl=f.axes[0].get_xlim(); assert xl[1]-xl[0]>0
-    finally:
-        plt.close(f)
+    xl=f.draw(show=False).axes[0].get_xlim(); assert xl[1]-xl[0]>0
 
 
 def test_nudge_enforces_min_node_distance():
@@ -159,12 +157,9 @@ def test_nudge_enforces_min_node_distance():
                                 n_top_cells=2,min_node_distance=2.0,topic_colors={'1':'#111111','2':'#222222'},
                                 state_colors={'a':'#111111','b':'#222222'},ring_colors={'a':'#111111','b':'#222222'},
                                 cloud_colors={'a':'#111111','b':'#222222'},show=False,show_legend=False)
-    try:
-        pts=[o for o in _node_offset(f.axes[0])]
-        assert len(pts)==2
-        assert np.linalg.norm(pts[0]-pts[1])>1.9
-    finally:
-        plt.close(f)
+    pts=_node_offset(f.draw(show=False).axes[0])
+    assert len(pts)==2
+    assert np.linalg.norm(pts[0]-pts[1])>1.9
 
 
 def test_palette_defaults_and_custom_mappings_do_not_mutate_inputs():
@@ -182,24 +177,18 @@ def test_palette_defaults_and_custom_mappings_do_not_mutate_inputs():
                                 ring_colors=dict(zip(states,TOPIC_REGULATORY_RING_COLORS)),
                                 cloud_colors=dict(zip(states,TOPIC_REGULATORY_CLOUD_COLORS)),
                                 topic_tags=tags,show=False)
-    try:
-        leg=f.axes[8:]
-        assert len(f.axes)==12
-        node_colors=[]
-        for ax in leg:
-            for coll in ax.collections:
-                off=coll.get_offsets()
-                if len(off)==1 and np.allclose(off[0][1],.56): node_colors.append(coll.get_facecolor()[0][:3])
-        from matplotlib.colors import to_rgb
-        expected=[to_rgb(TOPIC_REGULATORY_TOPIC_COLORS[t]) for s in st for t in st[s]]
-        assert len(node_colors)==len(expected)==14
-        assert all(np.allclose(c,e_,atol=1e-3) for c,e_ in zip(node_colors,expected))
-        # unassigned topic is still drawn as a panel node in its default colour
-        panel=[c.get_facecolor()[0][:3] for c in f.axes[0].collections if len(c.get_offsets())==1]
-        assert any(np.allclose(c,to_rgb('#B684A6'),atol=1e-3) for c in panel)
-        assert len({tuple(np.round(c,3)) for c in panel if any(np.allclose(c,to_rgb(v),atol=1e-3) for v in TOPIC_REGULATORY_TOPIC_COLORS.values())})==15
-    finally:
-        plt.close(f)
+    drawn=f.draw(show=False)
+    leg=drawn.axes[8:]
+    assert len(drawn.axes)==12
+    node_colors=[c for ax in leg for c in _node_colors(ax)]
+    from matplotlib.colors import to_rgb
+    expected=[tuple(to_rgb(TOPIC_REGULATORY_TOPIC_COLORS[t])) for s in st for t in st[s]]
+    assert len(node_colors)==len(expected)==14
+    assert all(np.allclose(c,e_,atol=1e-3) for c,e_ in zip(node_colors,expected))
+    # unassigned topic is still drawn as a panel node in its default colour
+    panel=_node_colors(drawn.axes[0])
+    assert any(np.allclose(c,to_rgb('#B684A6'),atol=1e-3) for c in panel)
+    assert len({tuple(np.round(c,3)) for c in panel if any(np.allclose(c,to_rgb(v),atol=1e-3) for v in TOPIC_REGULATORY_TOPIC_COLORS.values())})==15
     custom={'24':'#000001','37':'#000002','41':'#000003','49':'#000004'}
     snapshot={'topic':dict(custom),'state':{'S1':'#101010','S2':'#202020'},'tags':{'24':[('P','#C9A54A')]}}
     import copy; before=copy.deepcopy(snapshot)
@@ -209,7 +198,7 @@ def test_palette_defaults_and_custom_mappings_do_not_mutate_inputs():
     f=plot_topic_regulatory_map(a2,state_column='state',edges=e,state_topics=st2,
                                 topic_colors=snapshot['topic'],state_colors=snapshot['state'],
                                 topic_tags=snapshot['tags'],show=False)
-    plt.close(f)
+    f.draw(show=False)
     assert snapshot==before
     # 5 states cannot use default 4-color state palette
     a5=_ad(n_per=1,topics=('1','2','3','4','5'),states=('a','b','c','d','e'),coords=[[i,0] for i in range(5)])
@@ -222,8 +211,7 @@ def test_validation_errors_do_not_leak_figures():
     a=_ad()
     e=_edges([])
     base=dict(state_column='state',edges=e,state_topics={'a':['1'],'b':['2']},show=False)
-    good=plot_topic_regulatory_map(a,**base); plt.close(good); assert plt.get_fignums()==[]
-    import copy
+    good=plot_topic_regulatory_map(a,**base); assert isinstance(good,ggplot); assert plt.get_fignums()==[]
     def bad(**over):
         kw=dict(base); kw.update(over)
         with np.testing.assert_raises((ValueError,TypeError,KeyError)):
@@ -251,7 +239,7 @@ def test_validation_errors_do_not_leak_figures():
     assert plt.get_fignums()==[]
     # object dtype with finite floats accepted; non-real rejected
     obj=a.copy(); obj.obsm['topic_activity']=a.obsm['topic_activity'].astype(object)
-    f=plot_topic_regulatory_map(obj,**base); plt.close(f)
+    f=plot_topic_regulatory_map(obj,**base); f.draw(show=False)
     obj.obsm['topic_activity'].iloc[0,0]='x'
     with np.testing.assert_raises(ValueError):
         plot_topic_regulatory_map(obj,**base)
@@ -259,7 +247,7 @@ def test_validation_errors_do_not_leak_figures():
     with np.testing.assert_raises(ValueError):
         plot_topic_regulatory_map(obj,**base)
     obj.obsm['topic_activity']=pd.DataFrame(a.obsm['topic_activity'],index=a.obs_names).astype('Float64')
-    f=plot_topic_regulatory_map(obj,**base); plt.close(f)
+    f=plot_topic_regulatory_map(obj,**base); f.draw(show=False)
     obj.obsm['topic_activity'].iloc[0,0]=pd.NA
     with np.testing.assert_raises(ValueError):
         plot_topic_regulatory_map(obj,**base)
@@ -273,24 +261,20 @@ def test_save_show_legend_and_labels(tmp_path, monkeypatch):
     png=tmp_path/'m.png'; pdf=tmp_path/'m.pdf'
     f=plot_topic_regulatory_map(a,state_column='state',edges=e,state_topics={'a':['1','2'],'b':['3']},
                                 panel_labels=('b','d'),title='Demo',save=png,show=True,figsize=(10,6))
-    try:
-        assert shown==[1] and png.exists() and png.stat().st_size>1000
-        assert len(f.axes)==6
-        texts=[t.get_text() for ax in f.axes for t in ax.texts]+[t.get_text() for t in f.texts]
-        assert 'Demo' in texts and 'b' in texts and 'd' in texts
-        assert 'TAP (Topic Activation Potential)' in texts and 'TRS (Topic Repression Score)' in texts
-        assert f.get_size_inches().tolist()==[10.0,6.0]
-        f.savefig(pdf); assert pdf.exists() and pdf.stat().st_size>1000
-    finally:
-        plt.close(f)
+    assert shown==[1] and png.exists() and png.stat().st_size>1000
+    drawn=f.draw(show=False)
+    assert len(drawn.axes)==6
+    texts=[t.get_text() for ax in drawn.axes for t in ax.texts]+[t.get_text() for t in drawn.texts]
+    assert 'Demo' in texts and 'b' in texts and 'd' in texts
+    assert 'TAP (Topic Activation Potential)' in texts and 'TRS (Topic Repression Score)' in texts
+    assert drawn.get_size_inches().tolist()==[10.0,6.0]
+    f.save(pdf); assert pdf.exists() and pdf.stat().st_size>1000
     f=plot_topic_regulatory_map(a,state_column='state',edges=e,state_topics={'a':['1','2'],'b':['3']},
                                 row_titles=('A',''),show=False,show_legend=False)
-    try:
-        texts=[t.get_text() for t in f.texts]
-        assert 'A' in texts and 'TRS (Topic Repression Score)' not in texts
-        assert len(f.axes)==4
-    finally:
-        plt.close(f)
+    drawn=f.draw(show=False)
+    texts=[t.get_text() for ax in drawn.axes for t in ax.texts]
+    assert 'A' in texts and 'TRS (Topic Repression Score)' not in texts
+    assert len(drawn.axes)==4
 
 
 def test_method_form_matches_module_and_chains():
@@ -301,11 +285,8 @@ def test_method_form_matches_module_and_chains():
     obj=sctidy_object(a)
     f1=plot_topic_regulatory_map(a,**kw); f2=obj.plot_topic_regulatory_map(**kw)
     f3=sctidy_object(a).plot_topic_regulatory_map(**kw)
-    try:
-        assert all(isinstance(f,Figure) for f in (f1,f2,f3))
-        assert len(f1.axes)==len(f2.axes)==len(f3.axes)
-    finally:
-        [plt.close(f) for f in (f1,f2,f3)]
+    assert all(isinstance(f,ggplot) for f in (f1,f2,f3))
+    assert len(f1.draw(show=False).axes)==len(f2.draw(show=False).axes)==len(f3.draw(show=False).axes)
 
 
 def test_named_palette_registration():

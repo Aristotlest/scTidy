@@ -4,8 +4,6 @@ from collections.abc import Mapping
 
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from matplotlib.colors import is_color_like, to_rgb
 
 from sctidy._utils.checks import _real
@@ -153,7 +151,9 @@ def plot_topic_regulatory_map(data, *, state_column, topics_key='topic_activity'
 
     Returns
     -------
-    Matplotlib ``Figure`` (ends the chain).
+    One plotnine ``ggplot`` that accepts ``+ theme(...)`` (ends the chain): a facet grid with rows
+    TAP, TRS and, with ``show_legend``, the topic legend. Curved arrows, T-bars and rounded legend
+    boxes have no plotnine geom, so private layers draw them with Matplotlib patches.
 
     Examples
     --------
@@ -274,58 +274,177 @@ def plot_topic_regulatory_map(data, *, state_column, topics_key='topic_activity'
                     d=np.linalg.norm(pos[v]-pos[u])
                     if 1e-6<d<dist:
                         shift=(pos[v]-pos[u])/d*(dist-d)*.25; pos[u]-=shift; pos[v]+=shift
-    fig=None
-    try:
-        fig,axes=plt.subplots(2,len(states),figsize=figsize,squeeze=False)
-        max_tag_depth = max((len(normalized_topic_tags.get(t, [])) for t in topics), default=0)
-        legend_height = .105 + .16 * max(0, max_tag_depth - 2) if show_legend else 0
-        legend_bottom = .018
-        main_bottom = max(.14, legend_bottom + legend_height + .015) if show_legend else .06
-        if main_bottom >= .85: raise ValueError('too many topic tag layers for figure layout')
-        fig.patch.set_facecolor('white'); fig.subplots_adjust(left=.04,right=.98,top=.92,bottom=main_bottom,wspace=.04,hspace=.12)
-        center=np.array([(xlim[0]+xlim[1])/2,(ylim[0]+ylim[1])/2])
-        for c,s in enumerate(states):
-            cloudset=(cloud_states or {}).get(s,[s])
-            mask=st.isin(cloudset).to_numpy() & finite
-            src=set(state_topics[s])
-            for r in range(2):
-                ax=axes[r,c]; ax.set_xlim(xlim); ax.set_ylim(ylim); ax.set_aspect('equal',adjustable='box'); ax.axis('off')
-                ax.scatter(*xy[finite].T,c='#E8E8E8',s=point_size,alpha=point_alpha,linewidths=0,rasterized=True,zorder=1)
-                ax.scatter(*xy[mask].T,c=cloud[s],s=cloud_size,alpha=cloud_alpha,linewidths=0,rasterized=True,zorder=2)
-                col='TAP_scaled' if r==0 else 'TRS_scaled'; sig='sig_TAP' if r==0 else 'sig_TRS'
-                sub=e[e.source_topic.isin(src)&(e[sig]==1)&(e[col]>cutoff)]
-                sub=sub[sub.source_topic!=sub.target_topic] if r==0 else sub[~sub.target_topic.isin(src)]
-                sub=sub.sort_values(col,kind='stable'); pairs=set(zip(sub.source_topic,sub.target_topic))
-                for _,row in sub.iterrows():
-                    u,v=row.source_topic,row.target_topic; p1,p2=pos[u],pos[v]; vec=p2-p1; mid=(p1+p2)/2
-                    cross=vec[0]*(center[1]-mid[1])-vec[1]*(center[0]-mid[0]); rad=.26 if (v,u) in pairs else (.22 if cross>=0 else -.22)
-                    w=np.clip((row[col]-cutoff)/(1-cutoff),0,1)
-                    patch=FancyArrowPatch(p1,p2,connectionstyle=f'arc3,rad={rad:.2f}',arrowstyle='-|>,head_length=0.50,head_width=0.30' if r==0 else '|-|,widthA=0.0,widthB=0.38',mutation_scale=(9+6*w if r==0 else 10.5+3.5*w),linewidth=1+3.2*w,color=sc[u],alpha=.88,shrinkA=12.5,shrinkB=12.5 if r==0 else 11.5,zorder=4); ax.add_patch(patch)
-                for t in ordered:
-                    is_src=t in src; ax.scatter([*pos[t][:1]],[pos[t][1]],s=source_node_size if is_src else node_size,color=sc[t],edgecolors=ring[s] if is_src else 'white',linewidths=1.5 if is_src else .7,zorder=6 if is_src else 5); ax.text(*pos[t],t,color='white',fontsize=8 if is_src else 7.2,fontweight='bold',ha='center',va='center',zorder=7)
-        if panel_labels:
-            for r,label in enumerate(panel_labels):
-                if label: fig.text(.015,axes[r,0].get_position().y1+.025,label,fontsize=16,fontweight='bold',va='top')
-        if row_titles is None: row_titles=('TAP (Topic Activation Potential)','TRS (Topic Repression Score)')
-        for r,label in enumerate(row_titles):
-            if label:
-                boxes=[axes[r,c].get_position() for c in range(len(states))]
-                fig.text((boxes[0].x0+boxes[-1].x1)/2, axes[r,0].get_position().y1+.015,label,ha='center',va='bottom',fontsize=12,fontweight='bold')
-        if title: fig.suptitle(title)
-        if show_legend:
-            for c,s in enumerate(states):
-                p=axes[1,c].get_position(); ax=fig.add_axes([p.x0+.01,legend_bottom,p.width-.02,legend_height]); ax.set_xlim(0,1); ax.set_ylim(min(0.,.33-.16*max_tag_depth-.08),1); ax.axis('off'); ax.text(.5,.96,s,ha='center',va='top',fontweight='bold',fontsize=10,color=statec[s])
-                ts=state_topics[s]; bw=min(.98,.20*len(ts)+.06); bh=.34; x0=(1-bw)/2
-                ax.add_patch(FancyBboxPatch((x0,.39),bw,bh,boxstyle='round,pad=0.02,rounding_size=0.06',facecolor='white',edgecolor=statec[s],linewidth=1.8))
-                step=bw/len(ts)
-                for j,t in enumerate(ts):
-                    x=x0+step*(j+.5); ax.scatter([x],[.56],s=260,color=sc[t],edgecolors='white',linewidths=.7,zorder=3); ax.text(x,.56,t,ha='center',va='center',color='white',fontsize=8.5,fontweight='bold',zorder=4)
-                    items = normalized_topic_tags.get(t, [])
-                    for k, (label, color) in enumerate(items):
-                        pad=k*.018; ax.add_patch(FancyBboxPatch((x-step*.42-pad,.42-pad),step*.84+2*pad,.29+2*pad,boxstyle='round,pad=0.01,rounding_size=0.05',fill=False,edgecolor=color,linewidth=1.25,zorder=5+k)); ax.text(x,.33-.16*k,label,ha='center',va='top',fontsize=7.5,fontweight='bold',color=color)
-        if save is not None: fig.savefig(save,dpi=dpi)
-        if show: plt.show()
-        return fig
-    except Exception:
-        if fig is not None: plt.close(fig)
-        raise
+    max_tag_depth = max((len(normalized_topic_tags.get(t, [])) for t in topics), default=0)
+    legend_height = .105 + .16 * max(0, max_tag_depth - 2) if show_legend else 0
+    main_bottom = max(.14, .033 + legend_height) if show_legend else .06
+    if main_bottom >= .85: raise ValueError('too many topic tag layers for figure layout')
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(title or None, True, 'none', figsize, show, save, dpi, add_title=True)
+    arrows, nodes = _edges_and_nodes(e, states, state_topics, ordered, pos, cutoff, sc, ring,
+                                     center=((xlim[0]+xlim[1])/2, (ylim[0]+ylim[1])/2))
+    clouds = {s: xy[st.isin((cloud_states or {}).get(s, [s])).to_numpy() & finite] for s in states}
+    if row_titles is None:
+        row_titles = ('TAP (Topic Activation Potential)', 'TRS (Topic Repression Score)')
+    plot = _map_layers(
+        states, xy[finite], clouds, cloud, arrows, nodes, xlim, ylim, row_titles, panel_labels,
+        background=dict(area=point_size, alpha=point_alpha),
+        cloud_style=dict(area=cloud_size, alpha=cloud_alpha),
+        areas=(node_size, source_node_size))
+    ratios = [1, 1]
+    if show_legend:
+        ratios.append(legend_height / ((.92 - main_bottom) / 2.12))
+        plot = _add_topic_legend(plot, states, state_topics, normalized_topic_tags, sc, statec,
+                                 max_tag_depth, xlim, ylim)
+    from plotnine import (coord_cartesian, element_blank, element_rect, element_text, facet_grid,
+                          scale_color_identity, scale_fill_identity, theme, theme_void)
+    plot = (plot + scale_color_identity() + scale_fill_identity()
+            + coord_cartesian(xlim=xlim, ylim=ylim, expand=False)
+            + facet_grid('row', 'state', space={'x': [1] * len(states), 'y': ratios})
+            + theme_void()
+            + theme(figure_size=figsize, strip_text=element_blank(), strip_background=element_blank(),
+                    plot_background=element_rect(fill='white', color='none'),
+                    # Room for the row headings, which sit above the panels.
+                    plot_title=element_text(size=12, ha='center', margin=dict(b=26, units='pt')),
+                    plot_margin_left=.04, plot_margin_right=.02,
+                    plot_margin_top=.02 if title else .05, plot_margin_bottom=.01,
+                    panel_spacing_x=.01, panel_spacing_y=.03))
+    return finish(plot)
+
+
+def _edges_and_nodes(e, states, state_topics, ordered, pos, cutoff, colors, ring, *, center):
+    """Arrow and node tables of every (row, state) panel, in drawing order."""
+    from sctidy.plotting._patch_geoms import hex_color
+    arrows, nodes = [], []
+    for s in states:
+        src = set(state_topics[s])
+        for r, (kind, sig, col) in enumerate((('TAP', 'sig_TAP', 'TAP_scaled'),
+                                              ('TRS', 'sig_TRS', 'TRS_scaled'))):
+            sub = e[e.source_topic.isin(src) & (e[sig] == 1) & (e[col] > cutoff)]
+            sub = (sub[sub.source_topic != sub.target_topic] if r == 0
+                   else sub[~sub.target_topic.isin(src)])
+            sub = sub.sort_values(col, kind='stable')
+            pairs = set(zip(sub.source_topic, sub.target_topic))
+            for u, v, score in zip(sub.source_topic, sub.target_topic, sub[col]):
+                p1, p2 = pos[u], pos[v]
+                vec, mid = p2 - p1, (p1 + p2) / 2
+                cross = vec[0] * (center[1] - mid[1]) - vec[1] * (center[0] - mid[0])
+                rad = .26 if (v, u) in pairs else (.22 if cross >= 0 else -.22)
+                w = float(np.clip((score - cutoff) / (1 - cutoff), 0, 1))
+                arrows.append(dict(row=kind, state=s, x=p1[0], y=p1[1], xend=p2[0], yend=p2[1],
+                                   rad=rad, linewidth=1 + 3.2 * w, color=hex_color(colors[u]),
+                                   head=9 + 6 * w if r == 0 else 10.5 + 3.5 * w))
+            nodes += [dict(row=kind, state=s, x=pos[t][0], y=pos[t][1], label=t, source=t in src,
+                           fill=hex_color(colors[t]),
+                           color=hex_color(ring[s]) if t in src else 'white') for t in ordered]
+    return pd.DataFrame(arrows), pd.DataFrame(nodes)
+
+
+def _map_layers(states, points, clouds, cloud_colors, arrows, nodes, xlim, ylim, row_titles,
+                panel_labels, *, background, cloud_style, areas):
+    from plotnine import aes, geom_point, geom_text, ggplot
+    from sctidy.plotting._patch_geoms import (geom_arc_arrow, geom_equal_aspect, geom_row_heading,
+                                              hex_color, marker)
+    kinds = ('TAP', 'TRS')
+
+    def table(frame):
+        """Facet columns in a fixed order; a missing facet column repeats the layer."""
+        frame = frame.copy()
+        frame['row'] = pd.Categorical(frame['row'], [*kinds, 'legend'])
+        if 'state' in frame:
+            frame['state'] = pd.Categorical(frame['state'], states)
+        return frame
+
+    def cells(xy, **columns):
+        return pd.concat([pd.DataFrame(dict(x=xy[:, 0], y=xy[:, 1], row=kind, **columns))
+                          for kind in kinds], ignore_index=True)
+
+    grid = table(pd.DataFrame([dict(row=kind, state=s, x=xlim[0], y=ylim[0])
+                               for kind in kinds for s in states]))
+    plot = (ggplot(grid, aes('x', 'y')) + geom_equal_aspect()
+            + geom_point(data=table(cells(points)), color='#E8E8E8', alpha=background['alpha'],
+                         raster=True, **marker(background['area'])))
+    for s in states:
+        if len(clouds[s]):
+            plot = plot + geom_point(data=table(cells(clouds[s], state=s)), raster=True,
+                                     color=hex_color(cloud_colors[s]), alpha=cloud_style['alpha'],
+                                     **marker(cloud_style['area']))
+    styles = {'TAP': ('-|>,head_length=0.50,head_width=0.30', (12.5, 12.5)),
+              'TRS': ('|-|,widthA=0.0,widthB=0.38', (12.5, 11.5))}
+    for kind, (style, shrink) in styles.items():
+        part = arrows[arrows['row'] == kind] if len(arrows) else arrows
+        if len(part):
+            plot = plot + geom_arc_arrow(
+                aes(xend='xend', yend='yend', rad='rad', linewidth='linewidth', head='head',
+                    color='color'), data=table(part), arrowstyle=style, shrink=shrink, alpha=.88)
+    for source, area, width in ((False, areas[0], .7), (True, areas[1], 1.5)):
+        part = nodes[nodes['source'] == source]
+        if len(part):
+            plot = plot + geom_point(aes(fill='fill', color='color', group=1), data=table(part),
+                                     **marker(area, width))
+    for source, size in ((False, 7.2), (True, 8)):
+        part = nodes[nodes['source'] == source]
+        if len(part):
+            plot = plot + geom_text(aes(label='label'), data=table(part), color='white',
+                                    size=size, fontweight='bold')
+    for labels, style in ((row_titles, dict(figure_x=.51, fontsize=12)),
+                          (panel_labels or (), dict(figure_x=.015, fontsize=16, ha='left'))):
+        rows = [dict(row=kind, state=states[0], x=xlim[0], y=ylim[1], label=label)
+                for kind, label in zip(kinds, labels) if label]
+        if rows:
+            plot = plot + geom_row_heading(aes(label='label'), data=table(pd.DataFrame(rows)),
+                                           **style)
+    return plot
+
+
+def _add_topic_legend(plot, states, state_topics, tags, colors, state_colors, depth, xlim, ylim):
+    """Legend row: positions are designed in [0, 1] x [low, 1] and mapped to the panel limits."""
+    from plotnine import aes, geom_point, geom_text
+    from sctidy.plotting._patch_geoms import geom_round_box, hex_color, marker
+    low = min(0., .33 - .16 * depth - .08)
+    sx, sy = xlim[1] - xlim[0], (ylim[1] - ylim[0]) / (1 - low)
+    boxes, points, names, labels = [], [], [], []
+
+    def box(s, x, y, w, h, pad, rounding, color, fill, width):
+        boxes.append(dict(state=s, xmin=xlim[0] + x * sx, xmax=xlim[0] + (x + w) * sx,
+                          ymin=ylim[0] + (y - low) * sy, ymax=ylim[0] + (y + h - low) * sy,
+                          pad=pad * sx, rounding=rounding * sx, aspect=sy / sx,
+                          color=hex_color(color), fill=fill, linewidth=width))
+
+    def at(s, x, y, **columns):
+        return dict(state=s, x=xlim[0] + x * sx, y=ylim[0] + (y - low) * sy, **columns)
+
+    for s in states:
+        names.append(at(s, .5, .96, label=s, color=hex_color(state_colors[s])))
+        topics = state_topics[s]
+        width = min(.98, .20 * len(topics) + .06)
+        left, step = (1 - width) / 2, width / len(topics)
+        box(s, left, .39, width, .34, .02, .06, state_colors[s], 'white', 1.8)
+        for j, t in enumerate(topics):
+            x = left + step * (j + .5)
+            points.append(at(s, x, .56, label=t, fill=hex_color(colors[t])))
+            for k, (label, color) in enumerate(tags.get(t, [])):
+                pad = k * .018
+                box(s, x - step * .42 - pad, .42 - pad, step * .84 + 2 * pad, .29 + 2 * pad,
+                    .01, .05, color, 'none', 1.25)
+                labels.append(at(s, x, .33 - .16 * k, label=label, color=hex_color(color)))
+
+    def table(rows):
+        frame = pd.DataFrame(rows)
+        frame['row'] = pd.Categorical(['legend'] * len(frame), ['TAP', 'TRS', 'legend'])
+        frame['state'] = pd.Categorical(frame['state'], states)
+        return frame
+
+    points = table(points)
+    plot = (plot + geom_round_box(aes(xmin='xmin', xmax='xmax', ymin='ymin', ymax='ymax', pad='pad',
+                                      rounding='rounding', aspect='aspect', color='color',
+                                      fill='fill', linewidth='linewidth'),
+                                  data=table(boxes), inherit_aes=False)
+            + geom_point(aes(fill='fill', group=1), data=points, color='white', **marker(260, .7))
+            + geom_text(aes(label='label'), data=points, color='white', size=8.5,
+                        fontweight='bold')
+            + geom_text(aes(label='label', color='color'), data=table(names), va='top', size=10,
+                        fontweight='bold'))
+    if labels:
+        plot = plot + geom_text(aes(label='label', color='color'), data=table(labels), va='top',
+                                size=7.5, fontweight='bold')
+    return plot

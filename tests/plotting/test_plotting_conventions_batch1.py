@@ -48,16 +48,19 @@ def test_options(kind, tmp_path, monkeypatch):
     if kind == 'rank':
         assert set(result) == {'terminal_states', 'fate_probabilities'}
     else:
-        assert isinstance(result, ggplot if kind == 'heat' else Axes)
+        assert isinstance(result, ggplot if kind in ('embedding', 'feature', 'heat') else Axes)
     for key, item in (result.items() if kind == 'rank' else [(None, result)]):
-        if kind == 'heat':
+        if isinstance(item, ggplot):
             assert item.labels.title == 'test'
-            fig = item.draw()
+            fig = item.draw(show=False)
         else:
             fig = item if isinstance(item, Figure) else item.figure
             assert (fig.get_suptitle() if item is fig else item.get_title()) == 'test'
         assert tuple(fig.get_size_inches()) == (8, 4)
         assert len(fig.axes) == (3 if key else 1)
+        if isinstance(item, ggplot):
+            from matplotlib.offsetbox import AnchoredOffsetbox
+            assert not any(isinstance(child, AnchoredOffsetbox) for child in fig.get_children())
         for ax in fig.axes:
             assert not ax.get_legend() and not ax.get_xticklabels() and not ax.get_yticklabels()
         with Image.open(path / (key + '.png') if key else path) as im:
@@ -89,18 +92,29 @@ def test_options(kind, tmp_path, monkeypatch):
 
 def test_colors():
     a = mocked_fate()
+    from matplotlib.offsetbox import AnchoredOffsetbox
+    import matplotlib.text as mt
     embed = partial(plot_embedding, a, color='group', show=False)
     for value in [{'x': 'red'}, ['red', 'blue', 'black']]:
-        ax = embed(color_values=value, legend_position='left')
-        np.testing.assert_equal(ax.collections[0].get_facecolors()[0, :3], [1, 0, 0])
-        assert not ax.get_legend().get_frame_on()
+        plot = embed(color_values=value, legend_position='left')
+        drawn = plot.draw(show=False)
+        ax, = drawn.axes
+        np.testing.assert_equal(ax.collections[0].get_facecolor()[0, :3], [1, 0, 0])
+        assert plot.theme.getp('legend_position') == 'left'
+        legend = [box for box in drawn.get_children() if isinstance(box, AnchoredOffsetbox)]
+        assert legend
+        texts = [t.get_text() for t in legend[0].findobj(mt.Text)]
+        assert texts == ['group', 'x', 'y', 'z']
     feature = partial(plot_feature, a, source='X', feature='0', show=False)
-    ax = feature(cmap='plasma', expression_colors=['red', 'blue'],
-                 expression_range=(-1, 0), legend_position='bottom')
-    artist = ax.collections[0]
-    assert artist.get_clim() == (-1, 0) and artist.norm(1) == 1
-    assert artist.cmap(0.) == (1, 0, 0, 1)
-    assert artist.colorbar.orientation == 'horizontal'
+    plot = feature(cmap='plasma', expression_colors=['red', 'blue'],
+                   expression_range=(-1, 0), legend_position='bottom')
+    drawn = plot.draw(show=False)
+    ax, = drawn.axes
+    scale = [s for s in plot.scales if type(s).__name__ == 'scale_color_gradientn'][0]
+    assert scale.limits == (-1.0, 0.0) and plot.theme.getp('legend_position') == 'bottom'
+    face = ax.collections[0].get_facecolor()[:, :3]
+    assert len(face) == 6
+    np.testing.assert_allclose(face, np.tile([0, 0, 1], (6, 1)), atol=1e-3)
     before = plt.get_fignums()
     for plot, options in [(embed, dict(color_values=x)) for x in
                           [1, ['red'], {'bad': 'red'}, {'x': 'invalid'}]] + [

@@ -2,7 +2,7 @@
 
 Draws a generic flowchart (reference harmonisation and timepoints, reference annotation
 levels 1 -> 2 -> 3, maturity estimation and reference similarity); the wording does not
-refer to a particular query dataset or sample set. The Figure is returned undrawn unless
+refer to a particular query dataset or sample set. The ggplot is returned undrawn unless
 ``show=True``, and written only when ``save`` is given.
 """
 from collections.abc import Mapping, Sequence
@@ -282,6 +282,24 @@ def _validated_panels(panels):
     return validated
 
 
+def _draw_flowchart(ax, figsize, *, panels, footer, font_size, title_font_size):
+    """Lay out all panels for a figure of ``figsize`` inches; ``ax`` fills the figure."""
+    pt_w, pt_h = figsize[0] * 72.0, figsize[1] * 72.0
+    aspect = figsize[0] / figsize[1]
+    rows = len(panels) // 2
+    margin_x, col_gap, top, footer_h, row_gap = 0.014, 0.026, 0.985, 0.044, 0.022
+    w = (1 - 2 * margin_x - col_gap) / 2
+    h = (top - footer_h - row_gap * (rows - 1)) / rows
+    for index, panel in enumerate(panels):
+        r, c = divmod(index, 2)
+        x0 = margin_x + c * (w + col_gap)
+        y0 = top - (r + 1) * h - r * row_gap
+        _draw_panel(ax, x0, y0, w, h, panel, font_size, title_font_size, pt_w, pt_h, aspect)
+    if footer:
+        ax.text(0.5, 0.006, footer, ha="center", va="bottom", fontsize=8.4,
+                color="#444444", linespacing=1.35)
+
+
 @single_threaded
 def plot_reference_workflow_flowchart(*, panels=None, figsize=(16.0, 10.0), font_size=9.4,
                                       title_font_size=10.4, footer=None, show=True, save=None,
@@ -318,7 +336,9 @@ def plot_reference_workflow_flowchart(*, panels=None, figsize=(16.0, 10.0), font
 
     Returns
     -------
-    ``matplotlib.figure.Figure``.
+    plotnine ``ggplot`` that accepts ``+ theme(...)``. Rounded boxes and wrapped text have no
+    plotnine geom, so one layer draws them with Matplotlib and re-wraps the text to the final
+    ``figure_size``.
 
     Examples
     --------
@@ -333,28 +353,19 @@ def plot_reference_workflow_flowchart(*, panels=None, figsize=(16.0, 10.0), font
     font_size = _positive_finite('font_size', font_size)
     title_font_size = _positive_finite('title_font_size', title_font_size)
 
-    from sctidy.plotting._plot_common import _plot_output
-    with _plot_output(None, False, 'none', figsize, show, save, dpi) as finish:
-        import matplotlib.pyplot as plt
-        fig = plt.figure(figsize=figsize)
-        ax = fig.add_axes([0, 0, 1, 1])
-        ax.set_xlim(0, 1)
-        ax.set_ylim(0, 1)
-        ax.axis("off")
+    from functools import partial
 
-        pt_w, pt_h = figsize[0] * 72.0, figsize[1] * 72.0
-        aspect = figsize[0] / figsize[1]
-        rows = len(panels) // 2
-        margin_x, col_gap, top, footer_h, row_gap = 0.014, 0.026, 0.985, 0.044, 0.022
-        w = (1 - 2 * margin_x - col_gap) / 2
-        h = (top - footer_h - row_gap * (rows - 1)) / rows
-        for index, panel in enumerate(panels):
-            r, c = divmod(index, 2)
-            x0 = margin_x + c * (w + col_gap)
-            y0 = top - (r + 1) * h - r * row_gap
-            _draw_panel(ax, x0, y0, w, h, panel, font_size, title_font_size,
-                        pt_w, pt_h, aspect)
-        if footer:
-            fig.text(0.5, 0.006, footer, ha="center", va="bottom", fontsize=8.4,
-                     color="#444444", linespacing=1.35)
-        return finish(fig)
+    import pandas as pd
+    from plotnine import aes, coord_cartesian, ggplot, theme, theme_void
+
+    from sctidy.plotting._patch_geoms import geom_sized_layout
+    from sctidy.plotting._plotnine_compat import _plot_output_options
+    finish = _plot_output_options(None, True, 'none', figsize, show, save, dpi,
+                                  add_title=False, create_parents=True)
+    painter = partial(_draw_flowchart, panels=panels, footer=footer, font_size=font_size,
+                      title_font_size=title_font_size)
+    plot = (ggplot(pd.DataFrame(dict(x=[0.0, 1.0], y=[0.0, 1.0])), aes('x', 'y'))
+            + geom_sized_layout(painter=painter)
+            + coord_cartesian(xlim=(0, 1), ylim=(0, 1), expand=False)
+            + theme_void() + theme(figure_size=(16.0, 10.0), plot_margin=0))
+    return finish(plot)

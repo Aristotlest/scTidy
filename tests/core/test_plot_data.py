@@ -238,8 +238,8 @@ def test_object_analysis_and_plot_methods(adata):
     share = obj.summarize_composition(sample_column='sample_id', groupby='cl')
     assert type(share) is sctidy_plot_table
     share.plot_composition()
-    assert type(obj.plot_embedding(reduction='umap', color='cl')).__name__ == 'Axes'
-    assert type(obj.plot_feature(reduction='umap', source='layer:lognorm', feature='A')).__name__ == 'Axes'
+    assert type(obj.plot_embedding(reduction='umap', color='cl')).__name__ == 'ggplot'
+    assert type(obj.plot_feature(reduction='umap', source='layer:lognorm', feature='A')).__name__ == 'ggplot'
     obj.plot_qc_overview(qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'))
     obj.plot_annotated_heatmap(features=['A', 'B'], sort_by='cl', source='layer:lognorm')
     obj.plot_expression_violin(['A'], groupby='cl', source='layer:lognorm')

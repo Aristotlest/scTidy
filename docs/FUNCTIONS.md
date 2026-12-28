@@ -2566,12 +2566,12 @@ Embedding scatter plot of this object, optionally coloured by an `obs` column.
 
 Delegates to `sctidy.plotting.visualization.plot_embedding`.
 
-**Returns:** `matplotlib.axes.Axes` (as `plot_embedding`).
+**Returns:** plotnine `ggplot` that accepts `+ theme(...)`; the supplied `Axes` when `ax` is given (as `plot_embedding`).
 
 **Example:**
 
 ```python
-ax = obj.plot_embedding(reduction='umap', color='seurat_louvain_res_0_5')
+fig = obj.plot_embedding(reduction='umap', color='seurat_louvain_res_0_5')
 result = obj.plot_embedding(color='celltype', show=False, save='plot_embedding.png')
 ```
 
@@ -2603,12 +2603,12 @@ Embedding of this object coloured by one feature from an explicit source.
 
 Delegates to `sctidy.plotting.visualization.plot_feature`.
 
-**Returns:** `matplotlib.axes.Axes` (as `plot_feature`).
+**Returns:** plotnine `ggplot` that accepts `+ theme(...)`; the supplied `Axes` when `ax` is given (as `plot_feature`).
 
 **Example:**
 
 ```python
-ax = obj.plot_feature(reduction='umap', source='layer:lognorm', feature='CD3E')
+fig = obj.plot_feature(reduction='umap', source='layer:lognorm', feature='CD3E')
 result = obj.plot_feature(source='X', feature='CD3E', show=False, save='plot_feature.png')
 ```
 
@@ -2650,7 +2650,7 @@ Topic regulatory map of this object with TAP/TRS rows and per-state topic legend
 
 Delegates to `sctidy.plotting.topic_regulatory_map.plot_topic_regulatory_map`.
 
-**Returns:** `matplotlib.figure.Figure` (as `plot_topic_regulatory_map`).
+**Returns:** one plotnine `ggplot` that accepts `+ theme(...)` (as `plot_topic_regulatory_map`).
 
 **Example:**
 
@@ -13384,7 +13384,7 @@ Generic method-level flowchart of the reference workflow in a two-column layout:
 | `save` | `None` | Matplotlib image path (PDF, PNG, SVG); `None` skips export. |
 | `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
-**Returns:** `matplotlib.figure.Figure`.
+**Returns:** plotnine `ggplot` that accepts `+ theme(...)`. Rounded boxes and wrapped text have no plotnine geom, so one layer draws them with Matplotlib and re-wraps the text to the final `figure_size`.
 
 **Example:**
 
@@ -13687,7 +13687,7 @@ Draws two rows of embedding panels (TAP above, TRS below) with one column per st
 | `save` | `None` | Matplotlib image path (PNG, PDF, SVG) or `None` to skip export. |
 | `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
-**Returns:** Matplotlib `Figure` (ends the chain).
+**Returns:** One plotnine `ggplot` that accepts `+ theme(...)` (ends the chain): a facet grid with rows TAP, TRS and, with `show_legend`, the topic legend. Curved arrows, T-bars and rounded legend boxes have no plotnine geom, so private layers draw them with Matplotlib patches.
 
 **Example:**
 
@@ -13755,7 +13755,7 @@ Scatter-plots two explicit embedding components, optionally coloured by an `obs`
 | `na_color` | `'#bdbdbd'` | Valid Matplotlib colour for missing values. |
 | `point_size` | `8.0` | Positive finite marker size. |
 | `point_alpha` | `0.8` | Point alpha in [0, 1]. |
-| `ax` | `None` | Optional Matplotlib `Axes` to draw on; otherwise a new figure is created. |
+| `ax` | `None` | Optional Matplotlib `Axes` to draw on. A ggplot cannot draw into existing Axes, so the same points are then drawn with Matplotlib and this `Axes` is returned. |
 | `color_values` | `None` | Partial observed-label mapping (the global default categorical palette fills gaps, `'hue'` unless changed with `set_default_palette`) or one color per observed category in order. Excludes palette and continuous data. |
 | `title` | `None` | String heading. None preserves the default. |
 | `axis_labels` | `True` | Set False to hide axis labels, tick marks and tick text. |
@@ -13765,13 +13765,13 @@ Scatter-plots two explicit embedding components, optionally coloured by an `obs`
 | `save` | `None` | Matplotlib image path (PNG, PDF, SVG). None skips export. |
 | `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
-**Returns:** Matplotlib `Axes`.
+**Returns:** plotnine `ggplot` that accepts `+ theme(...)`; the supplied `Axes` when `ax` is given.
 
 **Example:**
 
 ```python
 from sctidy.plotting.visualization import plot_embedding
-ax = plot_embedding(adata, reduction='umap', color='celltype')
+fig = plot_embedding(adata, reduction='umap', color='celltype')
 result = plot_embedding(adata, color='celltype', show=False, save='plot_embedding.png')
 result = obj.plot_embedding(color='celltype')
 ```
@@ -13795,7 +13795,7 @@ Colours embedding points by one exact feature from an explicit source, with valu
 | `na_color` | `'#bdbdbd'` | Valid Matplotlib colour for missing values. |
 | `point_size` | `8.0` | Positive finite marker size. |
 | `point_alpha` | `0.8` | Point alpha in [0, 1]. |
-| `ax` | `None` | Optional Matplotlib `Axes` to draw on. |
+| `ax` | `None` | Optional Matplotlib `Axes` to draw on. A ggplot cannot draw into existing Axes, so the same points are then drawn with Matplotlib and this `Axes` is returned. |
 | `feature_label` | `None` | Optional column on the source feature axis used for display text only; missing or blank values fall back to the ID. |
 | `expression_colors` | `None` | Colormap name, object or at least two colors. Overrides cmap. |
 | `expression_range` | `None` | Finite increasing (low, high) tuple for display clipping only. |
@@ -13807,13 +13807,13 @@ Colours embedding points by one exact feature from an explicit source, with valu
 | `save` | `None` | Matplotlib image path (PNG, PDF, SVG). None skips export. |
 | `dpi` | `300` | Positive finite export resolution in dots per inch. |
 
-**Returns:** Matplotlib `Axes`.
+**Returns:** plotnine `ggplot` that accepts `+ theme(...)`; the supplied `Axes` when `ax` is given.
 
 **Example:**
 
 ```python
 from sctidy.plotting.visualization import plot_feature
-ax = plot_feature(adata, reduction='umap', source='layer:lognorm', feature='CD3E')
+fig = plot_feature(adata, reduction='umap', source='layer:lognorm', feature='CD3E')
 result = plot_feature(adata, source='X', feature='CD3E', show=False, save='plot_feature.png')
 result = obj.plot_feature(source='X', feature='CD3E')
 ```

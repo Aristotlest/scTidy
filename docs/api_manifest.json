@@ -6078,6 +6078,58 @@
     "internal_from_imports": {},
     "top_level_functions": {}
   },
+  "plotting._patch_geoms": {
+    "public": {
+      "marker": "area, linewidth=0.0",
+      "hex_color": "color",
+      "geom_arc_arrow": {
+        "kind": "class",
+        "constructor": null,
+        "methods": {
+          "draw_panel": "self, data, panel_params, coord, ax"
+        },
+        "props": []
+      },
+      "geom_round_box": {
+        "kind": "class",
+        "constructor": null,
+        "methods": {
+          "draw_panel": "self, data, panel_params, coord, ax"
+        },
+        "props": []
+      },
+      "geom_equal_aspect": {
+        "kind": "class",
+        "constructor": null,
+        "methods": {
+          "draw_panel": "self, data, panel_params, coord, ax"
+        },
+        "props": []
+      },
+      "geom_row_heading": {
+        "kind": "class",
+        "constructor": null,
+        "methods": {
+          "draw_panel": "self, data, panel_params, coord, ax"
+        },
+        "props": []
+      },
+      "geom_sized_layout": {
+        "kind": "class",
+        "constructor": null,
+        "methods": {
+          "draw_panel": "self, data, panel_params, coord, ax"
+        },
+        "props": []
+      }
+    },
+    "private": [],
+    "internal_from_imports": {},
+    "top_level_functions": {
+      "marker": "marker(area, linewidth=0.0)",
+      "hex_color": "hex_color(color)"
+    }
+  },
   "plotting._plot_common": {
     "public": {},
     "private": [
@@ -6471,14 +6523,18 @@
       "_arrow",
       "_draw_panel",
       "_positive_finite",
-      "_validated_panels"
+      "_validated_panels",
+      "_draw_flowchart"
     ],
     "internal_from_imports": {
       "core._threads": [
         "single_threaded"
       ],
-      "plotting._plot_common": [
-        "_plot_output"
+      "plotting._patch_geoms": [
+        "geom_sized_layout"
+      ],
+      "plotting._plotnine_compat": [
+        "_plot_output_options"
       ]
     },
     "top_level_functions": {
@@ -6566,7 +6622,10 @@
     "private": [
       "_real_values",
       "_colors",
-      "_mix"
+      "_mix",
+      "_edges_and_nodes",
+      "_map_layers",
+      "_add_topic_legend"
     ],
     "internal_from_imports": {
       "_utils.checks": [
@@ -6586,6 +6645,17 @@
         "TOPIC_REGULATORY_PALETTE",
         "TOPIC_REGULATORY_RING_COLORS",
         "TOPIC_REGULATORY_STATE_COLORS"
+      ],
+      "plotting._patch_geoms": [
+        "geom_arc_arrow",
+        "geom_equal_aspect",
+        "geom_round_box",
+        "geom_row_heading",
+        "hex_color",
+        "marker"
+      ],
+      "plotting._plotnine_compat": [
+        "_plot_output_options"
       ],
       "plotting.embedding_plotting": [
         "_embedding_xy"
@@ -6618,10 +6688,9 @@
       "_obs_column",
       "_coordinates",
       "_mpl",
-      "_new_axes",
       "_point_style",
-      "_axes_labels",
-      "_continuous"
+      "_plot_points",
+      "_points_on_axes"
     ],
     "internal_from_imports": {
       "_utils.checks": [
@@ -6660,13 +6729,18 @@
         "_source",
         "_validate"
       ],
+      "plotting._patch_geoms": [
+        "hex_color",
+        "marker"
+      ],
       "plotting._plot_common": [
         "_discrete_colors",
         "_expression_style",
         "_plot_output"
       ],
       "plotting._plotnine_compat": [
-        "_plot_output_options"
+        "_plot_output_options",
+        "theme_sctidy"
       ],
       "plotting.palettes": [
         "category_colors"

@@ -53,10 +53,8 @@ class InvalidMissingColorTests(unittest.TestCase):
         before_offsets = [artist.get_offsets().copy() for artist in before_collections]
         for name, plot, options in self._calls():
             with self.subTest(plot=name, na_color=na_color, provided_axes=ax is not None):
-                with patch.object(self.v, '_new_axes', wraps=self.v._new_axes) as new_axes:
-                    with self.assertRaises(ValueError):
-                        plot(self.a, reduction='rep', na_color=na_color, ax=ax, **options)
-                    new_axes.assert_not_called()
+                with self.assertRaises(ValueError):
+                    plot(self.a, reduction='rep', na_color=na_color, ax=ax, **options)
                 self.assertEqual(self.plt.get_fignums(), before_figures)
                 if ax is not None:
                     self.assertEqual(tuple(ax.collections), before_collections)
@@ -84,10 +82,9 @@ class InvalidMissingColorTests(unittest.TestCase):
     def test_transparent_color_string_remains_valid(self):
         for name, plot, options in self._calls():
             with self.subTest(plot=name):
-                ax = plot(self.a, reduction='rep', na_color='none', **options)
+                figure = plot(self.a, reduction='rep', na_color='none', **options)
+                ax, = figure.draw(show=False).axes
                 self.assertEqual(len(ax.collections), 1)
-                ax.figure.canvas.draw()
-                self.plt.close(ax.figure)
 
 
 if __name__ == '__main__':

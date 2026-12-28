@@ -340,9 +340,14 @@ def test_plot_reduction_defaults_to_umap():
     import matplotlib.pyplot as plt
     from sctidy.plotting.visualization import plot_embedding, plot_feature
     a = _data()
+
+    def offsets(plot):
+        ax, = plot.draw(show=False).axes
+        return ax.collections[0].get_offsets()
+
     for function, extra in ((plot_embedding, dict(color='cluster')),
                             (plot_feature, dict(source='X', feature='g0'))):
-        implicit, explicit = function(a, **extra), function(a, reduction='umap', **extra)
-        np.testing.assert_array_equal(implicit.collections[0].get_offsets(),
-                                      explicit.collections[0].get_offsets())
+        implicit = function(a, show=False, **extra)
+        explicit = function(a, reduction='umap', show=False, **extra)
+        np.testing.assert_array_equal(offsets(implicit), offsets(explicit))
         plt.close('all')

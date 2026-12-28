@@ -206,6 +206,19 @@
   panels and ordering) is unchanged; continuous fills are quantised through mizani's
   `scale_fill_cmap` palette (256 levels), which differs from the previous continuous
   matplotlib colour mapping by less than 0.02 in RGBA.
+- `plot_embedding`, `plot_feature`, `plot_topic_regulatory_map` and
+  `plot_reference_workflow_flowchart` are now implemented with plotnine and return a `ggplot`
+  object that accepts a caller-appended `+ theme(...)` (for example `theme(figure_size=(10, 10))`)
+  and displays once in a notebook. `plot_topic_regulatory_map` returns one faceted ggplot
+  (rows TAP, TRS and, with `show_legend`, the topic legend; one column per state);
+  `plot_reference_workflow_flowchart` returns one ggplot whose default `figure_size` is
+  `(16, 10)`. Curved arrows, T-bars, rounded boxes, wrapped box text and nested legend boxes
+  have no plotnine geom, so private geoms/layers (`sctidy/plotting/_patch_geoms.py`) draw them
+  with Matplotlib inside the ggplot pipeline, and the flowchart re-wraps text to the final
+  `figure_size` so `+ theme(figure_size=...)` still applies. `plot_embedding`/`plot_feature`
+  keep the `ax=` argument as a Matplotlib exception that draws the same points on the given
+  `Axes` and returns it; otherwise they return the ggplot. `show=False`/`save=`/`dpi=` and
+  missing-parent-directory creation through `save=` are unchanged; drawn content is unchanged.
 
 ## 0.9.0
 

@@ -1,7 +1,7 @@
-"""Read-only, explicit-source summaries and native Matplotlib Axes.
+"""Read-only, explicit-source summaries and plotnine plots.
 
 No symbol/species/cell-type inference, normalization, statistical inference,
-file output, show(), or global plotting configuration. Matplotlib is optional
+or global plotting configuration. plotnine is optional
 until a plot is requested. Views are read-only; backed inputs require to_memory().
 """
 from collections.abc import Sequence
@@ -374,13 +374,6 @@ def _mpl(ax, *, cmap=None, na_color=_NA_COLOR_UNSET):
     return mpl, color_map
 
 
-def _new_axes(ax):
-    if ax is None:
-        from matplotlib import pyplot as plt
-        _, ax = plt.subplots()
-    return ax
-
-
 def _point_style(point_size, point_alpha):
     size = _real(point_size, 'point_size', positive=True)
     alpha = _real(point_alpha, 'point_alpha')
@@ -389,24 +382,93 @@ def _point_style(point_size, point_alpha):
     return size, alpha
 
 
-def _axes_labels(ax, reduction, components):
-    ax.set_xlabel(f'{reduction}_{components[0] + 1}')
-    ax.set_ylabel(f'{reduction}_{components[1] + 1}')
+def _plot_points(coords, values, *, reduction, components, label, colors, cmap, limits, na_color,
+                 size, alpha, heading, ax, options):
+    """Draw every cell once, in obs order: a ggplot, or ``ax`` itself when one is supplied.
+
+    ``values`` is None (one colour), labels keyed by ``colors``, or floats with NaN.
+    """
+    title, axis_labels, legend_position, figsize, show, save, dpi = options
+    axis_names = [f'{reduction}_{c + 1}' for c in components]
+    continuous = values is not None and colors is None
+    if continuous and np.isnan(values).all():
+        values, continuous, uniform = None, False, na_color      # no colorbar without values
+    else:
+        uniform = '#1f77b4'
+    if continuous and limits is None:
+        from matplotlib.transforms import nonsingular
+        # A constant feature gets a finite range around its value.
+        limits = nonsingular(np.nanmin(values), np.nanmax(values), expander=0.1)
+    if ax is not None:
+        from sctidy.plotting._plot_common import _plot_output
+        with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
+            _points_on_axes(ax, coords, values, label=label, colors=colors, cmap=cmap,
+                            limits=limits, na_color=na_color, uniform=uniform, size=size,
+                            alpha=alpha, position=legend_position)
+            ax.set(xlabel=axis_names[0], ylabel=axis_names[1])
+            if heading is not None:
+                ax.set_title(heading)
+            return finish(ax)
+
+    from sctidy.plotting._plotnine_compat import _plot_output_options, theme_sctidy
+    finish = _plot_output_options(title, axis_labels, legend_position, figsize, show, save, dpi,
+                                  add_title=True, create_parents=True)
+    from plotnine import (aes, geom_point, ggplot, guide_legend, guides, labs,
+                          scale_color_gradientn, scale_color_manual, theme)
+    from sctidy.plotting._patch_geoms import hex_color, marker
+    frame = pd.DataFrame(dict(x=coords[:, 0], y=coords[:, 1]))
+    style = dict(marker(size, 1.5), alpha=alpha)
+    plot = ggplot(frame, aes('x', 'y'))
+    if values is None:
+        plot = plot + geom_point(color=hex_color(uniform), **style)
+    elif continuous:
+        from mizani.bounds import squish
+        frame['value'] = values
+        plot = (plot + geom_point(aes(color='value'), **style)
+                + scale_color_gradientn([hex_color(c) for c in cmap(np.linspace(0, 1, 256))],
+                                        limits=tuple(map(float, limits)), oob=squish,
+                                        na_value=hex_color(na_color), name=label))
+    else:
+        frame['label'] = pd.Categorical(values, categories=list(colors))
+        # One group keeps obs order; otherwise later categories would cover earlier ones.
+        plot = (plot + geom_point(aes(color='label', group=1), **style)
+                + scale_color_manual({k: hex_color(c) for k, c in colors.items()},
+                                     limits=list(colors), name=label)
+                + guides(color=guide_legend(override_aes=dict(marker(49), alpha=1))))
+    plot = (plot + labs(x=axis_names[0], y=axis_names[1], title=heading)
+            + theme_sctidy() + theme(figure_size=(6.4, 4.8)))
+    return finish(plot)
 
 
-def _continuous(ax, coords, values, *, cmap, na_color, size, alpha, label, position, norm=None):
-    valid = ~np.isnan(values)
-    if valid.any():
-        cm = cmap.copy()
-        cm.set_bad(na_color)
-        # plotnonfinite keeps every offset, in original obs order. Masked colors
-        # use na_color but do not enter the finite colorbar normalization.
-        artist = ax.scatter(coords[:, 0], coords[:, 1], c=np.ma.masked_invalid(values),
-                            cmap=cm, norm=norm, s=size, alpha=alpha, plotnonfinite=True)
+def _points_on_axes(ax, coords, values, *, label, colors, cmap, limits, na_color, uniform, size,
+                    alpha, position):
+    """The points of ``_plot_points`` on a caller's Matplotlib Axes."""
+    style = dict(s=size, alpha=alpha)
+    if values is None:
+        ax.scatter(coords[:, 0], coords[:, 1], color=uniform, **style)
+    elif colors is None:
+        from matplotlib.colors import Normalize
+        cmap = cmap.copy()
+        cmap.set_bad(na_color)
+        artist = ax.scatter(coords[:, 0], coords[:, 1], c=np.ma.masked_invalid(values), cmap=cmap,
+                            norm=Normalize(*limits, clip=True), plotnonfinite=True, **style)
         if position != 'none':
             ax.figure.colorbar(artist, ax=ax, label=label, location=position)
     else:
-        ax.scatter(coords[:, 0], coords[:, 1], color=na_color, s=size, alpha=alpha)
+        from matplotlib.colors import to_rgba
+        from matplotlib.lines import Line2D
+        rgba = np.asarray([to_rgba(colors[v]) for v in values]).reshape(-1, 4)
+        ax.scatter(coords[:, 0], coords[:, 1], c=rgba, **style)
+        if colors and position != 'none':
+            loc, anchor = {
+                'right': ('center left', (1.02, .5)),
+                'left': ('center right', (-.15, .5)),
+                'top': ('lower center', (.5, 1.1)),
+                'bottom': ('upper center', (.5, -.15)),
+            }[position]
+            ax.legend(handles=[Line2D([], [], marker='o', linestyle='', color=c, label=k)
+                               for k, c in colors.items()],
+                      title=label, frameon=False, loc=loc, bbox_to_anchor=anchor)
 
 
 @sctidy_io(wrap='input')
@@ -445,7 +507,8 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
     point_alpha : default 0.8
         Point alpha in [0, 1].
     ax : default None
-        Optional Matplotlib ``Axes`` to draw on; otherwise a new figure is created.
+        Optional Matplotlib ``Axes`` to draw on. A ggplot cannot draw into existing Axes, so the
+        same points are then drawn with Matplotlib and this ``Axes`` is returned.
     color_values : default None
         Partial observed-label mapping (the global default categorical palette fills gaps,
         ``'hue'`` unless changed with ``set_default_palette``) or one color per observed category
@@ -467,12 +530,12 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
 
     Returns
     -------
-    Matplotlib ``Axes``.
+    plotnine ``ggplot`` that accepts ``+ theme(...)``; the supplied ``Axes`` when ``ax`` is given.
 
     Examples
     --------
     >>> from sctidy.plotting.visualization import plot_embedding
-    >>> ax = plot_embedding(adata, reduction='umap', color='celltype')
+    >>> fig = plot_embedding(adata, reduction='umap', color='celltype')
     >>> result = plot_embedding(adata, color='celltype', show=False, save='plot_embedding.png')
     >>> result = obj.plot_embedding(color='celltype')
     """
@@ -505,46 +568,26 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
             colors = category_colors(levels)
     if (continuous or series is None) and palette is not None:
         raise ValueError('palette is only supported for discrete obs color')
-    from sctidy.plotting._plot_common import _plot_output, _discrete_colors
-    # All input/data/style validation precedes creation of a new figure.
     if color_values is not None:
         if palette is not None or colors is None:
             raise ValueError('color_values requires discrete color and excludes palette')
+        from sctidy.plotting._plot_common import _discrete_colors
         _discrete_colors(colors, color_values)
-    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
-        ax = _new_axes(ax)
-        if continuous:
-            _continuous(ax, coords, values, cmap=cmap, na_color=na_color,
-                        size=size, alpha=alpha, label=color, position=legend_position)
-        elif series is None:
-            ax.scatter(coords[:, 0], coords[:, 1], color='#1f77b4', s=size, alpha=alpha)
-        else:
-            from matplotlib.lines import Line2D
-            rgba = [mpl.colors.to_rgba(na_color if missing else colors[v])
-                    for v, missing in zip(labels, labels.isna())]
-            ax.scatter(coords[:, 0], coords[:, 1], c=np.asarray(rgba).reshape(-1, 4),
-                       s=size, alpha=alpha)
-            handles = [Line2D([], [], marker='o', linestyle='', color=colors[v], label=v)
-                       for v in levels]
-            if labels.isna().any():
-                missing_label = 'Missing'
-                if missing_label in levels:
-                    missing_label = '<NA>'
-                while missing_label in levels:
-                    missing_label = f'{missing_label} (NA)'
-                handles.append(Line2D([], [], marker='o', linestyle='', color=na_color,
-                                      label=missing_label))
-            if handles and legend_position != 'none':
-                loc, anchor = {
-                    'right': ('center left', (1.02, .5)),
-                    'left': ('center right', (-.15, .5)),
-                    'top': ('lower center', (.5, 1.1)),
-                    'bottom': ('upper center', (.5, -.15)),
-                }[legend_position]
-                ax.legend(handles=handles, title=color, frameon=False,
-                          loc=loc, bbox_to_anchor=anchor)
-        _axes_labels(ax, reduction, components)
-        return finish(ax)
+    if labels is not None:
+        values = labels.astype(object).to_numpy(copy=True)
+        missing = labels.isna().to_numpy()
+        if missing.any():
+            missing_label = 'Missing'
+            if missing_label in levels:
+                missing_label = '<NA>'
+            while missing_label in levels:
+                missing_label = f'{missing_label} (NA)'
+            values[missing] = missing_label
+            colors[missing_label] = na_color
+    return _plot_points(coords, values, reduction=reduction, components=components, label=color,
+                        colors=colors, cmap=cmap, limits=None, na_color=na_color, size=size,
+                        alpha=alpha, heading=None, ax=ax,
+                        options=(title, axis_labels, legend_position, figsize, show, save, dpi))
 
 
 @sctidy_io(wrap='input')
@@ -585,7 +628,8 @@ def plot_feature(data, *, reduction='umap', source=None, feature, components=(0,
     point_alpha : default 0.8
         Point alpha in [0, 1].
     ax : default None
-        Optional Matplotlib ``Axes`` to draw on.
+        Optional Matplotlib ``Axes`` to draw on. A ggplot cannot draw into existing Axes, so the
+        same points are then drawn with Matplotlib and this ``Axes`` is returned.
     feature_label : default None
         Optional column on the source feature axis used for display text only; missing or blank
         values fall back to the ID.
@@ -610,12 +654,12 @@ def plot_feature(data, *, reduction='umap', source=None, feature, components=(0,
 
     Returns
     -------
-    Matplotlib ``Axes``.
+    plotnine ``ggplot`` that accepts ``+ theme(...)``; the supplied ``Axes`` when ``ax`` is given.
 
     Examples
     --------
     >>> from sctidy.plotting.visualization import plot_feature
-    >>> ax = plot_feature(adata, reduction='umap', source='layer:lognorm', feature='CD3E')
+    >>> fig = plot_feature(adata, reduction='umap', source='layer:lognorm', feature='CD3E')
     >>> result = plot_feature(adata, source='X', feature='CD3E', show=False, save='plot_feature.png')
     >>> result = obj.plot_feature(source='X', feature='CD3E')
     """
@@ -634,15 +678,11 @@ def plot_feature(data, *, reduction='umap', source=None, feature, components=(0,
     _, color_map = _mpl(ax, cmap=cmap, na_color=na_color)
     if color_map is None:
         raise ValueError('cmap must name a colormap or be a Colormap')
-    from sctidy.plotting._plot_common import _plot_output
-    with _plot_output(title, axis_labels, legend_position, figsize, show, save, dpi) as finish:
-        ax = _new_axes(ax)
-        _continuous(ax, coords, values, cmap=color_map, na_color=na_color,
-                    size=size, alpha=alpha, label=f'{display} ({source})',
-                    position=legend_position, norm=norm)
-        _axes_labels(ax, reduction, components)
-        ax.set_title(display)
-        return finish(ax)
+    return _plot_points(coords, values, reduction=reduction, components=components,
+                        label=f'{display} ({source})', colors=None, cmap=color_map,
+                        limits=None if norm is None else (norm.vmin, norm.vmax),
+                        na_color=na_color, size=size, alpha=alpha, heading=display, ax=ax,
+                        options=(title, axis_labels, legend_position, figsize, show, save, dpi))
 
 
 @single_threaded

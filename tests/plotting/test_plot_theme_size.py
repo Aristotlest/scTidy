@@ -137,3 +137,81 @@ for name, plot in plots.items():
     result = subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)],
                             capture_output=True, text=True, timeout=500)
     assert result.returncode == 0, result.stdout + '\n' + result.stderr
+
+
+def test_ipython_batch2a_theme_size_and_single_display(tmp_path):
+    """Embedding, feature, topic map and flowchart: one display, appended theme size."""
+    code = r"""
+import sys
+from functools import partial
+from pathlib import Path
+from IPython.testing.globalipapp import start_ipython
+ip = start_ipython()
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import anndata as ad
+from PIL import Image
+from plotnine import ggplot, theme
+from sctidy.plotting.visualization import plot_embedding, plot_feature
+from sctidy.plotting.topic_regulatory_map import plot_topic_regulatory_map
+from sctidy.plotting.flowchart import plot_reference_workflow_flowchart
+from tests.core.test_figure_save_size import _cells
+
+cells = _cells()
+cells.obsm['X_umap'] = np.random.default_rng(5).normal(size=(cells.n_obs, 2))
+a = ad.AnnData(np.zeros((4, 1)), obs=pd.DataFrame({'state': ['a', 'a', 'b', 'b']}))
+a.obsm['X_umap'] = np.array([[0., 0.], [1., 0.], [0., 1.], [1., 1.]])
+a.obsm['topic_activity'] = pd.DataFrame([[1, 0], [.8, .2], [.2, .8], [0, 1]],
+                                        index=a.obs_names, columns=['1', '2'])
+edges = pd.DataFrame(columns=['source_topic', 'target_topic', 'sig_TAP', 'TAP_scaled',
+                              'sig_TRS', 'TRS_scaled'])
+plots = dict(
+    embedding=partial(plot_embedding, cells, color='group'),
+    feature=partial(plot_feature, cells, source='X', feature='g1'),
+    topic=partial(plot_topic_regulatory_map, a, state_column='state', edges=edges,
+                  state_topics={'a': ['1'], 'b': ['2']}),
+    flowchart=partial(plot_reference_workflow_flowchart),
+)
+out = Path(sys.argv[1])
+ip.user_ns.update(theme=theme)
+
+events = []
+def fake_show(*args, **kwargs):
+    assert len(plt.get_fignums()) == 1
+    size = tuple(round(float(x), 3) for x in plt.gcf().get_size_inches())
+    events.append(('show', size))
+plt.show = fake_show
+ip.displayhook.compute_format_data = lambda value: ({'text/plain': 'plot'}, {})
+ip.displayhook.write_format_data = lambda *args, **kwargs: events.append(('auto',))
+
+def check(cell, *expected):
+    events.clear()
+    ip.run_cell(cell).raise_error()
+    assert events == list(expected), (cell, events, expected)
+    plt.close('all')
+
+ten = ('show', (10.0, 10.0))
+for name, plot in plots.items():
+    quiet = plot(show=False)
+    assert isinstance(quiet, ggplot) and not plt.get_fignums(), name
+    default = ('show', tuple(round(float(x), 3) for x in quiet.theme.getp('figure_size')))
+    path = out / (name + '.png')
+    ip.user_ns.update(plot=plot, path=path, later=out / (name + '_later.png'))
+    check('plot()', default)
+    check('fig = plot()', default)
+    check('plot() + theme(figure_size=(10, 10))', ten)
+    check('fig = plot() + theme(figure_size=(10, 10))', ten)
+    check('plot(figsize=(7, 5))', ('show', (7.0, 5.0)))
+    check('plot(figsize=(7, 5), save=path, dpi=50) + theme(figure_size=(10, 10))', ten)
+    assert Image.open(path).size == (350, 250), name
+    check('fig = plot(show=False)')
+    check('plot(show=False)', ('auto',))
+    check('fig = plot(show=False) + theme(figure_size=(10, 10))')
+    check('fig.save(later, dpi=50, verbose=False)')
+    assert Image.open(ip.user_ns['later']).size == (500, 500), name
+    check('fig.draw(show=True)', ten)
+"""
+    result = subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)],
+                            capture_output=True, text=True, timeout=500)
+    assert result.returncode == 0, result.stdout + '\n' + result.stderr

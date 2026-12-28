@@ -476,6 +476,18 @@ class PlotTests(unittest.TestCase):
         opts = dict(reduction='demo', source='X', feature='g1'); opts.update(kwargs)
         return v.plot_feature(self.a, **opts)
 
+    def drawn(self, plot):
+        drawn = plot.draw(show=False)
+        ax, = drawn.axes
+        return drawn, ax
+
+    @staticmethod
+    def legend_texts(drawn):
+        from matplotlib.offsetbox import AnchoredOffsetbox
+        import matplotlib.text as mt
+        return [t.get_text() for box in drawn.get_children()
+                if isinstance(box, AnchoredOffsetbox) for t in box.findobj(mt.Text)]
+
     def test_plotnine_summary_and_linear_composition_reuse(self):
         import plotnine
         result = summary(self.a)
@@ -492,76 +504,79 @@ class PlotTests(unittest.TestCase):
         np.testing.assert_equal(ax.collections[0].get_offsets(), self.a.obsm['X_demo'][:, :2])
 
     def test_embedding_plain_coordinates_and_labels(self):
-        ax = self.embedding(); self.check_offsets(ax)
-        self.assertEqual(ax.get_xlabel(), 'demo_1'); self.assertEqual(ax.get_ylabel(), 'demo_2')
-        self.assertEqual(len(ax.figure.axes), 1)
+        plot = self.embedding(); drawn, ax = self.drawn(plot); self.check_offsets(ax)
+        self.assertEqual(plot.labels.x, 'demo_1'); self.assertEqual(plot.labels.y, 'demo_2')
+        self.assertEqual(len(drawn.axes), 1)
 
     def test_continuous_nan_zero_all_cells_original_order(self):
-        ax = self.embedding(color='number'); self.check_offsets(ax)
-        np.testing.assert_equal(ax.collections[0].get_array().filled(np.nan), [0, np.nan, 2, -1])
-        ax.figure.canvas.draw()
-        np.testing.assert_allclose(ax.collections[0].get_facecolors()[1, :3], to_rgba('#bdbdbd')[:3])
-        self.assertEqual(ax.figure.axes[1].get_ylabel(), 'number')
+        plot = self.embedding(color='number'); drawn, ax = self.drawn(plot); self.check_offsets(ax)
+        face = ax.collections[0].get_facecolor()
+        np.testing.assert_allclose(face[1, :3], to_rgba('#bdbdbd')[:3], atol=1e-3)
+        for index in (0, 2, 3):
+            self.assertFalse(np.allclose(face[index, :3], to_rgba('#bdbdbd')[:3], atol=1e-3))
+        self.assertEqual(self.legend_texts(drawn)[0], 'number')
 
     def test_categorical_observed_declaration_order(self):
-        ax = self.embedding(color='cluster'); self.check_offsets(ax)
-        self.assertEqual([t.get_text() for t in ax.get_legend().get_texts()], ['a', 'b'])
-        self.assertEqual(ax.get_legend().get_title().get_text(), 'cluster')
+        plot = self.embedding(color='cluster'); drawn, ax = self.drawn(plot); self.check_offsets(ax)
+        self.assertEqual(self.legend_texts(drawn), ['cluster', 'a', 'b'])
 
     def test_bool_discrete(self):
-        ax = self.embedding(color='boolean')
-        self.assertEqual([t.get_text() for t in ax.get_legend().get_texts()], ['True', 'False'])
+        plot = self.embedding(color='boolean')
+        self.assertEqual(self.legend_texts(plot.draw(show=False)), ['boolean', 'True', 'False'])
 
     def test_missing_legend_conflicts(self):
         self.a.obs['labels'] = pd.Categorical(['Missing', '<NA>', None, 'Missing'],
                                               categories=['unused', '<NA>', 'Missing'])
-        ax = self.embedding(color='labels')
-        self.assertEqual([t.get_text() for t in ax.get_legend().get_texts()], ['<NA>', 'Missing', '<NA> (NA)'])
+        plot = self.embedding(color='labels'); drawn, ax = self.drawn(plot)
+        self.assertEqual(self.legend_texts(drawn),
+                         ['labels', '<NA>', 'Missing', '<NA> (NA)'])
         self.check_offsets(ax)
 
     def test_all_na_discrete(self):
         self.a.obs['all'] = pd.array([None] * 4, dtype='string')
-        ax = self.embedding(color='all'); self.check_offsets(ax)
-        self.assertEqual([t.get_text() for t in ax.get_legend().get_texts()], ['Missing'])
+        plot = self.embedding(color='all'); drawn, ax = self.drawn(plot); self.check_offsets(ax)
+        self.assertEqual(self.legend_texts(drawn), ['all', 'Missing'])
 
     def test_all_na_continuous(self):
         self.a.obs['all'] = np.nan
-        ax = self.embedding(color='all'); self.check_offsets(ax)
-        self.assertEqual(len(ax.figure.axes), 1)
+        plot = self.embedding(color='all'); drawn, ax = self.drawn(plot); self.check_offsets(ax)
+        self.assertEqual(len(drawn.axes), 1)
+        self.assertEqual(self.legend_texts(drawn), [])
 
     def test_discrete_default_uses_hue_and_custom_mapping_wins(self):
         from sctidy.plotting.palettes import sctidy_palette
-        ax = self.embedding(color='cluster')
-        ax.figure.canvas.draw()
+        plot = self.embedding(color='cluster'); drawn, ax = self.drawn(plot)
         expected = [to_rgba(c)[:3] for c in sctidy_palette(2, 'hue')]
         # Fixture cells are ordered b, b, a, a; declared levels are a, b.
-        np.testing.assert_allclose(ax.collections[0].get_facecolors()[:, :3],
-                                   [expected[1]] * 2 + [expected[0]] * 2)
+        np.testing.assert_allclose(ax.collections[0].get_facecolor()[:, :3],
+                                   [expected[1]] * 2 + [expected[0]] * 2, atol=1e-3)
         custom = {'a': '#123456', 'b': '#ABCDEF'}
         before = custom.copy()
-        ax = self.embedding(color='cluster', color_values=custom)
-        ax.figure.canvas.draw()
+        plot = self.embedding(color='cluster', color_values=custom)
+        drawn, ax = self.drawn(plot)
         self.assertEqual(custom, before)
-        np.testing.assert_allclose(ax.collections[0].get_facecolors()[:, :3],
-                                   [to_rgba(custom['b'])[:3]] * 2 + [to_rgba(custom['a'])[:3]] * 2)
+        np.testing.assert_allclose(ax.collections[0].get_facecolor()[:, :3],
+                                   [to_rgba(custom['b'])[:3]] * 2 + [to_rgba(custom['a'])[:3]] * 2,
+                                   atol=1e-3)
 
     def test_palette_colors_and_no_uns_use(self):
-        ax = self.embedding(color='cluster', palette={'a': '#000000', 'b': 'yellow'})
-        ax.figure.canvas.draw()
-        np.testing.assert_allclose(ax.collections[0].get_facecolors()[:, :3],
-                                   [to_rgba('yellow')[:3]] * 2 + [to_rgba('black')[:3]] * 2)
+        plot = self.embedding(color='cluster', palette={'a': '#000000', 'b': 'yellow'})
+        _, ax = self.drawn(plot)
+        np.testing.assert_allclose(ax.collections[0].get_facecolor()[:, :3],
+                                   [to_rgba('yellow')[:3]] * 2 + [to_rgba('black')[:3]] * 2,
+                                   atol=1e-3)
 
     def test_string_object_and_nullable_numeric_bool(self):
         for values in [pd.array([1, None, 0, 2], dtype='Int64'),
                        pd.array([True, None, False, True], dtype='boolean'),
                        np.array(['b', 'a', None, 'b'], dtype=object)]:
             self.a.obs['col'] = values
-            ax = self.embedding(color='col'); self.check_offsets(ax)
+            plot = self.embedding(color='col'); _, ax = self.drawn(plot); self.check_offsets(ax)
 
     def test_selected_components_only_and_swapped(self):
-        ax = self.embedding(components=(1, 0))
+        plot = self.embedding(components=(1, 0)); _, ax = self.drawn(plot)
         np.testing.assert_equal(ax.collections[0].get_offsets(), self.a.obsm['X_demo'][:, [1, 0]])
-        self.assertEqual(ax.get_xlabel(), 'demo_2')
+        self.assertEqual(plot.labels.x, 'demo_2')
 
     def test_sparse_embedding_only_selected_densified(self):
         self.a.obsm['X_demo'] = sparse.csr_matrix(self.a.obsm['X_demo'])
@@ -570,53 +585,67 @@ class PlotTests(unittest.TestCase):
             self.assertEqual(matrix.shape, (4, 2))
             return original(matrix, *args, **kwargs)
         with patch.object(sparse.csc_matrix, 'toarray', guard):
-            ax = self.embedding()
+            plot = self.embedding(); _, ax = self.drawn(plot)
         np.testing.assert_equal(ax.collections[0].get_offsets(), [[0, 1], [2, 3], [4, 5], [6, 7]])
 
     def test_dataframe_embedding(self):
         self.a.obsm['df'] = pd.DataFrame({'one': [0., 2, 4, 6], 'two': [1., 3, 5, 7], 'unused': ['x'] * 4}, index=self.a.obs_names)
-        ax = self.embedding(reduction='df'); self.check_offsets(ax)
+        plot = self.embedding(reduction='df'); _, ax = self.drawn(plot); self.check_offsets(ax)
 
     def test_feature_raw_axis_labels_and_values(self):
         raw = ad.AnnData(np.array([[0], [-2], [np.nan], [6.]]), obs=self.a.obs.copy(), var=pd.DataFrame(index=['extra']))
         self.a.raw = raw
-        ax = self.feature(source='raw', feature='extra'); self.check_offsets(ax)
-        np.testing.assert_equal(ax.collections[0].get_array().filled(np.nan), [0, -2, np.nan, 6])
-        self.assertEqual(ax.get_title(), 'extra')
-        self.assertEqual(ax.figure.axes[1].get_ylabel(), 'extra (raw)')
+        plot = self.feature(source='raw', feature='extra'); drawn, ax = self.drawn(plot)
+        self.check_offsets(ax)
+        face = ax.collections[0].get_facecolor()
+        np.testing.assert_allclose(face[2, :3], to_rgba('#bdbdbd')[:3], atol=1e-3)
+        for index in (0, 1, 3):
+            self.assertFalse(np.allclose(face[index, :3], to_rgba('#bdbdbd')[:3], atol=1e-3))
+        self.assertEqual(plot.labels.title, 'extra')
+        self.assertEqual(self.legend_texts(drawn)[0], 'extra (raw)')
 
     def test_feature_na_gray_not_colorbar(self):
-        ax = self.feature(); ax.figure.canvas.draw(); self.check_offsets(ax)
-        np.testing.assert_equal(ax.collections[0].get_array().filled(np.nan), [np.nan, 4, 0, np.nan])
-        np.testing.assert_allclose(ax.collections[0].get_facecolors()[[0, 3], :3], [to_rgba('#bdbdbd')[:3]] * 2)
-        self.assertLessEqual(ax.collections[0].norm.vmin, 0)
-        self.assertGreaterEqual(ax.collections[0].norm.vmax, 4)
+        plot = self.feature(); drawn, ax = self.drawn(plot); self.check_offsets(ax)
+        face = ax.collections[0].get_facecolor()
+        np.testing.assert_allclose(face[[0, 3], :3], [to_rgba('#bdbdbd')[:3]] * 2, atol=1e-3)
+        scale = [s for s in plot.scales if type(s).__name__ == 'scale_color_gradientn']
+        self.assertEqual(len(scale), 1)
+        vmin, vmax = scale[0].limits
+        self.assertLessEqual(vmin, 0)
+        self.assertGreaterEqual(vmax, 4)
 
     def test_feature_all_na_and_constant_zero(self):
         for value in [np.nan, 0., -2.]:
             self.a.X[:, 0] = value
-            ax = self.feature(feature='g0'); self.check_offsets(ax)
-            ax.figure.canvas.draw()
-            self.assertEqual(len(ax.figure.axes), 1 if np.isnan(value) else 2)
-            if not np.isnan(value):
-                self.assertTrue(np.isfinite(ax.collections[0].norm.vmin))
+            plot = self.feature(feature='g0'); drawn, ax = self.drawn(plot); self.check_offsets(ax)
+            if np.isnan(value):
+                self.assertEqual(len(drawn.axes), 1)
+                self.assertEqual(self.legend_texts(drawn), [])
+            else:
+                self.assertTrue(self.legend_texts(drawn))
+                scale = [s for s in plot.scales if type(s).__name__ == 'scale_color_gradientn']
+                self.assertTrue(all(np.isfinite(scale[0].limits)))
 
     def test_feature_sparse_no_full_dense(self):
         self.a = fixture('csr')
         with patch.object(sparse.csr_matrix, 'toarray', side_effect=AssertionError('dense')), \
              patch.object(sparse.csc_matrix, 'toarray', side_effect=AssertionError('dense')), \
              patch.object(ad.AnnData, 'copy', side_effect=AssertionError('copy')):
-            ax = self.feature()
+            plot = self.feature()
+        _, ax = self.drawn(plot)
         self.check_offsets(ax)
 
     def test_axes_identity_and_single_new_figure(self):
+        import plotnine
         for call in [self.embedding, self.feature]:
             _, ax = plt.subplots(); before = set(plt.get_fignums())
             self.assertIs(call(ax=ax), ax)
             self.assertEqual(before, set(plt.get_fignums()))
             new = call()
-            self.assertEqual(len(set(plt.get_fignums()) - before), 1)
-            self.assertIsInstance(new, matplotlib.axes.Axes)
+            self.assertIsInstance(new, plotnine.ggplot)
+            # A ggplot is lazy: no pyplot figure is created before drawing.
+            self.assertEqual(set(plt.get_fignums()), before)
+            self.assertEqual(len(new.draw(show=False).axes), 1)
 
     def test_input_rc_uns_and_palette_readonly_no_show_save(self):
         before = snapshot(self.a); rc = dict(matplotlib.rcParams)
@@ -684,16 +713,16 @@ class PlotTests(unittest.TestCase):
 
     def test_real_agg_png_svg_rendering(self):
         # Explicit test artifacts only; no automatic saving.
-        for name, ax in [('embedding', self.embedding(color='cluster')),
-                         ('feature', self.feature())]:
-            ax.figure.tight_layout()
-            ax.figure.canvas.draw()
-            png = Path('/tmp') / f'sctidy_visualization_{name}.png'
-            svg = Path('/tmp') / f'sctidy_visualization_{name}.svg'
-            ax.figure.savefig(png); ax.figure.savefig(svg)
-            self.assertTrue(png.read_bytes().startswith(b'\x89PNG\r\n\x1a\n'))
-            self.assertGreater(png.stat().st_size, 1000)
-            self.assertIn('<svg', svg.read_text()); self.assertGreater(svg.stat().st_size, 1000)
+        with tempfile.TemporaryDirectory() as folder:
+            for name, plot in [('embedding', self.embedding(color='cluster')),
+                               ('feature', self.feature())]:
+                figure = plot.draw(show=False)
+                png = Path(folder) / f'sctidy_visualization_{name}.png'
+                svg = Path(folder) / f'sctidy_visualization_{name}.svg'
+                figure.savefig(png); figure.savefig(svg)
+                self.assertTrue(png.read_bytes().startswith(b'\x89PNG\r\n\x1a\n'))
+                self.assertGreater(png.stat().st_size, 1000)
+                self.assertIn('<svg', svg.read_text()); self.assertGreater(svg.stat().st_size, 1000)
 
 
 if __name__ == '__main__':

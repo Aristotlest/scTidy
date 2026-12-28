@@ -72,11 +72,19 @@ def test_default_palette_is_hue_and_umap_default_matches():
     assert colors == sctidy_palette(len(levels), 'hue')
     _, fill = _composition_colors()
     assert fill == sctidy_palette(3, 'hue')
-    axes = plot_embedding(_adata(), color='celltype', show=False)
-    legend = axes.get_legend()
-    embedded = {t.get_text(): h.get_color()
-                for t, h in zip(legend.get_texts(), legend.legend_handles)}
-    assert embedded == category_colors(['B', 'T', 'NK'], 'hue')
+    face = _embedding_facecolors(_adata())
+    expected = category_colors(['B', 'T', 'NK'], 'hue')
+    cells = ['B', 'T', 'B', 'NK', 'T', 'B']
+    np.testing.assert_allclose(face, [matplotlib.colors.to_rgba(expected[c])[:3] for c in cells],
+                               atol=1e-3)
+
+
+def _embedding_facecolors(a, **kwargs):
+    """Per-cell RGB of the drawn embedding point layer in obs order."""
+    plot = plot_embedding(a, color='celltype', show=False, **kwargs)
+    drawn = plot.draw(show=False)
+    ax, = drawn.axes
+    return ax.collections[0].get_facecolor()[:, :3]
 
 
 def test_set_default_palette_changes_included_plots():
@@ -150,12 +158,12 @@ def test_explicit_arguments_override_the_global_default():
     assert fill[0] == '#ABCDEF' and fill[1:] == set2[1:len(fill)]
     # plot_embedding: an explicit palette dict wins and must match the observed labels.
     prepared = _adata()
-    axes = plot_embedding(prepared, color='celltype', show=False,
-                          palette={'B': '#111111', 'T': '#222222', 'NK': '#333333'})
-    legend = axes.get_legend()
-    handles = {t.get_text(): h.get_color()
-               for t, h in zip(legend.get_texts(), legend.legend_handles)}
-    assert handles == {'B': '#111111', 'T': '#222222', 'NK': '#333333'}
+    face = _embedding_facecolors(
+        prepared, palette={'B': '#111111', 'T': '#222222', 'NK': '#333333'})
+    cells = ['B', 'T', 'B', 'NK', 'T', 'B']
+    custom = {'B': '#111111', 'T': '#222222', 'NK': '#333333'}
+    np.testing.assert_allclose(face, [matplotlib.colors.to_rgba(custom[c])[:3] for c in cells],
+                               atol=1e-3)
     # resolve_categorical_palette / category_colors take an explicit palette or sequence.
     assert resolve_categorical_palette(2, 'Set1') == sctidy_palette(2, 'Set1')
     assert resolve_categorical_palette(2, ['#aaaaaa', '#bbbbbb']) == ['#aaaaaa', '#bbbbbb']
@@ -240,8 +248,9 @@ def test_continuous_colours_are_not_affected():
     a = _adata()
 
     def feature_colours():
-        ax = plot_feature(a, feature='gene', source='X', show=False)
-        rgba = np.asarray(ax.collections[0].get_facecolors(), dtype=float)
+        plot = plot_feature(a, feature='gene', source='X', show=False)
+        ax, = plot.draw(show=False).axes
+        rgba = np.asarray(ax.collections[0].get_facecolor(), dtype=float)
         return rgba
 
     set_default_palette('Set2')
@@ -281,11 +290,10 @@ def test_same_levels_map_to_the_same_colours_across_plots():
     assert mapping == category_colors(levels)
     # plot_embedding uses the same source for its default colours, in its own
     # observed-level (categorical) order.
-    axes = plot_embedding(a, color='celltype', show=False)
-    legend = axes.get_legend()
-    embedded = {t.get_text(): h.get_color()
-                for t, h in zip(legend.get_texts(), legend.legend_handles)}
-    assert embedded == category_colors(['B', 'T', 'NK'])
+    face = _embedding_facecolors(a)
+    expected = category_colors(['B', 'T', 'NK'])
+    np.testing.assert_allclose(face, [matplotlib.colors.to_rgba(expected[c])[:3]
+                                      for c in ['B', 'T', 'B', 'NK', 'T', 'B']], atol=1e-3)
 
 
 def test_undocumented_private_state_is_a_contextvar():

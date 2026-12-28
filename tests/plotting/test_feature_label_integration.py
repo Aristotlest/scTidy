@@ -66,9 +66,17 @@ def test_raw_axis_and_layer_source(data):
     fig = p.draw(); fig.canvas.draw()
     assert [t.get_text() for t in fig.axes[0].get_xticklabels()] == ['raw-only', '原始标签']
     assert p.data.loc[p.data.feature == 'id2', 'avg_exp'].tolist() == [9., 7.]
-    ax = plot_feature(data, reduction='umap', source='raw', feature='id2', feature_label='gene_label')
-    assert ax.get_title() == '原始标签'
-    assert ax.collections[0].get_array().tolist() == [9., 7.]
+    plot = plot_feature(data, reduction='umap', source='raw', feature='id2', feature_label='gene_label')
+    assert plot.labels.title == '原始标签'
+    ax, = plot.draw(show=False).axes
+    # Cells keep obs order: c1 is the high value (9) and c2 the low value (7).
+    import matplotlib
+    face = ax.collections[0].get_facecolor()
+    cmap = matplotlib.colormaps['viridis']
+    np.testing.assert_allclose(face[0, :3], cmap(1.0)[:3], atol=1e-2)
+    np.testing.assert_allclose(face[1, :3], cmap(0.0)[:3], atol=1e-2)
+    scale = [s for s in plot.scales if type(s).__name__ == 'scale_color_gradientn'][0]
+    assert scale.limits == (7.0, 9.0)
     p = dotplot(data, source='layer:reversed', features=['id1'], groupby='group', feature_label='gene_label')
     assert p.data['avg_exp'].tolist() == [4., 1.]
 
