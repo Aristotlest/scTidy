@@ -430,7 +430,8 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
         Two distinct zero-based integer components.
     palette : default None
         Dict whose keys exactly match the observed discrete labels; only for discrete ``color``
-        (default ``topic_regulatory``; ``uns`` palettes are never used).
+        (default: the global default categorical palette, ``'topic_regulatory'`` unless changed
+        with ``set_default_palette``; ``uns`` palettes are never used).
     na_color : default '#bdbdbd'
         Valid Matplotlib colour for missing values.
     point_size : default 8.0
@@ -440,8 +441,9 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
     ax : default None
         Optional Matplotlib ``Axes`` to draw on; otherwise a new figure is created.
     color_values : default None
-        Partial observed-label mapping (``topic_regulatory`` fills gaps) or one color per observed
-        category in order. Excludes palette and continuous data.
+        Partial observed-label mapping (the global default categorical palette fills gaps,
+        ``'topic_regulatory'`` unless changed with ``set_default_palette``) or one color per
+        observed category in order. Excludes palette and continuous data.
     title : default None
         String heading. None preserves the default.
     axis_labels : default True
@@ -493,8 +495,8 @@ def plot_embedding(data, *, reduction='umap', color=None, components=(0, 1), pal
                 mpl.colors.to_rgba(v)
             colors = {v: palette[v] for v in levels}
         else:
-            from sctidy.plotting.palettes import sctidy_palette
-            colors = dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory')))
+            from sctidy.plotting.palettes import category_colors
+            colors = category_colors(levels)
     if (continuous or series is None) and palette is not None:
         raise ValueError('palette is only supported for discrete obs color')
     from sctidy.plotting._plot_common import _plot_output, _discrete_colors
@@ -807,8 +809,8 @@ def plot_composition(summary, *, sample_order=None, group_order=None,
             + theme_minimal()
             + theme(legend_position=legend_position))
     if palette is None:
-        from sctidy.plotting.palettes import sctidy_palette
-        palette = dict(zip(group_levels, sctidy_palette(len(group_levels), 'topic_regulatory')))
+        from sctidy.plotting.palettes import category_colors
+        palette = category_colors(group_levels)
     plot = plot + scale_fill_manual(values=palette, drop=False)
     return finish(plot)
 

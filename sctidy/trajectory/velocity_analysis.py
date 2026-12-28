@@ -756,7 +756,7 @@ def _velocity_titles(title, names, *, result=False):
 def _velocity_color_options(work, column, values=None, cmap=None, limits=None):
     from matplotlib import colormaps
     from matplotlib.colors import LinearSegmentedColormap, to_hex
-    from sctidy.plotting.palettes import get_colors
+    from sctidy.plotting.palettes import _category_levels, category_colors
     from sctidy.plotting.visualization import _labels
 
     series = work.obs[column]
@@ -784,7 +784,7 @@ def _velocity_color_options(work, column, values=None, cmap=None, limits=None):
 
     if cmap is not None or limits is not None:
         raise ValueError('expression_colors and expression_range require continuous color')
-    palette = get_colors(work, column, palette='topic_regulatory')
+    palette = category_colors(_category_levels(work, column))
     if isinstance(values, Mapping):
         palette.update({k: values[k] for k in palette if k in values})
     elif values is not None:
@@ -898,7 +898,7 @@ def plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.
     point_alpha : default None
         Point opacity in (0, 1], or backend default.
     color_values : default None
-        Category mapping or ordered colors. Missing labels use get_colors.
+        Category mapping or ordered colors. Missing labels use the default categorical palette (see set_default_palette).
     expression_colors : default None
         Continuous colormap name, object or sequence of at least two colors.
     expression_range : default None
@@ -942,7 +942,8 @@ def plot_rna_velocity(data, *, color, plot='stream', reduction='umap', smooth=0.
     point_alpha : default None
         Point opacity in (0, 1], or backend default.
     color_values : default None
-        Category mapping or ordered colors. Missing labels use get_colors.
+        Category mapping or ordered colors. Missing labels use the default categorical palette (see
+        ``set_default_palette``).
     expression_colors : default None
         Continuous colormap name, object or sequence of at least two colors.
     expression_range : default None

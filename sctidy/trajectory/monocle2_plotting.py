@@ -87,9 +87,11 @@ def plot_monocle2_gene_trends(expression, cell_metadata, feature_metadata, gene_
         Boolean; show the point colour legend.
     point_colors : default None
         State point colours: mapping State -> colour, or a sequence as long as ``state_values`` (R
-        colour names or hex). ``None`` uses ``topic_regulatory`` with alpha 0.9.
+        colour names or hex). ``None`` uses the global default categorical palette
+        (``'topic_regulatory'`` unless changed with ``set_default_palette``) with alpha 0.9.
     line_colors : default None
-        State curve colours for ``'by_state'``, same forms; ``None`` uses ``topic_regulatory``.
+        State curve colours for ``'by_state'``, same forms; ``None`` uses the global default
+        categorical palette (``'topic_regulatory'`` unless changed with ``set_default_palette``).
     overall_curve_color : default 'red'
         Colour of the overall curve (R colour name or hex).
     cell_id_column : default 'cell_id'
@@ -230,13 +232,13 @@ def plot_monocle2_gene_trends(expression, cell_metadata, feature_metadata, gene_
         raise ValueError(f'{smooth_method.upper()} requires at least {minimum} distinct pseudotimes per fitted gene/state group')
 
     from sctidy.plotting._rplot_scales import r_alpha, r_col2hex
-    from sctidy.plotting.palettes import sctidy_palette
+    from sctidy.plotting.palettes import resolve_categorical_palette
     point_palette = _palette(point_colors, states, 'point_colors')
     if point_palette is None:
-        point_palette = dict(zip(states, r_alpha(sctidy_palette(len(states), 'topic_regulatory'), 0.9)))
+        point_palette = dict(zip(states, r_alpha(resolve_categorical_palette(len(states)), 0.9)))
     line_palette = _palette(line_colors, states, 'line_colors')
     if line_palette is None:
-        line_palette = dict(zip(states, sctidy_palette(len(states), 'topic_regulatory')))
+        line_palette = dict(zip(states, resolve_categorical_palette(len(states))))
     try:
         overall_curve_color = r_col2hex(overall_curve_color)
     except ValueError as exc:

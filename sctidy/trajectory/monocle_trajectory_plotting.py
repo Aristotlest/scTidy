@@ -255,8 +255,8 @@ def _discrete_scale(limits, color_values, *, name=None, all_levels=None):
     from plotnine import scale_color_manual
     levels = list(all_levels if all_levels is not None else limits)
     if color_values is None:
-        from sctidy.plotting.palettes import sctidy_palette
-        palette = dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory'))) if levels else {}
+        from sctidy.plotting.palettes import category_colors
+        palette = category_colors(levels) if levels else {}
         shown = limits
     elif isinstance(color_values, dict):
         palette = {str(k): _colour(v, 'color_values') for k, v in color_values.items()}

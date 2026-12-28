@@ -22,7 +22,7 @@ from scipy import sparse
 
 from sctidy._r.hclust import r_dist, r_hclust
 from sctidy.plotting._rplot_scales import r_col2hex
-from sctidy.plotting.palettes import sctidy_palette
+from sctidy.plotting.palettes import resolve_categorical_palette
 from sctidy.core.single_cell import _source
 from sctidy.core._adata_utils import _selected_csr_columns, _selected_csr_dense
 from sctidy.core._boundary import sctidy_io
@@ -309,7 +309,7 @@ def _annotation_spec(series, name, colours):
         levels = sorted(set(labels[~missing]), key=lambda s: s.encode('utf-8'))
     if not levels:
         raise ValueError(f'annotation column {name!r} has no non-missing values')
-    cols = sctidy_palette(len(levels), 'topic_regulatory') if colours is None else colours
+    cols = resolve_categorical_palette(len(levels)) if colours is None else colours
     if isinstance(cols, (str, Mapping)) or len(cols) < len(levels):
         raise ValueError(f"anno.colors for the categorical variable '{name}' must supply at least "
                          f'{len(levels)} colors (one per level).')

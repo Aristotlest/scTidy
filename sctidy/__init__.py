@@ -113,6 +113,11 @@ _LAZY_EXPORTS = {
     'session_history': 'sctidy.core.history',
     'clear_session_history': 'sctidy.core.history',
     'set_history_recording': 'sctidy.core.history',
+    # Colour palettes
+    'set_default_palette': 'sctidy.plotting.palettes',
+    'get_default_palette': 'sctidy.plotting.palettes',
+    'reset_default_palette': 'sctidy.plotting.palettes',
+    'palette_context': 'sctidy.plotting.palettes',
     # Help
     'params': 'sctidy.core.function_params',
     'load_all_functions': 'sctidy.core.public_functions',
@@ -213,6 +218,10 @@ if TYPE_CHECKING:
     from sctidy.core.history import session_history as session_history
     from sctidy.core.history import clear_session_history as clear_session_history
     from sctidy.core.history import set_history_recording as set_history_recording
+    from sctidy.plotting.palettes import set_default_palette as set_default_palette
+    from sctidy.plotting.palettes import get_default_palette as get_default_palette
+    from sctidy.plotting.palettes import reset_default_palette as reset_default_palette
+    from sctidy.plotting.palettes import palette_context as palette_context
     from sctidy.core.function_params import params as params
     from sctidy.core.public_functions import load_all_functions as load_all_functions
 

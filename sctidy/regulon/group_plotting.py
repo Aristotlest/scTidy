@@ -157,8 +157,8 @@ def plot_pyscenic_auc_by_group(prepared, *, warning_label='Narrow activity distr
     for row in prepared['diagnostics'].itertuples(index=False):
         frame=prepared['df'].loc[prepared['df'].regulon_name.eq(row.regulon_name)].copy()
         groups = list(frame.cell_group.cat.categories) if isinstance(frame.cell_group.dtype, pd.CategoricalDtype) else list(pd.unique(frame.cell_group))
-        from sctidy.plotting.palettes import sctidy_palette
-        palette = dict(zip(groups, sctidy_palette(len(groups), 'topic_regulatory')))
+        from sctidy.plotting.palettes import category_colors
+        palette = category_colors(groups)
         p=(ggplot(frame,aes('cell_group','auc',fill='cell_group'))
            +geom_boxplot(alpha=.7,outlier_size=1,na_rm=True)
            +scale_fill_manual(values=palette, limits=groups, drop=False)

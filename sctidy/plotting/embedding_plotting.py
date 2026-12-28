@@ -271,8 +271,9 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
     point_alpha : default 0.6
         Point alpha in (0, 1].
     color_values : default None
-        Categorical only: mapping category -> colour (partial; others use the default
-        ``topic_regulatory`` palette) or a sequence with at least one colour per level.
+        Categorical only: mapping category -> colour (partial; others use the global default
+        categorical palette, ``'topic_regulatory'`` unless changed with ``set_default_palette``) or
+        a sequence with at least one colour per level.
     expression_range : default None
         Continuous only: finite increasing ``(low, high)`` colour limits; out-of-range values are
         squished.
@@ -353,7 +354,7 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
     from sctidy.plotting._plotnine_compat import theme_sctidy
     from mizani.bounds import squish
     from sctidy.plotting._rplot_scales import R_GREY50, R_VIRIDIS_256, scale_color_r_gradientn
-    from sctidy.plotting.palettes import sctidy_palette
+    from sctidy.plotting.palettes import resolve_categorical_palette
     n_invalid=int(prepared.get('n_invalid',0))
     if n_invalid:
         # R plot_umap message; ggplot2-style "Removed n rows".
@@ -380,11 +381,11 @@ def plot_umap(prepared, *, point_size=.5, point_alpha=.6,
         if color_values is None:
             # Use topic_regulatory over the levels present in the drawn data.
             present=[x for x in frame.ColorValue.cat.categories if (frame.ColorValue==x).any()]
-            p=p+scale_color_manual(values=dict(zip(present,sctidy_palette(len(present), 'topic_regulatory'))))
+            p=p+scale_color_manual(values=dict(zip(present,resolve_categorical_palette(len(present)))))
         else:
             # Named partial mappings fall back to topic_regulatory over all factor levels.
             levels=list(frame.ColorValue.cat.categories)
-            defaults=dict(zip(levels,sctidy_palette(len(levels), 'topic_regulatory')))
+            defaults=dict(zip(levels,resolve_categorical_palette(len(levels))))
             if isinstance(color_values,Mapping):
                 _colors(list(color_values.values()))
                 if not set(color_values)&set(levels):raise ValueError('no palette names match categories')

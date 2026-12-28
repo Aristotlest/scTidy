@@ -155,8 +155,8 @@ def _resolve_colors(color_values, levels):
     Colour validity uses matplotlib's colour parser (R col2rgb names that
     matplotlib cannot draw, e.g. 'grey50', are rejected).
     """
-    from sctidy.plotting.palettes import sctidy_palette
-    defaults = dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory')))
+    from sctidy.plotting.palettes import category_colors
+    defaults = category_colors(levels)
     if color_values is None:
         return defaults
     if isinstance(color_values, pd.Series):
@@ -243,9 +243,11 @@ def plot_cell_type_percentage(prepared, *, color_values=None, show_value=True, s
     prepared : required
         Dict returned by ``prepare_cell_type_percentage``.
     color_values : default None
-        ``None`` (``topic_regulatory`` over all cell types), a dict overriding matching cell types
-        (unmatched names warn; no match raises), or a sequence with at least one colour per cell
-        type (the first ones are used). Colours must be valid matplotlib colours.
+        ``None`` (the global default categorical palette over all cell types,
+        ``'topic_regulatory'`` unless changed with ``set_default_palette``), a dict overriding
+        matching cell types (unmatched names warn; no match raises), or a sequence with at least
+        one colour per cell type (the first ones are used). Colours must be valid matplotlib
+        colours.
     show_value : default True
         Bool; draw percentage and count labels.
     show_line : default True

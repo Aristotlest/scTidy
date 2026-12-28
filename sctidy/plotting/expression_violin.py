@@ -795,12 +795,11 @@ def prepare_bulk_violin(expression_data, sample_metadata, features, comparisons,
 
     positions = {g: i + 1 for i, g in enumerate(groups)}
     stats['label_x'] = (stats.group1.map(positions) + stats.group2.map(positions)) / 2
+    from sctidy.plotting.palettes import category_colors
     if facet_column is None:
-        from sctidy.plotting.palettes import sctidy_palette
-        default = dict(zip(union, sctidy_palette(len(union), 'topic_regulatory')))
+        default = category_colors(union)
     else:
-        from sctidy.plotting.palettes import sctidy_palette
-        default = dict(zip(groups, sctidy_palette(len(groups), 'topic_regulatory')))
+        default = category_colors(groups)
     palette = _palette(color_values, groups, default)
     result = {'stats': stats, 'df': long_df, 'sample_metadata': _detach(meta),
               'palette': palette, 'log_transform': bool(log_transform),
@@ -1124,8 +1123,8 @@ def _plot_seurat_faceted(table, stats, *, point_size, offset, plot_n_columns, ra
     groups = list(table.group.cat.categories)
     facets = list(table.facet_value.cat.categories)
     features = list(table.feature.cat.categories)
-    from sctidy.plotting.palettes import sctidy_palette
-    palette = _palette(color_values, groups, dict(zip(groups, sctidy_palette(len(groups), 'topic_regulatory'))))
+    from sctidy.plotting.palettes import category_colors
+    palette = _palette(color_values, groups, category_colors(groups))
     if stats is None or not len(stats):
         ann = pd.DataFrame(columns=_FACET_R_COLUMNS)
     else:
@@ -1184,7 +1183,8 @@ def plot_sc_violin(table, *, stats=None, point_size=.02, plot_n_columns=None,
         Non-negative 32-bit integer seed for the jitter.
     color_values : default None
         Mapping group -> colour or a colour sequence, resolved against the first feature's groups;
-        ``None`` uses the ``topic_regulatory`` palette.
+        ``None`` uses the global default categorical palette (``'topic_regulatory'`` unless changed
+        with ``set_default_palette``).
     facet_n_columns : default None
         Positive integer facet panels per row for faceted tables.
     title : default None
@@ -1257,7 +1257,7 @@ def _plot_seurat_feature(table, feature, ann, *, point_size, offset, random_seed
     from plotnine import (aes, geom_boxplot, geom_point, geom_segment, geom_text, stat_summary,
                           position_jitter, scale_fill_manual, theme_bw, theme, element_blank,
                           element_text, labs)
-    from sctidy.plotting.palettes import sctidy_palette
+    from sctidy.plotting.palettes import resolve_categorical_palette
     levels = _feature_levels(table, feature)
     frame = table.loc[table.selected & table.feature.astype(object).eq(feature)].copy()
     frame['group'] = pd.Categorical(frame.group.astype(object), categories=levels, ordered=True)
@@ -1273,7 +1273,7 @@ def _plot_seurat_feature(table, feature, ann, *, point_size, offset, random_seed
     counts = frame.group.value_counts()
     limits = [g for g in levels if counts.get(g, 0) >= 2]
     if palette is None:
-        fill = dict(zip(limits, sctidy_palette(len(limits), 'topic_regulatory')))
+        fill = dict(zip(limits, resolve_categorical_palette(len(limits))))
     else:
         fill = palette
         limits = [g for g in limits if g in fill]

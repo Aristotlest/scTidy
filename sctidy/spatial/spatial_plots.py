@@ -16,7 +16,7 @@ import pandas as pd
 from scipy import sparse
 
 from sctidy.plotting.visualization import _start, _requests, _obs_column, _labels
-from sctidy.plotting.palettes import sctidy_palette
+from sctidy.plotting.palettes import category_colors
 from sctidy._utils.checks import _real
 from sctidy.core.single_cell import _source, _select
 from sctidy._utils.checks import _positive_int
@@ -109,7 +109,7 @@ def _resolve_colors(color_values, levels):
                           + ', '.join(unmatched) + '. Plotted categories: ' + ', '.join(levels)
                           + '. Categories without an explicit color will use default colors.',
                           UserWarning, skip_file_prefixes=SKIP_PACKAGE_FRAMES)
-        palette = dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory')))
+        palette = category_colors(levels)
         palette.update({k: v for k, v in zip(names, values) if k in levels})
         return palette
     values = _colors(color_values, 'color_values')
@@ -779,8 +779,9 @@ def plot_spatial(prepared, *, y_direction=None, point_size=1, point_alpha=.8,
     point_alpha : default 0.8
         Point opacity in (0, 1]; must stay at default on the Visium path.
     color_values : default None
-        Categorical colours: named (possibly partial) mapping or unnamed per-level list.
-        ``topic_regulatory`` supplies defaults and fills gaps. Rejected for feature plots.
+        Categorical colours: named (possibly partial) mapping or unnamed per-level list. The global
+        default categorical palette (``'topic_regulatory'`` unless changed with
+        ``set_default_palette``) supplies defaults and fills gaps. Rejected for feature plots.
     expression_range : default None
         Two finite increasing numbers used as continuous colour limits (values squished). Feature
         plots only; on the native Visium image path rejected unless one plot is faceted.
@@ -903,7 +904,7 @@ def _plot_fallback(prepared, panel, *, size, alpha, color_values, limits, gradie
         labels = data['ColorValue'].astype(object)
         levels = prepared.get('_shared_levels') or list(dict.fromkeys(labels))   # factor(levels = unique(x))
         data['ColorValue'] = pd.Categorical(labels, categories=levels)
-        palette = _resolve_colors(color_values, levels) or dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory')))
+        palette = _resolve_colors(color_values, levels) or category_colors(levels)
     p = ggplot(data, aes('x', 'y', color='ColorValue'))
     if image is not None:
         p += _image_layer(image, extent)
@@ -953,7 +954,7 @@ def _plot_visium(prepared, panel, color_values, title, *, facet=False, limits=No
             category_levels = sorted(present)
         cols = _resolve_colors(color_values, category_levels)
         if facet and cols is None:               # setNames(topic_regulatory(n), category_levels)
-            cols = dict(zip(category_levels, sctidy_palette(len(category_levels), 'topic_regulatory')))
+            cols = category_colors(category_levels)
     elif facet and limits is None:               # range(FetchData(sampled object)), finite values
         values = panel['df'].loc[panel['df'].sampled, 'ColorValue'].to_numpy(dtype=float)
         values = values[np.isfinite(values)]
@@ -991,7 +992,7 @@ def _plot_visium(prepared, panel, color_values, title, *, facet=False, limits=No
                 limits_ = [v for v in levels if v in set(labels)]
             else:
                 levels = limits_ = sorted(set(labels))                      # factor(): sorted labels
-            palette = dict(zip(levels, sctidy_palette(len(levels), 'topic_regulatory'))) if cols is None else cols
+            palette = category_colors(levels) if cols is None else cols
             data['ColorValue'] = pd.Categorical(labels, categories=limits_)
             fill = scale_fill_manual(values={k: palette[k] for k in limits_}, limits=limits_, name=name,
                                      na_value=_R_GREY50)

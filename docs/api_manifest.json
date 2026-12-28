@@ -1208,7 +1208,7 @@
         "r_col2hex"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "resolve_categorical_palette"
       ]
     },
     "top_level_functions": {
@@ -2111,7 +2111,7 @@
         "scale_color_r_gradientn"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "resolve_categorical_palette"
       ],
       "plotting.visualization": [
         "_coordinates"
@@ -6246,7 +6246,7 @@
         "scale_color_r_gradientn"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "resolve_categorical_palette"
       ],
       "plotting.visualization": [
         "_column",
@@ -6367,7 +6367,8 @@
         "free_facet_wrap"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "category_colors",
+        "resolve_categorical_palette"
       ],
       "plotting.visualization": [
         "_column",
@@ -6419,7 +6420,13 @@
       "sctidy_palette": "n, palette='hue', *, rev=False, **kwargs",
       "palettes": "",
       "preview_palette": "n, palette=None, *, rev=False, **kwargs",
-      "get_colors": "data, column, *, palette='hue', rev=False, levels=None"
+      "get_colors": "data, column, *, palette='hue', rev=False, levels=None",
+      "set_default_palette": "name='topic_regulatory', *, reverse=False",
+      "get_default_palette": "",
+      "reset_default_palette": "",
+      "palette_context": "name, *, reverse=False",
+      "resolve_categorical_palette": "n, palette=None",
+      "category_colors": "levels, palette=None"
     },
     "private": [
       "_validate_n",
@@ -6469,7 +6476,13 @@
       "sctidy_palette": "sctidy_palette(n, palette='hue', *, rev=False, **kwargs)",
       "palettes": "palettes()",
       "preview_palette": "preview_palette(n, palette=None, *, rev=False, **kwargs)",
-      "get_colors": "get_colors(data, column, *, palette='hue', rev=False, levels=None)"
+      "get_colors": "get_colors(data, column, *, palette='hue', rev=False, levels=None)",
+      "set_default_palette": "set_default_palette(name='topic_regulatory', *, reverse=False)",
+      "get_default_palette": "get_default_palette()",
+      "reset_default_palette": "reset_default_palette()",
+      "palette_context": "palette_context(name, *, reverse=False)",
+      "resolve_categorical_palette": "resolve_categorical_palette(n, palette=None)",
+      "category_colors": "category_colors(levels, palette=None)"
     }
   },
   "plotting.topic_regulatory_map": {
@@ -6581,7 +6594,7 @@
         "_plot_output_options"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "category_colors"
       ]
     },
     "top_level_functions": {
@@ -7654,7 +7667,7 @@
         "free_facet_wrap"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "category_colors"
       ],
       "qc.filtering": [
         "_missing_batch",
@@ -8178,7 +8191,7 @@
         "_plot_data_decorator"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "category_colors"
       ],
       "regulon.regulon_io": [
         "_auc"
@@ -8287,7 +8300,7 @@
         "R_GREY50"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "category_colors"
       ]
     },
     "top_level_functions": {
@@ -9067,7 +9080,7 @@
         "_facet_values"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "category_colors"
       ],
       "plotting.visualization": [
         "_labels",
@@ -9398,7 +9411,7 @@
         "_facet_values"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "category_colors"
       ]
     },
     "top_level_functions": {
@@ -11095,7 +11108,7 @@
         "r_seq_length_out"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "resolve_categorical_palette"
       ]
     },
     "top_level_functions": {
@@ -11702,7 +11715,7 @@
         "scale_color_r_gradientn"
       ],
       "plotting.palettes": [
-        "sctidy_palette"
+        "category_colors"
       ]
     },
     "top_level_functions": {
@@ -11996,7 +12009,8 @@
         "_show_figures"
       ],
       "plotting.palettes": [
-        "get_colors"
+        "_category_levels",
+        "category_colors"
       ],
       "plotting.visualization": [
         "_labels"

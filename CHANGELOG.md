@@ -4,6 +4,28 @@
 
 ### Added
 
+- `set_default_palette(name='topic_regulatory', *, reverse=False)`, `get_default_palette()`,
+  `reset_default_palette()` and `palette_context(name, *, reverse=False)`
+  (`sctidy.plotting.palettes`, top-level export): one entry point for the default discrete
+  categorical palette of every included plotting function. The value lives in a
+  `contextvars.ContextVar`, so it is local to the current thread and asyncio task; an unknown
+  name raises `ValueError` and a non-bool `reverse` raises `TypeError` immediately. Default
+  colour resolution now goes through `resolve_categorical_palette(n, palette=None)` /
+  `category_colors(levels, palette=None)`: `palette=None` uses the global default, an explicit
+  `color_values`/`palette`/`cols` argument still wins, and level ordering (categorical order,
+  factor/character order, first appearance) is untouched, so one level set keeps one
+  level -> colour mapping across plots. Included: `plot_umap` and `sctidy_object.plot_umap`,
+  `plot_embedding`, `plot_composition`, the bulk/SC expression violins,
+  `plot_cell_type_percentage`, all discrete `plot_spatial` panels, `plot_clustree`,
+  `plot_clustree_overlay`, `plot_qc_overview` batch colours, `plot_annotated_heatmap`
+  categorical annotation bars, the PySCENIC diagnostics/AUC-by-group plots, the monocle2/3
+  trajectory plots and the RNA-velocity categorical colour columns. Excluded: continuous
+  gradients and ramps (feature/expression viridis, numeric annotation bars, expression,
+  pseudotime, time and density scales), semantic fixed colours (signature early/late weights,
+  regulon positive/negative and `coolwarm` diverging scales, significance/status colours, the
+  `topic_regulatory` article palette of `plot_topic_regulatory_map`) and the raw helpers
+  `sctidy_palette`, `preview_palette` and `get_colors`, which keep their `'hue'` default.
+
 - `estimate_reference_similarity` result gains `cons_summary` (per query cell type sample
   consistency counts and worst pooled top-1 rank/score) and `sample_profile` (sample x cell
   type pseudobulk profile); with `support`, `reference_support` keeps the support row order and
@@ -127,6 +149,13 @@
   exclude_technical_genes=None)` (`sctidy.annotation.reference_similarity`, top-level export)
   recomputes the top-1 call at each of `sizes` similarity gene-set sizes and returns a long table
   with `same_top1_as_default` and `top1_stable_across_sizes`; no file is written.
+
+### Changed
+
+- `plot_cell_type_percentage` and the other functions listed above now take their default
+  categorical colours from the global default palette instead of a function-local constant; the
+  default remains `'topic_regulatory'`, so figures without explicit colours are unchanged until
+  `set_default_palette` is called.
 
 ## 0.9.0
 

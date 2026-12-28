@@ -607,8 +607,8 @@ def plot_qc_overview(data, *, qc_columns=('nFeature_RNA', 'nCount_RNA', 'pct_mt'
     if batch_column is not None:
         batch = obs[batch_column].astype(str).to_numpy()
         batch_levels = list(pd.unique(batch))
-        from sctidy.plotting.palettes import sctidy_palette
-        batch_colors = dict(zip(batch_levels, sctidy_palette(len(batch_levels), 'topic_regulatory')))
+        from sctidy.plotting.palettes import category_colors
+        batch_colors = category_colors(batch_levels)
 
     def axis_label(column):
         if column in log_columns:

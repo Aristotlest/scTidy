@@ -44,10 +44,12 @@ reverses the final list for every family.
 Checked against the reference R environment by
 tests/plotting/test_palettes_r_oracle.py.
 """
+import contextvars
 import html
 import numbers
 import os
 import re
+from contextlib import contextmanager
 from itertools import batched
 
 import numpy as np
@@ -63,7 +65,9 @@ from sctidy.plotting._rplot_scales import (
     r_hcl_pal_colors,
 )
 
-__all__ = ['hue_pal', 'sctidy_palette', 'palettes', 'preview_palette', 'get_colors']
+__all__ = ['hue_pal', 'sctidy_palette', 'palettes', 'preview_palette', 'get_colors',
+           'set_default_palette', 'get_default_palette', 'reset_default_palette', 'palette_context',
+           'resolve_categorical_palette', 'category_colors']
 
 _HUE_ALIASES = ('hue', 'ggplot', 'ggplot2', 'scales')
 _VIRIDIS_OPTIONS = ('viridis', 'plasma', 'magma', 'inferno', 'cividis', 'rocket', 'mako', 'turbo')
@@ -563,10 +567,11 @@ def get_colors(data, column, *, palette='hue', rev=False, levels=None):
     column : required
         Name of a discrete ``obs`` column (string, categorical or boolean).
     palette : default 'hue'
-        Palette name passed to ``sctidy_palette``. The default is ``'hue'``. Use
-        ``'topic_regulatory'`` for the plotting default: the first ``n`` of 15 anchors, then
-        equally spaced linear sRGB interpolation for ``n > 15``. Fixed-size palettes raise above
-        their maximum.
+        Palette name passed to ``sctidy_palette``. The default is ``'hue'``; this helper does not
+        follow ``set_default_palette`` (pass ``palette=get_default_palette()`` or use
+        ``category_colors`` for the global default). ``'topic_regulatory'`` is the first ``n`` of
+        15 anchors, then equally spaced linear sRGB interpolation for ``n > 15``. Fixed-size
+        palettes raise above their maximum.
     rev : default False
         Bool; reverse the palette before assigning colours.
     levels : default None
@@ -599,3 +604,178 @@ def get_colors(data, column, *, palette='hue', rev=False, levels=None):
         keys = _category_levels(data, column)
     colors = sctidy_palette(len(keys), palette, rev=rev)
     return dict(zip(keys, colors))
+
+
+# --- Global default categorical palette (context-local) -------------------------------
+_DEFAULT_CATEGORICAL_PALETTE = 'topic_regulatory'
+_CURRENT_PALETTE = contextvars.ContextVar('sctidy_default_palette',
+                                          default=(_DEFAULT_CATEGORICAL_PALETTE, False))
+
+
+def set_default_palette(name='topic_regulatory', *, reverse=False):
+    """Set the global default palette for discrete (categorical) plot colours.
+
+    The value is stored in a :class:`contextvars.ContextVar`, so it is local to
+    the current thread and to each ``asyncio`` task; child threads and tasks
+    start from the default ``'topic_regulatory'`` unless they set it again.
+    Continuous gradients (viridis/expression/heatmaps/pseudotime/time) and
+    semantic colours (signature early/late weights, regulon positive/negative,
+    ``coolwarm`` diverging scales, fixed status colours) never read this value;
+    see the module docstring for the exact list of functions that do.
+
+    Parameters
+    ----------
+    name : default 'topic_regulatory'
+        Palette name accepted by ``sctidy_palette`` (case-insensitive, including aliases such as
+        ``'ggplot'``, ``'Set1'``, ``'viridis'``). Unknown names raise ``ValueError``.
+    reverse : default False
+        Bool; reverse every default categorical palette generated afterwards.
+
+    Returns
+    -------
+    ``None``. Read the current value with ``get_default_palette``.
+
+    Examples
+    --------
+    >>> from sctidy.plotting.palettes import set_default_palette, get_default_palette
+    >>> set_default_palette('Set2')
+    >>> name = get_default_palette()
+    """
+    if not isinstance(name, str):
+        raise TypeError(f'palette name must be a string, got {type(name).__name__}')
+    if not isinstance(reverse, bool):
+        raise TypeError('reverse must be a bool')
+    sctidy_palette(1, name)                       # validates aliases and namespaced prefixes
+    _CURRENT_PALETTE.set((name, reverse))
+
+
+def get_default_palette():
+    """Name of the current global default categorical palette (default ``'topic_regulatory'``).
+
+    Returns
+    -------
+    ``str``. The name passed to the last ``set_default_palette`` in this context, or
+    ``'topic_regulatory'``.
+
+    Examples
+    --------
+    >>> from sctidy.plotting.palettes import get_default_palette
+    >>> name = get_default_palette()
+    """
+    return _CURRENT_PALETTE.get()[0]
+
+
+def reset_default_palette():
+    """Restore the global default categorical palette to ``'topic_regulatory'``.
+
+    Returns
+    -------
+    ``None``.
+
+    Examples
+    --------
+    >>> from sctidy.plotting.palettes import reset_default_palette
+    >>> reset_default_palette()
+    """
+    _CURRENT_PALETTE.set((_DEFAULT_CATEGORICAL_PALETTE, False))
+
+
+@contextmanager
+def palette_context(name, *, reverse=False):
+    """Temporarily override the global default categorical palette.
+
+    On exit (including when the body raises) the previous name and reverse flag
+    of the current context are restored.
+
+    Parameters
+    ----------
+    name : required
+        Palette name accepted by ``sctidy_palette``.
+    reverse : default False
+        Bool; reverse the default categorical palette inside the context.
+
+    Returns
+    -------
+    ``None`` (context manager; use with ``with``).
+
+    Examples
+    --------
+    >>> from sctidy.plotting.palettes import get_default_palette, palette_context
+    >>> with palette_context('Set2'):
+    ...     name = get_default_palette()
+    """
+    if not isinstance(name, str):
+        raise TypeError(f'palette name must be a string, got {type(name).__name__}')
+    if not isinstance(reverse, bool):
+        raise TypeError('reverse must be a bool')
+    sctidy_palette(1, name)
+    token = _CURRENT_PALETTE.set((name, reverse))
+    try:
+        yield
+    finally:
+        _CURRENT_PALETTE.reset(token)
+
+
+def resolve_categorical_palette(n, palette=None):
+    """Colours for ``n`` discrete categories: explicit palette or the global default.
+
+    Every plotting function that colours discrete groups resolves its default
+    colours here. An explicit ``palette`` (a name accepted by
+    :func:`sctidy_palette`, or a sequence of colours) always wins over the
+    global default set by :func:`set_default_palette`.
+
+    Parameters
+    ----------
+    n : required
+        Non-negative integer number of colours.
+    palette : default None
+        Palette name accepted by ``sctidy_palette``, an explicit colour sequence, or ``None`` for
+        the global default.
+
+    Returns
+    -------
+    ``list`` of ``n`` uppercase ``#RRGGBB`` strings.
+
+    Examples
+    --------
+    >>> from sctidy.plotting.palettes import resolve_categorical_palette
+    >>> colors = resolve_categorical_palette(4, 'Set2')
+    """
+    if palette is None:
+        name, reverse = _CURRENT_PALETTE.get()
+        return sctidy_palette(n, name, rev=reverse)
+    if isinstance(palette, str):
+        return sctidy_palette(n, palette)
+    values = list(palette)
+    n = _validate_n(n)
+    if len(values) < n:
+        raise ValueError(f'palette needs at least {n} colours, got {len(values)}')
+    return values[:n]
+
+
+def category_colors(levels, palette=None):
+    """Map ``levels`` to colours in order, using the global default when ``palette`` is ``None``.
+
+    The order of ``levels`` is kept exactly as given (callers keep the existing
+    category/factor ordering rules), so the same level set yields the same
+    level -> colour mapping in every plotting function that resolves its
+    default colours here.
+
+    Parameters
+    ----------
+    levels : required
+        Ordered sequence of category labels.
+    palette : default None
+        Palette name, colour sequence or ``None`` for the global default.
+
+    Returns
+    -------
+    ``dict`` mapping each level to an uppercase ``#RRGGBB`` string, in ``levels`` order.
+
+    Examples
+    --------
+    >>> from sctidy.plotting.palettes import category_colors
+    >>> colors = category_colors(['B', 'T'], 'Set2')
+    """
+    levels = list(levels)
+    return dict(zip(levels, resolve_categorical_palette(len(levels), palette)))

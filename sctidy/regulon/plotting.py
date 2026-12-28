@@ -172,7 +172,7 @@ def plot_pyscenic_sample_diagnostics(sample_summary, *, regulon_names=None,
     from plotnine import (ggplot, aes, geom_point, geom_hline, facet_wrap, labs, theme_bw,
                           theme, element_text, scale_color_manual, scale_shape_manual)
     from sctidy.plotting._rplot_scales import R_GREY50
-    from sctidy.plotting.palettes import sctidy_palette
+    from sctidy.plotting.palettes import category_colors
     plot = ggplot(frame, aes('sample_id', 'mean_auc'))
     if show_mean_line:
         plot += geom_hline(aes(yintercept='group_mean_auc'), linetype='dashed', color=R_GREY50, size=0.4)
@@ -180,7 +180,7 @@ def plot_pyscenic_sample_diagnostics(sample_summary, *, regulon_names=None,
     if conditions:
         mapping['color'] = 'condition_0'
         hue = frame.condition_0.cat.categories.tolist()
-        plot += scale_color_manual(values=dict(zip(hue, sctidy_palette(len(hue), 'topic_regulatory'))), breaks=hue)
+        plot += scale_color_manual(values=category_colors(hue), breaks=hue)
     if len(conditions) == 2:
         mapping['shape'] = 'condition_1'
         shapes = frame.condition_1.cat.categories.tolist()
