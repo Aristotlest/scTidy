@@ -7,7 +7,8 @@ generated from the source; when this page and the source disagree, the source is
 Modules are imported explicitly, for example `from sctidy.qc.metrics import calculate_qc`. Conventions shared by
 most functions (the `source` expression argument and its scale, copy-by-default behaviour, `inplace`,
 `overwrite`, seeds and return containers) are described in [API_CONVENTIONS.md](API_CONVENTIONS.md) and
-[COMMON_API_SEMANTICS.md](COMMON_API_SEMANTICS.md). Method-specific scope, validation and limitations are in
+[COMMON_API_SEMANTICS.md](COMMON_API_SEMANTICS.md). How to save a result and read it back is in
+[Saving and reading results](COMMON_API_SEMANTICS.md#saving-and-reading-results). Method-specific scope, validation and limitations are in
 the per-module documents in this directory; reference implementations and tolerances are listed in
 [VALIDATION.md](VALIDATION.md).
 

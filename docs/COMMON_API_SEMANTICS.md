@@ -68,6 +68,21 @@ Package-wide convention (2026-11-26; not limited to the functions above):
 
 Parameter changes and validation evidence are in [API_PARAMETER_DECISIONS.md](API_PARAMETER_DECISIONS.md#plot-size-batch-2026-11-26).
 
+## Saving and reading results
+
+Nothing is saved automatically. Save each result explicitly according to its type, and read it back with the matching reader:
+
+| Result | Save | Read back |
+| --- | --- | --- |
+| `sctidy_object` (including results of any number of completed steps; `layers`, `obsm`, `uns` and the `uns['sctidy']` registry are kept) | `obj.write_h5ad(path)` | `st.read_sc_object(path)` |
+| `sctidy_dict` of `sctidy_object`/AnnData values (e.g. `load_samples` output) | `d.write_h5ad(directory)` | `st.read_h5ad_dict(directory)` |
+| Table (`DataFrame`, `sctidy_plot_table`) | pandas method, e.g. `table.to_csv(path)` | `pd.read_csv(path)` |
+| Plot (plotnine `ggplot` or composition) | `p.save(path, width=, height=, dpi=)` or the `save=` argument (`show=False` to skip display) | — |
+| Reference bundle | `st.write_reference(directory)` | `st.read_reference(directory)` |
+| Other intermediate objects (models, nested dicts, lists, several results together) | `st.save_session(obj, path)` | `st.load_session(path)` |
+
+`read_sc_object` reads a saved `sctidy_object` with its registry and analysis results restored, so a multi-step result (for example after `run_velocity`) is read with the same function as an input file. `write_h5ad` writes the wrapped AnnData with its checks and conversions; `update_h5ad` rewrites only changed metadata/`obsm` of an existing file. Session files are for the same environment and your own files only; h5ad files are for data that must last. Function examples in [FUNCTIONS.md](FUNCTIONS.md) show the call itself and do not repeat these save/read steps.
+
 ## Runnable tutorial and validation scope
 
 The [linear synthetic tutorial](../examples/common_api_semantics_linear.py) assigns step by step: small sparse counts → explicit offline SQLite → QC/fixed filter → normalize/HVG → PCA → neighbors/UMAP/Leiden → markers. Parameters are written in place; there is no shared parameter block, automatic saving or online query. The synthetic library is only metadata, and markers are a cell-level exploration that does not pretend to be inference over independent biological replicates. raw is not created automatically; the behaviour of an independent raw axis is covered separately by contract tests.
