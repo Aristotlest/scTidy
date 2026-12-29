@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0
+## 0.11.0
 
 ### Added
 
@@ -25,6 +25,119 @@
   regulon positive/negative and `coolwarm` diverging scales, significance/status colours, the
   `topic_regulatory` article palette of `plot_topic_regulatory_map`) and the raw helpers
   `sctidy_palette`, `preview_palette` and `get_colors`, which keep their `'hue'` default.
+
+- Minimal external inputs across the public API: `source=None` resolves from the source
+  registry in counts functions (`layer:counts`, else `X`, else the only counts source; the
+  object default from `set_default_source` chooses among several) and log1p functions (the
+  only registered log1p source), covering `get_expression`, `feature_cv`, `summarize_expression`,
+  both `summarize_*_state_expression` functions, `run_pca`, `predict_cell_labels`,
+  `run_scanpy_label_transfer`, `find_transfer_anchors`, `run_seurat_label_transfer`,
+  `fit_monocle3_models` (count families), `trajectory_sample_statistics` and
+  `prepare_velocity_input`; `run_diffusion_map`, `run_pls` and `plot_annotated_heatmap` use
+  `layers['scaled']` only and raise when it is absent (`resolve_scaled_source`).
+  `sample_column=None` uses `uns['sctidy']['defaults']['sample']`, else the only recognised
+  sample column (`sample_id`, `sample`, `orig.ident`, `orig_ident`), and raises when there is
+  none or several (`resolve_sample_column`); the two `summarize_*_state_expression` functions
+  keep sample counts unknown with the `sample_labels_unknown` diagnostic instead of raising;
+  `sctidy_object.set_default_sample(column, *, inplace=False)` records the default.
+  `groupby=None`/`cell_type_column=None` use the active identity (`resolve_groupby`);
+  `run_pseudobulk_de` and `run_pseudobulk_design_de` fall back to `group` when no active
+  identity is recorded (`resolve_pseudobulk_groupby`); `generate_sample_object` resolves the
+  sample column; `prepare_pyscenic_auc_by_group` accepts `AnnData`/`sctidy_object` metadata
+  with `cell_type_column=None` (`regulon_names` is required); `run_rctd`/`run_rctd_list`
+  resolve `cell_type_column` from the reference identity.
+
+- `read_sc_object` on `.h5ad` registers an unregistered integer `layers['counts']` as
+  `layer:counts` (kind `counts`, default source when unset; existing registrations and
+  defaults are kept; non-integer counts warn and are not registered) and records a unique
+  recognised sample column as `uns['sctidy']['defaults']['sample']`.
+
+### Changed
+
+- The global default categorical palette is now `'hue'` (`scales::hue_pal()`): the default of
+  `set_default_palette()`, `get_default_palette()`, `reset_default_palette()` and the
+  `contextvars.ContextVar` start from `'hue'`, matching `sctidy_palette` and `get_colors`.
+  Discrete plots without an explicit `color_values`/`palette` now draw hue colours until
+  `set_default_palette` is called; `set_default_palette('topic_regulatory')` still selects the
+  unchanged 15-anchor article palette. `topic_regulatory` keeps its colours and gains the
+  alias `'topic'`.
+
+- `sctidy_palette`, `preview_palette`, `set_default_palette`, `palette_context` and `palettes()`
+  accept fixed-size journal/scientific-tool/design styles: `'npg'` (alias `'nature'`), `'nrc'`,
+  `'aaas'` (alias `'science'`), `'cell'` (ScTidy-defined Cell Press-inspired set, not an official
+  colour table), `'lancet'`, `'nejm'`, `'jama'`, `'bmj'`, `'jco'`, `'d3'`, `'ucscgb'`, `'igv'`,
+  `'cosmic'`, `'uchicago'` and `'material'` (Material Design 500 hues), or the `'style:'` prefix.
+  They raise `ValueError` above their colour count like RColorBrewer/`tab*`.
+
+- `source`, `sample_column`, `groupby` and `cell_type_column` default to `None` (resolved
+  from the registry, metadata or active identity) where they used to be required keyword
+  arguments; explicit values keep their previous behaviour. `prepare_velocity_input` still
+  requires explicit `spliced_source` and `unspliced_source` (`None` raises because the
+  registry has no spliced/unspliced kind). Resolving `source=None` on an object without a
+  registered source now raises `ValueError` rather than `TypeError` for a missing argument.
+
+- `plot_reference_similarity`, `plot_annotated_heatmap`, `plot_subcluster_similarity` and
+  `plot_maturity_heatmap` are now implemented with plotnine and return a `ggplot` object that
+  accepts a caller-appended `+ theme(...)` (for example `theme(figure_size=(10, 10))`) and
+  displays once in a notebook. The similarity/annotation heatmaps share a new internal
+  builder (`sctidy/plotting/_similarity_heatmap.py`). `plot_annotated_heatmap(save=...)` and
+  the other `save=` arguments create missing parent directories and raise `ValueError` when
+  the file cannot be written. Drawn content (tiles, labels, annotation bars, dendrograms,
+  panels and ordering) is unchanged; continuous fills are quantised through mizani's
+  `scale_fill_cmap` palette (256 levels), which differs from the previous continuous
+  matplotlib colour mapping by less than 0.02 in RGBA.
+
+- `plot_embedding`, `plot_feature`, `plot_topic_regulatory_map` and
+  `plot_reference_workflow_flowchart` are now implemented with plotnine and return a `ggplot`
+  object that accepts a caller-appended `+ theme(...)` (for example `theme(figure_size=(10, 10))`)
+  and displays once in a notebook. `plot_topic_regulatory_map` returns one faceted ggplot
+  (rows TAP, TRS and, with `show_legend`, the topic legend; one column per state);
+  `plot_reference_workflow_flowchart` returns one ggplot whose default `figure_size` is
+  `(16, 10)`. Curved arrows, T-bars, rounded boxes, wrapped box text and nested legend boxes
+  have no plotnine geom, so private geoms/layers (`sctidy/plotting/_patch_geoms.py`) draw them
+  with Matplotlib inside the ggplot pipeline, and the flowchart re-wraps text to the final
+  `figure_size` so `+ theme(figure_size=...)` still applies. `plot_embedding`/`plot_feature`
+  keep the `ax=` argument as a Matplotlib exception that draws the same points on the given
+  `Axes` and returns it; otherwise they return the ggplot. `show=False`/`save=`/`dpi=` and
+  missing-parent-directory creation through `save=` are unchanged; drawn content is unchanged.
+
+- `plot_cellphonedb_interactions` is now implemented with plotnine and returns a `ggplot` that
+  accepts `+ theme(...)` and displays once in a notebook; code that used the returned `Axes`
+  (for example `.figure`) should pass its own `ax=`, which is still drawn with Matplotlib and
+  returned. Ranking, bar order, labels, default size and parameters are unchanged. Without `ax`,
+  `save=` now writes the exact `figsize` instead of cropping to the drawn content.
+
+- `plot_cellrank_result` is now implemented with plotnine. It still returns a dict with
+  `terminal_states` and `fate_probabilities`, but each entry is a plotnine composition instead
+  of a Matplotlib `Figure` (use `result['terminal_states'] + theme(figure_size=(w, h))` instead
+  of `set_size_inches`, and `& theme(...)` for other theme elements). A notebook displays the
+  dict once as one combined figure, or only the entry a cell ends with. Points, per-panel colour
+  limits, default size and parameters are unchanged; `save=` writes the exact `figsize` instead
+  of cropping to the drawn content.
+
+- `plot_rna_velocity` and `plot_velocity_result` are now implemented with plotnine. Their
+  velocity drawings are still produced off-screen by scVelo/scanpy and then redrawn as
+  plotnine layers, so streams, grids, embedding arrows, text labels, colour limits, point sizes
+  and alpha match the previous figures. `plot_rna_velocity` returns one `ggplot` for a single
+  colour name or a dict colour -> `ggplot` for a list/tuple (use `+ theme(figure_size=(w, h))`
+  instead of `set_size_inches`); `plot_velocity_result` returns a dict with `embedding` (a
+  plotnine composition of one panel per metric, 10×8 inches) and `stream` (ggplot, 8×8 inches),
+  and a notebook displays the dict once as one combined figure. `save=` writes the exact
+  `figsize` instead of cropping to the drawn content; default sizes and parameters are
+  unchanged.
+
+### Fixed
+
+- Plotnine plots drawn with the default `show=True` in a notebook now apply a
+  caller-appended `+ theme(...)` (for example `theme(figure_size=(10, 10))`) and still
+  display once: the display is deferred until the cell value is known, so the theme
+  appended to the returned `ggplot` (or to a copy of it) is part of the drawn figure.
+  This covers every plotnine plotting function, including `plot_umap` and
+  `plot_composition`.
+
+## 0.10.0
+
+### Added
 
 - `estimate_reference_similarity` result gains `cons_summary` (per query cell type sample
   consistency counts and worst pooled top-1 rank/score) and `sample_profile` (sample x cell
@@ -149,98 +262,6 @@
   exclude_technical_genes=None)` (`sctidy.annotation.reference_similarity`, top-level export)
   recomputes the top-1 call at each of `sizes` similarity gene-set sizes and returns a long table
   with `same_top1_as_default` and `top1_stable_across_sizes`; no file is written.
-
-- Minimal external inputs across the public API: `source=None` resolves from the source
-  registry in counts functions (`layer:counts`, else `X`, else the only counts source; the
-  object default from `set_default_source` chooses among several) and log1p functions (the
-  only registered log1p source), covering `get_expression`, `feature_cv`, `summarize_expression`,
-  both `summarize_*_state_expression` functions, `run_pca`, `predict_cell_labels`,
-  `run_scanpy_label_transfer`, `find_transfer_anchors`, `run_seurat_label_transfer`,
-  `fit_monocle3_models` (count families), `trajectory_sample_statistics` and
-  `prepare_velocity_input`; `run_diffusion_map`, `run_pls` and `plot_annotated_heatmap` use
-  `layers['scaled']` only and raise when it is absent (`resolve_scaled_source`).
-  `sample_column=None` uses `uns['sctidy']['defaults']['sample']`, else the only recognised
-  sample column (`sample_id`, `sample`, `orig.ident`, `orig_ident`), and raises when there is
-  none or several (`resolve_sample_column`); the two `summarize_*_state_expression` functions
-  keep sample counts unknown with the `sample_labels_unknown` diagnostic instead of raising;
-  `sctidy_object.set_default_sample(column, *, inplace=False)` records the default.
-  `groupby=None`/`cell_type_column=None` use the active identity (`resolve_groupby`);
-  `run_pseudobulk_de` and `run_pseudobulk_design_de` fall back to `group` when no active
-  identity is recorded (`resolve_pseudobulk_groupby`); `generate_sample_object` resolves the
-  sample column; `prepare_pyscenic_auc_by_group` accepts `AnnData`/`sctidy_object` metadata
-  with `cell_type_column=None` (`regulon_names` is required); `run_rctd`/`run_rctd_list`
-  resolve `cell_type_column` from the reference identity.
-- `read_sc_object` on `.h5ad` registers an unregistered integer `layers['counts']` as
-  `layer:counts` (kind `counts`, default source when unset; existing registrations and
-  defaults are kept; non-integer counts warn and are not registered) and records a unique
-  recognised sample column as `uns['sctidy']['defaults']['sample']`.
-
-### Changed
-
-- The global default categorical palette is now `'hue'` (`scales::hue_pal()`): the default of
-  `set_default_palette()`, `get_default_palette()`, `reset_default_palette()` and the
-  `contextvars.ContextVar` start from `'hue'`, matching `sctidy_palette` and `get_colors`.
-  Discrete plots without an explicit `color_values`/`palette` now draw hue colours until
-  `set_default_palette` is called; `set_default_palette('topic_regulatory')` still selects the
-  unchanged 15-anchor article palette. `topic_regulatory` keeps its colours and gains the
-  alias `'topic'`.
-- `sctidy_palette`, `preview_palette`, `set_default_palette`, `palette_context` and `palettes()`
-  accept fixed-size journal/scientific-tool/design styles: `'npg'` (alias `'nature'`), `'nrc'`,
-  `'aaas'` (alias `'science'`), `'cell'` (ScTidy-defined Cell Press-inspired set, not an official
-  colour table), `'lancet'`, `'nejm'`, `'jama'`, `'bmj'`, `'jco'`, `'d3'`, `'ucscgb'`, `'igv'`,
-  `'cosmic'`, `'uchicago'` and `'material'` (Material Design 500 hues), or the `'style:'` prefix.
-  They raise `ValueError` above their colour count like RColorBrewer/`tab*`.
-- `source`, `sample_column`, `groupby` and `cell_type_column` default to `None` (resolved
-  from the registry, metadata or active identity) where they used to be required keyword
-  arguments; explicit values keep their previous behaviour. `prepare_velocity_input` still
-  requires explicit `spliced_source` and `unspliced_source` (`None` raises because the
-  registry has no spliced/unspliced kind). Resolving `source=None` on an object without a
-  registered source now raises `ValueError` rather than `TypeError` for a missing argument.
-- `plot_reference_similarity`, `plot_annotated_heatmap`, `plot_subcluster_similarity` and
-  `plot_maturity_heatmap` are now implemented with plotnine and return a `ggplot` object that
-  accepts a caller-appended `+ theme(...)` (for example `theme(figure_size=(10, 10))`) and
-  displays once in a notebook. The similarity/annotation heatmaps share a new internal
-  builder (`sctidy/plotting/_similarity_heatmap.py`). `plot_annotated_heatmap(save=...)` and
-  the other `save=` arguments create missing parent directories and raise `ValueError` when
-  the file cannot be written. Drawn content (tiles, labels, annotation bars, dendrograms,
-  panels and ordering) is unchanged; continuous fills are quantised through mizani's
-  `scale_fill_cmap` palette (256 levels), which differs from the previous continuous
-  matplotlib colour mapping by less than 0.02 in RGBA.
-- `plot_embedding`, `plot_feature`, `plot_topic_regulatory_map` and
-  `plot_reference_workflow_flowchart` are now implemented with plotnine and return a `ggplot`
-  object that accepts a caller-appended `+ theme(...)` (for example `theme(figure_size=(10, 10))`)
-  and displays once in a notebook. `plot_topic_regulatory_map` returns one faceted ggplot
-  (rows TAP, TRS and, with `show_legend`, the topic legend; one column per state);
-  `plot_reference_workflow_flowchart` returns one ggplot whose default `figure_size` is
-  `(16, 10)`. Curved arrows, T-bars, rounded boxes, wrapped box text and nested legend boxes
-  have no plotnine geom, so private geoms/layers (`sctidy/plotting/_patch_geoms.py`) draw them
-  with Matplotlib inside the ggplot pipeline, and the flowchart re-wraps text to the final
-  `figure_size` so `+ theme(figure_size=...)` still applies. `plot_embedding`/`plot_feature`
-  keep the `ax=` argument as a Matplotlib exception that draws the same points on the given
-  `Axes` and returns it; otherwise they return the ggplot. `show=False`/`save=`/`dpi=` and
-  missing-parent-directory creation through `save=` are unchanged; drawn content is unchanged.
-- `plot_cellphonedb_interactions` is now implemented with plotnine and returns a `ggplot` that
-  accepts `+ theme(...)` and displays once in a notebook; code that used the returned `Axes`
-  (for example `.figure`) should pass its own `ax=`, which is still drawn with Matplotlib and
-  returned. Ranking, bar order, labels, default size and parameters are unchanged. Without `ax`,
-  `save=` now writes the exact `figsize` instead of cropping to the drawn content.
-- `plot_cellrank_result` is now implemented with plotnine. It still returns a dict with
-  `terminal_states` and `fate_probabilities`, but each entry is a plotnine composition instead
-  of a Matplotlib `Figure` (use `result['terminal_states'] + theme(figure_size=(w, h))` instead
-  of `set_size_inches`, and `& theme(...)` for other theme elements). A notebook displays the
-  dict once as one combined figure, or only the entry a cell ends with. Points, per-panel colour
-  limits, default size and parameters are unchanged; `save=` writes the exact `figsize` instead
-  of cropping to the drawn content.
-- `plot_rna_velocity` and `plot_velocity_result` are now implemented with plotnine. Their
-  velocity drawings are still produced off-screen by scVelo/scanpy and then redrawn as
-  plotnine layers, so streams, grids, embedding arrows, text labels, colour limits, point sizes
-  and alpha match the previous figures. `plot_rna_velocity` returns one `ggplot` for a single
-  colour name or a dict colour -> `ggplot` for a list/tuple (use `+ theme(figure_size=(w, h))`
-  instead of `set_size_inches`); `plot_velocity_result` returns a dict with `embedding` (a
-  plotnine composition of one panel per metric, 10×8 inches) and `stream` (ggplot, 8×8 inches),
-  and a notebook displays the dict once as one combined figure. `save=` writes the exact
-  `figsize` instead of cropping to the drawn content; default sizes and parameters are
-  unchanged.
 
 ## 0.9.0
 
