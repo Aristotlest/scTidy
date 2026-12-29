@@ -1471,7 +1471,11 @@ def read_sc_object(path, *, platform='auto', format='auto', object_name=None, as
                    feature_policy=None, value_type=None, samples=None, gene_column=None,
                    rename_columns=True, cache_h5ad=True, workflow=None, species=None,
                    **platform_options):
-    """Read one single-cell, spatial or bulk input into one sctidy_object.
+    """Read one single-cell, spatial or bulk input, or a saved sctidy_object, into one sctidy_object.
+
+    A saved sctidy_object is an ``.h5ad`` written by ``write_h5ad``; its
+    ``uns['sctidy']`` registry and analysis results from any number of completed
+    steps (such as ``run_velocity``) are restored with it.
 
     platform
         Same values as ``load_samples``/``run_omics_workflow`` plus 'auto'

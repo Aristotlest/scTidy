@@ -223,6 +223,17 @@ filtered.write_h5ad("out/filtered")            # out/filtered/donorA.h5ad, ..., 
 filtered = st.read_h5ad_dict("out/filtered")   # {sample_id: sctidy_object}
 ```
 
+A single `sctidy_object` is saved the same way with `obj.write_h5ad(path)` and read
+back with `st.read_sc_object(path)`. Results of any number of completed steps stay in
+the same object (`layers`, `obsm`, `uns['sctidy']` registry), so they are saved and
+restored with it:
+
+```python
+velocity = clustered.run_velocity()                  # results stay in the same object
+velocity.write_h5ad("out/velocity.h5ad")
+velocity = st.read_sc_object("out/velocity.h5ad")    # registry and results restored
+```
+
 Plain string columns are preserved by default (pass `convert_strings_to_categoricals=True`
 for AnnData's automatic conversion); the original metadata stays unchanged, and saving
 stops if conversion would merge distinct index labels or lose integer precision. With
